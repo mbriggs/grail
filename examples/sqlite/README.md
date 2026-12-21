@@ -32,7 +32,9 @@ database snapshot. `inventory.PhotoAttached(ctx, tx, key)` checks both
 tables while the disk sweep holds the writer lock. Regenerate after editing
 the SQL alongside the table definitions.
 
-The generated finders, writes and relations accept a `record.DB`. Wrap a native pool with `db := sqlite.Wrap(pool)`. Inside a transaction, pass the callback’s transaction handle to every participating operation. After migrating each file, [Inventory and its label cache](products.go) call [sqlite.OpenPool](../../record/sqlite/open.go). Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
+[Open](products.go) migrates the inventory file and returns a [SQLite pool](../../record/sqlite/db.go). Pass it directly to finders, writes and relations as a `record.DB`. Inside a transaction, pass the callback’s `record.Tx` to every participating operation. Close the pool when the application stops.
+
+Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
 
 Pass [ProductInput.Update](inventory/product.go) a clean product loaded from
 the database. Put the proposed name and count in ProductInput. This keeps
@@ -111,7 +113,7 @@ p, w := inventory.Products, inventory.Warehouses
 warehouses := p.WarehousesThroughPlacements.
     WhereThrough(inventory.Placements.Aisle.Eq("7")).
     Order(w.Region.Asc(), w.Code.Asc())
-products, err := record.RelationOf(p).Order(p.ID.Asc()).Preload(
+products, err := p.Order(p.ID.Asc()).Preload(
     p.Category.Preload(inventory.Categories.Parent),
     warehouses,
 ).All(ctx, db)
@@ -125,7 +127,7 @@ for a small page. The products retain their individual destinations.
 c := inventory.Categories
 path := p.WarehousesThroughPlacements.Order(w.Region.Asc(), w.Code.Asc())
 items := c.Products.Order(p.ID.Asc()).Preload(path)
-categories, err := record.RelationOf(c).Order(c.ID.Asc()).Preload(items).All(ctx, db)
+categories, err := c.Order(c.ID.Asc()).Preload(items).All(ctx, db)
 ```
 
 Two products in Tea can share a warehouse. Calling `Distinct` on the
@@ -203,6 +205,7 @@ the printer. Pass that context to a child job to keep those settings.
 
 Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
+Use the same `record.DB` for the worker and queue calls below.
 
 ```go
 const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
@@ -218,11 +221,11 @@ if err != nil {
     return err
 }
 worker := job.Worker{Queues: []job.Poll{poll}}
-return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("labels"))
+return (job.Supervisor{}).Run(ctx, db, worker.Process("labels"))
 ```
 
 For a dedicated Unix printer command, use
-`(job.ExecSupervisor{}).RunSQLite(ctx, db, worker.Process("labels"))`.
+`(job.ExecSupervisor{}).Run(ctx, db, worker.Process("labels"))`.
 Open the same shop file on every invocation and exit when the call
 returns. Each worker gets a distinct PID. A replacement can print a
 label again if the previous process stopped after printing and before
@@ -304,7 +307,7 @@ worker := job.Worker{Queues: []job.Poll{poll}}
 return worker.Run(ctx)
 ```
 
-Here `checkStock(ctx, tx, jobID, productID)` receives a `*sqlite.Tx`.
+Here `checkStock(ctx, tx, jobID, productID)` receives a `record.Tx`.
 With nil patterns or `"*"`, the lowest priority number across registered,
 unpaused queues wins, then the lowest job ID. Pass
 `[]string{"inventory.labels", "inventory.*"}` to run labels first regardless
@@ -380,7 +383,7 @@ runner := sqlitejob.Runner[int64]{
     Queue: "inventory.stocktake",
     Resume: &sqlitejob.ResumePolicy[int64]{Wait: job.Fixed(0, 0)},
 }
-poll, err := runner.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id, warehouse int64) error {
+poll, err := runner.HandleTx(func(ctx context.Context, tx record.Tx, id, warehouse int64) error {
     return job.RunCursor(ctx, job.Step{Name: "count"}, int64(0), func(c *job.Cursor[int64]) error {
         next, more, err := countPage(ctx, tx, warehouse, c.Value())
         if err != nil || !more {
@@ -410,7 +413,7 @@ requires empty batch history.
 
 ```go
 const audit sqlitejob.Queue[job.BatchResult] = "inventory.audit"
-id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{
+id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{
     OnFinish: sqlitejob.BatchCallback{Queue: audit},
 }, func(tx record.Tx, id job.BatchID) error {
     return Labels.EnqueueAllWith(ctx, tx, changes, job.Options{Batch: id})
@@ -425,17 +428,17 @@ The printed count comes from the selected product revision.
 
 Pass the stock transaction to `StartBatch`. Register `Labels.Handle(printLabel)`
 and `audit.Handle(recordAudit)`. Check the error from `Poll(db)` on each, then
-run both alongside `sqlitejob.BatchMaintenance(db)`. A drained batch waits for maintenance
+run both alongside `(sqlitejob.Dispatcher{}).BatchMaintenance(db)`. A drained batch waits for maintenance
 unless it drained during creation. The worker enqueues `OnSuccess` or
 `OnFailure` first, then `OnFinish`. Delivery order depends on priorities
 and available workers. Use `sqlitejob.Callback` for extra typed arguments.
 
-Check `admin.SQLiteBatch(ctx, db, id)` or run `grail jobs:batches`.
+Check `admin.Batch(ctx, db, id)` or run `grail jobs:batches`.
 Retries keep one member. Discards count as completed. A terminal failure
 remains in the counts after a manual retry. Failed callback insertion
 rolls back both inserts and sets `CallbackError`. Maintenance or
 `grail jobs:sweep-batches` can retry after three seconds.
-`admin.SQLiteClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
+`admin.ClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
 batches. Each callback carries its own copy of the final counts.
 
 Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the worker to follow
@@ -461,9 +464,9 @@ if err != nil {
 }
 ```
 
-Run `CaptureLabelReports(db, staff)` to archive the resulting notices
+Run `CaptureLabelReports(pool, staff)` to archive the resulting notices
 with their job acknowledgments. Inspect them with
-[`deliveries.WriteMailboxSQLite`](../../mailer/README.md#local-sqlite-capture).
+[`deliveries.WriteMailbox`](../../mailer/README.md#local-sqlite-capture).
 
 Upgrade every worker and maintenance CLI before writing
 `RequireProducer`. Older binaries ignore this flag. Register the same
@@ -497,7 +500,7 @@ scheduler := sqlitejob.Scheduler{
     TimeZone: "America/Toronto",
 }
 dispatch := sqlitejob.Dispatcher{BatchSize: 100}
-return (job.Supervisor{}).RunSQLite(ctx, db,
+return (job.Supervisor{}).Run(ctx, db,
     scheduler.Process("reports"), dispatch.Process("dispatch"))
 ```
 
@@ -542,10 +545,10 @@ Repeat a key to print another copy.
 
 ```go
 tea := job.Ref[inventory.Product](int64(1))
-err := Sheets.Submit(ctx, sqlite.Wrap(db), SheetOrder{tea, tea})
+err := Sheets.Submit(ctx, db, SheetOrder{tea, tea})
 ```
 
-Register `SheetPrinter(sqlite.Wrap(db)).Handle(printSheet).Poll(db)` and check the error. The handler receives
+Register `SheetPrinter(db).Handle(printSheet).Poll(db)` and check the error. The handler receives
 the job ID and an ordered `SheetOrder`. Read each item's `Record` and
 use the job ID to deduplicate deliveries at the printer. The runner
 loads distinct products in one query on each attempt. A missing product
@@ -559,7 +562,7 @@ the same transaction. A stale revision or sold-out shelf returns
 `job.ErrAborted`. Refresh the product before offering another print.
 
 ```go
-err := PrintRequest().Submit(ctx, sqlite.Wrap(db), StockChange{
+err := PrintRequest().Submit(ctx, db, StockChange{
     ProductID: product.ID, Revision: product.LockVersion,
 })
 ```
@@ -592,7 +595,7 @@ See [recurring enqueue hooks](../../job/README.md#recurring-enqueue-hooks)
 for delay, concurrency, replay and commit behavior.
 
 The database remembers each enqueued task key and UTC instant even
-after the job finishes. `admin.SQLiteClearRecurring(ctx, db, before, 500)`
+after the job finishes. `admin.ClearRecurring(ctx, db, before, 500)`
 removes up to 500 markers older than the cutoff whose jobs are gone.
 Keep markers throughout any replay window. Removing them permits a
 replayed occurrence to enqueue again. Handlers still need to tolerate
@@ -614,7 +617,7 @@ grail jobs:resume inventory.labels
 already holding a label can renew and finish it. New stock edits,
 scheduled labels and operator retries still enter the queue. Call
 `Labels.Resume(ctx, db)` to allow new claims. Both operations are
-idempotent. Even empty paused queues appear in `admin.SQLiteQueues(ctx, db)`.
+idempotent. Even empty paused queues appear in `admin.Queues(ctx, db)`.
 
 `Labels.Stats(ctx, db)` counts ready, scheduled, blocked, claimed, expired and
 failed jobs in one snapshot. Expired leases can be reclaimed after
@@ -669,7 +672,7 @@ Operator retry resets all counters.
 
 Set `Report` for handled retries and explicit discards. To record a lost
 label, give the rule a `Handle` function taking
-`(context.Context, *sqlite.Tx, *StockChange, job.Stop)` and returning
+`(context.Context, record.Tx, *StockChange, job.Stop)` and returning
 an error. It runs on discard or exhaustion, after rollback of handler
 writes. A decoding failure passes nil for the label. A successful
 `Handle` consumes the job. Without one, exhaustion parks the job.
@@ -798,7 +801,7 @@ labels, err := sqlite.OpenLabels(ctx, "labels.sqlite")
 if err != nil {
     return err
 }
-defer labels.DB.Close()
+defer labels.Close()
 html, err := sqlite.ProductLabel(ctx, labels, product)
 ```
 
@@ -821,7 +824,7 @@ The [import test](labels_test.go) loads a trusted Active Support string into an 
 Open two separate label files with `OpenLabels` and keep both handles open for the server lifetime. The shop stays in its own database. Pass the resulting [sharded cache](../../cache/README.md#sharding) to the same handler.
 
 ```go
-labels, err := cache.NewSharded(map[string]cache.SQLite{"east": east, "west": west})
+labels, err := cache.NewSharded(map[string]cache.Store{"east": east, "west": west})
 if err != nil {
     return err
 }
@@ -936,7 +939,7 @@ photo, err := photos.Upload(ctx, src, digest)
 if err != nil {
     return err
 }
-row, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+row, err := record.Transaction(ctx, db, func(tx record.Tx) (inventory.ProductPhoto, error) {
     return photos.Attach(ctx, tx, product.ID, photo)
 })
 if err != nil {
@@ -949,7 +952,7 @@ if err != nil {
 path := "/photos/" + token
 ```
 
-Here sqlite refers to github.com/mbriggs/grail/record/sqlite. Issue the link after commit.
+Issue the link after commit.
 Anyone holding it can retrieve the thumbnail until expiry or revocation.
 Replace the attachment or call inventory.ProductPhotos.Destroy with the
 product ID to revoke it. An already authorized response can finish.
@@ -995,14 +998,13 @@ photo, err := upload.Publish(ctx, bytes.NewReader(data))
 if err != nil {
     return err
 }
-_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+_, err = record.Transaction(ctx, db, func(tx record.Tx) (inventory.ProductPhoto, error) {
     return photo.Attach(ctx, tx, productID, "tea.png", "Tea")
 })
 return err
 ```
 
-Here `sqlite.Transaction` comes from `record/sqlite`. Check edit permission
-and the product version inside the same transaction. Bound incoming
+Check edit permission and the product version inside the same transaction. Bound incoming
 bodies before buffering and set timeouts on the source and bucket requests.
 The shop checks the image and its digest before PUT. If the reply is
 lost, retry `Publish` with the same upload and a fresh reader. Even if
@@ -1249,9 +1251,11 @@ gallery photos. Move or remove those attachments before downgrading.
 ### Send gallery originals to a private bucket
 
 Apply the [preview migration](db/migrate/20261216070000_gallery_previews.sql).
-Use the same database handle as the gallery and the [private bucket
-settings](#publish-an-original-to-a-private-bucket). Configure a provider
-signer for browser uploads alongside the transport for server reads.
+Pass the same pool to both the gallery and the bucket. If you wrap the
+pool, pass the same pointer to both so the gallery can check their identity.
+Use the [private bucket settings](#publish-an-original-to-a-private-bucket)
+and configure a provider signer for browser uploads alongside the transport
+for server reads.
 
 ```go
 gallery.Bucket = &sqlite.GalleryBucket{

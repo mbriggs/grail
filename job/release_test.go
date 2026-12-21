@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -31,7 +29,7 @@ func TestReleaseBlocked(t *testing.T) {
 	check(t, err)
 	observed, events := captureEvents(t)
 	for _, want := range []bool{true, false} {
-		got, releaseBlockedErr := a.ReleaseBlocked(observed, db, key)
+		got, releaseBlockedErr := a.ReleaseBlocked(observed, pg.Wrap(db), key)
 		if releaseBlockedErr != nil || got != want {
 			t.Fatal(got, releaseBlockedErr)
 		}
@@ -46,22 +44,23 @@ func TestReleaseBlocked(t *testing.T) {
 	if strings.Contains(buf.String(), key.Key) || strings.Contains(buf.String(), promoted.ConcurrencyDigest) || !strings.Contains(buf.String(), `"released":true`) {
 		t.Fatal(buf.String())
 	}
-	leased, err := take(ctx, db, string(b), 0)
+	leased, err := take(ctx, pg.Wrap(db), string(b), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
 	if n, err := (Dispatcher{BatchSize: 5}).SweepBlocked(observed, pg.Wrap(db)); n != 0 || err != nil {
 		t.Fatal(n, err)
 	}
-	if ok, err := a.ReleaseBlocked(observed, db, key); ok || err != nil {
+	if ok, err := a.ReleaseBlocked(observed, pg.Wrap(db), key); ok || err != nil {
 		t.Fatal("stole live lease", ok, err)
 	}
-	check(t, leased.apply(ctx, db, resolution{}))
+	check(t, leased.apply(ctx, pg.Wrap(db), resolution{}))
 }
 
 func TestReleaseMissedPromotion(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
+	records := pg.Open(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const q Queue[int] = "reports"
@@ -84,14 +83,14 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	defer testdb.Rollback(t, holder)
 	_, err = holder.Exec(ctx, "SELECT id FROM grail_jobs.pending WHERE blocked FOR UPDATE")
 	check(t, err)
-	if n, clearReadyErr := q.clearReady(ctx, db); clearReadyErr != nil || n != 1 {
+	if n, clearReadyErr := q.clearReady(ctx, pg.Wrap(db)); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if n, sweepBlockedErr := (Dispatcher{BatchSize: 1}).SweepBlocked(ctx, pg.Wrap(db)); sweepBlockedErr != nil || n != 0 {
+	if n, sweepBlockedErr := (Dispatcher{BatchSize: 1}).SweepBlocked(ctx, records); sweepBlockedErr != nil || n != 0 {
 		t.Fatal(n, sweepBlockedErr)
 	}
 	check(t, holder.Rollback(ctx))
-	stats, err := q.Stats(ctx, pg.Wrap(db))
+	stats, err := q.Stats(ctx, records)
 	check(t, err)
 	if stats.Blocked != 1 || stats.Ready != 0 {
 		t.Fatal(stats)
@@ -111,7 +110,7 @@ func TestReleaseMissedPromotion(t *testing.T) {
 		}
 	}
 	*events = nil
-	poll := ConcurrencyMaintenance(db)
+	poll := ConcurrencyMaintenance(records)
 	worked, err := poll(observed)
 	if err != nil || !worked {
 		t.Fatal(worked, err)
@@ -121,7 +120,7 @@ func TestReleaseMissedPromotion(t *testing.T) {
 		t.Fatal(worked, err)
 	}
 	checkKinds(t, *events, ReleaseBlocked, ReleaseManyBlocked)
-	stats, err = q.Stats(ctx, pg.Wrap(db))
+	stats, err = q.Stats(ctx, records)
 	check(t, err)
 	if stats.Blocked != 0 || stats.Ready != 1 {
 		t.Fatal(stats)
@@ -195,7 +194,7 @@ func TestReleaseUpgrade(t *testing.T) {
 		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: Concurrency{Key: "q"}})
 	}))
 	upgradeCycle(t, db, nil)
-	if n, clearReadyErr := q.clearReady(ctx, db); n != 1 || clearReadyErr != nil {
+	if n, clearReadyErr := q.clearReady(ctx, pg.Wrap(db)); n != 1 || clearReadyErr != nil {
 		t.Fatal(n, clearReadyErr)
 	}
 	stats, err := q.Stats(ctx, pg.Wrap(db))
@@ -234,7 +233,7 @@ func TestReleaseCommitFailure(t *testing.T) {
 	if n, err := (Dispatcher{BatchSize: 10}).SweepBlocked(observed, pg.Wrap(db)); err == nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if ok, err := q.ReleaseBlocked(observed, db, key); err == nil || ok {
+	if ok, err := q.ReleaseBlocked(observed, pg.Wrap(db), key); err == nil || ok {
 		t.Fatal(ok, err)
 	}
 	checkKinds(t, *events, ReleaseManyBlocked, ReleaseBlocked)

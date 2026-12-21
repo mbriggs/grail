@@ -16,7 +16,6 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type sheetLookup struct {
@@ -57,7 +56,7 @@ func sheetTrace(t *testing.T) string {
 	lookup := &sheetLookup{shop, offline}
 	var trace strings.Builder
 	runner := SheetPrinter(lookup)
-	runner.AroundPerform = func(ctx context.Context, tx *sqlite.Tx, order *SheetOrder, next job.Next) error {
+	runner.AroundPerform = func(ctx context.Context, tx record.Tx, order *SheetOrder, next job.Next) error {
 		if tx != nil {
 			t.Fatal("external hook got a transaction")
 		}
@@ -65,7 +64,7 @@ func sheetTrace(t *testing.T) string {
 		fmt.Fprintf(&trace, "before %d,%d,%d\n", rows[0].Record.InventoryCount, rows[1].Record.InventoryCount, rows[2].Record.InventoryCount)
 		return next(ctx)
 	}
-	runner.Rules[0].Handle = func(_ context.Context, _ *sqlite.Tx, order *SheetOrder, stop job.Stop) error {
+	runner.Rules[0].Handle = func(_ context.Context, _ record.Tx, order *SheetOrder, stop job.Stop) error {
 		if !errors.Is(stop.Cause, job.ErrDeserialization) || !stop.Discarded {
 			t.Fatal(stop)
 		}
@@ -97,18 +96,18 @@ func sheetTrace(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	must(Sheets.Submit(ctx, sqlite.Wrap(db), order))
+	must(Sheets.Submit(ctx, db, order))
 	for i, want := range []error{offline, busy, nil, nil} {
 		if i == 2 {
 			_, err := (Stock{}).Adjust(ctx, db, 1, 2)
 			must(err)
 		}
 		if i == 3 {
-			must(Sheets.Submit(ctx, sqlite.Wrap(db), order))
-			_, err := db.ExecContext(ctx, "DELETE FROM placements WHERE product_id=1; DELETE FROM products WHERE id=1")
+			must(Sheets.Submit(ctx, db, order))
+			_, err := db.Exec(ctx, "DELETE FROM placements WHERE product_id=1; DELETE FROM products WHERE id=1")
 			must(err)
 		}
-		_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue='inventory.sheets'")
+		_, err := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue='inventory.sheets'")
 		must(err)
 		ok, err := poll(ctx)
 		if !ok || !errors.Is(err, want) {
@@ -136,29 +135,29 @@ func TestResolveReference(t *testing.T) {
 	db := shop.DB
 	type ref = job.Reference[inventory.Product, int64]
 	const q sqlitejob.Queue[ref] = "verify"
-	_, err := db.ExecContext(ctx, "CREATE TABLE audit(id INTEGER)")
+	_, err := db.Exec(ctx, "CREATE TABLE audit(id INTEGER)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	temp := errors.New("lookup unavailable")
 	var calls []string
-	r := sqlitejob.Runner[ref]{Queue: q, Resume: &sqlitejob.ResumePolicy[ref]{}, Resolve: func(ctx context.Context, tx *sqlite.Tx, v *ref) error {
+	r := sqlitejob.Runner[ref]{Queue: q, Resume: &sqlitejob.ResumePolicy[ref]{}, Resolve: func(ctx context.Context, tx record.Tx, v *ref) error {
 		if !errtree.Exact(job.Pause(ctx), job.ErrInvalidStep) {
 			t.Fatal("resolver owns continuation")
 		}
 		calls = append(calls, "resolve")
-		if _, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES(1)"); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO audit VALUES(1)"); err != nil {
 			return err
 		}
 		if len(calls) == 1 {
 			return temp
 		}
 		return v.Resolve(func(id int64) (inventory.Product, error) { return inventory.Products.Find(ctx, tx, id) })
-	}, AroundPerform: func(ctx context.Context, tx *sqlite.Tx, v *ref, next job.Next) error {
+	}, AroundPerform: func(ctx context.Context, tx record.Tx, v *ref, next job.Next) error {
 		calls = append(calls, fmt.Sprint("before ", v.Record.InventoryCount))
 		return next(ctx)
 	}, Rules: []sqlitejob.Rule[ref]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) },
-		Handle: func(_ context.Context, _ *sqlite.Tx, v *ref, s job.Stop) error {
+		Handle: func(_ context.Context, _ record.Tx, v *ref, s job.Stop) error {
 			key, ok := v.Key()
 			if !ok || key != 404 || v.Record != nil || !errors.Is(s.Cause, sql.ErrNoRows) || !errors.Is(s.Cause, job.ErrDeserialization) {
 				t.Fatal(key, s)
@@ -166,7 +165,7 @@ func TestResolveReference(t *testing.T) {
 			calls = append(calls, "missing")
 			return nil
 		}}}}
-	poll, registerErr := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v ref) error {
+	poll, registerErr := r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v ref) error {
 		calls = append(calls, fmt.Sprint("print ", v.Record.InventoryCount))
 		return nil
 	}).Poll(db)
@@ -175,7 +174,7 @@ func TestResolveReference(t *testing.T) {
 	}
 	value := job.Ref[inventory.Product](int64(1))
 	value.Record = &inventory.Product{InventoryCount: 999}
-	if err := q.Submit(ctx, sqlite.Wrap(db), value); err != nil {
+	if err := q.Submit(ctx, db, value); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := poll(ctx); !ok || !errors.Is(err, temp) || !errors.Is(err, job.ErrDeserialization) {
@@ -184,10 +183,10 @@ func TestResolveReference(t *testing.T) {
 	if _, err := (Stock{}).Adjust(ctx, db, 1, 10); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
+	if _, err := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Submit(ctx, sqlite.Wrap(db), job.Ref[inventory.Product](int64(404))); err != nil {
+	if err := q.Submit(ctx, db, job.Ref[inventory.Product](int64(404))); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []bool{true, true, false} {
@@ -196,7 +195,7 @@ func TestResolveReference(t *testing.T) {
 		}
 	}
 	var n int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM audit").Scan(&n); err != nil || n != 1 {
+	if err := record.ScanRow(ctx, db, "SELECT count(*) FROM audit", nil, &n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	if !slices.Equal(calls, []string{"resolve", "resolve", "before 14", "print 14", "resolve", "missing"}) {

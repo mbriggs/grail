@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable
 
 import (
@@ -17,7 +15,7 @@ func postgresRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testdb.RollbackContext(ctx, t, tx)
-	retentionPages(t, Postgres{DB: pg.Wrap(pool)}, func() {
+	retentionPages(t, Log{DB: pg.Wrap(pool)}, func() {
 		_, err := tx.Exec(ctx, `SELECT position FROM grail_cable.messages WHERE (topic::int & (1 << (position::int-1))) <> 0 FOR UPDATE`)
 		if err != nil {
 			t.Fatal(err)

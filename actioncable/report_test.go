@@ -194,15 +194,19 @@ func testCanceledStream(t *testing.T) {
 
 func testRemoteReport(t *testing.T) {
 	log := sqliteLog(t)
-	s := &actioncable.Server{Connect: func(req *http.Request) (actioncable.Connection, error) {
-		sub, err := (cable.Stream{Source: log, PollInterval: time.Millisecond}).Subscribe(req.Context(), "commands")
-		return actioncable.Connection{Remote: sub}, err
+	const id actioncable.RemoteID = "commands"
+	command, err := id.DisconnectCommand(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &actioncable.Server{Listener: &cable.Listener{Source: log, PollInterval: time.Millisecond}, Connect: func(req *http.Request) (actioncable.Connection, error) {
+		return actioncable.Connection{Remote: id}, nil
 	}}
 	var r socketReports
 	r.observe(s)
 	c := open(t, s)
 	c.expect("welcome", "")
-	if _, err := log.Broadcast(c.ctx, "commands", []byte(`{"reconnect":"private socket detail"}`)); err != nil {
+	if _, err := log.Broadcast(c.ctx, command.Topic, []byte(`{"reconnect":"private socket detail"}`)); err != nil {
 		t.Fatal(err)
 	}
 	c.expect("disconnect", "")

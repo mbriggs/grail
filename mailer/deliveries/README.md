@@ -1,8 +1,8 @@
 # Local deliveries
 
-Use `Capture` or `CaptureSQLite` inside the job transaction. A rollback
+Pass the job handler’s `record.Tx` to `Capture` on either database. A rollback
 discards the message. A retry with the same job ID keeps the first
-committed copy. These functions never send mail.
+committed copy. Capture never sends mail.
 
 `grail generate install job` includes the capture migrations. With a
 `migrate.Runner`, supply both `job.Migrations()` and
@@ -10,9 +10,9 @@ committed copy. These functions never send mail.
 `deliveries.SQLiteMigrations()` for SQLite. Keep the original versions
 and migration scope when upgrading.
 
-`All` and `AllSQLite` return messages in job order, including attachments,
+`All` returns messages in job order, including attachments,
 additional headers and Bcc recipients. Keep them private. The terminal
-listing from `WriteMailbox` or `WriteMailboxSQLite` omits these fields.
+listing from `WriteMailbox` omits these fields.
 
 For an existing application, run `grail generate install job` and apply
 the migrations before starting the new workers. Old captures have empty

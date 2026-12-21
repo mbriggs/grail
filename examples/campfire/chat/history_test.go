@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -30,15 +31,15 @@ func TestPermalinkPlan(t *testing.T) {
 
 // Interleave a write or inspect the plan for a particular read.
 type readProbe struct {
-	sqlite.DB
+	record.DB
 	observe func(string, ...any)
 	reads   int
 }
 
-func (d *readProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+func (d *readProbe) Query(ctx context.Context, q string, args ...any) (record.Rows, error) {
 	d.reads++
 	d.observe(q, args...)
-	return d.DB.QueryContext(ctx, q, args...)
+	return d.DB.Query(ctx, q, args...)
 }
 
 func deleteMessageBefore(t *testing.T, db *sql.DB, match string) *readProbe {
@@ -64,8 +65,9 @@ func beforeSecondRead(write func()) *readProbe {
 func TestPermalinkSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','1',1);
@@ -74,14 +76,14 @@ func TestPermalinkSnapshot(t *testing.T) {
 	}
 	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
 	probe := deleteMessageBefore(t, db, "FROM boosts b")
-	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
+	posts, err := sqlite.Snapshot(ctx, records, func(reader record.DB) ([]Post, error) {
 		probe.DB = reader
-		return h.page(ctx, sqlite.Wrap(probe))
+		return h.page(ctx, probe)
 	})
 	if err != nil || probe.reads != 2 || len(posts) != 1 || len(posts[0].Boosts) != 2 || posts[0].Boosts[0].Body.Text != "Hi" {
 		t.Fatalf("%d reads, posts %v: %v", probe.reads, posts, err)
 	}
-	if posts, err := h.Page(ctx, db); err != nil || len(posts) != 0 {
+	if posts, err := h.Page(ctx, records); err != nil || len(posts) != 0 {
 		t.Fatal("stale after commit", posts, err)
 	}
 }
@@ -128,20 +130,21 @@ func countAndRead(ctx context.Context, db record.DB, h History) (countedPage, er
 func TestBotHistorySnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
 	if _, err := db.ExecContext(ctx, "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','1',1)"); err != nil {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 1, Room: 1}
 	probe := deleteMessageBefore(t, db, "FROM messages m")
-	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (countedPage, error) {
+	page, err := sqlite.Snapshot(ctx, records, func(reader record.DB) (countedPage, error) {
 		probe.DB = reader
-		return countAndRead(ctx, sqlite.Wrap(probe), h)
+		return countAndRead(ctx, probe, h)
 	})
 	if err != nil || probe.reads != 2 || page.Total != 1 || len(page.Posts) != 1 || page.Posts[0].Body.Text != "hello" {
 		t.Fatalf("%d reads, page %v: %v", probe.reads, page, err)
 	}
-	if fresh, err := countAndRead(ctx, sqlite.Wrap(db), h); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
+	if fresh, err := countAndRead(ctx, records, h); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
 		t.Fatal("stale after commit", fresh, err)
 	}
 }
@@ -258,7 +261,7 @@ func TestHistoryAccess(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
-	viewer, err := accounts.CurrentViewer(ctx, db, token)
+	viewer, err := accounts.CurrentViewer(ctx, records, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +270,7 @@ func TestHistoryAccess(t *testing.T) {
  UPDATE users SET role='administrator' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.SetBan(ctx, db, 2, viewer.UserID, true); err != nil {
+	if err := accounts.SetBan(ctx, events.Store{DB: records}, 2, viewer.UserID, true); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := Member(ctx, records, viewer.UserID, 1); err != nil || ok {
@@ -289,7 +292,7 @@ func TestHistoryAccess(t *testing.T) {
 	}
 	for _, h := range []History{{}, {Around: []int64{1}}, {Before: 2}, {After: 1}, {After: 2}} {
 		h.Viewer, h.Room = viewer.UserID, 1
-		if posts, err := h.Page(ctx, db); !errors.Is(err, sql.ErrNoRows) || len(posts) != 0 {
+		if posts, err := h.Page(ctx, records); !errors.Is(err, sql.ErrNoRows) || len(posts) != 0 {
 			t.Errorf("history %+v returned %d posts, %v", h, len(posts), err)
 		}
 	}
@@ -314,16 +317,17 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 		}
 	}
 	probe := beforeSecondRead(publish)
-	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
+	page, err := sqlite.Snapshot(ctx, sqlite.Wrap(db), func(reader record.DB) (Timeline, error) {
 		probe.DB = reader
-		return h.timeline(ctx, sqlite.Wrap(probe))
+		return h.timeline(ctx, probe)
 	})
 	if err != nil || page.Name != "Before" || len(page.Posts) != 0 || probe.reads != 2 {
 		t.Fatalf("room %q showed %d posts in %d reads: %v", page.Name, len(page.Posts), probe.reads, err)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
+	poolRecords := sqlite.Wrap(pool)
 	h.Around = []int64{99}
-	page, err = h.Timeline(ctx, pool)
+	page, err = h.Timeline(ctx, poolRecords)
 	// BEGIN, header, missing anchor, latest page, boosts, COMMIT.
 	if n := calls(); err != nil || n != 6+snapshotPragmas || page.Name != "After" || len(page.Posts) != 1 || page.Posts[0].Body.Text != "new post" {
 		t.Fatalf("after publish: %d calls, %+v, %v", n, page, err)
@@ -331,7 +335,7 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	page, err = h.Timeline(ctx, pool)
+	page, err = h.Timeline(ctx, poolRecords)
 	if n := calls(); !errors.Is(err, sql.ErrNoRows) || n != 3+snapshotPragmas || page.Name != "" || len(page.Posts) != 0 {
 		t.Fatalf("after removal: %d calls, %+v, %v", n, page, err)
 	}

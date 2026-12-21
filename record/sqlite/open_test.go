@@ -16,13 +16,13 @@ import (
 )
 
 func TestWALPool(t *testing.T) {
-	t.Run("automatic", func(t *testing.T) { checkPool(t, OpenPool, "1000") })
-	t.Run("background", func(t *testing.T) { checkPool(t, OpenWithBackgroundCheckpoints, "0") })
+	t.Run("automatic", func(t *testing.T) { checkPool(t, "1000") })
+	t.Run("background", func(t *testing.T) { checkPool(t, "0", BackgroundCheckpoints) })
 }
 
-func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error), auto string) {
+func checkPool(t *testing.T, auto string, options ...Option) {
 	path := filepath.Join(t.TempDir(), "shop ?#&%.sqlite3")
-	if db, err := open(t.Context(), path); err == nil {
+	if db, err := OpenPool(t.Context(), path, options...); err == nil {
 		testcases.Close(t, db)
 		t.Fatal("opened a missing database")
 	}
@@ -33,7 +33,7 @@ func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error)
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	db, err := open(ctx, path)
+	db, err := OpenPool(ctx, path, options...)
 	cancel()
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestPassiveCheckpoint(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		start := func() *sql.DB {
-			db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+			db, err := OpenPool(t.Context(), path, BackgroundCheckpoints)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,20 +145,21 @@ func TestCheckpointShutdown(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer testcases.Close(t, db)
-		c := &walConnector{maintenance: db, stop: make(chan struct{}), done: make(chan struct{})}
+		ctx, cancel := context.WithCancel(t.Context())
+		c := &walConnector{maintenance: db, cancel: cancel, done: make(chan struct{})}
 		entered, release := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(c.done)
-			checkpointLoop(c.stop, func() error {
+			checkpointLoop(ctx.Done(), func() error {
 				close(entered)
 				<-release
-				return c.checkpoint()
+				return c.checkpoint(ctx)
 			})
 		}()
 		<-entered
 		closed := make(chan error, 1)
 		go func() { closed <- c.Close() }()
-		<-c.stop
+		<-ctx.Done()
 		synctest.Wait()
 		// The worker must retain its connection until the active tick finishes.
 		early := len(closed) != 0
@@ -215,7 +216,7 @@ func TestCheckpointBackoff(t *testing.T) {
 func TestCheckpointProcess(t *testing.T) {
 	const key = "GRAIL_WAL_TEST_CHILD"
 	if path := os.Getenv(key); path != "" {
-		db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+		db, err := OpenPool(t.Context(), path, BackgroundCheckpoints)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +229,7 @@ func TestCheckpointProcess(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := OpenWithBackgroundCheckpoints(t.Context(), path)
+	db, err := OpenPool(t.Context(), path, BackgroundCheckpoints)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,4 +311,45 @@ func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
 		t.Fatal(err, time.Since(start))
 	}
+}
+
+// Hold the only connection so a checkpoint blocks inside QueryRowContext.
+// Close must interrupt the worker before its separate final checkpoint.
+func TestCheckpointCancelBlockedQuery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		db, err := OpenPool(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := db.Conn(t.Context())
+		if err != nil {
+			testcases.Close(t, db)
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		c := &walConnector{maintenance: db, cancel: cancel, done: make(chan struct{})}
+		go c.run(ctx)
+		synctest.Wait()
+		time.Sleep(250 * time.Millisecond)
+		synctest.Wait()
+		if db.Stats().WaitCount != 1 {
+			t.Errorf("expected one blocked checkpoint, got %+v", db.Stats())
+		}
+		closed := make(chan error, 1)
+		go func() { closed <- c.Close() }()
+		synctest.Wait()
+		select {
+		case <-c.done:
+		default:
+			t.Error("worker still waiting for maintenance connection after cancellation")
+		}
+		testcases.Close(t, lease)
+		if err := <-closed; err != nil {
+			t.Fatalf("final checkpoint: %v", err)
+		}
+	})
 }

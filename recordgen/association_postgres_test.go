@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package recordgen_test
 
 import (
@@ -10,7 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/recordgen"
-	"github.com/mbriggs/grail/schema"
+	schemapg "github.com/mbriggs/grail/schema/pg"
 )
 
 func TestAssociations(t *testing.T) {
@@ -100,7 +98,7 @@ func TestAssociations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
+	tables, err := schemapg.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
 	}

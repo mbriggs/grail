@@ -7,13 +7,14 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestUpgradePage(t *testing.T) {
 	t.Setenv("APP_VERSION", "release")
 	t.Setenv("GIT_REVISION", "abc123")
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func TestUpgradePage(t *testing.T) {
 
 func TestUpgradePreview(t *testing.T) {
 	db, _, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ const edgePhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleW
 
 func TestInstallHelp(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestInstallHelp(t *testing.T) {
 func TestNotificationHelp(t *testing.T) {
 	configurePush(t)
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -71,13 +71,20 @@ func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts job.
 	return enqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
 }
 
+func checkDatabase(db record.DB) error {
+	if db == nil {
+		return record.ErrUnmanagedTransaction
+	}
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	return nil
+}
+
 // Only the SQLite adapter can fence a savepoint and observe its outcome.
 func writerTx(tx record.Tx) (*sqlite.Tx, error) {
-	if tx == nil {
-		return nil, record.ErrUnmanagedTransaction
-	}
-	if tx.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
+	if err := checkDatabase(tx); err != nil {
+		return nil, err
 	}
 	native, ok := tx.(*sqlite.Tx)
 	if !ok || native == nil {
@@ -94,14 +101,14 @@ func writerTx(tx record.Tx) (*sqlite.Tx, error) {
 type Runner[T any] struct {
 	// Resolve loads current records after decoding on every attempt, before
 	// AroundPerform. Handle supplies nil. HandleTx supplies the handler transaction.
-	Resolve func(context.Context, *sqlite.Tx, *T) error
+	Resolve func(context.Context, record.Tx, *T) error
 	// AroundPerform wraps each decoded attempt. Omitting next discards it.
 	AroundPerform Hook[T]
 	// Resume enables job.Step and job.RunCursor. Keep a compatible handler
 	// registered until every saved job has finished, including parked jobs.
 	Resume *ResumePolicy[T]
 	// OnStop runs after any rule handler, on discard or terminal failure.
-	OnStop func(context.Context, *sqlite.Tx, job.Stop) error
+	OnStop func(context.Context, record.Tx, job.Stop) error
 	Queue  Queue[T]
 	// Rules are checked in order. Attempts and Wait apply to unmatched errors.
 	Rules    []Rule[T]

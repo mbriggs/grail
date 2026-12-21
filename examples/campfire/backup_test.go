@@ -39,7 +39,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err := runner.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlite.OpenPool(ctx, source)
+	db, err := sqlite.Open(ctx, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestBackupRecovery(t *testing.T) {
 
 	// A backup must see the committed archive and job without waiting for
 	// the next writer or including its uncommitted deletion.
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.SQLitePool().BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestBackupRecovery(t *testing.T) {
 	if ok, pollErr := poll(ctx); !ok || pollErr != nil {
 		t.Fatal(ok, pollErr)
 	}
-	progress, err := chat.ImportProgress(ctx, sqlite.Wrap(restored), id)
+	progress, err := chat.ImportProgress(ctx, restored, id)
 	if err != nil || progress.Status != "completed" || progress.RoomsImported != 2 {
 		t.Fatal(progress, err)
 	}

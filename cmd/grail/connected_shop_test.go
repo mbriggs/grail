@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 const shopTables = `
@@ -75,6 +76,7 @@ func connectedShop(t *testing.T, lite bool) {
 		tables = strings.ReplaceAll(strings.Replace(shopTables, "citext", "text COLLATE NOCASE", 1), "citext", "text")
 	} else {
 		db := testdb.Postgres(t)
+		runner.Connect = migratepg.Connect
 		runner.URL = db.Config().ConnString()
 		app.env["DATABASE_URL"] = runner.URL
 		views += "CREATE MATERIALIZED VIEW daily_orders AS SELECT * FROM order_summaries;"

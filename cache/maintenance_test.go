@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -12,13 +10,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestMaintenanceBacklog(t *testing.T) {
 	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		exerciseBacklog(t, cache.Postgres{DB: db}, func() {
+		exerciseBacklog(t, cache.Store{DB: pg.Wrap(db)}, func() {
 			_, err := db.Exec(t.Context(), "UPDATE grail_cache.entries SET created_at=now()-interval '2 hours'")
 			check(t, err)
 		})
@@ -26,7 +25,7 @@ func TestMaintenanceBacklog(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
 		store, _ := sqliteStores(t)
 		exerciseBacklog(t, store, func() {
-			_, err := store.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET created_at=0")
+			_, err := store.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET created_at=0")
 			check(t, err)
 		})
 	})
@@ -100,7 +99,7 @@ func TestMaintenanceLockTimeout(t *testing.T) {
 	defer conn.Release()
 	_, err = conn.Exec(ctx, "SET lock_timeout='20ms'")
 	check(t, err)
-	store := cache.Postgres{DB: conn}
+	store := cache.Store{DB: pg.Wrap(conn)}
 	for _, k := range []string{"a", "b"} {
 		check(t, store.Set(ctx, k, nil, 0))
 	}

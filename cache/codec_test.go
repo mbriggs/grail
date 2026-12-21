@@ -12,7 +12,7 @@ import (
 func TestCompressionThreshold(t *testing.T) {
 	t.Parallel()
 	type html string
-	v := Typed(SQLite{}, Text[html]{})
+	v := Typed(Store{}, Text[html]{})
 	for _, n := range []int{0, 100, 1023, 1024, 2048} {
 		input := html(strings.Repeat("x", n))
 		data, err := v.encode(input)
@@ -60,7 +60,7 @@ func TestCompressionThreshold(t *testing.T) {
 
 func TestDamagedValues(t *testing.T) {
 	t.Parallel()
-	v := Typed(SQLite{}, Text[string]{})
+	v := Typed(Store{}, Text[string]{})
 	for _, n := range []int{100, 2048} {
 		data, err := v.encode(strings.Repeat("z", n))
 		if err != nil {
@@ -85,7 +85,7 @@ func TestDamagedValues(t *testing.T) {
 }
 
 func FuzzDecode(f *testing.F) {
-	base := Typed(SQLite{}, Text[string]{})
+	base := Typed(Store{}, Text[string]{})
 	v, err := base.WithFormats(127, Format[string]{ID: 0, Codec: Text[string]{}})
 	if err != nil {
 		f.Fatal(err)
@@ -145,7 +145,7 @@ func FuzzEncryptedValues(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	v := Typed(SQLite{Namespace: "n"}, Bytes{}).Encrypted(k).WithVersion("r")
+	v := Typed(Store{Namespace: "n"}, Bytes{}).Encrypted(k).WithVersion("r")
 	v.MaxBytes = 4096
 	sealed, err := v.encodeEntry("k", bytes.Repeat([]byte{255}, 4096))
 	if err != nil {
@@ -171,8 +171,8 @@ func FuzzEncryptedValues(f *testing.F) {
 // using Grail's original GC1 layout.
 func TestOriginalFrames(t *testing.T) {
 	t.Parallel()
-	old := Typed(SQLite{}, Text[string]{})
-	v, err := Typed[string](SQLite{}, nil).WithFormats(1, Format[string]{ID: 0, Codec: Text[string]{}})
+	old := Typed(Store{}, Text[string]{})
+	v, err := Typed[string](Store{}, nil).WithFormats(1, Format[string]{ID: 0, Codec: Text[string]{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestOriginalFrames(t *testing.T) {
 
 func TestFormatDispatch(t *testing.T) {
 	t.Parallel()
-	base := Typed(SQLite{}, Text[string]{})
+	base := Typed(Store{}, Text[string]{})
 	for _, ids := range [][]uint8{{128}, {0, 128}, {0, 0}, {0, 1, 1}} {
 		var readers []Format[string]
 		for _, id := range ids[1:] {

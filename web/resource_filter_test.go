@@ -162,7 +162,7 @@ func TestNamedMemberMiddleware(t *testing.T) {
 			}
 		}
 	}
-	actions := BindActions(productActions{}, Methods[*productActions]{Show: withPathID("room", (*productActions).read)}, wrap("outer"), wrap("inner"))
+	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithPathID("room", (*productActions).read)}, wrap("outer"), wrap("inner"))
 	for _, tc := range []struct {
 		room   string
 		status int

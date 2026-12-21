@@ -2,7 +2,6 @@ package jobrun
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 )
@@ -19,34 +18,25 @@ func Maintenance(ctx context.Context) MaintenanceObserver {
 	return o
 }
 
-// PruneProcesses removes one page of stale registrations. Claims are fenced
-// separately by their own tokens and deadlines.
-func PruneProcesses[T interface{ RowsAffected() int64 }](ctx context.Context, exec func(context.Context, string, ...any) (T, error), size int) (int64, error) {
-	if size <= 0 {
-		return 0, errors.New("job: expected a positive prune size")
-	}
-	tag, err := exec(ctx, `DELETE FROM grail_jobs.processes WHERE id IN (
+type pruneExec func(context.Context, string, ...any) (int64, error)
+
+// PruneProcesses removes one page of stale registrations without changing leases.
+func PruneProcesses(ctx context.Context, exec pruneExec, size int) (int64, error) {
+	return prune(ctx, exec, `DELETE FROM grail_jobs.processes WHERE id IN (
  SELECT id FROM grail_jobs.processes WHERE expires_at<=statement_timestamp()
  ORDER BY expires_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
-	n := tag.RowsAffected()
-	if notify := Maintenance(ctx).Pruned; notify != nil {
-		notify(ctx, n, err)
-	}
-	return n, err
 }
 
-// SQLitePruneProcesses removes at most size expired registrations.
-// It never changes a job's token or lease.
-func SQLitePruneProcesses(ctx context.Context, db *sql.DB, size int) (int64, error) {
+func SQLitePruneProcesses(ctx context.Context, exec pruneExec, size int) (int64, error) {
+	return prune(ctx, exec, `DELETE FROM grail_jobs_processes WHERE id IN (
+ SELECT id FROM grail_jobs_processes WHERE expires_at<=`+SQLiteNow+` ORDER BY expires_at,id LIMIT ?)`, size)
+}
+
+func prune(ctx context.Context, exec pruneExec, query string, size int) (int64, error) {
 	if size <= 0 {
 		return 0, errors.New("job: expected a positive prune size")
 	}
-	result, err := db.ExecContext(ctx, `DELETE FROM grail_jobs_processes WHERE id IN (
- SELECT id FROM grail_jobs_processes WHERE expires_at<=`+SQLiteNow+` ORDER BY expires_at,id LIMIT ?)`, size)
-	var n int64
-	if err == nil {
-		n, err = result.RowsAffected()
-	}
+	n, err := exec(ctx, query, size)
 	if notify := Maintenance(ctx).Pruned; notify != nil {
 		notify(ctx, n, err)
 	}

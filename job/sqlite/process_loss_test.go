@@ -22,7 +22,7 @@ type printer struct {
 	processes                  func() ([]jobadmin.ProcessStatus, error)
 	prune                      func() (int64, error)
 	expireProcess, expireClaim func() error
-	stats                      func() (jobadmin.Stats, error)
+	stats                      func() (job.Stats, error)
 }
 
 func newPrinter(t *testing.T, engine string) (context.Context, printer) {
@@ -39,16 +39,16 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 		}
 		mustOK(t, other.PingContext(ctx))
 		return ctx, printer{
-			run: func(ctx context.Context, p job.Process) error { return s.RunSQLite(ctx, db, p) },
+			run: func(ctx context.Context, p job.Process) error { return s.Run(ctx, sqlite.Wrap(db), p) },
 			poll: func(ctx context.Context, h labelHandler) (bool, error) {
-				poll, err := q.Handle(h).Poll(db)
+				poll, err := q.Handle(h).Poll(sqlite.Wrap(db))
 				if err != nil {
 					return false, err
 				}
 				return poll(ctx)
 			},
-			processes: func() ([]jobadmin.ProcessStatus, error) { return jobadmin.SQLiteProcesses(ctx, other) },
-			prune:     func() (int64, error) { return jobadmin.SQLitePruneProcesses(ctx, other, 1) },
+			processes: func() ([]jobadmin.ProcessStatus, error) { return jobadmin.Processes(ctx, sqlite.Wrap(other)) },
+			prune:     func() (int64, error) { return jobadmin.PruneProcesses(ctx, sqlite.Wrap(other), 1) },
 			expireProcess: func() error {
 				_, err := other.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0")
 				return err
@@ -57,7 +57,7 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 				_, err := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE token IS NOT NULL")
 				return err
 			},
-			stats: func() (jobadmin.Stats, error) { return q.Stats(ctx, other) },
+			stats: func() (job.Stats, error) { return q.Stats(ctx, sqlite.Wrap(other)) },
 		}
 	}
 	return postgresPrinter(t, ctx, s, opts)
@@ -69,7 +69,7 @@ func TestPruneDuringClaim(t *testing.T) {
 			t.Run(mode, func(t *testing.T) {
 				t.Parallel()
 				ctx, p := newPrinter(t, engine)
-				checkStats := func(want jobadmin.Stats) {
+				checkStats := func(want job.Stats) {
 					t.Helper()
 					got, err := p.stats()
 					mustOK(t, err)
@@ -130,7 +130,7 @@ func TestPruneDuringClaim(t *testing.T) {
 				case <-ctx.Done():
 					t.Fatal(ctx.Err())
 				}
-				checkStats(jobadmin.Stats{Claimed: 1, Blocked: 2})
+				checkStats(job.Stats{Claimed: 1, Blocked: 2})
 				mustOK(t, p.expireProcess())
 				rows, err := p.processes()
 				if err != nil || len(rows) != 1 || !rows[0].Expired || rows[0].Name != "printer" {
@@ -142,7 +142,7 @@ func TestPruneDuringClaim(t *testing.T) {
 				if rows, err := p.processes(); err != nil || len(rows) != 0 {
 					t.Fatal(rows, err)
 				}
-				checkStats(jobadmin.Stats{Claimed: 1, Blocked: 2})
+				checkStats(job.Stats{Claimed: 1, Blocked: 2})
 				if worked, err := p.poll(ctx, func(context.Context, int64, int) error { return errors.New("early admission") }); worked || err != nil {
 					t.Fatal(worked, err)
 				}
@@ -161,12 +161,12 @@ func TestPruneDuringClaim(t *testing.T) {
 				next := 2
 				if mode == "transferred" {
 					mustOK(t, p.expireClaim())
-					checkStats(jobadmin.Stats{Expired: 1, Blocked: 2})
+					checkStats(job.Stats{Expired: 1, Blocked: 2})
 					// The first waiter takes the slot. On its completion the
 					// displaced owner competes by its original ID.
 					consume(2)
 					next = 1
-					checkStats(jobadmin.Stats{Ready: 1, Blocked: 1})
+					checkStats(job.Stats{Ready: 1, Blocked: 1})
 				}
 				close(release)
 				select {
@@ -178,11 +178,11 @@ func TestPruneDuringClaim(t *testing.T) {
 				if mode == "transferred" && !errors.Is(result, job.ErrClaimLost) || mode == "live" && result != nil {
 					t.Fatal("late acknowledgement", result)
 				}
-				checkStats(jobadmin.Stats{Ready: 1, Blocked: 1})
+				checkStats(job.Stats{Ready: 1, Blocked: 1})
 				consume(next)
-				checkStats(jobadmin.Stats{Ready: 1})
+				checkStats(job.Stats{Ready: 1})
 				consume(3)
-				checkStats(jobadmin.Stats{})
+				checkStats(job.Stats{})
 			})
 		}
 	}

@@ -9,7 +9,7 @@ import (
 	text "text/template"
 	"time"
 
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/view"
 )
@@ -20,13 +20,13 @@ type genericLabel[T any] struct{ Value T }
 func (sharedHelper) Fail() (string, error) { return "", errors.New("no fragment") }
 
 type countedStore struct {
-	*cache.Memory[template.HTML]
+	*memory.Store[template.HTML]
 	writes int
 }
 
 func (s *countedStore) Set(key string, body template.HTML, ttl time.Duration) bool {
 	s.writes++
-	return s.Memory.Set(key, body, ttl)
+	return s.Store.Set(key, body, ttl)
 }
 
 var label = view.Fragment[sharedHelper, string]{Entry: "items/show.html.grail", Revision: "label/v1"}
@@ -48,7 +48,7 @@ func TestFragmentDataTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	store := &countedStore{Store: memory.New[template.HTML](4096)}
 	for range 2 {
 		if got, err := a.Cached(set.Snapshot(), store, "1", template.New("html")); err != nil || got != "html" {
 			t.Fatal(got, err)
@@ -68,7 +68,7 @@ func TestFragmentReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	store := &countedStore{Store: memory.New[template.HTML](4096)}
 	check := func(s *view.Snapshot, f view.Fragment[sharedHelper, string], want template.HTML, writes int) {
 		t.Helper()
 		got, cachedErr := f.Cached(s, store, "key", "<&")
@@ -134,7 +134,7 @@ func TestFragmentBoundary(t *testing.T) {
 		}
 	}
 	// Eviction or an oversized entry cannot alter the response.
-	store := cache.NewMemory[template.HTML](1)
+	store := memory.New[template.HTML](1)
 	for range 2 {
 		if got, err := label.Cached(set.Snapshot(), store, "key", "x"); err != nil || got != "<b>x</b>" {
 			t.Fatal(got, err)
@@ -163,7 +163,7 @@ base = digest(nil)
 puts ARGV.map { |file| digest(file) == base ? "hit" : "miss" }.join(" ")
 `
 	args := []string{"-e", ruby}
-	store := &countedStore{Memory: cache.NewMemory[template.HTML](8192)}
+	store := &countedStore{Store: memory.New[template.HTML](8192)}
 	var want strings.Builder
 	for _, name := range []string{"", "items/show", "items/_row", "items/_text", "items/unrelated"} {
 		files := labelFiles()
@@ -238,7 +238,7 @@ func TestFragmentViewerIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, firstOwner := range []bool{true, false} {
-		store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+		store := &countedStore{Store: memory.New[template.HTML](4096)}
 		for _, owner := range []bool{firstOwner, !firstOwner, firstOwner} {
 			render := func(s *countedStore) template.HTML {
 				v := &viewer{snapshot: set.Snapshot(), Owner: owner, Name: "member", Token: "member", store: s}
@@ -286,7 +286,7 @@ func TestMissingRenderInputs(t *testing.T) {
 	})
 	t.Run("dynamic", func(t *testing.T) {
 		var out strings.Builder
-		if err := snapshot.Execute(&out, string(label.Entry), sharedHelper{}, "secret"); err == nil || out.Len() != 0 {
+		if err := view.ExecuteHTML(snapshot, &out, label.Entry, sharedHelper{}, "secret", true); err == nil || out.Len() != 0 {
 			t.Fatal(out.String(), err)
 		}
 	})
@@ -315,7 +315,7 @@ func TestFragmentCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := set.Snapshot()
-	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
+	store := &countedStore{Store: memory.New[template.HTML](4096)}
 	key := func(item string) string {
 		if strings.HasPrefix(item, "private") {
 			return ""

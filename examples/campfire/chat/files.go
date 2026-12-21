@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/storage/media"
 )
@@ -71,7 +70,7 @@ func (d Draft) describeAttachment(name string) (MessageFile, error) {
 	return file, nil
 }
 
-func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFile) error {
+func (d Draft) store(ctx context.Context, tx record.Tx, id int64, f *MessageFile) error {
 	fileID, err := writeFile(ctx, tx, id, f.Filename, f.ByteSize, f.Preview, f.MediaType, f.PreviewWidth, f.PreviewHeight)
 	if err != nil {
 		return err
@@ -85,7 +84,7 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFil
 	return storeParts(ctx, tx, id, d.File, d.File.Size, writeFilePart)
 }
 
-func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert func(context.Context, record.DB, int64, int64, []byte) error) error {
+func storeParts(ctx context.Context, tx record.Tx, id int64, src io.ReaderAt, size int64, insert func(context.Context, record.DB, int64, int64, []byte) error) error {
 	buf := make([]byte, min(size, partSize))
 	for off := int64(0); off < size; {
 		part := buf[:min(size-off, partSize)]
@@ -186,7 +185,7 @@ func (p *parts) ReadAt(dst []byte, off int64) (int, error) {
 }
 
 // Replacing the file leaves any caption and its indexed references intact.
-func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *MessageFile) error {
+func (d Draft) replaceFile(ctx context.Context, tx record.Tx, p *Post, file *MessageFile) error {
 	if d.Detach {
 		if d.File != nil {
 			return ErrBody

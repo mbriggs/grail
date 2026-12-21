@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -15,6 +16,7 @@ import (
 func TestMessageCreation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	exec := func(query string) {
 		t.Helper()
@@ -24,15 +26,15 @@ func TestMessageCreation(t *testing.T) {
 	}
 	exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'device','key','auth','agent',1,1)`)
-	post := func(handle sqlite.DB) error {
+	post := func(handle record.DB) error {
 		d := Draft{Body: "<p>Fish &amp; chips 🌍</p>", File: upload("menu.txt", []byte("today"))}
-		_, err := d.Publish(ctx, handle, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil })
+		_, err := d.Publish(ctx, events.Store{DB: handle}, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil })
 		return err
 	}
-	check := func(handle sqlite.DB, n int) {
+	check := func(handle record.DB, n int) {
 		t.Helper()
 		var got [8]int
-		err := record.ScanRow(ctx, sqlite.Wrap(handle), `SELECT
+		err := record.ScanRow(ctx, handle, `SELECT
  (SELECT count(*) FROM messages),
  (SELECT count(*) FROM message_files),
  (SELECT count(*) FROM message_file_parts),
@@ -47,14 +49,14 @@ func TestMessageCreation(t *testing.T) {
 		}
 	}
 	exec("ALTER TABLE message_search_index RENAME TO offline")
-	if err := post(db); err == nil || !strings.Contains(err.Error(), "message_search_index") {
+	if err := post(records); err == nil || !strings.Contains(err.Error(), "message_search_index") {
 		t.Fatal("missing index", err)
 	}
 	exec("ALTER TABLE offline RENAME TO message_search_index")
-	check(db, 0)
+	check(records, 0)
 	exec("CREATE TRIGGER reject BEFORE UPDATE OF unread_at ON memberships BEGIN SELECT raise(ABORT,'unread offline'); END")
 	// A caller may recover from a failed post and commit other work.
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	if err := records.Transaction(ctx, func(tx record.Tx) error {
 		if err := post(tx); err == nil || !strings.Contains(err.Error(), "unread offline") {
 			t.Fatal("unread update", err)
 		}
@@ -64,19 +66,19 @@ func TestMessageCreation(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec("DROP TRIGGER reject")
-	check(db, 0)
+	check(records, 0)
 	// The sidebar refresh shares the post transaction. A retry must
 	// start without a message, unread timestamp or delivery to duplicate.
 	exec(`CREATE TRIGGER reject_sidebar BEFORE INSERT ON grail_cable_messages
  WHEN NEW.topic='user:2:rooms' BEGIN SELECT raise(ABORT,'sidebar offline'); END`)
-	if err := post(db); err == nil || !strings.Contains(err.Error(), "sidebar offline") {
+	if err := post(records); err == nil || !strings.Contains(err.Error(), "sidebar offline") {
 		t.Fatal("sidebar refresh", err)
 	}
-	check(db, 0)
+	check(records, 0)
 	exec("DROP TRIGGER reject_sidebar")
 	db.SetMaxOpenConns(2)
 	abort := errors.New("outer rollback")
-	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	err := records.Transaction(ctx, func(tx record.Tx) error {
 		if err := post(tx); err != nil {
 			return err
 		}
@@ -89,8 +91,8 @@ func TestMessageCreation(t *testing.T) {
 		if body, err := io.ReadAll(file); err != nil || string(body) != "today" {
 			t.Fatal(string(body), err)
 		}
-		check(db, 0)
-		if _, _, err := ref.Attachment("").File(ctx, sqlite.Wrap(db)); !errors.Is(err, sql.ErrNoRows) {
+		check(records, 0)
+		if _, _, err := ref.Attachment("").File(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal("uncommitted file visible", err)
 		}
 		return abort
@@ -98,9 +100,9 @@ func TestMessageCreation(t *testing.T) {
 	if !errors.Is(err, abort) {
 		t.Fatal(err)
 	}
-	check(db, 0)
-	if err := post(db); err != nil {
+	check(records, 0)
+	if err := post(records); err != nil {
 		t.Fatal(err)
 	}
-	check(db, 1)
+	check(records, 1)
 }

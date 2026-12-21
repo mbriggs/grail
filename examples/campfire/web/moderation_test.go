@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
@@ -22,11 +23,13 @@ import (
 func TestModeration(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	admin, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +75,11 @@ func TestModeration(t *testing.T) {
 	csrf := victim.GetToken("/rooms/1")
 	victim.Post("/users/1/ban", url.Values{"authenticity_token": {csrf}}, 403)
 	victim.Post("/users/1/ban", url.Values{"_method": {"DELETE"}, "authenticity_token": {csrf}}, 403)
-	if setBanErr := accounts.SetBan(ctx, db, 1, 1, true); !errors.Is(setBanErr, accounts.ErrForbidden) {
+	if setBanErr := accounts.SetBan(ctx, store, 1, 1, true); !errors.Is(setBanErr, accounts.ErrForbidden) {
 		t.Fatal("self-ban", setBanErr)
 	}
 	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
-	if setBanErr := accounts.SetBan(ctx, db, 1, 2, true); setBanErr == nil {
+	if setBanErr := accounts.SetBan(ctx, store, 1, 2, true); setBanErr == nil {
 		t.Fatal("accepted failed enqueue")
 	}
 	count("bans", 0)
@@ -114,10 +117,10 @@ func TestModeration(t *testing.T) {
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
-	if reindexMessagesErr := chat.ReindexMessages(ctx, db); reindexMessagesErr != nil {
+	if reindexMessagesErr := chat.ReindexMessages(ctx, records); reindexMessagesErr != nil {
 		t.Fatal(reindexMessagesErr)
 	}
-	poll, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	poll, registerErr := chat.BannedContent(records, web.LoadMessageStreams().Remove)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -145,7 +148,7 @@ func TestModeration(t *testing.T) {
 	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)
 	count("messages WHERE body IN ('keep','after')", 2)
-	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 100)
+	events, err := (cable.Log{DB: records}).Read(ctx, chat.Topic(1), 0, 100)
 	if err != nil || len(events) != 51 {
 		t.Fatal("removal events", len(events), err)
 	}
@@ -154,11 +157,12 @@ func TestModeration(t *testing.T) {
 func TestPeopleVisibility(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := web.Routes(db)
+	handler, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,11 +260,11 @@ func TestAccountMembers(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +318,7 @@ func TestAccountMembers(t *testing.T) {
 	}
 	check := func(restricted, voice bool) {
 		t.Helper()
-		a, accountSettingsErr := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
+		a, accountSettingsErr := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, records)
 		if accountSettingsErr != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
 			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, accountSettingsErr)
 		}
@@ -364,7 +368,7 @@ func TestAccountMembers(t *testing.T) {
 
 func TestAccountSelfRemoval(t *testing.T) {
 	db, token, other := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +402,7 @@ func TestBannedAddress(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO bans(user_id,ip_address) VALUES(2,'203.0.113.1')"); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

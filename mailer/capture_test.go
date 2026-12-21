@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailer_test
 
 import (
@@ -20,6 +18,8 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -27,7 +27,7 @@ func TestCapture(t *testing.T) {
 	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	ctx := t.Context()
 	letter := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Subject: "Tea", Body: "Ready"}
-	capture := func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 42, letter) }
+	capture := func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), 42, letter) }
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestCapture(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := deliveries.All(ctx, db); err != nil || len(got) != 0 {
+	if got, err := deliveries.All(ctx, pg.Wrap(db)); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 	if err := pgx.BeginFunc(ctx, db, capture); err != nil {
@@ -47,11 +47,11 @@ func TestCapture(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		retry := letter
 		retry.Subject = "Changed after commit"
-		return deliveries.Capture(ctx, tx, 42, retry)
+		return deliveries.Capture(ctx, pg.WrapTx(tx), 42, retry)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := deliveries.All(ctx, db); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], letter) {
+	if got, err := deliveries.All(ctx, pg.Wrap(db)); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], letter) {
 		t.Fatal(got, err)
 	}
 }
@@ -59,7 +59,7 @@ func TestCapture(t *testing.T) {
 func TestCaptureUpgrade(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t)
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -76,7 +76,7 @@ func TestCaptureUpgrade(t *testing.T) {
 		{Name: "empty.txt", Type: "text/plain; charset=utf-8", Data: []byte{}},
 	}}
 	capture := func(id int64, msg mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, msg) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), id, msg) })
 	}
 	empty := plain
 	empty.Attachments = []mailer.Attachment{}
@@ -93,7 +93,7 @@ func TestCaptureUpgrade(t *testing.T) {
 		t.Fatal(rollbackErr)
 	}
 	check(r.Migrate(ctx))
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	check(err)
 	if !reflect.DeepEqual(got, []mailer.Message{rich, plain, plain}) {
 		t.Fatalf("unexpected deliveries: %#v", got)
@@ -107,7 +107,7 @@ func TestInlineCapture(t *testing.T) {
 	file := mailer.Attachment{Name: "badge.png", Type: "application/octet-stream", Data: []byte("original")}
 	m := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Body: "Tea", Subject: "Tea", HTML: "<p>Tea</p>", Attachments: []mailer.Attachment{file, image}}
 	capture := func(msg mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 1, msg) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), 1, msg) })
 	}
 	for _, bad := range []mailer.Message{
 		{Attachments: []mailer.Attachment{image}},
@@ -127,7 +127,7 @@ func TestInlineCapture(t *testing.T) {
 	if err := capture(retry); err != nil {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{m}) {
 		t.Fatal(got, err)
 	}
@@ -146,17 +146,17 @@ func TestSingleFormatCapture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, int64(i+1), msg) }); err != nil {
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), int64(i+1), msg) }); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, msg)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
 	var mailbox bytes.Buffer
-	if err := deliveries.WriteMailbox(ctx, db, &mailbox); err != nil {
+	if err := deliveries.WriteMailbox(ctx, pg.Wrap(db), &mailbox); err != nil {
 		t.Fatal(err)
 	}
 	if want := "To: ada@example.org\nSubject: Welcome\n[Tea & cake]\n\nTo: ada@example.org\nSubject: Welcome\n[HTML only]\n\n"; mailbox.String() != want {
@@ -194,7 +194,7 @@ func TestTicketReply(t *testing.T) {
 	var jobID int64
 	fail := errors.New("interrupt after capture")
 	reply := ticketReply()
-	send := func(ctx context.Context, tx pgx.Tx, id, ticket int64) error {
+	send := func(ctx context.Context, tx record.Tx, id, ticket int64) error {
 		if ticket != 74 || (jobID != 0 && jobID != id) {
 			t.Errorf("job %d ticket %d", id, ticket)
 		}
@@ -204,14 +204,14 @@ func TestTicketReply(t *testing.T) {
 		}
 		return fail
 	}
-	poll, pollErr := q.HandleTx(send).Poll(db)
+	poll, pollErr := q.HandleTx(send).Poll(pg.Wrap(db))
 	if pollErr != nil {
 		t.Fatal(pollErr)
 	}
 	if _, err := poll(ctx); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	check(err)
 	if len(got) != 0 {
 		t.Fatal("rolled back capture survived")
@@ -220,7 +220,7 @@ func TestTicketReply(t *testing.T) {
 	fail = nil
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", jobID)
 	check(err)
-	poll2, pollErr := q.HandleTx(send).Poll(db)
+	poll2, pollErr := q.HandleTx(send).Poll(pg.Wrap(db))
 	if pollErr != nil {
 		t.Fatal(pollErr)
 	}
@@ -229,15 +229,15 @@ func TestTicketReply(t *testing.T) {
 	if !worked {
 		t.Fatal("missing retry")
 	}
-	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, jobID, ticketReply()) }))
-	got, err = deliveries.All(ctx, db)
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), jobID, ticketReply()) }))
+	got, err = deliveries.All(ctx, pg.Wrap(db))
 	check(err)
 	if !reflect.DeepEqual(got, []mailer.Message{reply}) {
 		t.Fatal("committed recipient lists changed")
 	}
 	checkRecipients(t, got[0], []string{"owner@example.org", "jo@example.org", "team@example.org", "help@example.org", "archive@example.org"})
 	var out bytes.Buffer
-	check(deliveries.WriteMailbox(ctx, db, &out))
+	check(deliveries.WriteMailbox(ctx, pg.Wrap(db), &out))
 	if out.String() != "To: owner@example.org, jo@example.org\nCc: team@example.org, help@example.org\nSubject: Re: ticket 74\nFixed\n\n" {
 		t.Fatal(out.String())
 	}
@@ -246,9 +246,9 @@ func TestTicketReply(t *testing.T) {
 func TestRecipientMigration(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), id, m) })
 	}
 	single := mailer.Message{To: []mail.Address{{Name: "Reader", Address: "reader@example.org"}}, Bcc: []mail.Address{}}
 	if err := store(1, single); err != nil {
@@ -276,7 +276,7 @@ func TestRecipientMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0].To, single.To) || !reflect.DeepEqual(got[1], blind) {
 		t.Fatal("lost private envelope", err)
 	}
@@ -284,9 +284,9 @@ func TestRecipientMigration(t *testing.T) {
 
 func TestThreadMigration(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
-		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), id, m) })
 	}
 	plain := ticketReply()
 	plain.References = []string{}
@@ -318,7 +318,7 @@ func TestThreadMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || !reflect.DeepEqual(got, []mailer.Message{ticketReply(), reply}) {
 		t.Fatal(err, got)
 	}
@@ -326,10 +326,10 @@ func TestThreadMigration(t *testing.T) {
 
 func TestDeliveryHeaderMigration(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	m := ticketReply()
 	m.Headers = []mailer.Header{}
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 1, m) }); err != nil {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), 1, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 7); err != nil {
@@ -339,13 +339,13 @@ func TestDeliveryHeaderMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Headers = []mailer.Header{{Name: "X-Desk", Value: "support"}}
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), 2, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 7); err == nil || !strings.Contains(err.Error(), "custom headers") {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0], ticketReply()) || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(err, got)
 	}
@@ -353,7 +353,7 @@ func TestDeliveryHeaderMigration(t *testing.T) {
 
 func TestAutoReplyMigration(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	if err := r.To(ctx, 4); err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestAutoReplyMigration(t *testing.T) {
 	}
 	m := ticketReply()
 	m.AutoReply = true
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, pg.WrapTx(tx), 2, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "automatic replies") {
@@ -374,7 +374,7 @@ func TestAutoReplyMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	if err != nil || len(got) != 2 || got[0].AutoReply || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(err, got)
 	}

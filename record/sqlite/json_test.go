@@ -6,22 +6,22 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestJSONArgument(t *testing.T) {
 	db := open(t)
 	ctx := t.Context()
 	keys := []int64{9007199254740993, 2, 2}
-	arg := sqlite.JSON(keys)
+	arg := record.JSON(keys)
 	keys[0] = 3
 	for _, test := range []struct {
 		arg  any
 		want string
 	}{
 		{arg, "[9007199254740993,2,2]"},
-		{sqlite.JSON([]int64(nil)), "[]"},
-		{sqlite.JSON([]string{"a\"b", "🦊"}), `["a\"b","🦊"]`},
+		{record.JSON([]int64(nil)), "[]"},
+		{record.JSON([]string{"a\"b", "🦊"}), `["a\"b","🦊"]`},
 	} {
 		var typ, got string
 		err := db.QueryRowContext(ctx, "SELECT typeof(?1), (SELECT json_group_array(value) FROM json_each(?1))", test.arg).Scan(&typ, &got)
@@ -33,7 +33,7 @@ func TestJSONArgument(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A failed encoding must never turn an exclusion into an empty list.
-	_, err := db.ExecContext(ctx, "DELETE FROM selected WHERE id NOT IN (SELECT value FROM json_each(?))", sqlite.JSON([]string{"\xff"}))
+	_, err := db.ExecContext(ctx, "DELETE FROM selected WHERE id NOT IN (SELECT value FROM json_each(?))", record.JSON([]string{"\xff"}))
 	var encoding *jsontext.SyntacticError
 	if !errors.As(err, &encoding) {
 		t.Fatalf("missing JSON error: %v", err)
@@ -66,7 +66,7 @@ func BenchmarkJSONArgument(b *testing.B) {
 					var arg any
 					var err error
 					if bind {
-						arg = sqlite.JSON(input.ids)
+						arg = record.JSON(input.ids)
 					} else {
 						var data []byte
 						data, err = json.Marshal(input.ids)

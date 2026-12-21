@@ -111,7 +111,7 @@ destruction and encryption trials establish no automatic lifecycle API.
 
 The sibling checkouts were clean. Rails `72fd525d9c01`, Solid Queue
 `b9c646a8486e`, Solid Cache `da70ef4f8f9c` and Solid Cable `bba76c2f4377`
-match [local references](../tools/testlog/references.txt). Ecto
+match [local references](../tools/testlog/discover.go). Ecto
 `fdf5a7cc3aa7` and Ecto SQL `e131b2c3de02` inform the source comparison only.
 Campfire `8a58768a38d3` supplies [application scenarios](../examples/campfire/testdata/inventory.rb).
 A recorded trace only compares the fields it records. Running the Go
@@ -1008,7 +1008,7 @@ review against real applications and the current upstream checkouts.
 | Private record helpers can collide with application declarations | [Confirmed](archive/COVERAGE-HISTORY.md#record-package-declarations). Like Rails’ model generator class collision check, the CLI diagnoses an existing declaration before publishing files. It checks the actual generated names, so a prefix change is unnecessary. |
 | An incompatible lock_version silently disables optimistic locking | [Confirmed](archive/COVERAGE-HISTORY.md#optimistic-locking-diagnostics). Rails’ `locking_test.rb` covers touching a legacy NULL version. Grail requires a non-null counter for equality and increment. Generation warns and preserves the ordinary field, including unrelated enums. Legacy NULL handling remains a porting difference. |
 | Non-catalog NULL casts suppress required values | [Confirmed on a citext domain](archive/COVERAGE-HISTORY.md#typed-null-defaults). Active Record’s PostgreSQL adapter returns nil for unrecognized literals. Grail also needs to decide whether an insert can omit a Go zero value. Match the complete cast and preserve computed expressions. |
-| Schema inspection fails in extended protocol modes | [Inspection](../schema/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. [All five modes](archive/COVERAGE-HISTORY.md#catalog-inspection) returned identical metadata on PostgreSQL. |
+| Schema inspection fails in extended protocol modes | [Inspection](../schema/pg/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. [All five modes](archive/COVERAGE-HISTORY.md#catalog-inspection) returned identical metadata on PostgreSQL. |
 | SQLite may scramble composite keys or retain an inconsistent index predicate | [Reversing unordered scans](archive/COVERAGE-HISTORY.md#catalog-inspection) preserved key order. Injecting inconsistent index metadata did expose a predicate without matching keys. Publish both only after validation. |
 | One invalid batch member aborts the caller’s transaction | [Reproduced SQLSTATE 25P02](../job/batch_test.go). Solid Queue builds job attributes before inserting. Grail encodes a single member before COPY and keeps multi-row COPY streaming. Bulk errors still require rollback. |
 | SQLite assigns a new time per batch row | [Both paths](archive/COVERAGE-HISTORY.md#solid-cable-drain) shared one timestamp across topics, matching Solid Cable’s message model. Keep the single SQL statement. |

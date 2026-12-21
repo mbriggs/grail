@@ -68,7 +68,7 @@ func frameworkSQLPackage(path string) bool {
 		return false
 	}
 	switch name {
-	case "cmd/grail", "internal/testdb", "testdb", "job", "job/sqlite",
+	case "cmd/grail", "internal/testdb", "testdb", "testdb/pg", "job", "job/sqlite",
 		"record", "record/pg", "record/sqlite", "migrate", "schema", "cache", "cable":
 		return true
 	}

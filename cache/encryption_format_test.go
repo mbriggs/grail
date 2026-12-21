@@ -12,7 +12,7 @@ func TestEncryptedEntryFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Typed(SQLite{}, Text[string]{})
+	v := Typed(Store{}, Text[string]{})
 	frame, err := v.encode("example")
 	if err != nil {
 		t.Fatal(err)

@@ -105,7 +105,7 @@ func checkRanges[T any](t *testing.T, typ string, values []pgtype.Range[T]) {
 			t.Fatal(err)
 		}
 		var diff record.Diff[rate]
-		pgdb.Compare(&diff, field, values[i], values[j])
+		record.Compare(&diff, field, values[i], values[j], pgdb.Equal)
 		if diff.Any() != changed {
 			t.Fatalf("%v vs %v: PostgreSQL changed %t", values[i], values[j], changed)
 		}
@@ -149,7 +149,7 @@ func TestDecimalMultirangeChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		var diff record.Diff[rate]
-		pgdb.Compare(&diff, field, original, proposed)
+		record.Compare(&diff, field, original, proposed, pgdb.Equal)
 		if diff.Any() != changed {
 			t.Fatalf("%s: PostgreSQL changed %t", input, changed)
 		}

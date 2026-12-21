@@ -6,8 +6,6 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
-
-	engine "github.com/mbriggs/grail/record/internal/core"
 )
 
 // WithBatchSchema attaches immutable cursor metadata supplied by recordgen.
@@ -18,7 +16,7 @@ func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts BatchOptions
 	if db != nil && db.Dialect() != q.dialect {
 		return ErrDialectMismatch
 	}
-	return engine.Run(ctx, q.query, q.dialect, q.batches, opts, func(page arel.Select[*T], cursor []arel.Term[*T]) ([]T, []any, error) {
+	return walkBatches(ctx, q.query, q.dialect, q.batches, opts, func(page arel.Select[*T], cursor []arel.Term[*T]) ([]T, []any, error) {
 		part := q
 		// Scan the cursor into interface destinations too. database/sql may
 		// convert BLOBs to strings in a TEXT field, collapsing distinct keys.
@@ -35,7 +33,7 @@ func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts BatchOptions
 
 // FindEach passes pointers into the loaded page, preserving preloaded inverses.
 func (q Relation[T]) FindEach(ctx context.Context, db DB, opts BatchOptions[T], visit func(*T) error) error {
-	return q.FindInBatches(ctx, db, opts, engine.Each(ctx, visit))
+	return q.FindInBatches(ctx, db, opts, each(ctx, visit))
 }
 
 // InBatches selects cursor keys and yields a filtered relation per page.
@@ -63,7 +61,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts BatchOptions[T],
 		})
 
 	}
-	return engine.Relations(ctx, q.query, q.dialect, q.batches, opts, read, func(target arel.Select[*T]) error {
+	return walkRelations(ctx, q.query, q.dialect, q.batches, opts, read, func(target arel.Select[*T]) error {
 		part := q
 		part.query = target
 		return visit(part)

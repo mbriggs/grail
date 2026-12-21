@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -19,6 +19,7 @@ import (
 func TestRestoredMailIdentity(t *testing.T) {
 	ctx := t.Context()
 	live := testapp.Database(t)
+	liveRecords := sqlite.Wrap(live)
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -26,11 +27,11 @@ func TestRestoredMailIdentity(t *testing.T) {
 		}
 	}
 	const ada = "ada@example.org"
-	_, err := accounts.SetUp(ctx, live, accounts.Registration{Name: "Ada", Email: ada, Password: "secret123456"})
+	_, err := accounts.SetUp(ctx, liveRecords, accounts.Registration{Name: "Ada", Email: ada, Password: "secret123456"})
 	check(err)
 	_, err = live.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1")
 	check(err)
-	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(live), 1)
+	invite, err := accounts.Invitations.Find(ctx, liveRecords, 1)
 	check(err)
 	links, err := accounts.NewMailLinks(strings.Repeat("ab", 32))
 	check(err)
@@ -39,7 +40,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 	check(err)
 	defer testcases.Close(t, root)
 	save := mailer.FileDelivery(root)
-	deliver := func(db *sql.DB, address string) string {
+	deliver := func(records record.DB, address string) string {
 		t.Helper()
 		var delivered string
 		worker := accounts.AccountMailer{
@@ -49,7 +50,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 				return save(ctx, m)
 			},
 		}
-		poll, pollErr := worker.Poll(db, links)
+		poll, pollErr := worker.Poll(records, links)
 		check(pollErr)
 		send := func() {
 			t.Helper()
@@ -62,8 +63,8 @@ func TestRestoredMailIdentity(t *testing.T) {
 		}
 		send()
 		replay := delivered
-		check(accounts.RequestReset(ctx, db, ada))
-		check(accounts.RequestVerification(ctx, db, invite.Code, address))
+		check(accounts.RequestReset(ctx, records, ada))
+		check(accounts.RequestVerification(ctx, records, invite.Code, address))
 		send()
 		send()
 		return replay
@@ -71,12 +72,12 @@ func TestRestoredMailIdentity(t *testing.T) {
 
 	// A request already queued in the snapshot is the same delivery.
 	// Requests made afterwards are distinct, even when SQLite reuses job IDs.
-	check(accounts.RequestReset(ctx, live, ada))
+	check(accounts.RequestReset(ctx, liveRecords, ada))
 	t.Setenv("GRAIL_SQLITE_PATH", testdb.SQLitePath(t, live))
 	path := filepath.Join(t.TempDir(), "copy.db")
 	backup(t, path, nil)
-	before := deliver(live, "one@example.org")
-	restored, err := sqlite.OpenPool(ctx, path)
+	before := deliver(liveRecords, "one@example.org")
+	restored, err := sqlite.Open(ctx, path)
 	check(err)
 	defer testcases.Close(t, restored)
 	after := deliver(restored, "two@example.org")

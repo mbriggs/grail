@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package pg_test
 
 import (
@@ -36,7 +34,7 @@ func TestTransactionContention(t *testing.T) {
 			ready := [2]chan struct{}{make(chan struct{}), make(chan struct{})}
 			actors := sim.Actors{Do: func(ctx context.Context, step sim.Step) error {
 				for attempt := range 2 {
-					_, err := pgdb.TransactionTx(ctx, pool, pgx.TxOptions{IsoLevel: isolation}, func(tx pgx.Tx) (int, error) {
+					_, err := pgdb.Transaction(ctx, pool, pgx.TxOptions{IsoLevel: isolation}, func(tx pgx.Tx) (int, error) {
 						if code == "40001" {
 							var n int
 							if err := tx.QueryRow(ctx, "SELECT n FROM resource WHERE id=1").Scan(&n); err != nil {

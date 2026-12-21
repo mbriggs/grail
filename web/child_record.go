@@ -136,7 +136,7 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 			controls++
 		}
 		row.Form.Fields = make([]Field, 0, controls)
-		bindRecord(c.fields, &row.Form, src, dst, nil)
+		bindRecord(c.fields, &row.Form, src, dst)
 		if c.remove != "" {
 			row.Removal(c.remove)
 		}
@@ -157,7 +157,7 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 func (fields recordFields) changed(src, dst reflect.Value) bool {
 	for _, field := range fields {
 		a, b := src.Field(field.src), dst.Field(field.dst)
-		if _, ok := field.column.(formvalue.Column[any]); ok {
+		if field.formatted {
 			if formvalue.Text(a) != formvalue.Text(b) {
 				return true
 			}

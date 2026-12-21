@@ -187,13 +187,13 @@ func TestInt64Form(t *testing.T) {
 
 func TestBoundForm(t *testing.T) {
 	type item struct {
-		Title  string `db:"title" form:"title"`
+		Title  string `db:"title" form:"title" label:"Title"`
 		Secret string `db:"secret"`
-		Count  int32  `db:"count" form:"count"`
+		Count  int32  `db:"count" form:"count" label:"Count"`
 	}
 	title := model.Field[item, string]("title")
 	count := model.Field[item, int32]("count")
-	secret := model.Field[item, string]("secret")
+	bind := web.RecordForm[item, item]("edit")
 	old := item{Title: "Tea", Count: 8, Secret: "stored secret"}
 	for name, edit := range map[string]params.Selection[item]{
 		"columns": params.Permit(title, count).WithRoot("edit"),
@@ -204,9 +204,11 @@ func TestBoundForm(t *testing.T) {
 				for _, counts := range [][]string{nil, {"0"}, {" -3 "}, {"2147483647"}, {"2147483648"}, {"2x"}, {"1", "2"}} {
 					values := url.Values{"edit[title]": titles, "edit[count]": counts, "edit[secret]": {"submitted secret"}}
 					row, err := edit.Apply(old, values)
-					f := web.Bind(edit, "/items", 7, formRequest(values))
-					got := web.Text(&f, title, "Title", old.Title)
-					n := web.Integer(&f, count, "Count", old.Count)
+					f, input := bind(web.Paths("/items").Form(7), old, formRequest(values))
+					got, n := input.Title, input.Count
+					if input.Secret != "" || len(f.Fields) != 2 {
+						t.Fatal("unselected control disclosed data", f)
+					}
 					valid := f.Valid(model.Errors[item]{})
 					if (err != nil && row != old) || row.Secret != old.Secret || valid != (err == nil && counts != nil) {
 						t.Fatalf("%q %q: row=%+v err=%v form=%+v", titles, counts, row, err, f)
@@ -219,17 +221,10 @@ func TestBoundForm(t *testing.T) {
 					}
 				}
 			}
-			for _, values := range []url.Values{nil, {"edit[secret]": {"submitted secret"}}} {
-				f := web.Bind(edit, "/items", 7, formRequest(values))
-				if web.Text(&f, secret, "Secret", old.Secret) != "" || len(f.Fields) != 0 || f.Valid(model.Errors[item]{}) || len(f.Summary) != 1 {
-					t.Fatal("unselected control disclosed data or passed validation")
-				}
-			}
 		})
 	}
-	broken := web.Bind(params.Permit(title, title), "/items", 0, nil)
-	if web.Text(&broken, title, "Title", old.Title) != "" || broken.Valid(model.Errors[item]{}) {
-		t.Fatal("invalid selection exposed an earlier field")
+	if params.Permit(title, title).Err() == nil {
+		t.Fatal("duplicate selection accepted")
 	}
 }
 
@@ -337,14 +332,9 @@ func TestControllerSubmissions(t *testing.T) {
 
 func TestCheckbox(t *testing.T) {
 	type item struct {
-		Active bool `db:"active"`
+		Active bool `db:"active" form:"active" label:"Active"`
 	}
-	const active = model.Field[item, bool]("active")
-	invalid := web.Bind(params.Permit(active, active), "/items", 7, nil)
-	if invalid.Valid(model.Errors[item]{}) || len(invalid.Issues) != 1 || invalid.Issues[0].Code != "unpermitted" {
-		t.Fatal("invalid selection passed without rendering a control")
-	}
-	selection := params.Permit(active).WithRoot("item")
+	bind := web.RecordForm[item, item]("item")
 	for _, test := range []struct {
 		raw            url.Values
 		valid, checked bool
@@ -358,8 +348,8 @@ func TestCheckbox(t *testing.T) {
 		{url.Values{"item[active]": {"0", "0"}}, false, false},
 		{url.Values{"item[active]": {"0", "1", "1"}}, false, false},
 	} {
-		f := web.Bind(selection, "/items", 7, formRequest(test.raw))
-		checked := web.Checkbox(&f, active, "Active", true)
+		f, input := bind(web.Paths("/items").Form(7), item{Active: true}, formRequest(test.raw))
+		checked := input.Active
 		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid || !test.valid && (len(f.Issues) != 1 || f.Issues[0].Code != "invalid_checkbox") {
 			t.Fatalf("%#v: %+v", test, f)
 		}
@@ -373,10 +363,6 @@ func TestCheckbox(t *testing.T) {
 		if hidden < 0 || box <= hidden || strings.Contains(html, " checked") != test.checked || strings.Contains(html, `aria-invalid="true"`) == test.valid {
 			t.Fatalf("%#v: %s", test, html)
 		}
-	}
-	f := web.Bind(selection, "/items", 7, nil)
-	if web.Checkbox(&f, model.Field[item, bool]("other"), "Other", true) || f.Valid(model.Errors[item]{}) || len(f.Fields) != 0 {
-		t.Fatal(f)
 	}
 }
 
@@ -560,18 +546,15 @@ func formRequest(values url.Values) *http.Request {
 
 func TestBoundEmptySubmission(t *testing.T) {
 	type item struct {
-		Title string `db:"title"`
-		Count int32  `db:"count"`
+		Title string `db:"title" form:"title" label:"Title"`
+		Count int32  `db:"count" form:"count" label:"Count"`
 	}
-	const title = model.Field[item, string]("title")
-	const count = model.Field[item, int32]("count")
 	r := httptest.NewRequestWithContext(t.Context(), "POST", "/items?item[title]=query&item[count]=3", nil)
 	r.Form = r.URL.Query()
-	f := web.Bind(params.Permit(title, count).Must(), "/items", 0, r)
-	if got := web.Text(&f, title, "Title", "old"); got != "" {
+	f, in := web.RecordForm[item, item]("item")(web.Paths("/items").Form(0), item{Title: "old", Count: 7}, r)
+	if got := in.Title; got != "" {
 		t.Fatalf("missing title = %q", got)
 	}
-	web.Integer(&f, count, "Count", 7)
 	if f.Valid(model.Errors[item]{}) || len(f.Issues) != 1 || f.Issues[0].Field != "count" {
 		t.Fatal(f.Issues)
 	}

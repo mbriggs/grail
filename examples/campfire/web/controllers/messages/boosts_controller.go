@@ -46,7 +46,7 @@ func (c *BoostsController) Index(ctx context.Context) (chat.Post, error) {
 }
 
 func (c *BoostsController) New(ctx context.Context) (chat.Reaction, error) {
-	return c.target.New(ctx, c.Records())
+	return c.target.New(ctx, c.DB)
 }
 
 func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
@@ -54,7 +54,7 @@ func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.InvalidInput(err)
 	}
-	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c, helpers.AppendBoost))
+	_, err = c.target.Add(ctx, c.Store, input.Content, web.Renderer(c, helpers.AppendBoost))
 	if errors.Is(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
@@ -65,7 +65,7 @@ func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BoostsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	if err := c.target.Remove(ctx, c.DB, id, web.Renderer(c, helpers.RemoveBoost)); err != nil {
+	if err := c.target.Remove(ctx, c.Store, id, web.Renderer(c, helpers.RemoveBoost)); err != nil {
 		return nil, err
 	}
 	return c.saved(), nil

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -10,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestPurgeBatchContention(t *testing.T) {
@@ -32,7 +31,7 @@ func TestPurgeBatchContention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testdb.Rollback(t, operator)
-	if ok, retryErr := Retry(ctx, operator, id); retryErr != nil || !ok {
+	if ok, retryErr := Retry(ctx, pg.Wrap(operator), id); retryErr != nil || !ok {
 		t.Fatal(ok, retryErr)
 	}
 	first, err := db.Begin(ctx)
@@ -40,10 +39,10 @@ func TestPurgeBatchContention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testdb.Rollback(t, first)
-	if n, purgeBatchErr := PurgeBatch(ctx, first, cutoff, 2); purgeBatchErr != nil || n != 2 {
+	if n, purgeBatchErr := PurgeBatch(ctx, pg.Wrap(first), cutoff, 2); purgeBatchErr != nil || n != 2 {
 		t.Fatal(n, purgeBatchErr)
 	}
-	if n, purgeBatchErr := PurgeBatch(ctx, db, cutoff, 10); purgeBatchErr != nil || n != 2 {
+	if n, purgeBatchErr := PurgeBatch(ctx, pg.Wrap(db), cutoff, 10); purgeBatchErr != nil || n != 2 {
 		t.Fatal(n, purgeBatchErr)
 	}
 	if commitErr := operator.Commit(ctx); commitErr != nil {
@@ -57,7 +56,7 @@ func TestPurgeBatchContention(t *testing.T) {
  FROM grail_mailbox.inbound_emails WHERE status='bounced'`).Scan(&left); scanErr != nil || left != "0,3,4" {
 		t.Fatal(left, scanErr)
 	}
-	if n, purgeBatchErr := PurgeBatch(ctx, db, cutoff, 10); purgeBatchErr != nil || n != 2 {
+	if n, purgeBatchErr := PurgeBatch(ctx, pg.Wrap(db), cutoff, 10); purgeBatchErr != nil || n != 2 {
 		t.Fatal(n, purgeBatchErr)
 	}
 	var pending, atCutoff, jobs int
@@ -67,10 +66,10 @@ func TestPurgeBatchContention(t *testing.T) {
 	if err != nil || pending != 1 || atCutoff != 1 || jobs != 1 {
 		t.Fatal(pending, atCutoff, jobs, err)
 	}
-	if n, err := PurgeBatch(ctx, db, cutoff.Add(time.Microsecond), 0); err == nil || n != 0 {
+	if n, err := PurgeBatch(ctx, pg.Wrap(db), cutoff.Add(time.Microsecond), 0); err == nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := PurgeBatch(ctx, db, cutoff.Add(time.Microsecond), 1); err != nil || n != 1 {
+	if n, err := PurgeBatch(ctx, pg.Wrap(db), cutoff.Add(time.Microsecond), 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -127,12 +126,12 @@ func TestSweepResume(t *testing.T) {
 	s := Sweep{Before: cutoff}
 	page := func(limit int, want int64) {
 		t.Helper()
-		n, err := s.Next(ctx, db, limit)
+		n, err := s.Next(ctx, pg.Wrap(db), limit)
 		if err != nil || n != want {
 			t.Fatalf("deleted %d want %d: %v", n, want, err)
 		}
 	}
-	if _, err := s.Next(ctx, db, 0); err == nil {
+	if _, err := s.Next(ctx, pg.Wrap(db), 0); err == nil {
 		t.Fatal("zero limit")
 	}
 	page(1, 1)
@@ -142,7 +141,7 @@ func TestSweepResume(t *testing.T) {
  BEGIN RAISE EXCEPTION 'blocked'; END $$;
  CREATE TRIGGER retry_page AFTER DELETE ON grail_mailbox.inbound_emails
  FOR EACH ROW EXECUTE FUNCTION stop_page()`)
-	if _, err := s.Next(ctx, db, 2); err == nil {
+	if _, err := s.Next(ctx, pg.Wrap(db), 2); err == nil {
 		t.Fatal("lost page error")
 	}
 	exec("DROP TRIGGER retry_page ON grail_mailbox.inbound_emails")

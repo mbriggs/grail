@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -14,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -36,7 +35,7 @@ func TestPauseBoundaries(t *testing.T) {
 			const q Queue[int] = "pages"
 			check(t, q.Enqueue(ctx, pg.WrapTx(tx), 1))
 			runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
-			worked, err := pollOne(ctx, tx, runner.HandleTx(func(ctx context.Context, work pgx.Tx, _ int64, _ int) error {
+			worked, err := pollOne(ctx, tx, runner.HandleTx(func(ctx context.Context, work record.Tx, _ int64, _ int) error {
 				runCursorErr := RunCursor(ctx, Step{Name: "copy"}, 1, func(c *Cursor[int]) error {
 					if _, execErr := work.Exec(ctx, "INSERT INTO pages VALUES(1)"); execErr != nil {
 						return execErr
@@ -138,7 +137,7 @@ func TestPauseVisibility(t *testing.T) {
 					t.Errorf("pause delay saw %v", cause)
 				}
 				return 0
-			}}, AroundPerform: func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+			}}, AroundPerform: func(ctx context.Context, _ record.Tx, _ *int, next Next) error {
 				hooks++
 				err := next(ctx)
 				if err != nil {
@@ -155,7 +154,7 @@ func TestPauseVisibility(t *testing.T) {
 				if mode == "external" {
 					return pollOne(ctx, db, r.Handle(pause))
 				}
-				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, v int) error { return pause(ctx, id, v) }))
+				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ record.Tx, id int64, v int) error { return pause(ctx, id, v) }))
 			}
 			if worked, err := run(); !worked || err != nil {
 				t.Fatal(worked, err)

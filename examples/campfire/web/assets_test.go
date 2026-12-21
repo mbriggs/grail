@@ -25,7 +25,8 @@ func TestBrowserRoomDeployment(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("SECRET_KEY_BASE", strings.Repeat("a", 32))
 	db, admin, _ := twoReaders(t)
-	first, err := campfire.Routes(db)
+	records := sqlite.Wrap(db)
+	first, err := campfire.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestBrowserRoomDeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := campfire.RoutesWithAssets(db, nil, revised)
+	next, err := campfire.RoutesWithAssets(records, nil, revised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestBrowserRoomDeployment(t *testing.T) {
 }
 
 func TestRegistrationAssets(t *testing.T) {
-	app, err := campfire.Routes(testapp.Database(t))
+	app, err := campfire.Routes(sqlite.Wrap(testapp.Database(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,12 +106,13 @@ func TestRegistrationAssets(t *testing.T) {
 func TestBrowserAssetDeployment(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db := testapp.Database(t)
-	first, err := campfire.Routes(db)
+	records := sqlite.Wrap(db)
+	first, err := campfire.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer shutdownSockets(t, first)
-	next, err := campfire.Routes(db)
+	next, err := campfire.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +162,7 @@ func TestBrowserAssetDeployment(t *testing.T) {
 	if images.Load() != 1 || validated.Load() != 3 {
 		t.Fatalf("lanyard requests %d, revalidated script/style %02b", images.Load(), validated.Load())
 	}
-	if user, err := accounts.Users.Sole(t.Context(), sqlite.Wrap(db)); err != nil || user.Name != "Ada" {
+	if user, err := accounts.Users.Sole(t.Context(), records); err != nil || user.Name != "Ada" {
 		t.Fatal("signup from original tab", err)
 	}
 }

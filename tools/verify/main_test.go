@@ -73,6 +73,11 @@ func fixture(t *testing.T) runner {
 	if err := os.WriteFile(bin+"/events", []byte(events.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// Discover the actual cross-browser obligations before switching to the
+	// isolated command fixture, which has no source tree of its own.
+	if labels, err := testlog.Browsers(); err != nil || len(labels) == 0 {
+		t.Fatal("browser inventory", labels, err)
+	}
 	t.Chdir(t.TempDir())
 	return runner{ctx: t.Context(), tmp: t.TempDir(), out: io.Discard}
 }

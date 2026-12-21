@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -14,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
@@ -37,27 +35,27 @@ func runRuleHandlers(t *testing.T) string {
 	invalid := errors.New("invalid")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{
 		{Name: "remote", Report: true, Attempts: 2, Wait: Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, transient) },
-			Handle: func(ctx context.Context, tx pgx.Tx, value *int, s Stop) error {
+			Handle: func(ctx context.Context, tx record.Tx, value *int, s Stop) error {
 				if !s.Discarded || s.Attempts != 2 || s.Rule != "remote" || !errtree.Exact(s.Cause, transient) {
 					t.Fatal(s)
 				}
 				fmt.Fprintln(&trace, "handled", *value)
 				return nil
 			}},
-		{Discard: true, Report: true, Match: func(err error) bool { return errors.Is(err, invalid) }, Handle: func(ctx context.Context, tx pgx.Tx, value *int, s Stop) error {
+		{Discard: true, Report: true, Match: func(err error) bool { return errors.Is(err, invalid) }, Handle: func(ctx context.Context, tx record.Tx, value *int, s Stop) error {
 			if !s.Discarded || s.Attempts != 1 || s.Rule != "" || !errtree.Exact(s.Cause, invalid) {
 				t.Fatal(s)
 			}
 			fmt.Fprintln(&trace, "discard", *value)
 			return nil
 		}},
-	}, OnStop: func(ctx context.Context, tx pgx.Tx, s Stop) error {
+	}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
 		e, ok := Current(ctx)
 		if !ok || e.JobID != s.JobID || e.Attempt != s.Attempts {
 			t.Fatal(e, s)
 		}
 		var v int
-		if err := tx.QueryRow(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE id=$1", s.JobID).Scan(&v); err != nil {
+		if err := record.ScanRow(ctx, tx, "SELECT payload::int FROM grail_jobs.pending WHERE id=$1", []any{s.JobID}, &v); err != nil {
 			return err
 		}
 		fmt.Fprintln(&trace, "after", v)
@@ -86,7 +84,7 @@ func runRuleHandlers(t *testing.T) string {
 	}
 	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) {
+	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
 	return trace.String()
@@ -148,7 +146,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 	var calls, stops int
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{
 		Discard: true, Match: func(error) bool { return true },
-		Handle: func(ctx context.Context, tx pgx.Tx, v *int, s Stop) error {
+		Handle: func(ctx context.Context, tx record.Tx, v *int, s Stop) error {
 			calls++
 			if v == nil {
 				if !errors.Is(s.Cause, ErrInvalidPayload) {
@@ -167,7 +165,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 			}
 			return nil
 		},
-	}}, OnStop: func(ctx context.Context, tx pgx.Tx, s Stop) error {
+	}}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
 		stops++
 		if errtree.Exact(s.Cause, cause) {
 			return rejected
@@ -175,7 +173,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 		return nil
 	}}
 	for i := 1; i <= 4; i++ {
-		worked, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+		worked, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
 			if _, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES(-1)"); execErr != nil {
 				return execErr
 			}
@@ -206,7 +204,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[string] = "export"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "account") }))
-	stale, err := take(ctx, db, string(q), 0)
+	stale, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
@@ -216,7 +214,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 		Match:    func(err error) bool { return errtree.Exact(err, failure) },
 		Name:     "export",
 		Attempts: 1,
-		Handle: func(ctx context.Context, tx pgx.Tx, value *string, s Stop) error {
+		Handle: func(ctx context.Context, tx record.Tx, value *string, s Stop) error {
 			called++
 			_, execErr := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,$2,'fallback','')`, s.JobID, *value)
 			return execErr
@@ -224,7 +222,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 	}}}
 	worked, err := pollOne(ctx, db, r.Handle(func(ctx context.Context, _ int64, v string) error {
 		value := "stale"
-		finalizeErr := r.finalize(ctx, db, stale, &value, failure, &attemptResult{})
+		finalizeErr := r.finalize(ctx, pg.Wrap(db), stale, &value, failure, &attemptResult{})
 		if !errors.Is(finalizeErr, ErrClaimLost) || called != 0 {
 			t.Fatal(finalizeErr, called)
 		}
@@ -241,7 +239,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 	}
 	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) {
+	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
 }

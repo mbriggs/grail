@@ -13,23 +13,27 @@ import (
 	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
+// Option controls SQLite pool configuration.
+type Option uint8
+
+// BackgroundCheckpoints moves WAL checkpoint work to a separate connection.
+// Allow space for a larger WAL during sustained writes. Close the pool to
+// stop the worker and perform a final passive checkpoint.
+const BackgroundCheckpoints Option = 1
+
 // OpenPool opens an existing SQLite file with foreign keys, immediate transactions
 // and a five-second busy timeout. Register modernc.org/sqlite in the app.
 // One application connection is available by default. SetMaxOpenConns can
 // raise this limit for concurrent readers.
-// SQLite runs automatic WAL checkpoints on the writer.
-func OpenPool(ctx context.Context, path string) (*sql.DB, error) {
-	return openPool(ctx, path, false)
-}
-
-// OpenWithBackgroundCheckpoints opens the same pool as OpenPool but moves
-// checkpoint work to a separate connection. Allow space for a larger WAL
-// during sustained writes. Close the pool to stop and join the checkpointer.
-func OpenWithBackgroundCheckpoints(ctx context.Context, path string) (*sql.DB, error) {
-	return openPool(ctx, path, true)
-}
-
-func openPool(ctx context.Context, path string, background bool) (_ *sql.DB, failure error) {
+// By default SQLite runs automatic WAL checkpoints on the writer.
+func OpenPool(ctx context.Context, path string, options ...Option) (_ *sql.DB, failure error) {
+	background := false
+	for _, option := range options {
+		if option != BackgroundCheckpoints {
+			return nil, fmt.Errorf("sqlite: unknown option %d", option)
+		}
+		background = true
+	}
 	dsn, err := sqlitefile.ApplicationDSN(path, background)
 	if err != nil {
 		return nil, err
@@ -56,10 +60,13 @@ func openPool(ctx context.Context, path string, background bool) (_ *sql.DB, fai
 	if !background {
 		return db, nil
 	}
-	c := &walConnector{dsn: dsn, maintenance: db, stop: make(chan struct{}), done: make(chan struct{})}
+	// The worker outlives the startup context. Closing the connector cancels
+	// active maintenance before waiting for the worker to release its connection.
+	worker, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	c := &walConnector{dsn: dsn, maintenance: db, cancel: cancel, done: make(chan struct{})}
 	db = sql.OpenDB(c)
 	db.SetMaxOpenConns(1)
-	go c.run()
+	go c.run(worker)
 	if err := db.PingContext(ctx); err != nil {
 		return nil, err
 	}
@@ -70,7 +77,8 @@ func openPool(ctx context.Context, path string, background bool) (_ *sql.DB, fai
 // waits for an application connection, even with MaxOpenConns set to one.
 type walConnector struct {
 	maintenance *sql.DB
-	stop, done  chan struct{}
+	done        chan struct{}
+	cancel      context.CancelFunc
 	dsn         string
 }
 
@@ -84,21 +92,23 @@ func (c *walConnector) Connect(ctx context.Context) (driver.Conn, error) {
 }
 
 func (c *walConnector) Close() error {
-	close(c.stop)
+	c.cancel()
 	<-c.done
-	return errors.Join(c.checkpoint(), c.maintenance.Close())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return errors.Join(c.checkpoint(ctx), c.maintenance.Close())
 }
 
-func (c *walConnector) run() {
+func (c *walConnector) run(ctx context.Context) {
 	defer close(c.done)
-	checkpointLoop(c.stop, c.checkpoint)
+	checkpointLoop(ctx.Done(), func() error { return c.checkpoint(ctx) })
 }
 
 // SQLite arbitrates between processes. PASSIVE can leave work for another
 // tick if a reader pins older pages or another checkpointer holds the lock.
-func (c *walConnector) checkpoint() error {
+func (c *walConnector) checkpoint(ctx context.Context) error {
 	var busy, logPages, checkpointed int
-	err := c.maintenance.QueryRowContext(context.Background(), "PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
+	err := c.maintenance.QueryRowContext(ctx, "PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
 	if err == nil && busy != 0 {
 		return fmt.Errorf("sqlite: WAL checkpoint busy (%d of %d pages checkpointed)", checkpointed, logPages)
 	}
@@ -118,6 +128,11 @@ func checkpointLoop(stop <-chan struct{}, checkpoint func() error) {
 		case <-timer.C:
 		}
 		if err := checkpoint(); err != nil {
+			select {
+			case <-stop:
+				return
+			default:
+			}
 			delay = min(delay*2, 30*time.Second)
 			slog.Warn("SQLite WAL checkpoint failed", "retry_in", delay, "err", err)
 		} else {

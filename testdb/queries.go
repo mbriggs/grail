@@ -6,12 +6,12 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb/internal/querylog"
 )
 
 // SQLiteQueries opens a separate pool on the same SQLite test file.
@@ -27,26 +27,11 @@ import (
 func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, QueryCount) {
 	t.Helper()
 	pool, take := SQLiteStatements(t, db)
-	return pool, queryCount(t, take)
+	return pool, querylog.Counter(t, take)
 }
 
-// QueryCount drains the statement log. Supply one optional maximum to
-// enforce a budget and print the statements when it is exceeded.
-type QueryCount func(maxQueries ...int) int64
-
-func queryCount(t testing.TB, take func() []string) QueryCount {
-	return func(maxQueries ...int) int64 {
-		t.Helper()
-		if len(maxQueries) > 1 {
-			t.Fatal("testdb: expected at most one query budget")
-		}
-		queries := take()
-		if len(maxQueries) == 1 && len(queries) > maxQueries[0] {
-			t.Errorf("testdb: %d queries exceed budget of %d\n%s", len(queries), maxQueries[0], strings.Join(queries, "\n"))
-		}
-		return int64(len(queries))
-	}
-}
+// QueryCount drains the statement log, optionally checking a query budget.
+type QueryCount = querylog.Count
 
 // SQLiteStatements measures the same calls as SQLiteQueries. The returned
 // function takes the SQL since its last call and clears the log. It records
@@ -54,27 +39,8 @@ func queryCount(t testing.TB, take func() []string) QueryCount {
 // transaction calls as BEGIN, COMMIT or ROLLBACK.
 func SQLiteStatements(t testing.TB, db *sql.DB) (*sql.DB, func() []string) {
 	t.Helper()
-	log := new(statementLog)
-	return sqliteObserver(t, db, log.add), log.take
-}
-
-type statementLog struct {
-	queries []string
-	mu      sync.Mutex
-}
-
-func (log *statementLog) add(query string) {
-	log.mu.Lock()
-	log.queries = append(log.queries, query)
-	log.mu.Unlock()
-}
-
-func (log *statementLog) take() []string {
-	log.mu.Lock()
-	queries := log.queries
-	log.queries = nil
-	log.mu.Unlock()
-	return queries
+	log := new(querylog.Log)
+	return sqliteObserver(t, db, log.Add), log.Take
 }
 
 func sqliteObserver(t testing.TB, db *sql.DB, observe func(string)) *sql.DB {

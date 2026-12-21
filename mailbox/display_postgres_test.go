@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -22,10 +20,10 @@ func assignedTickets(t *testing.T) (pg.DB, []int64) {
 	}
 	var ids []int64
 	for i := 1; i <= 2; i++ {
-		if fresh, err := Receive(ctx, db, deskMessage(t, i)); err != nil || !fresh {
+		if fresh, err := Receive(ctx, pg.Wrap(db), deskMessage(t, i)); err != nil || !fresh {
 			t.Fatal(fresh, err)
 		}
-		if worked, err := (Router{}).ProcessOne(ctx, db, routeMessage); err != nil || !worked {
+		if worked, err := (Router{}).ProcessOne(ctx, pg.Wrap(db), routeMessage); err != nil || !worked {
 			t.Fatal(worked, err)
 		}
 		var ticket int64

@@ -13,14 +13,15 @@ import (
 
 func TestEmailIdentity(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	pool := testapp.Database(t)
+	db := adapter.Wrap(pool)
 	// query pending jobs
 	users := domain.Users
 	hash, err := bcrypt.GenerateFromPassword([]byte("phrase"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = users.Create(ctx, adapter.Wrap(db), users.EmailAddress.Set("a\ufffd@example.org"), users.PasswordDigest.Set(string(hash)))
+	_, err = users.Create(ctx, db, users.EmailAddress.Set("a\ufffd@example.org"), users.PasswordDigest.Set(string(hash)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestEmailIdentity(t *testing.T) {
 	}
 	create := func(value string) domain.User {
 		t.Helper()
-		u, err := users.Create(ctx, adapter.Wrap(db), users.EmailAddress.Set(value), users.PasswordDigest.Set(string(hash)))
+		u, err := users.Create(ctx, db, users.EmailAddress.Set(value), users.PasswordDigest.Set(string(hash)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +63,7 @@ func TestEmailIdentity(t *testing.T) {
 		t.Fatal("non-idempotent normalization")
 	}
 	u := create(addr)
-	found, err := users.Where(users.EmailAddress.Eq(normalize(raw))).Sole(ctx, adapter.Wrap(db))
+	found, err := users.Where(users.EmailAddress.Eq(normalize(raw))).Sole(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,16 +71,16 @@ func TestEmailIdentity(t *testing.T) {
 	if err := query(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE email_address=$1)", raw).Scan(&exact); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := users.Update(ctx, adapter.Wrap(db), u.ID, users.EmailAddress.Set(normalize(" Ada+Edit@Example.ORG ")))
+	changed, err := users.Update(ctx, db, u.ID, users.EmailAddress.Set(normalize(" Ada+Edit@Example.ORG ")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := create("Legacy@Example.ORG")
-	loaded, err := users.Find(ctx, adapter.Wrap(db), old.ID)
+	loaded, err := users.Find(ctx, db, old.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := users.Where(users.EmailAddress.Eq(normalize(old.EmailAddress))).Exists(ctx, adapter.Wrap(db))
+	legacy, err := users.Where(users.EmailAddress.Eq(normalize(old.EmailAddress))).Exists(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}

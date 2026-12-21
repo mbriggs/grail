@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/pg"
@@ -20,17 +19,18 @@ import (
 
 func TestPostgresLocal(t *testing.T) {
 	t.Parallel()
-	store := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
-	exerciseLocal(t, store.Local, store.Local)
+	store := cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))}
+	exerciseLocal(t, store, store.Local)
 }
 
 func TestSQLiteLocal(t *testing.T) {
 	t.Parallel()
 	a, b := sqliteStores(t)
-	exerciseLocal(t, a.Local, b.Local)
+	exerciseLocal(t, a, b.Local)
 }
 
-func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
+func exerciseLocal(t *testing.T, base cache.Store, other func() cache.Local) {
+	scope := base.Local
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	local := scope()
@@ -76,7 +76,7 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 		t.Fatal(ok, err)
 	}
 	expect(local, "k", "winner")
-	if n, incrementErr := local.Increment(ctx, "k", time.Hour); n != 1 || incrementErr != nil {
+	if n, incrementErr := base.Increment(ctx, "k", time.Hour); n != 1 || incrementErr != nil {
 		t.Fatal(n, incrementErr)
 	}
 	expect(local, "k", "winner")
@@ -222,21 +222,31 @@ type observedQueries struct {
 	calls      int
 }
 
+func (db *observedQueries) Exec(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	db.calls++
+	tag, err := db.DB.Exec(ctx, query, args...)
+	db.observed()
+	return tag, err
+}
+
 func (db *observedQueries) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
 	db.calls++
 	rows, err := db.DB.Query(ctx, query, args...)
+	db.observed()
+	return rows, err
+}
+func (db *observedQueries) observed() {
 	if f := db.afterQuery; f != nil {
 		db.afterQuery = nil
 		f()
 	}
-	return rows, err
 }
 
 func TestLocalRoundTrips(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := &observedQueries{DB: testdb.Postgres(t, cache.Migrations())}
-	store := cache.Postgres{DB: db}
+	store := cache.Store{DB: pg.Wrap(db)}
 	check(t, store.SetMulti(ctx, map[string][]byte{"a": []byte("old"), "b": nil, "c": nil}, 0))
 	local := store.Local()
 	db.calls = 0
@@ -296,9 +306,9 @@ func TestLocalLeaseHandoff(t *testing.T) {
 	pool := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	remote := cache.Postgres{DB: pool}
+	remote := cache.Store{DB: pg.Wrap(pool)}
 	db := &observedQueries{DB: pool}
-	local := (cache.Postgres{DB: db}).Local()
+	local := (cache.Store{DB: pg.Wrap(db)}).Local()
 	const key = "label"
 	miss := func() {
 		if _, hit, err := local.Get(ctx, key); err != nil || hit {

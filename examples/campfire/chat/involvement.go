@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type Involvement struct {
@@ -30,8 +30,8 @@ func RoomInvolvement(ctx context.Context, db record.DB, user, room int64) (Invol
 	return readInvolvement(ctx, db, user, room)
 }
 
-func ChangeInvolvement(ctx context.Context, db sqlite.DB, user, room int64, mode string) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func ChangeInvolvement(ctx context.Context, store events.Store, user, room int64, mode string) error {
+	return store.DB.Transaction(ctx, func(tx record.Tx) error {
 		old, err := RoomInvolvement(ctx, tx, user, room)
 		if err != nil {
 			return err
@@ -47,7 +47,7 @@ func ChangeInvolvement(ctx context.Context, db sqlite.DB, user, room int64, mode
 			return err
 		}
 		if !old.Direct && (mode == "invisible" || old.Mode == "invisible") {
-			return refreshDirectories(ctx, tx, nil, []int64{user})
+			return refreshDirectories(ctx, store.In(tx).Log(), nil, []int64{user})
 		}
 		return nil
 	})

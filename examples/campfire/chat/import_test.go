@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/errtree"
@@ -21,10 +22,16 @@ import (
 	"golang.org/x/image/webp"
 )
 
-func exportHistory(t *testing.T, source string) history {
+type historyFixture struct {
+	pool *sql.DB
+	history
+}
+
+func exportHistory(t *testing.T, source string) historyFixture {
 	t.Helper()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
+	records := sqlite.Wrap(db)
+	if _, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	var b []byte
@@ -37,7 +44,7 @@ func exportHistory(t *testing.T, source string) history {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return history{db: db, creator: 1, plan: plan, limit: 1024, fetch: func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
+	return historyFixture{pool: db, history: history{db: records, creator: 1, plan: plan, limit: 1024, fetch: func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
 		if source == "discord" {
 			return plan.Download(ctx, path, f, 1024)
 		}
@@ -46,7 +53,7 @@ func exportHistory(t *testing.T, source string) history {
 			data = testdata.AvatarPNG(t)
 		}
 		return storage.SpoolUpload(bytes.NewReader(data), f.Name, "", 1024)
-	}}
+	}}}
 }
 
 func checkHistory(t *testing.T, db *sql.DB, checks map[string]int) {
@@ -72,7 +79,7 @@ func TestImportHistory(t *testing.T) {
 					return nil, nil
 				}
 			}
-			checkHistory(t, h.db, map[string]int{
+			checkHistory(t, h.pool, map[string]int{
 				"memberships WHERE unread_at IS NOT NULL": 0, "grail_jobs_pending": 0, "grail_cable_messages": 0,
 				"message_file_parts WHERE data=CAST('Ship it' AS BLOB)":                                                         1,
 				"message_search_index WHERE message_search_index MATCH 'notes'":                                                 map[string]int{"slack": 3, "discord": 1}[source],
@@ -85,9 +92,9 @@ func TestImportHistory(t *testing.T) {
 				"messages WHERE body LIKE '%<blockquote><div>Morning%'": map[string]int{"slack": 1, "discord": 2}[source],
 			})
 			if source == "slack" {
-				checkAttribution(t, h.db, 1, "Jason,Mira Lund,Deploybot,Mira Lund,Mira Lund,Pia Guest,CI",
+				checkAttribution(t, h.pool, 1, "Jason,Mira Lund,Deploybot,Mira Lund,Mira Lund,Pia Guest,CI",
 					"👍🏼 Mira Lund,:partyparrot: Jason,:partyparrot: Mira Lund")
-				checkHistory(t, h.db, map[string]int{
+				checkHistory(t, h.pool, map[string]int{
 					"users WHERE name='Deploybot' AND role='bot'": 1,
 					"messages WHERE body LIKE '%<blockquote><div>Morning team, the plan is here. @Mira Lund can you look? 🎉</div></blockquote>%'": 1,
 					"users WHERE name='Mira Lund' AND email_address='mira@example.com'":                                                           1,
@@ -100,8 +107,8 @@ func TestImportHistory(t *testing.T) {
 					"boosts WHERE content='👍🏼' AND created_at=1709280000000100":                                                1,
 				})
 			} else {
-				checkAttribution(t, h.db, 2, "Mira Lund,Otto,Otto,CI,Otto", "👍 Otto,:partyparrot: Mira Lund")
-				checkHistory(t, h.db, map[string]int{
+				checkAttribution(t, h.pool, 2, "Mira Lund,Otto,Otto,CI,Otto", "👍 Otto,:partyparrot: Mira Lund")
+				checkHistory(t, h.pool, map[string]int{
 					"users WHERE name='CI' AND role='bot'": 1,
 					"messages WHERE body LIKE '%<blockquote><div>Morning team, @Otto can you look at snake_case_names? spoiler</div></blockquote>%'": 2,
 					"users WHERE name IN ('Mira Lund','Otto','CI') AND email_address IS NULL":                                                        3,
@@ -139,10 +146,10 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 			if err := h.run(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := DestroyRoom(ctx, h.db, h.creator, 2, Closed); err != nil {
+			if err := DestroyRoom(ctx, events.Store{DB: h.db}, h.creator, 2, Closed); err != nil {
 				t.Fatal(err)
 			}
-			checkHistory(t, h.db, map[string]int{"memberships WHERE room_id=2": 0, "messages WHERE room_id=2": 5})
+			checkHistory(t, h.pool, map[string]int{"memberships WHERE room_id=2": 0, "messages WHERE room_id=2": 5})
 			room, members, messages := 1, 1, 6
 			switch phase {
 			case "import":
@@ -155,14 +162,14 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 			case "between deletes":
 				// The first deletion commits with a new membership. Every
 				// subsequent writer must see it, including the final cascade.
-				_, err := h.db.ExecContext(ctx, `CREATE TRIGGER rejoin AFTER DELETE ON messages
+				_, err := h.pool.ExecContext(ctx, `CREATE TRIGGER rejoin AFTER DELETE ON messages
  BEGIN INSERT OR IGNORE INTO memberships(room_id,user_id) VALUES(OLD.room_id,1); END`)
 				if err != nil {
 					t.Fatal(err)
 				}
 				messages = 4
 			case "rollback":
-				if _, err := h.db.ExecContext(ctx, "BEGIN; INSERT INTO memberships(room_id,user_id) VALUES(2,1); ROLLBACK"); err != nil {
+				if _, err := h.pool.ExecContext(ctx, "BEGIN; INSERT INTO memberships(room_id,user_id) VALUES(2,1); ROLLBACK"); err != nil {
 					t.Fatal(err)
 				}
 				room, members, messages = 0, 0, 0
@@ -174,7 +181,7 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 			if worked, err := poll(ctx); !worked || err != nil {
 				t.Fatal(worked, err)
 			}
-			checkHistory(t, h.db, map[string]int{
+			checkHistory(t, h.pool, map[string]int{
 				"rooms WHERE id=2": room, "memberships WHERE room_id=2": members,
 				"messages WHERE room_id=2": messages, "message_search_index": messages,
 				"grail_jobs_pending WHERE queue='rooms.destroy'": 0,
@@ -189,7 +196,7 @@ func TestImportedSignIn(t *testing.T) {
 	if err := h.run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	user, err := accounts.Users.Where(accounts.Users.Name.Eq("Mira Lund")).First(ctx, sqlite.Wrap(h.db))
+	user, err := accounts.Users.Where(accounts.Users.Name.Eq("Mira Lund")).First(ctx, h.db)
 	if err != nil || user.EmailAddress != nil {
 		t.Fatal(user.ID, err)
 	}
@@ -200,7 +207,7 @@ func TestImportedSignIn(t *testing.T) {
 	if requestResetErr := accounts.RequestReset(ctx, h.db, person.Email); requestResetErr != nil {
 		t.Fatal(requestResetErr)
 	}
-	checkHistory(t, h.db, map[string]int{"grail_jobs_pending": 0})
+	checkHistory(t, h.pool, map[string]int{"grail_jobs_pending": 0})
 
 	link, err := accounts.TransferToken(ctx, h.db, h.creator, user.ID)
 	if err != nil {
@@ -210,16 +217,16 @@ func TestImportedSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := accounts.Resume(ctx, sqlite.Wrap(h.db), token); err != nil || id != user.ID {
+	if id, err := accounts.Resume(ctx, h.db, token); err != nil || id != user.ID {
 		t.Fatal(id, err)
 	}
-	if _, err := accounts.UpdateProfile(ctx, h.db, user.ID, token, accounts.ProfileEdit{Name: new("Mira"), Email: new("")}); err != nil {
+	if _, err := accounts.UpdateProfile(ctx, events.Store{DB: h.db}, user.ID, token, accounts.ProfileEdit{Name: new("Mira"), Email: new("")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := accounts.UpdateProfile(ctx, h.db, user.ID, token, accounts.ProfileEdit{Email: new("other@example.org")}); !errors.Is(err, accounts.ErrChallenge) {
+	if _, err := accounts.UpdateProfile(ctx, events.Store{DB: h.db}, user.ID, token, accounts.ProfileEdit{Email: new("other@example.org")}); !errors.Is(err, accounts.ErrChallenge) {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"users WHERE name='Mira' AND email_address IS NULL": 1})
+	checkHistory(t, h.pool, map[string]int{"users WHERE name='Mira' AND email_address IS NULL": 1})
 }
 
 func TestImportReactionNeedsIdentity(t *testing.T) {
@@ -234,12 +241,12 @@ func TestImportReactionNeedsIdentity(t *testing.T) {
 			if err := h.write(t.Context(), 1, m); !errors.Is(err, imports.ErrUnreadable) {
 				t.Errorf("missing reactor ID: %v", err)
 			}
-			checkHistory(t, h.db, map[string]int{"boosts": 0, "messages": 0, "import_origins": 0})
+			checkHistory(t, h.pool, map[string]int{"boosts": 0, "messages": 0, "import_origins": 0})
 			m.Reactions[0].People[0] = m.Author
 			if err := h.write(t.Context(), 1, m); err != nil {
 				t.Fatal(err)
 			}
-			checkHistory(t, h.db, map[string]int{"boosts": 1, "boosts WHERE booster_id=1": 0})
+			checkHistory(t, h.pool, map[string]int{"boosts": 1, "boosts WHERE booster_id=1": 0})
 		})
 	}
 }
@@ -249,7 +256,7 @@ func TestImportAtomicity(t *testing.T) {
 	ctx := t.Context()
 	exec := func(query string) {
 		t.Helper()
-		if _, err := h.db.ExecContext(ctx, query); err != nil {
+		if _, err := h.pool.ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -258,14 +265,14 @@ func TestImportAtomicity(t *testing.T) {
 	if err := h.write(ctx, 1, m); err == nil || !strings.Contains(err.Error(), "late fault") {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"users": 1, "messages": 0, "message_files": 0, "message_search_index": 0, "boosts": 0, "import_origins": 0})
+	checkHistory(t, h.pool, map[string]int{"users": 1, "messages": 0, "message_files": 0, "message_search_index": 0, "boosts": 0, "import_origins": 0})
 	exec("DROP TRIGGER stop_import")
 	if err := h.write(ctx, 1, imports.Message{Key: "slack/message/C01/empty", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 0, "import_origins": 0})
+	checkHistory(t, h.pool, map[string]int{"messages": 0, "import_origins": 0})
 	// Force both callers past the fast check before either starts its transaction.
-	h.db.SetMaxOpenConns(2)
+	h.pool.SetMaxOpenConns(2)
 	download := h.fetch
 	ready := make(chan struct{}, 2)
 	release := make(chan struct{})
@@ -297,13 +304,13 @@ func TestImportAtomicity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	checkHistory(t, h.db, map[string]int{"users": 2, "messages": 2, "message_files": 1, "message_search_index": 2, "boosts": 1, "import_origins": 2})
+	checkHistory(t, h.pool, map[string]int{"users": 2, "messages": 2, "message_files": 1, "message_search_index": 2, "boosts": 1, "import_origins": 2})
 	exec("DELETE FROM messages")
 	h.fetch = download
 	if err := h.write(ctx, 1, m); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 2, "boosts": 1})
+	checkHistory(t, h.pool, map[string]int{"messages": 2, "boosts": 1})
 }
 
 func TestImportedFileQuote(t *testing.T) {
@@ -317,12 +324,12 @@ func TestImportedFileQuote(t *testing.T) {
 	if err := h.write(ctx, 1, reply); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages WHERE body LIKE '%<blockquote><div>a&amp;b.txt</div></blockquote>%'": 1})
-	msg, err := Messages.Find(ctx, sqlite.Wrap(h.db), 2)
+	checkHistory(t, h.pool, map[string]int{"messages WHERE body LIKE '%<blockquote><div>a&amp;b.txt</div></blockquote>%'": 1})
+	msg, err := Messages.Find(ctx, h.db, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bodies, err := messageBodies(ctx, sqlite.Wrap(h.db), 1, []string{msg.Body}, "")
+	bodies, err := messageBodies(ctx, h.db, 1, []string{msg.Body}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +355,7 @@ func TestImportBoundaries(t *testing.T) {
 	if err := h.write(ctx, 1, imports.Message{Key: "discord/message/900", ReplyTo: "discord/message/301", CreatedAt: time.Now(), Parts: []string{"public reply"}}); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages WHERE room_id=1 AND body LIKE '%Morning%'": 0, "messages WHERE body LIKE '%notes.txt couldn%copied over%'": 1})
+	checkHistory(t, h.pool, map[string]int{"messages WHERE room_id=1 AND body LIKE '%Morning%'": 0, "messages WHERE body LIKE '%notes.txt couldn%copied over%'": 1})
 }
 
 func TestResumeHistory(t *testing.T) {
@@ -359,20 +366,20 @@ func TestResumeHistory(t *testing.T) {
 	if err := h.run(ctx); !errtree.Exact(err, interrupted) {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 1, "boosts": 2, "message_files": 0})
+	checkHistory(t, h.pool, map[string]int{"messages": 1, "boosts": 2, "message_files": 0})
 	if err := ImportHistory(ctx, h.db, h.creator, h.plan, 1024); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4})
+	checkHistory(t, h.pool, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4})
 	// A deleted destination must release both the channel and thread keys.
-	if _, err := h.db.ExecContext(ctx, "DELETE FROM rooms WHERE id=2"); err != nil {
+	if _, err := h.pool.ExecContext(ctx, "DELETE FROM rooms WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 0, "import_origins WHERE room_id IS NOT NULL": 0})
+	checkHistory(t, h.pool, map[string]int{"messages": 0, "import_origins WHERE room_id IS NOT NULL": 0})
 	if err := ImportHistory(ctx, h.db, h.creator, h.plan, 1024); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4, "rooms WHERE id>2": 1})
+	checkHistory(t, h.pool, map[string]int{"messages": 5, "boosts": 2, "message_files": 1, "users": 4, "rooms WHERE id>2": 1})
 }
 
 func TestImportAvatarSize(t *testing.T) {
@@ -401,7 +408,7 @@ func TestImportAvatarSize(t *testing.T) {
 
 func TestImportAvatarOriginChanged(t *testing.T) {
 	h := exportHistory(t, "slack")
-	h.db.SetMaxOpenConns(1)
+	h.pool.SetMaxOpenConns(1)
 	fetch := h.fetch
 	changed := false
 	h.fetch = func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
@@ -411,7 +418,7 @@ func TestImportAvatarOriginChanged(t *testing.T) {
 		if f.URL == "https://avatars.example.com/mira_192.png" {
 			// Both accounts are eligible. The picture belongs to neither
 			// once its source identity changes during the download.
-			result, err := h.db.ExecContext(ctx, `UPDATE import_origins
+			result, err := h.pool.ExecContext(ctx, `UPDATE import_origins
  SET user_id=(SELECT id FROM users WHERE name='Pia Guest')
  WHERE user_id=(SELECT id FROM users WHERE name='Mira Lund')`)
 			if err != nil {
@@ -427,14 +434,14 @@ func TestImportAvatarOriginChanged(t *testing.T) {
 	if err := h.run(t.Context()); err != nil || !changed {
 		t.Fatal(err, changed)
 	}
-	checkHistory(t, h.db, map[string]int{"avatars": 0})
+	checkHistory(t, h.pool, map[string]int{"avatars": 0})
 }
 
 func TestImportAvatar(t *testing.T) {
 	h := exportHistory(t, "slack")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	h.db.SetMaxOpenConns(1)
+	h.pool.SetMaxOpenConns(1)
 	fetch := h.fetch
 	interrupted := errors.New("stopped before avatar")
 	h.fetch = func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
@@ -446,7 +453,7 @@ func TestImportAvatar(t *testing.T) {
 	if err := h.run(ctx); !errtree.Exact(err, interrupted) {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{"avatars": 0, "messages": 10})
+	checkHistory(t, h.pool, map[string]int{"avatars": 0, "messages": 10})
 	// A matched account that already has a password never needs a download.
 	jason := h.plan.Members["U01"]
 	jason.Avatar = "https://avatars.example.com/jason.png"
@@ -465,7 +472,7 @@ func TestImportAvatar(t *testing.T) {
 		default:
 			t.Fatalf("unexpected download %q", f.URL)
 		}
-		if _, err := h.db.ExecContext(ctx, query); err != nil {
+		if _, err := h.pool.ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
 		}
 		return fetch(ctx, path, f)
@@ -478,7 +485,7 @@ func TestImportAvatar(t *testing.T) {
 	if requests != 2 {
 		t.Fatalf("got %d downloads", requests)
 	}
-	checkHistory(t, h.db, map[string]int{"avatars": 1, "avatars WHERE version=123 AND data=x'01'": 1, "messages": 10})
+	checkHistory(t, h.pool, map[string]int{"avatars": 1, "avatars WHERE version=123 AND data=x'01'": 1, "messages": 10})
 }
 
 func TestDiscordStickerAuthor(t *testing.T) {
@@ -495,7 +502,7 @@ func TestDiscordStickerAuthor(t *testing.T) {
 		if err := ImportHistory(t.Context(), h.db, 1, p, 1024); err != nil {
 			t.Fatal(err)
 		}
-		checkHistory(t, h.db, map[string]int{
+		checkHistory(t, h.pool, map[string]int{
 			"memberships JOIN users ON users.id=user_id JOIN rooms ON rooms.id=room_id WHERE users.name='Pat' AND rooms.name='general'": 1,
 			"users WHERE name='Sam'": 0,
 			"messages":               0,
@@ -520,7 +527,7 @@ func TestDiscordAccess(t *testing.T) {
 	load(`"id":"11","name":"public","type":"GuildPublicThread","categoryId":"10"`, "12")
 	load(`"id":"13","name":"private","type":"GuildPrivateThread","categoryId":"10"`, "14")
 	load(`"id":"15","name":"orphan","type":"GuildPublicThread","categoryId":"99"`, "16")
-	checkHistory(t, h.db, map[string]int{
+	checkHistory(t, h.pool, map[string]int{
 		"rooms WHERE name='general' AND messages_count=2":                                        1,
 		"rooms WHERE name IN ('private','orphan') AND type='Rooms::Closed' AND messages_count=1": 2,
 		"users WHERE name='Pat'": 1,
@@ -537,14 +544,14 @@ func TestSlackDestination(t *testing.T) {
 	jason.Email = strings.ToUpper(jason.Email)
 	h.plan.Members["U01"] = jason
 	ctx := t.Context()
-	if _, err := (Draft{Body: "first"}).Publish(ctx, h.db, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
+	if _, err := (Draft{Body: "first"}).Publish(ctx, events.Store{DB: h.db}, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
 		t.Fatal(err)
 	}
 	h.fetch = func(context.Context, string, imports.File) (*storage.Upload, error) { return nil, nil }
 	if err := h.run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	checkHistory(t, h.db, map[string]int{
+	checkHistory(t, h.pool, map[string]int{
 		"import_origins WHERE key='slack/user/U01' AND user_id=1":   1,
 		"rooms WHERE id=1 AND messages_count=1":                     1,
 		"rooms WHERE name='general' AND id<>1 AND messages_count=7": 1,
@@ -568,7 +575,7 @@ func TestSlackDirectMembers(t *testing.T) {
 	}
 	room := func(id string) int64 {
 		t.Helper()
-		origin, err := ImportOrigins.Find(t.Context(), sqlite.Wrap(h.db), "slack/room/"+id)
+		origin, err := ImportOrigins.Find(t.Context(), h.db, "slack/room/"+id)
 		if err != nil || origin.RoomID == nil {
 			t.Fatal(id, err)
 		}
@@ -579,18 +586,18 @@ func TestSlackDirectMembers(t *testing.T) {
 		t.Error("direct room identity lost a former participant")
 	}
 	ctx := t.Context()
-	otto, err := accounts.Users.Where(accounts.Users.Name.Eq("Otto Berg")).Sole(ctx, sqlite.Wrap(h.db))
+	otto, err := accounts.Users.Where(accounts.Users.Name.Eq("Otto Berg")).Sole(ctx, h.db)
 	if err != nil || otto.Status != "deactivated" {
 		t.Fatal(otto.Status, err)
 	}
-	member, err := Memberships.Find(ctx, sqlite.Wrap(h.db), pair, otto.ID)
+	member, err := Memberships.Find(ctx, h.db, pair, otto.ID)
 	if err != nil || member.Involvement != "everything" {
 		t.Fatal(member.Involvement, err)
 	}
-	if _, err := Memberships.Find(ctx, sqlite.Wrap(h.db), room("G01"), otto.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := Memberships.Find(ctx, h.db, room("G01"), otto.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("former member in private channel", err)
 	}
-	if _, err := RoomFor(ctx, sqlite.Wrap(h.db), otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := RoomFor(ctx, h.db, otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("deactivated account could read the room", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
 	modernc "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -18,7 +19,7 @@ import (
 
 func TestSQLiteBatchCleanup(t *testing.T) {
 	db := appdb.SQLite(t, cache.SQLiteMigrations())
-	healthy := cache.SQLite{DB: db}
+	healthy := cache.Store{DB: sqlite.Wrap(db)}
 	ctx := t.Context()
 	check(t, healthy.Set(ctx, "one", []byte("original"), 0))
 	lost := errors.New("lost statement close")
@@ -40,7 +41,7 @@ func TestSQLiteBatchCleanup(t *testing.T) {
 		},
 	})
 	defer testcases.Close(t, conn)
-	store := cache.SQLite{DB: conn}
+	store := cache.Store{DB: sqlite.Wrap(conn)}
 	values := map[string][]byte{"one": []byte("replacement"), "two": []byte("new")}
 	if err := store.SetMulti(ctx, values, 0); !errtree.Exact(err, lost) {
 		t.Fatalf("statement cleanup was lost: %v", err)
@@ -76,7 +77,7 @@ func TestConditionalWriteReply(t *testing.T) {
 			return io.ErrUnexpectedEOF
 		}})
 		defer func() { check(t, fault.Close()) }()
-		checkConditionalWrite(t, cache.SQLite{DB: fault}.Local(), cache.SQLite{DB: db}.Local())
+		checkConditionalWrite(t, cache.Store{DB: sqlite.Wrap(fault)}.Local(), cache.Store{DB: sqlite.Wrap(db)}.Local())
 		if !lost {
 			t.Fatal("missing commit")
 		}
@@ -85,13 +86,13 @@ func TestConditionalWriteReply(t *testing.T) {
 		defer func() { _ = tx.Rollback() }()
 		_, err = tx.ExecContext(t.Context(), "UPDATE grail_cache_entries SET value=value")
 		check(t, err)
-		_, err = (cache.SQLite{DB: fault}).SetIfAbsent(t.Context(), "other", nil, 0)
+		_, err = (cache.Store{DB: sqlite.Wrap(fault)}).SetIfAbsent(t.Context(), "other", nil, 0)
 		var busy *modernc.Error
 		if !errors.As(err, &busy) || busy.Code() != sqlite3.SQLITE_BUSY {
 			t.Fatalf("expected busy writer, got %v", err)
 		}
 		check(t, tx.Rollback())
-		inserted, err := (cache.SQLite{DB: db}).SetIfAbsent(t.Context(), "other", nil, 0)
+		inserted, err := (cache.Store{DB: sqlite.Wrap(db)}).SetIfAbsent(t.Context(), "other", nil, 0)
 		if err != nil || !inserted {
 			t.Fatal(inserted, err)
 		}

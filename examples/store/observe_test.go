@@ -31,10 +31,11 @@ func TestRestockTrace(t *testing.T) {
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	check(t, err)
 	defer db.Close()
-	product, err := (inventory.ProductInput{Name: "private-product"}).Save(ctx, pg.Wrap(db), 0)
+	records := pg.Open(db)
+	product, err := (inventory.ProductInput{Name: "private-product"}).Save(ctx, records, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, pg.Wrap(db), product.ID, "private-buyer@example.org"))
-	client := webtest.New(t, observeRequests(web.Routes(pg.Wrap(db)), logger), "https://shop.test")
+	check(t, inventory.Subscribe(ctx, records, product.ID, "private-buyer@example.org"))
+	client := webtest.New(t, observeRequests(web.Routes(records), logger), "https://shop.test")
 	page := client.Get("/products/1/edit?locale=fr-CA", 200)
 	fields := editFields(t, page.Body.String(), "/products/1?locale=fr-CA")
 	fields.Set("authenticity_token", webtest.Token(t, page))
@@ -70,7 +71,7 @@ func TestRestockTrace(t *testing.T) {
 		return nil
 	}}
 	for _, want := range []error{inventory.ErrMailUnavailable, nil} {
-		worked, err := m.DeliverOne(worker, db)
+		worked, err := pollRestock(worker, records, m)
 		if !worked || !errors.Is(err, want) {
 			t.Fatal(worked, err)
 		}

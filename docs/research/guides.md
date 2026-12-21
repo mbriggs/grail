@@ -190,7 +190,7 @@ The PostgreSQL equivalent failed to compile. Rails reads the application's
 migration paths. A Go server may ship as one executable. PostgreSQL now
 shares SQLite's generated `database.Migrations` and checkout check.
 The [generated test helper](#private-databases) passes that source to
-`testdb.Postgres` without a relative directory or extra URL setting.
+`pgtest.Fresh` without a relative directory or extra URL setting.
 
 Generated PostgreSQL boot replaces a ping and a separate
 `Runner.Check` connection with `migrate.CheckPostgres` on the existing
@@ -403,7 +403,7 @@ shares that setup in `test/test_helper.rb`. At `501bfca2`, Grail’s
 generated request and sign-in tests share `db := requestDB(t)`. Two
 guide examples lost six lines. The helper uses a temporary SQLite file
 or a dedicated PostgreSQL transaction. Workers on separate connections
-still need committed data. [PostgresTx](../../testdb/postgres.go) added
+still need committed data. [pgtest.Tx](../../testdb/pg/postgres.go) added
 35 lines and 43 test lines. Omitting rollback, committing instead or
 leaving the connection open each failed the PostgreSQL regression.
 

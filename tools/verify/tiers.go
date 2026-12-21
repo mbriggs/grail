@@ -98,7 +98,7 @@ func static(r runner) error {
 }
 
 func sqlite(r runner) error {
-	b, err := r.command("go", "list", "-tags=grail_sqlite", all).Output()
+	b, err := r.command("go", "list", all).Output()
 	if err != nil {
 		return err
 	}
@@ -116,11 +116,10 @@ func sqlite(r runner) error {
 	if len(pkgs) == 0 {
 		return errors.New("no SQLite packages")
 	}
-	if err := r.events(nil, append([]string{"-count=1", "-tags=grail_sqlite"}, pkgs...)...); err != nil {
+	if err := r.events(nil, append([]string{"-count=1"}, pkgs...)...); err != nil {
 		return err
 	}
-	// The default build checks unused declarations. SQLite omits callers of shared job helpers.
-	return r.run("golangci-lint", append([]string{"run", "--allow-serial-runners", "--timeout=10m", "--disable=unused", "--build-tags=grail_sqlite"}, pkgs...)...)
+	return r.run("golangci-lint", append([]string{"run", "--allow-serial-runners", "--timeout=10m"}, pkgs...)...)
 }
 
 func cross(r runner) error {
@@ -202,7 +201,11 @@ func browsers(r runner) error {
 	}
 	var tests, pkgs []string
 	seen := map[string]bool{}
-	for _, label := range testlog.Browsers() {
+	labels, err := testlog.Browsers()
+	if err != nil {
+		return err
+	}
+	for _, label := range labels {
 		pkg, test, _ := strings.Cut(label, ".")
 		tests = append(tests, test)
 		if !seen[pkg] {

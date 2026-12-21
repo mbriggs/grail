@@ -2,7 +2,6 @@ package job
 
 import (
 	"encoding/json/jsontext"
-
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"

@@ -6,7 +6,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 )
@@ -80,7 +79,7 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 	if err != nil {
 		return err
 	}
-	_, err = sqlite.Transaction(ctx, g.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
+	_, err = record.Transaction(ctx, g.DB, func(tx record.Tx) (inventory.Product, error) {
 		claimed, claimErr := g.claim(ctx, tx, id, version, doc)
 		if claimErr != nil {
 			return inventory.Product{}, claimErr
@@ -138,7 +137,7 @@ func (g Gallery) previews(ctx context.Context, source string) (richtext.Verified
 	if err != nil {
 		return richtext.VerifiedGallery{}, nil, err
 	}
-	rows, err := g.sources(ctx, sqlite.Wrap(g.DB), doc.References())
+	rows, err := g.sources(ctx, g.DB, doc.References())
 	if err != nil {
 		return richtext.VerifiedGallery{}, nil, err
 	}

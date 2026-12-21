@@ -207,7 +207,7 @@ func TestSQLiteCalendarDate(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "CREATE TABLE days(id INTEGER PRIMARY KEY, day DATE); INSERT INTO days VALUES(1,'2024-12-31'),(2,'2025-01-01'),(3,'2025-01-02')"); err != nil {
 		t.Fatal(err)
 	}
-	d := sqlcore.SQLiteDateColumn[post]("day")
+	d := arel.SQLiteDateColumn[post]("day")
 	id := arel.Column[post, int]("id")
 	q := arel.From[post]("", "days").Project(id)
 	if d.SetPtr(nil).Value() != nil {

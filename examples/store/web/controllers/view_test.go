@@ -17,7 +17,7 @@ import (
 
 func testViews(t testing.TB, entries ...web.ViewBinding) *web.ViewSnapshot {
 	t.Helper()
-	return web.MustLoadApplicationViews(webtest.Files(t), entries...).Snapshot()
+	return web.MustLoadApplicationViews(webtest.Files(t), "", entries...).Snapshot()
 }
 
 const editor web.View[*ProductsController, *productEditor] = "products/form.html.grail"

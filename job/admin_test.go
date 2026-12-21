@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -24,7 +23,7 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	q := Queue[string]("reports")
 	admin := q
 	for range 2 {
-		check(t, admin.Pause(ctx, db))
+		check(t, admin.Pause(ctx, pg.Wrap(db)))
 	}
 	names, err := jobadmin.Queues(ctx, pg.Wrap(db))
 	check(t, err)
@@ -43,14 +42,14 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	if !stats.Paused || stats.Ready != 4 || stats.Scheduled != 1 || stats.Latency < 119*time.Second || stats.Latency > 130*time.Second {
 		t.Fatal(stats)
 	}
-	if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+	if _, takeErr := take(ctx, pg.Wrap(db), string(q), 0); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatal(takeErr)
 	}
-	other, err := take(ctx, db, "other", 0)
+	other, err := take(ctx, pg.Wrap(db), "other", 0)
 	check(t, err)
-	check(t, other.apply(ctx, db, resolution{}))
+	check(t, other.apply(ctx, pg.Wrap(db), resolution{}))
 	for range 2 {
-		check(t, admin.Resume(ctx, db))
+		check(t, admin.Resume(ctx, pg.Wrap(db)))
 	}
 	var order []string
 	for range 5 {
@@ -62,7 +61,7 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	}
 	stats, err = admin.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{Scheduled: 1}) {
+	if stats != (Stats{Scheduled: 1}) {
 		t.Fatal(stats)
 	}
 }
@@ -78,27 +77,27 @@ func TestClearReady(t *testing.T) {
 		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 5, Options{At: time.Now().Add(time.Hour)}))
 		return Queue[int]("other").Enqueue(ctx, pg.WrapTx(tx), 6)
 	}))
-	failed, err := take(ctx, db, string(q), 0)
+	failed, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
-	check(t, failed.apply(ctx, db, resolution{action: park, cause: ErrInvalidPayload}))
-	live, err := take(ctx, db, string(q), 0)
+	check(t, failed.apply(ctx, pg.Wrap(db), resolution{action: park, cause: ErrInvalidPayload}))
+	live, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
-	expired, err := take(ctx, db, string(q), 0)
+	expired, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", expired.id)
 	check(t, err)
-	check(t, a.Pause(ctx, db))
-	n, err := a.clearReady(ctx, db)
+	check(t, a.Pause(ctx, pg.Wrap(db)))
+	n, err := a.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{Paused: true, Claimed: 1, Expired: 1, Failed: 1, Scheduled: 1}) {
+	if stats != (Stats{Paused: true, Claimed: 1, Expired: 1, Failed: 1, Scheduled: 1}) {
 		t.Fatal(stats)
 	}
-	check(t, live.apply(ctx, db, resolution{}))
+	check(t, live.apply(ctx, pg.Wrap(db), resolution{}))
 	other, err := Queue[any]("other").Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if other.Ready != 1 {
@@ -133,8 +132,8 @@ func TestFailureAdministration(t *testing.T) {
 	if len(rest) != 1 || rest[0].ID <= first[1].ID {
 		t.Fatal(rest)
 	}
-	ids := []jobadmin.FailureID{first[1].ID, first[0].ID, first[1].ID}
-	n, err := Queue[any]("other").Discard(ctx, db, ids...)
+	ids := []FailureID{first[1].ID, first[0].ID, first[1].ID}
+	n, err := Queue[any]("other").Discard(ctx, pg.Wrap(db), ids...)
 	check(t, err)
 	if n != 0 {
 		t.Fatal(n)
@@ -143,7 +142,7 @@ func TestFailureAdministration(t *testing.T) {
 	check(t, err)
 	defer testdb.Rollback(t, tx)
 	observed, events := captureEvents(t)
-	n, err = a.Discard(observed, tx, ids...)
+	n, err = a.Discard(observed, pg.WrapTx(tx), ids...)
 	checkKinds(t, *events, DiscardFailures)
 	e := (*events)[0]
 	if e.Count != 3 || e.Affected != 2 || !e.InTransaction || e.Err != nil {
@@ -154,7 +153,7 @@ func TestFailureAdministration(t *testing.T) {
 		t.Fatal(n)
 	}
 	check(t, tx.Rollback(ctx))
-	n, err = a.Retry(ctx, db, ids...)
+	n, err = a.Retry(ctx, pg.Wrap(db), ids...)
 	check(t, err)
 	if n != 2 {
 		t.Fatal(n)
@@ -166,7 +165,7 @@ func TestFailureAdministration(t *testing.T) {
 	}
 	fail()
 	fail()
-	n, err = a.Discard(ctx, db, ids...)
+	n, err = a.Discard(ctx, pg.Wrap(db), ids...)
 	check(t, err)
 	if n != 0 {
 		t.Fatal("stale failure discarded a later attempt")
@@ -176,7 +175,7 @@ func TestFailureAdministration(t *testing.T) {
 	if len(again) != 2 || again[0].JobID != first[0].JobID || again[1].JobID != first[1].JobID {
 		t.Fatal(again)
 	}
-	n, err = a.Discard(ctx, db, again[0].ID, again[1].ID, rest[0].ID)
+	n, err = a.Discard(ctx, pg.Wrap(db), again[0].ID, again[1].ID, rest[0].ID)
 	check(t, err)
 	if n != 3 {
 		t.Fatal(n)
@@ -193,7 +192,7 @@ func TestConcurrentFailureActions(t *testing.T) {
 	check(t, err)
 	failures, err := a.Failures(ctx, pg.Wrap(db), 0, 50)
 	check(t, err)
-	var ids []jobadmin.FailureID
+	var ids []FailureID
 	for _, f := range failures {
 		ids = append(ids, f.ID)
 	}
@@ -204,8 +203,8 @@ func TestConcurrentFailureActions(t *testing.T) {
 		n   int64
 	}
 	done := make(chan result, 2)
-	go func() { n, err := a.Discard(ctx, db, reverse...); done <- result{n: n, err: err} }()
-	go func() { n, err := a.Retry(ctx, db, ids...); done <- result{n: n, err: err} }()
+	go func() { n, err := a.Discard(ctx, pg.Wrap(db), reverse...); done <- result{n: n, err: err} }()
+	go func() { n, err := a.Retry(ctx, pg.Wrap(db), ids...); done <- result{n: n, err: err} }()
 	x, y := <-done, <-done
 	check(t, x.err)
 	check(t, y.err)
@@ -229,11 +228,11 @@ func TestUpgradeFailureAdministration(t *testing.T) {
 		t.Fatal(failures)
 	}
 	refuseUninstall(t, db)
-	_, err = a.Retry(ctx, db, failures[0].ID)
+	_, err = a.Retry(ctx, pg.Wrap(db), failures[0].ID)
 	check(t, err)
-	check(t, a.Pause(ctx, db))
+	check(t, a.Pause(ctx, pg.Wrap(db)))
 	refuseUninstall(t, db)
-	check(t, a.Resume(ctx, db))
+	check(t, a.Resume(ctx, pg.Wrap(db)))
 	upgradeCycle(t, db, nil)
 	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
@@ -257,7 +256,7 @@ func TestLatencyBounds(t *testing.T) {
 			if stats.Ready != 1 || stats.Latency != time.Duration(1<<63-1) || !strings.HasPrefix(stats.HumanLatency(), "at least 292 years") {
 				t.Error(stats)
 			}
-			_, err = q.clearReady(ctx, db)
+			_, err = q.clearReady(ctx, pg.Wrap(db))
 			check(t, err)
 		})
 	}
@@ -282,7 +281,7 @@ func TestFailureLockHandoff(t *testing.T) {
 	var ready []int64
 	for i := range 16 {
 		batch := failures[4*i : 4*i+4]
-		ids := make([]jobadmin.FailureID, len(batch))
+		ids := make([]FailureID, len(batch))
 		for j, f := range batch {
 			ids[j] = f.ID
 		}
@@ -311,7 +310,7 @@ func TestFailureLockHandoff(t *testing.T) {
 	}
 }
 
-func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, admin Queue[any], ids []jobadmin.FailureID, retryFirst, commit bool) {
+func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, admin Queue[any], ids []FailureID, retryFirst, commit bool) {
 	t.Helper()
 	first, second := admin.Retry, admin.Discard
 	if !retryFirst {
@@ -320,7 +319,7 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.RollbackContext(ctx, t, tx)
-	n, err := first(ctx, tx, ids...)
+	n, err := first(ctx, pg.WrapTx(tx), ids...)
 	check(t, err)
 	if n != int64(len(ids)) {
 		t.Fatalf("first changed %d rows", n)
@@ -336,7 +335,7 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	done := make(chan result, 1)
 	go func() {
 		defer conn.Release()
-		n, err := second(ctx, conn, ids...)
+		n, err := second(ctx, pg.Wrap(conn), ids...)
 		done <- result{n: n, err: err}
 	}()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)

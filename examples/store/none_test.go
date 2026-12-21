@@ -10,14 +10,13 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestEmptyStockScope(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	p := inv.Products
-	q := record.RelationOf(p.Collection).None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
+	q := p.None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
 	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -58,11 +57,10 @@ func TestEmptySubscriberPreload(t *testing.T) {
 func TestSubscriberInverseScopeOrder(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
-	records := pg.Wrap(db)
 	p, s := inv.Products, inv.Subscribers
-	product, err := p.Create(ctx, records, p.Name.Set("Tea"), p.InventoryCount.Set(1))
+	product, err := p.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(1))
 	check(t, err)
-	_, err = s.Create(ctx, records, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
+	_, err = s.Create(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
 	check(t, err)
 	probe := &finderProbe{DB: db}
 	// Repeated inverse paths must resolve against the original collection.
@@ -75,7 +73,7 @@ func TestSubscriberInverseScopeOrder(t *testing.T) {
 		{name: "clear", path: s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), restore: false},
 	} {
 		probe.calls = 0
-		owner, err := record.RelationOf(p.Collection).Preload(p.Subscribers.Preload(tc.path)).First(ctx, pg.Wrap(probe))
+		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)
 		check(t, err)
 		if probe.calls != 2 || len(owner.Subscribers) != 1 {
 			t.Fatal(tc.name, probe.calls, owner)
@@ -94,7 +92,7 @@ func TestZeroStockPage(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	p := inv.Products
-	q := record.RelationOf(p.Collection).Order(p.ID.Desc()).Preload(p.Subscribers).Limit(0)
+	q := p.Order(p.ID.Desc()).Preload(p.Subscribers).Limit(0)
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -133,7 +131,6 @@ func TestZeroStockPage(t *testing.T) {
 func TestEmptyWriteTriggers(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
-	records := pg.Wrap(db)
 	_, err := db.Exec(ctx, `
 		CREATE TEMP TABLE audit(op text);
 		CREATE FUNCTION audit_stock() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -142,18 +139,18 @@ func TestEmptyWriteTriggers(t *testing.T) {
 		FOR EACH STATEMENT EXECUTE FUNCTION audit_stock()`)
 	check(t, err)
 	p := inv.Products
-	scope := record.RelationOf(p.Collection).Where(p.ID.Eq(-1)).GroupBy(arel.ColumnOf(p.ID))
+	scope := p.Where(p.ID.Eq(-1)).GroupBy(arel.ColumnOf(p.ID))
 	for _, page := range []record.Relation[inv.Product]{scope.None(), scope.Limit(0), scope.Limit(1)} {
-		_, err = page.UpdateAll(ctx, records, p.InventoryCount.Set(1))
+		_, err = page.UpdateAll(ctx, db, p.InventoryCount.Set(1))
 		check(t, err)
-		_, err = p.UpdateCountersWhere(ctx, records, page, record.Add(p.InventoryCount, 1))
+		_, err = p.UpdateCountersWhere(ctx, db, page, record.Add(p.InventoryCount, 1))
 		check(t, err)
-		_, err = p.TouchWhere(ctx, records, page)
+		_, err = p.TouchWhere(ctx, db, page)
 		check(t, err)
-		_, err = page.DeleteAll(ctx, records)
+		_, err = page.DeleteAll(ctx, db)
 		check(t, err)
 		var n int
-		check(t, db.QueryRow(ctx, "SELECT count(*) FROM audit").Scan(&n))
+		check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM audit", nil, &n))
 		want := 0
 		if !sqlcore.IsNone(page.Query()) && !sqlcore.LimitZero(page.Query()) {
 			want = 4

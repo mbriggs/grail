@@ -17,15 +17,11 @@ func TestForwardingBoundary(t *testing.T) {
 	}
 	inner := FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Client", RemoteIP(r))
-		flash := store.load(r)
 		if r.URL.Path == "/consume" {
-			notice, _ := flash.Get("notice")
+			notice, _ := store.Take(w, r)
 			w.Header().Set("Notice", notice)
-		} else {
-			flash.Set("notice", "Saved")
-		}
-		if commitErr := store.commit(w, r, flash); commitErr != nil {
-			t.Fatal(commitErr)
+		} else if saveErr := store.save(w, r, "/consume", "Saved"); saveErr != nil {
+			t.Fatal(saveErr)
 		}
 		w.WriteHeader(204)
 	}))

@@ -15,13 +15,13 @@ func TestNoneInventory(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	if rows, err := record.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID))).All(ctx, nil); err != nil || len(rows) != 0 {
+	if rows, err := p.InOrderOf(arel.Values(arel.NumberOf(p.ID))).All(ctx, nil); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if n, err := record.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID)).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
+	if n, err := p.InOrderOf(arel.Values(arel.NumberOf(p.ID)).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	q := record.RelationOf(p).None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
+	q := p.None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -67,7 +67,7 @@ func TestNoneInventory(t *testing.T) {
 	if err := q.InBatches(ctx, nil, record.BatchOptions[inv.Product]{}, func(record.Relation[inv.Product]) error { t.Fatal("empty batch"); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := record.RelationOf(p).Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
+	rows, err := p.Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
 	if err != nil || len(rows) != 3 {
 		t.Fatal(rows, err)
 	}
@@ -89,7 +89,7 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// No inverse reuse when the inverse itself is explicitly empty.
-	cat, err := record.RelationOf(c).Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
+	cat, err := c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
 	if err != nil || len(cat.Products) != 2 || len(db.binds) != 2 {
 		t.Fatal(cat, err, db.binds)
 	}
@@ -192,7 +192,7 @@ func TestZeroInventoryPage(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := record.RelationOf(p).Preload(p.Category).Limit(0)
+	q := p.Preload(p.Category).Limit(0)
 	if _, err := q.Take(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}

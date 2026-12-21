@@ -1,26 +1,25 @@
-//go:build !grail_sqlite
-
 package sqlitejob
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRejectMixedSupervisors(t *testing.T) {
 	db, _ := openQueue(t)
 	s := job.Supervisor{}
-	if s.Check(Scheduler{}.Process("clock")) == nil {
-		t.Fatal("PostgreSQL accepted SQLite scheduler")
-	}
+	clock := Scheduler{}.Process("local")
+	mustOK(t, s.Check(clock))
 	for _, child := range []job.Process{job.Scheduler{}.Process("clock"), job.Dispatcher{}.Process("dispatch")} {
-		err := s.CheckSQLite(child)
-		if err == nil {
-			t.Fatal("SQLite accepted PostgreSQL service")
+		if err := s.Check(child, clock); !errors.Is(err, record.ErrDialectMismatch) {
+			t.Fatal("accepted mixed group", err)
 		}
-		if actual := s.RunSQLite(t.Context(), db, child); actual == nil || err.Error() != actual.Error() {
-			t.Fatal(err, actual)
+		if err := s.Run(t.Context(), sqlite.Wrap(db), child); !errors.Is(err, record.ErrDialectMismatch) {
+			t.Fatal("accepted PostgreSQL service on SQLite", err)
 		}
 	}
 }

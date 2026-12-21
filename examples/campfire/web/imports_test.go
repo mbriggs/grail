@@ -31,7 +31,7 @@ const importsPath = "/account/imports"
 func TestImportAdministration(t *testing.T) {
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestImportAdministration(t *testing.T) {
 	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
 		t.Fatal(p.Body.String())
 	}
-	poll, registerErr := chat.ImportJobs(db, 1024)
+	poll, registerErr := chat.ImportJobs(records, 1024)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -115,7 +115,7 @@ func TestImportAdministration(t *testing.T) {
 
 func TestImportProgress(t *testing.T) {
 	db, admin, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +143,9 @@ func TestImportProgress(t *testing.T) {
 
 func TestImportUpload(t *testing.T) {
 	db, admin, member := twoReaders(t)
+	records := sqlite.Wrap(db)
 	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +174,7 @@ func TestImportUpload(t *testing.T) {
 	client.Post(importsPath, url.Values{"authenticity_token": {csrf}, "export": {archive}}, 413)
 	submit(importsPath, csrf, 302, true)
 	submit(importsPath, csrf, 302, false)
-	poll, registerErr := chat.ImportJobs(db, 1024)
+	poll, registerErr := chat.ImportJobs(records, 1024)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -208,14 +209,15 @@ func (f duringUpload) Read([]byte) (int, error) {
 
 func TestOverlappingImports(t *testing.T) {
 	db, admin, _ := twoReaders(t)
-	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	records := sqlite.Wrap(db)
+	if err := accounts.CreateBot(t.Context(), records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Find(t.Context(), sqlite.Wrap(db), 3)
+	bot, err := accounts.BotCredentials.Find(t.Context(), records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +236,7 @@ func TestOverlappingImports(t *testing.T) {
 	}
 	role := func(actor, user int64, role string) {
 		t.Helper()
-		if changeRoleErr := accounts.ChangeRole(t.Context(), db, actor, user, role); changeRoleErr != nil {
+		if changeRoleErr := accounts.ChangeRole(t.Context(), records, actor, user, role); changeRoleErr != nil {
 			t.Fatal(changeRoleErr)
 		}
 	}
@@ -279,7 +281,8 @@ func TestOverlappingImports(t *testing.T) {
 func TestBrowserImports(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll, registerErr := chat.ImportJobs(db, 1024)
+	records := sqlite.Wrap(db)
+	poll, registerErr := chat.ImportJobs(records, 1024)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -295,7 +298,7 @@ func TestBrowserImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "imports", admin, worker.URL, archive)
-	run, err := chat.ImportProgress(t.Context(), sqlite.Wrap(db), 3)
+	run, err := chat.ImportProgress(t.Context(), records, 3)
 	if err != nil || run.Status != "completed" || run.Source != "discord" || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 		t.Fatal(run, err)
 	}
@@ -307,7 +310,8 @@ func TestBrowserImports(t *testing.T) {
 
 func TestImportSubscription(t *testing.T) {
 	db, admin, member := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +324,7 @@ func TestImportSubscription(t *testing.T) {
 		if connectErr != nil {
 			t.Fatal(connectErr)
 		}
-		t.Cleanup(conn.Remote.Close)
+
 		return conn.Channels["ImportsChannel"](ctx, nil)
 	}
 	if _, subscribeErr := subscribe(member); !errors.Is(subscribeErr, actioncable.ErrReject) {
@@ -331,7 +335,7 @@ func TestImportSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ch.Close()
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	if _, broadcastErr := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); broadcastErr != nil {
 		t.Fatal(broadcastErr)
 	}

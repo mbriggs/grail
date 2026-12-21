@@ -8,7 +8,6 @@ import (
 	"errors"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
 	"time"
 )
@@ -36,7 +35,7 @@ func (opsBarcode) Original(row Barcode) (Barcode, bool) {
 	return *baseline.revision, true
 }
 
-type opsBarcode struct{}
+type opsBarcode struct{ record.Table[Barcode] }
 
 var storeBarcode = record.NewTable(record.Definition[Barcode]{Dialect: arel.SQLite, Schema: "", Name: "barcodes", Columns: []string{"id", "pack_id", "code"},
 	Dest:     func(r *Barcode) []any { return []any{&r.ID, &r.PackID, &r.Code} },
@@ -52,7 +51,6 @@ var storeBarcode = record.NewTable(record.Definition[Barcode]{Dialect: arel.SQLi
 })
 
 type tableBarcode struct {
-	record.Collection[Barcode]
 	opsBarcode
 	ID     arel.NumberField[*Barcode, int64, int64, float64]
 	PackID arel.NumberField[*Barcode, int64, int64, float64]
@@ -60,10 +58,11 @@ type tableBarcode struct {
 	Pack   record.Association[Barcode, Pack]
 }
 
-var Barcodes = tableBarcode{Collection: storeBarcode.Collection,
-	ID:     arel.BindNumber[*Barcode, int64, int64, float64]("id"),
-	PackID: arel.BindNumber[*Barcode, int64, int64, float64]("pack_id"),
-	Code:   arel.BindSQLiteText[*Barcode]("code"),
+var Barcodes = tableBarcode{
+	opsBarcode: opsBarcode{Table: storeBarcode},
+	ID:         arel.BindNumber[*Barcode, int64, int64, float64]("id"),
+	PackID:     arel.BindNumber[*Barcode, int64, int64, float64]("pack_id"),
+	Code:       arel.BindSQLiteText[*Barcode]("code"),
 	Pack: record.NewAssociation("Barcode.Pack", record.RelationOf(storePack.Collection), []string{"id"}, func(row *Barcode) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.PackID)}
 	}, func(row *Barcode, items []Pack) {
@@ -85,37 +84,8 @@ func defaultsBarcode() Barcode {
 	return Barcode{}
 }
 
-func (opsBarcode) BuildInsert(rows []record.Row[Barcode], opts record.InsertOptions[Barcode]) (arel.Mutation[*Barcode], error) {
-	return storeBarcode.BuildInsert(rows, opts)
-}
-
-func (opsBarcode) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Barcode], opts record.InsertOptions[Barcode]) ([]Barcode, error) {
-	return storeBarcode.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsBarcode) BuildUpsert(rows []record.Row[Barcode], opts record.UpsertOptions[Barcode]) (arel.Mutation[*Barcode], error) {
-	return storeBarcode.BuildUpsert(rows, opts)
-}
-
-func (opsBarcode) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Barcode], opts record.UpsertOptions[Barcode]) ([]Barcode, error) {
-	return storeBarcode.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsBarcode) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Barcode]) (Barcode, bool, error) {
-	return storeBarcode.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsBarcode) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Barcode]) (Barcode, bool, error) {
-	return storeBarcode.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsBarcode) Key(keyID int64) record.Key[Barcode] {
 	return record.NewKey[Barcode](arel.Arg("", "INTEGER", keyID))
-}
-
-//go:noinline
-func (opsBarcode) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Barcode]) (Barcode, error) {
-	return storeBarcode.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -219,7 +189,7 @@ func (opsCategory) Original(row Category) (Category, bool) {
 	return *baseline.revision, true
 }
 
-type opsCategory struct{}
+type opsCategory struct{ record.Table[Category] }
 
 var storeCategory = record.NewTable(record.Definition[Category]{Dialect: arel.SQLite, Schema: "", Name: "categories", Columns: []string{"id", "parent_id", "name"},
 	Dest:     func(r *Category) []any { return []any{&r.ID, &r.ParentID, &r.Name} },
@@ -238,7 +208,6 @@ var storeCategory = record.NewTable(record.Definition[Category]{Dialect: arel.SQ
 })
 
 type tableCategory struct {
-	record.Collection[Category]
 	opsCategory
 	ID         arel.NumberField[*Category, int64, int64, float64]
 	ParentID   arel.NumberField[*Category, int64, int64, float64]
@@ -248,10 +217,11 @@ type tableCategory struct {
 	Products   childAssociation[Category, Product]
 }
 
-var Categories = tableCategory{Collection: storeCategory.Collection,
-	ID:       arel.BindNumber[*Category, int64, int64, float64]("id"),
-	ParentID: arel.BindNumber[*Category, int64, int64, float64]("parent_id"),
-	Name:     arel.BindSQLiteText[*Category]("name"),
+var Categories = tableCategory{
+	opsCategory: opsCategory{Table: storeCategory},
+	ID:          arel.BindNumber[*Category, int64, int64, float64]("id"),
+	ParentID:    arel.BindNumber[*Category, int64, int64, float64]("parent_id"),
+	Name:        arel.BindSQLiteText[*Category]("name"),
 	Parent: record.NewAssociation("Category.Parent", record.RelationOf(storeCategory.Collection), []string{"id"}, func(row *Category) []arel.Argument {
 		if row.ParentID == nil {
 			return nil
@@ -292,37 +262,8 @@ func defaultsCategory() Category {
 	return Category{}
 }
 
-func (opsCategory) BuildInsert(rows []record.Row[Category], opts record.InsertOptions[Category]) (arel.Mutation[*Category], error) {
-	return storeCategory.BuildInsert(rows, opts)
-}
-
-func (opsCategory) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Category], opts record.InsertOptions[Category]) ([]Category, error) {
-	return storeCategory.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsCategory) BuildUpsert(rows []record.Row[Category], opts record.UpsertOptions[Category]) (arel.Mutation[*Category], error) {
-	return storeCategory.BuildUpsert(rows, opts)
-}
-
-func (opsCategory) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Category], opts record.UpsertOptions[Category]) ([]Category, error) {
-	return storeCategory.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsCategory) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Category]) (Category, bool, error) {
-	return storeCategory.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsCategory) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Category]) (Category, bool, error) {
-	return storeCategory.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsCategory) Key(keyID int64) record.Key[Category] {
 	return record.NewKey[Category](arel.Arg("", "INTEGER", keyID))
-}
-
-//go:noinline
-func (opsCategory) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Category]) (Category, error) {
-	return storeCategory.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -427,7 +368,7 @@ func (opsGalleryPhoto) Original(row GalleryPhoto) (GalleryPhoto, bool) {
 	return *baseline.revision, true
 }
 
-type opsGalleryPhoto struct{}
+type opsGalleryPhoto struct{ record.Table[GalleryPhoto] }
 
 var storeGalleryPhoto = record.NewTable(record.Definition[GalleryPhoto]{Dialect: arel.SQLite, Schema: "", Name: "gallery_photos", Columns: []string{"access_token", "product_id", "blob_key", "filename", "preview"},
 	Dest: func(r *GalleryPhoto) []any {
@@ -451,7 +392,6 @@ var storeGalleryPhoto = record.NewTable(record.Definition[GalleryPhoto]{Dialect:
 })
 
 type tableGalleryPhoto struct {
-	record.Collection[GalleryPhoto]
 	opsGalleryPhoto
 	AccessToken arel.SQLiteStringField[*GalleryPhoto]
 	ProductID   arel.NumberField[*GalleryPhoto, int64, int64, float64]
@@ -461,12 +401,13 @@ type tableGalleryPhoto struct {
 	Product     record.Association[GalleryPhoto, Product]
 }
 
-var GalleryPhotos = tableGalleryPhoto{Collection: storeGalleryPhoto.Collection,
-	AccessToken: arel.BindSQLiteText[*GalleryPhoto]("access_token"),
-	ProductID:   arel.BindNumber[*GalleryPhoto, int64, int64, float64]("product_id"),
-	BlobKey:     arel.BindSQLiteText[*GalleryPhoto]("blob_key"),
-	Filename:    arel.BindSQLiteText[*GalleryPhoto]("filename"),
-	Preview:     arel.BindField[*GalleryPhoto, []byte]("preview"),
+var GalleryPhotos = tableGalleryPhoto{
+	opsGalleryPhoto: opsGalleryPhoto{Table: storeGalleryPhoto},
+	AccessToken:     arel.BindSQLiteText[*GalleryPhoto]("access_token"),
+	ProductID:       arel.BindNumber[*GalleryPhoto, int64, int64, float64]("product_id"),
+	BlobKey:         arel.BindSQLiteText[*GalleryPhoto]("blob_key"),
+	Filename:        arel.BindSQLiteText[*GalleryPhoto]("filename"),
+	Preview:         arel.BindField[*GalleryPhoto, []byte]("preview"),
 	Product: record.NewAssociation("GalleryPhoto.Product", record.RelationOf(storeProduct.Collection), []string{"id"}, func(row *GalleryPhoto) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *GalleryPhoto, items []Product) {
@@ -490,37 +431,8 @@ func defaultsGalleryPhoto() GalleryPhoto {
 	return GalleryPhoto{}
 }
 
-func (opsGalleryPhoto) BuildInsert(rows []record.Row[GalleryPhoto], opts record.InsertOptions[GalleryPhoto]) (arel.Mutation[*GalleryPhoto], error) {
-	return storeGalleryPhoto.BuildInsert(rows, opts)
-}
-
-func (opsGalleryPhoto) InsertAll(ctx context.Context, db record.DB, rows []record.Row[GalleryPhoto], opts record.InsertOptions[GalleryPhoto]) ([]GalleryPhoto, error) {
-	return storeGalleryPhoto.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsGalleryPhoto) BuildUpsert(rows []record.Row[GalleryPhoto], opts record.UpsertOptions[GalleryPhoto]) (arel.Mutation[*GalleryPhoto], error) {
-	return storeGalleryPhoto.BuildUpsert(rows, opts)
-}
-
-func (opsGalleryPhoto) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[GalleryPhoto], opts record.UpsertOptions[GalleryPhoto]) ([]GalleryPhoto, error) {
-	return storeGalleryPhoto.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsGalleryPhoto) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[GalleryPhoto]) (GalleryPhoto, bool, error) {
-	return storeGalleryPhoto.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsGalleryPhoto) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[GalleryPhoto]) (GalleryPhoto, bool, error) {
-	return storeGalleryPhoto.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsGalleryPhoto) Key(keyAccessToken string) record.Key[GalleryPhoto] {
 	return record.NewKey[GalleryPhoto](arel.Arg("", "TEXT", keyAccessToken))
-}
-
-//go:noinline
-func (opsGalleryPhoto) Create(ctx context.Context, db record.DB, fields ...record.Assignment[GalleryPhoto]) (GalleryPhoto, error) {
-	return storeGalleryPhoto.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -624,7 +536,7 @@ func (opsOriginalUpload) Original(row OriginalUpload) (OriginalUpload, bool) {
 	return *baseline.revision, true
 }
 
-type opsOriginalUpload struct{}
+type opsOriginalUpload struct{ record.Table[OriginalUpload] }
 
 var storeOriginalUpload = record.NewTable(record.Definition[OriginalUpload]{Dialect: arel.SQLite, Schema: "", Name: "original_uploads", Columns: []string{"blob_key", "reserved_at", "preview"},
 	Dest:     func(r *OriginalUpload) []any { return []any{&r.BlobKey, &r.ReservedAt, &r.Preview} },
@@ -643,17 +555,17 @@ var storeOriginalUpload = record.NewTable(record.Definition[OriginalUpload]{Dial
 })
 
 type tableOriginalUpload struct {
-	record.Collection[OriginalUpload]
 	opsOriginalUpload
 	BlobKey    arel.SQLiteStringField[*OriginalUpload]
 	ReservedAt arel.NumberField[*OriginalUpload, int64, int64, float64]
 	Preview    arel.ScalarField[*OriginalUpload, []byte]
 }
 
-var OriginalUploads = tableOriginalUpload{Collection: storeOriginalUpload.Collection,
-	BlobKey:    arel.BindSQLiteText[*OriginalUpload]("blob_key"),
-	ReservedAt: arel.BindNumber[*OriginalUpload, int64, int64, float64]("reserved_at"),
-	Preview:    arel.BindField[*OriginalUpload, []byte]("preview"),
+var OriginalUploads = tableOriginalUpload{
+	opsOriginalUpload: opsOriginalUpload{Table: storeOriginalUpload},
+	BlobKey:           arel.BindSQLiteText[*OriginalUpload]("blob_key"),
+	ReservedAt:        arel.BindNumber[*OriginalUpload, int64, int64, float64]("reserved_at"),
+	Preview:           arel.BindField[*OriginalUpload, []byte]("preview"),
 }
 
 func (opsOriginalUpload) Diff(before, after *OriginalUpload) record.Diff[OriginalUpload] {
@@ -667,45 +579,12 @@ func defaultsOriginalUpload() OriginalUpload {
 	return OriginalUpload{}
 }
 
-func (opsOriginalUpload) BuildInsert(rows []record.Row[OriginalUpload], opts record.InsertOptions[OriginalUpload]) (arel.Mutation[*OriginalUpload], error) {
-	return storeOriginalUpload.BuildInsert(rows, opts)
-}
-
-func (opsOriginalUpload) InsertAll(ctx context.Context, db record.DB, rows []record.Row[OriginalUpload], opts record.InsertOptions[OriginalUpload]) ([]OriginalUpload, error) {
-	return storeOriginalUpload.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsOriginalUpload) BuildUpsert(rows []record.Row[OriginalUpload], opts record.UpsertOptions[OriginalUpload]) (arel.Mutation[*OriginalUpload], error) {
-	return storeOriginalUpload.BuildUpsert(rows, opts)
-}
-
-func (opsOriginalUpload) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[OriginalUpload], opts record.UpsertOptions[OriginalUpload]) ([]OriginalUpload, error) {
-	return storeOriginalUpload.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsOriginalUpload) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[OriginalUpload]) (OriginalUpload, bool, error) {
-	return storeOriginalUpload.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsOriginalUpload) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[OriginalUpload]) (OriginalUpload, bool, error) {
-	return storeOriginalUpload.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsOriginalUpload) Key(keyBlobKey string) record.Key[OriginalUpload] {
 	return record.NewKey[OriginalUpload](arel.Arg("", "TEXT", keyBlobKey))
 }
 
 func (opsOriginalUpload) UpdateCounters(ctx context.Context, db record.DB, keyBlobKey string, updates ...record.CounterUpdate[OriginalUpload]) (OriginalUpload, error) {
 	return storeOriginalUpload.UpdateCounters(ctx, db, []any{keyBlobKey}, updates...)
-}
-
-func (opsOriginalUpload) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*OriginalUpload], updates ...record.CounterUpdate[OriginalUpload]) ([]OriginalUpload, error) {
-	return storeOriginalUpload.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsOriginalUpload) Create(ctx context.Context, db record.DB, fields ...record.Assignment[OriginalUpload]) (OriginalUpload, error) {
-	return storeOriginalUpload.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -805,7 +684,7 @@ func (opsPack) Original(row Pack) (Pack, bool) {
 	return *baseline.revision, true
 }
 
-type opsPack struct{}
+type opsPack struct{ record.Table[Pack] }
 
 var storePack = record.NewTable(record.Definition[Pack]{Dialect: arel.SQLite, Schema: "", Name: "packs", Columns: []string{"id", "product_id", "label", "units"},
 	Dest:     func(r *Pack) []any { return []any{&r.ID, &r.ProductID, &r.Label, &r.Units} },
@@ -823,7 +702,6 @@ var storePack = record.NewTable(record.Definition[Pack]{Dialect: arel.SQLite, Sc
 })
 
 type tablePack struct {
-	record.Collection[Pack]
 	opsPack
 	ID        arel.NumberField[*Pack, int64, int64, float64]
 	ProductID arel.NumberField[*Pack, int64, int64, float64]
@@ -833,7 +711,8 @@ type tablePack struct {
 	Product   record.Association[Pack, Product]
 }
 
-var Packs = tablePack{Collection: storePack.Collection,
+var Packs = tablePack{
+	opsPack:   opsPack{Table: storePack},
 	ID:        arel.BindNumber[*Pack, int64, int64, float64]("id"),
 	ProductID: arel.BindNumber[*Pack, int64, int64, float64]("product_id"),
 	Label:     arel.BindSQLiteText[*Pack]("label"),
@@ -868,45 +747,12 @@ func defaultsPack() Pack {
 	return Pack{}
 }
 
-func (opsPack) BuildInsert(rows []record.Row[Pack], opts record.InsertOptions[Pack]) (arel.Mutation[*Pack], error) {
-	return storePack.BuildInsert(rows, opts)
-}
-
-func (opsPack) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Pack], opts record.InsertOptions[Pack]) ([]Pack, error) {
-	return storePack.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsPack) BuildUpsert(rows []record.Row[Pack], opts record.UpsertOptions[Pack]) (arel.Mutation[*Pack], error) {
-	return storePack.BuildUpsert(rows, opts)
-}
-
-func (opsPack) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Pack], opts record.UpsertOptions[Pack]) ([]Pack, error) {
-	return storePack.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsPack) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Pack]) (Pack, bool, error) {
-	return storePack.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsPack) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Pack]) (Pack, bool, error) {
-	return storePack.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsPack) Key(keyID int64) record.Key[Pack] {
 	return record.NewKey[Pack](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsPack) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Pack]) (Pack, error) {
 	return storePack.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsPack) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Pack], updates ...record.CounterUpdate[Pack]) ([]Pack, error) {
-	return storePack.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsPack) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Pack]) (Pack, error) {
-	return storePack.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1006,7 +852,7 @@ func (opsPlacement) Original(row Placement) (Placement, bool) {
 	return *baseline.revision, true
 }
 
-type opsPlacement struct{}
+type opsPlacement struct{ record.Table[Placement] }
 
 var storePlacement = record.NewTable(record.Definition[Placement]{Dialect: arel.SQLite, Schema: "", Name: "placements", Columns: []string{"id", "product_id", "region", "warehouse_code", "aisle"},
 	Dest:     func(r *Placement) []any { return []any{&r.ID, &r.ProductID, &r.Region, &r.WarehouseCode, &r.Aisle} },
@@ -1028,7 +874,6 @@ var storePlacement = record.NewTable(record.Definition[Placement]{Dialect: arel.
 })
 
 type tablePlacement struct {
-	record.Collection[Placement]
 	opsPlacement
 	ID            arel.NumberField[*Placement, int64, int64, float64]
 	ProductID     arel.NumberField[*Placement, int64, int64, float64]
@@ -1039,7 +884,8 @@ type tablePlacement struct {
 	Product       record.Association[Placement, Product]
 }
 
-var Placements = tablePlacement{Collection: storePlacement.Collection,
+var Placements = tablePlacement{
+	opsPlacement:  opsPlacement{Table: storePlacement},
 	ID:            arel.BindNumber[*Placement, int64, int64, float64]("id"),
 	ProductID:     arel.BindNumber[*Placement, int64, int64, float64]("product_id"),
 	Region:        arel.BindSQLiteText[*Placement]("region"),
@@ -1076,37 +922,8 @@ func defaultsPlacement() Placement {
 	return Placement{}
 }
 
-func (opsPlacement) BuildInsert(rows []record.Row[Placement], opts record.InsertOptions[Placement]) (arel.Mutation[*Placement], error) {
-	return storePlacement.BuildInsert(rows, opts)
-}
-
-func (opsPlacement) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Placement], opts record.InsertOptions[Placement]) ([]Placement, error) {
-	return storePlacement.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsPlacement) BuildUpsert(rows []record.Row[Placement], opts record.UpsertOptions[Placement]) (arel.Mutation[*Placement], error) {
-	return storePlacement.BuildUpsert(rows, opts)
-}
-
-func (opsPlacement) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Placement], opts record.UpsertOptions[Placement]) ([]Placement, error) {
-	return storePlacement.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsPlacement) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
-	return storePlacement.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsPlacement) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Placement]) (Placement, bool, error) {
-	return storePlacement.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsPlacement) Key(keyID int64) record.Key[Placement] {
 	return record.NewKey[Placement](arel.Arg("", "INTEGER", keyID))
-}
-
-//go:noinline
-func (opsPlacement) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Placement]) (Placement, error) {
-	return storePlacement.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1208,7 +1025,7 @@ func (opsProductPhoto) Original(row ProductPhoto) (ProductPhoto, bool) {
 	return *baseline.revision, true
 }
 
-type opsProductPhoto struct{}
+type opsProductPhoto struct{ record.Table[ProductPhoto] }
 
 var storeProductPhoto = record.NewTable(record.Definition[ProductPhoto]{Dialect: arel.SQLite, Schema: "", Name: "product_photos", Columns: []string{"product_id", "blob_key", "access_token", "filename", "caption"},
 	Dest: func(r *ProductPhoto) []any {
@@ -1233,7 +1050,6 @@ var storeProductPhoto = record.NewTable(record.Definition[ProductPhoto]{Dialect:
 })
 
 type tableProductPhoto struct {
-	record.Collection[ProductPhoto]
 	opsProductPhoto
 	ProductID   arel.NumberField[*ProductPhoto, int64, int64, float64]
 	BlobKey     arel.SQLiteStringField[*ProductPhoto]
@@ -1243,12 +1059,13 @@ type tableProductPhoto struct {
 	Product     record.Association[ProductPhoto, Product]
 }
 
-var ProductPhotos = tableProductPhoto{Collection: storeProductPhoto.Collection,
-	ProductID:   arel.BindNumber[*ProductPhoto, int64, int64, float64]("product_id"),
-	BlobKey:     arel.BindSQLiteText[*ProductPhoto]("blob_key"),
-	AccessToken: arel.BindSQLiteText[*ProductPhoto]("access_token"),
-	Filename:    arel.BindSQLiteText[*ProductPhoto]("filename"),
-	Caption:     arel.BindSQLiteText[*ProductPhoto]("caption"),
+var ProductPhotos = tableProductPhoto{
+	opsProductPhoto: opsProductPhoto{Table: storeProductPhoto},
+	ProductID:       arel.BindNumber[*ProductPhoto, int64, int64, float64]("product_id"),
+	BlobKey:         arel.BindSQLiteText[*ProductPhoto]("blob_key"),
+	AccessToken:     arel.BindSQLiteText[*ProductPhoto]("access_token"),
+	Filename:        arel.BindSQLiteText[*ProductPhoto]("filename"),
+	Caption:         arel.BindSQLiteText[*ProductPhoto]("caption"),
 	Product: record.NewAssociation("ProductPhoto.Product", record.RelationOf(storeProduct.Collection), []string{"id"}, func(row *ProductPhoto) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "INTEGER", row.ProductID)}
 	}, func(row *ProductPhoto, items []Product) {
@@ -1272,37 +1089,8 @@ func defaultsProductPhoto() ProductPhoto {
 	return ProductPhoto{Filename: "photo", Caption: ""}
 }
 
-func (opsProductPhoto) BuildInsert(rows []record.Row[ProductPhoto], opts record.InsertOptions[ProductPhoto]) (arel.Mutation[*ProductPhoto], error) {
-	return storeProductPhoto.BuildInsert(rows, opts)
-}
-
-func (opsProductPhoto) InsertAll(ctx context.Context, db record.DB, rows []record.Row[ProductPhoto], opts record.InsertOptions[ProductPhoto]) ([]ProductPhoto, error) {
-	return storeProductPhoto.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsProductPhoto) BuildUpsert(rows []record.Row[ProductPhoto], opts record.UpsertOptions[ProductPhoto]) (arel.Mutation[*ProductPhoto], error) {
-	return storeProductPhoto.BuildUpsert(rows, opts)
-}
-
-func (opsProductPhoto) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[ProductPhoto], opts record.UpsertOptions[ProductPhoto]) ([]ProductPhoto, error) {
-	return storeProductPhoto.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsProductPhoto) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[ProductPhoto]) (ProductPhoto, bool, error) {
-	return storeProductPhoto.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsProductPhoto) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[ProductPhoto]) (ProductPhoto, bool, error) {
-	return storeProductPhoto.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsProductPhoto) Key(keyProductID int64) record.Key[ProductPhoto] {
 	return record.NewKey[ProductPhoto](arel.Arg("", "INTEGER", keyProductID))
-}
-
-//go:noinline
-func (opsProductPhoto) Create(ctx context.Context, db record.DB, fields ...record.Assignment[ProductPhoto]) (ProductPhoto, error) {
-	return storeProductPhoto.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1416,7 +1204,7 @@ func (opsProduct) Original(row Product) (Product, bool) {
 	return *baseline.revision, true
 }
 
-type opsProduct struct{}
+type opsProduct struct{ record.Table[Product] }
 
 var storeProduct = record.NewTable(record.Definition[Product]{Dialect: arel.SQLite, Schema: "", Name: "products", Columns: []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version", "category_id", "gallery"},
 	Dest: func(r *Product) []any {
@@ -1438,7 +1226,6 @@ var storeProduct = record.NewTable(record.Definition[Product]{Dialect: arel.SQLi
 })
 
 type tableProduct struct {
-	record.Collection[Product]
 	opsProduct
 	ID                          arel.NumberField[*Product, int64, int64, float64]
 	Name                        arel.SQLiteStringField[*Product]
@@ -1456,7 +1243,8 @@ type tableProduct struct {
 	WarehousesThroughPlacements record.Links[Product, Placement, Warehouse]
 }
 
-var Products = tableProduct{Collection: storeProduct.Collection,
+var Products = tableProduct{
+	opsProduct:     opsProduct{Table: storeProduct},
 	ID:             arel.BindNumber[*Product, int64, int64, float64]("id"),
 	Name:           arel.BindSQLiteText[*Product]("name"),
 	InventoryCount: arel.BindNumber[*Product, int64, int64, float64]("inventory_count"),
@@ -1536,49 +1324,12 @@ func defaultsProduct() Product {
 	return Product{LockVersion: 0, Gallery: ""}
 }
 
-func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
-	return storeProduct.BuildInsert(rows, opts)
-}
-
-func (opsProduct) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
-	return storeProduct.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[*Product], error) {
-	return storeProduct.BuildUpsert(rows, opts)
-}
-
-func (opsProduct) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
-	return storeProduct.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsProduct) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
-	return storeProduct.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsProduct) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
-	return storeProduct.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsProduct) Key(keyID int64) record.Key[Product] {
 	return record.NewKey[Product](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsProduct) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
-	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
-	return storeProduct.TouchWhere(ctx, db, scope, opts...)
-}
-
-//go:noinline
-func (opsProduct) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Product]) (Product, error) {
-	return storeProduct.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1686,7 +1437,7 @@ func (opsWarehouse) Original(row Warehouse) (Warehouse, bool) {
 	return *baseline.revision, true
 }
 
-type opsWarehouse struct{}
+type opsWarehouse struct{ record.Table[Warehouse] }
 
 var storeWarehouse = record.NewTable(record.Definition[Warehouse]{Dialect: arel.SQLite, Schema: "", Name: "warehouses", Columns: []string{"region", "code"},
 	Dest:     func(r *Warehouse) []any { return []any{&r.Region, &r.Code} },
@@ -1704,7 +1455,6 @@ var storeWarehouse = record.NewTable(record.Definition[Warehouse]{Dialect: arel.
 })
 
 type tableWarehouse struct {
-	record.Collection[Warehouse]
 	opsWarehouse
 	Region                    arel.SQLiteStringField[*Warehouse]
 	Code                      arel.SQLiteStringField[*Warehouse]
@@ -1712,9 +1462,10 @@ type tableWarehouse struct {
 	ProductsThroughPlacements record.Through[Warehouse, Placement, Product]
 }
 
-var Warehouses = tableWarehouse{Collection: storeWarehouse.Collection,
-	Region: arel.BindSQLiteText[*Warehouse]("region"),
-	Code:   arel.BindSQLiteText[*Warehouse]("code"),
+var Warehouses = tableWarehouse{
+	opsWarehouse: opsWarehouse{Table: storeWarehouse},
+	Region:       arel.BindSQLiteText[*Warehouse]("region"),
+	Code:         arel.BindSQLiteText[*Warehouse]("code"),
 	Placements: childAssociation[Warehouse, Placement]{record.NewAssociation("Warehouse.Placements", record.RelationOf(storePlacement.Collection), []string{"region", "warehouse_code"}, func(row *Warehouse) []arel.Argument {
 		return []arel.Argument{arel.Arg("", "TEXT", row.Region), arel.Arg("", "TEXT", row.Code)}
 	}, func(row *Warehouse, items []Placement) {
@@ -1743,37 +1494,8 @@ func defaultsWarehouse() Warehouse {
 	return Warehouse{}
 }
 
-func (opsWarehouse) BuildInsert(rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) (arel.Mutation[*Warehouse], error) {
-	return storeWarehouse.BuildInsert(rows, opts)
-}
-
-func (opsWarehouse) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Warehouse], opts record.InsertOptions[Warehouse]) ([]Warehouse, error) {
-	return storeWarehouse.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsWarehouse) BuildUpsert(rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) (arel.Mutation[*Warehouse], error) {
-	return storeWarehouse.BuildUpsert(rows, opts)
-}
-
-func (opsWarehouse) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Warehouse], opts record.UpsertOptions[Warehouse]) ([]Warehouse, error) {
-	return storeWarehouse.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsWarehouse) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
-	return storeWarehouse.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsWarehouse) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Warehouse]) (Warehouse, bool, error) {
-	return storeWarehouse.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsWarehouse) Key(keyRegion string, keyCode string) record.Key[Warehouse] {
 	return record.NewKey[Warehouse](arel.Arg("", "TEXT", keyRegion), arel.Arg("", "TEXT", keyCode))
-}
-
-//go:noinline
-func (opsWarehouse) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Warehouse]) (Warehouse, error) {
-	return storeWarehouse.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1871,12 +1593,12 @@ type childPlanner[T any] interface {
 }
 type childAssociation[P, T any] struct {
 	record.Association[P, T]
-	store *record.StoreFor[T, record.DB]
+	store *record.StoreFor[T]
 	plan  func(T, bool) ([]any, record.Row[T], error)
 }
 type childRows[T any] struct {
 	record.Relation[T]
-	record.ChildWrites[T, record.DB]
+	record.ChildWrites[T]
 }
 
 func (a childAssociation[P, T]) For(owner *P) childRows[T] {
@@ -1892,17 +1614,9 @@ type GallerySourcesRow struct {
 
 func GallerySources(ctx context.Context, db record.DB, keys []string, visit func(GallerySourcesRow) error) error {
 	const querySQL = "WITH wanted AS (SELECT value FROM json_each(:keys))\nSELECT access_token, product_id, filename FROM product_photos WHERE access_token IN wanted\nUNION ALL\nSELECT access_token, product_id, filename FROM gallery_photos WHERE access_token IN wanted;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("keys", sqlite.JSON(keys))}, func(row record.Scanner) error {
-		var result GallerySourcesRow
-		if err := row.Scan(&result.AccessToken, &result.ProductID, &result.Filename); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[GallerySourcesRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *GallerySourcesRow) []any {
+		return []any{&result.AccessToken, &result.ProductID, &result.Filename}
+	}}.Each(ctx, db, visit, sql.Named("keys", record.JSON(keys)))
 }
 
 type PhotoPreviewRow struct {
@@ -1912,17 +1626,7 @@ type PhotoPreviewRow struct {
 
 func PhotoPreview(ctx context.Context, db record.DB, token string) (PhotoPreviewRow, error) {
 	const querySQL = "SELECT blob_key, NULL AS preview FROM product_photos WHERE access_token = :token\nUNION ALL\nSELECT blob_key, preview FROM gallery_photos WHERE access_token = :token;"
-	if db.Dialect() != arel.SQLite {
-		var zero PhotoPreviewRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result PhotoPreviewRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("token", token)}, &result.BlobKey, &result.Preview)
-	if err != nil {
-		var zero PhotoPreviewRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[PhotoPreviewRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *PhotoPreviewRow) []any { return []any{&result.BlobKey, &result.Preview} }}.One(ctx, db, sql.Named("token", token))
 }
 
 type OriginalPhotoRow struct {
@@ -1933,75 +1637,27 @@ type OriginalPhotoRow struct {
 
 func OriginalPhoto(ctx context.Context, db record.DB, token string) (OriginalPhotoRow, error) {
 	const querySQL = "SELECT product_id, blob_key, filename FROM product_photos WHERE access_token = :token\nUNION ALL\nSELECT product_id, blob_key, filename FROM gallery_photos\nWHERE access_token = :token AND preview IS NOT NULL;"
-	if db.Dialect() != arel.SQLite {
-		var zero OriginalPhotoRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result OriginalPhotoRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("token", token)}, &result.ProductID, &result.BlobKey, &result.Filename)
-	if err != nil {
-		var zero OriginalPhotoRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[OriginalPhotoRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *OriginalPhotoRow) []any {
+		return []any{&result.ProductID, &result.BlobKey, &result.Filename}
+	}}.One(ctx, db, sql.Named("token", token))
 }
 
 func UploadPreview(ctx context.Context, db record.DB, key string) ([]byte, error) {
 	const querySQL = "SELECT preview FROM original_uploads WHERE blob_key = :key AND preview IS NOT NULL;"
-	if db.Dialect() != arel.SQLite {
-		var zero []byte
-		return zero, record.ErrDialectMismatch
-	}
-	var result []byte
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("key", key)}, &result)
-	if err != nil {
-		var zero []byte
-		return zero, err
-	}
-	return result, nil
+	return record.Query[[]byte]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *[]byte) []any { return []any{result} }}.One(ctx, db, sql.Named("key", key))
 }
 
 func SaveUploadPreview(ctx context.Context, db record.DB, blob string, id int64, version int64, data []byte) (string, error) {
 	const querySQL = "UPDATE original_uploads SET preview = :data\nWHERE blob_key = :blob AND EXISTS (\n    SELECT 1 FROM products WHERE id = :id AND lock_version = :version\n)\nRETURNING blob_key;"
-	if db.Dialect() != arel.SQLite {
-		var zero string
-		return zero, record.ErrDialectMismatch
-	}
-	var result string
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("blob", blob), sql.Named("id", id), sql.Named("version", version), sql.Named("data", data)}, &result)
-	if err != nil {
-		var zero string
-		return zero, err
-	}
-	return result, nil
+	return record.Query[string]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *string) []any { return []any{result} }}.One(ctx, db, sql.Named("blob", blob), sql.Named("id", id), sql.Named("version", version), sql.Named("data", data))
 }
 
 func PhotoAttached(ctx context.Context, db record.DB, key string) (bool, error) {
 	const querySQL = "SELECT EXISTS(SELECT 1 FROM product_photos WHERE blob_key = :key)\n    OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key = :key) AS attached;"
-	if db.Dialect() != arel.SQLite {
-		var zero bool
-		return zero, record.ErrDialectMismatch
-	}
-	var result bool
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("key", key)}, &result)
-	if err != nil {
-		var zero bool
-		return zero, err
-	}
-	return result, nil
+	return record.Query[bool]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *bool) []any { return []any{result} }}.One(ctx, db, sql.Named("key", key))
 }
 
 func OriginalInUse(ctx context.Context, db record.DB, key string) (bool, error) {
 	const querySQL = "SELECT EXISTS(SELECT 1 FROM original_uploads WHERE blob_key = :key)\n    OR EXISTS(SELECT 1 FROM product_photos WHERE blob_key = :key)\n    OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key = :key) AS in_use;"
-	if db.Dialect() != arel.SQLite {
-		var zero bool
-		return zero, record.ErrDialectMismatch
-	}
-	var result bool
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("key", key)}, &result)
-	if err != nil {
-		var zero bool
-		return zero, err
-	}
-	return result, nil
+	return record.Query[bool]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *bool) []any { return []any{result} }}.One(ctx, db, sql.Named("key", key))
 }

@@ -5,11 +5,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 )
 
 // Rails autosave_association_test exercises destruction followed by a failed
@@ -21,32 +20,32 @@ func TestNestedRestock(t *testing.T) {
 			t.Parallel()
 			ctx, db := t.Context(), storeDB(t)
 			p, s := inventory.Products, inventory.Subscribers
-			product, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, pg.Wrap(db), 0)
+			product, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
 			check(t, err)
 			children := p.Subscribers.For(&product)
-			first, err := children.Create(ctx, pg.Wrap(db), s.Email.Set("first@example.org"))
+			first, err := children.Create(ctx, db, s.Email.Set("first@example.org"))
 			check(t, err)
-			omitted, err := children.Create(ctx, pg.Wrap(db), s.Email.Set("keep@example.org"))
+			omitted, err := children.Create(ctx, db, s.Email.Set("keep@example.org"))
 			check(t, err)
 			var replacement inventory.Subscriber
 			var committed, rolled int
 			abort := errors.New("cancel outer transaction")
-			err = pg.TransactionFunc(ctx, db, func(outer pgx.Tx) error {
-				transactionFuncErr := pg.TransactionFunc(ctx, outer, func(tx pgx.Tx) error {
-					check(t, pg.AfterCommit(tx, func() { committed++ }))
-					check(t, pg.AfterRollback(tx, func() { rolled++ }))
-					n, deleteAllErr := children.Where(s.ID.Eq(first.ID)).DeleteAll(ctx, pg.Wrap(tx))
+			err = db.Transaction(ctx, func(outer record.Tx) error {
+				transactionFuncErr := outer.Transaction(ctx, func(tx record.Tx) error {
+					check(t, record.AfterCommit(tx, func() { committed++ }))
+					check(t, record.AfterRollback(tx, func() { rolled++ }))
+					n, deleteAllErr := children.Where(s.ID.Eq(first.ID)).DeleteAll(ctx, tx)
 					if deleteAllErr != nil || n != 1 {
 						t.Fatal(n, deleteAllErr)
 					}
 					var createErr error
-					replacement, createErr = children.Create(ctx, pg.Wrap(tx), s.Email.Set(first.Email))
+					replacement, createErr = children.Create(ctx, tx, s.Email.Set(first.Email))
 					check(t, createErr)
-					_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 5}).SaveIfCurrent(ctx, pg.Wrap(tx), product.ID, product.LockVersion)
+					_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 5}).SaveIfCurrent(ctx, tx, product.ID, product.LockVersion)
 					check(t, saveErr)
 					if outcome == "child conflict" {
 						replacement.Email = omitted.Email
-						_, updateErr := children.Save(ctx, pg.Wrap(tx), replacement)
+						_, updateErr := children.Save(ctx, tx, replacement)
 						return updateErr
 					}
 					return nil
@@ -57,7 +56,7 @@ func TestNestedRestock(t *testing.T) {
 						t.Fatal(transactionFuncErr, rolled)
 					}
 					// A recovered savepoint must leave the outer transaction usable.
-					_, findErr := p.Find(ctx, pg.Wrap(outer), product.ID)
+					_, findErr := p.Find(ctx, outer, product.ID)
 					return findErr
 				}
 				check(t, transactionFuncErr)
@@ -85,18 +84,18 @@ func TestNestedRestock(t *testing.T) {
 			if committed != want || rolled != 1-want {
 				t.Fatal(committed, rolled)
 			}
-			saved, err := p.Find(ctx, pg.Wrap(db), product.ID)
+			saved, err := p.Find(ctx, db, product.ID)
 			check(t, err)
 			if saved.InventoryCount != int32(5*want) || saved.LockVersion != int64(want) {
 				t.Fatal(saved)
 			}
-			rows, err := children.Order(s.Email.Asc()).All(ctx, pg.Wrap(db))
+			rows, err := children.Order(s.Email.Asc()).All(ctx, db)
 			check(t, err)
 			if len(rows) != 2 || s.Diff(&expected, &rows[0]).Any() || s.Diff(&omitted, &rows[1]).Any() {
 				t.Fatal(rows)
 			}
 			for i := 0; i <= 2*want; i++ {
-				worked, deliverRestockErr := inventory.DeliverRestock(ctx, db)
+				worked, deliverRestockErr := pollRestock(ctx, db, inventory.RestockMailer{})
 				if deliverRestockErr != nil || worked != (i < 2*want) {
 					t.Fatal(i, worked, deliverRestockErr)
 				}

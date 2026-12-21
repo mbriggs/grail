@@ -10,7 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -25,12 +25,12 @@ func TestStockSnapshotLag(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, writer)
-	exporter, err := sql.Open("sqlite", path)
+	exporter, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, exporter)
-	snapshot := func() *sql.DB {
+	snapshot := func() record.DB {
 		t.Helper()
 		file := filepath.Join(t.TempDir(), "printer.db")
 		if backupErr := sqlite.Backup(ctx, exporter, file); backupErr != nil {
@@ -46,30 +46,30 @@ func TestStockSnapshotLag(t *testing.T) {
 				t.Error(closeErr)
 			}
 		})
-		return db
+		return sqlite.Wrap(db)
 	}
-	original, err := (inventory.ProductInput{Name: "Tea"}).Create(ctx, sqlite.Wrap(writer))
+	original, err := (inventory.ProductInput{Name: "Tea"}).Create(ctx, writer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func(db *sql.DB, count, revision int64) inventory.Product {
+	read := func(db record.DB, count, revision int64) inventory.Product {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, sqlite.Wrap(db), original.ID)
+		row, findErr := inventory.Products.Find(ctx, db, original.ID)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
 		var jobs, messages int64
-		countErr := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM grail_jobs_pending),
- (SELECT count(*) FROM grail_cable_messages)`).Scan(&jobs, &messages)
+		countErr := record.ScanRow(ctx, db, `SELECT (SELECT count(*) FROM grail_jobs_pending),
+ (SELECT count(*) FROM grail_cable_messages)`, nil, &jobs, &messages)
 		if countErr != nil || row.InventoryCount != count || row.LockVersion != revision || jobs != revision || messages != revision {
 			t.Fatalf("stock %d revision %d jobs %d messages %d: %v", row.InventoryCount, row.LockVersion, jobs, messages, countErr)
 		}
 		return row
 	}
-	var old *sql.DB
+	var old record.DB
 	stock := Stock{LabelAt: &time.Time{}}
 	abort := errors.New("cancel shipment")
-	_, err = sqlite.Transaction(ctx, writer, func(tx *sqlite.Tx) (inventory.Product, error) {
+	_, err = record.Transaction(ctx, writer, func(tx record.Tx) (inventory.Product, error) {
 		row, updateErr := stock.Update(ctx, tx, original, 7)
 		if updateErr != nil {
 			return row, updateErr
@@ -96,16 +96,16 @@ func TestStockSnapshotLag(t *testing.T) {
 
 func TestCatalogSnapshot(t *testing.T) {
 	ctx, shop := catalog(t)
-	shop.DB.SetMaxOpenConns(2)
-	find := func(db sqlite.DB) (inventory.Product, error) {
-		return inventory.Products.Find(ctx, sqlite.Wrap(db), 1)
+	shop.pool.SetMaxOpenConns(2)
+	find := func(db record.DB) (inventory.Product, error) {
+		return inventory.Products.Find(ctx, db, 1)
 	}
-	product, err := sqlite.Snapshot(ctx, shop.DB, func(reader sqlite.DB) (inventory.Product, error) {
+	product, err := sqlite.Snapshot(ctx, shop.DB, func(reader record.DB) (inventory.Product, error) {
 		first, err := find(reader)
 		if err != nil {
 			return first, err
 		}
-		if _, err := shop.DB.ExecContext(ctx, "UPDATE products SET name='Mint' WHERE id=1"); err != nil {
+		if _, err := shop.DB.Exec(ctx, "UPDATE products SET name='Mint' WHERE id=1"); err != nil {
 			return first, err
 		}
 		return find(reader)

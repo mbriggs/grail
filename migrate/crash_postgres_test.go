@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -12,11 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func TestPostgresMigrationCrash(t *testing.T) {
 	if url := os.Getenv("GRAIL_KILL_POSTGRES_MIGRATION"); url != "" {
-		r := migrate.Runner{URL: url, Environment: "test"}
+		r := migrate.Runner{Connect: migratepg.Connect, URL: url, Environment: "test"}
 		if os.Getenv("GRAIL_STOP_MIGRATION_AT") == "inside" {
 			stopInsideMigration(t, r)
 			return
@@ -42,7 +41,7 @@ func TestPostgresMigrationCrash(t *testing.T) {
 				}
 				time.Sleep(time.Millisecond)
 			}
-			verifyMigrationRestart(t, migrate.Runner{URL: url, Environment: "test"}, phase, func(dest ...any) error {
+			verifyMigrationRestart(t, migrate.Runner{Connect: migratepg.Connect, URL: url, Environment: "test"}, phase, func(dest ...any) error {
 				return conn.QueryRow(t.Context(), restartState).Scan(dest...)
 			})
 		})

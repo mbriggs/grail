@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -13,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestRecurringFugit(t *testing.T) {
@@ -152,10 +151,10 @@ func TestRecurringPersistedZone(t *testing.T) {
 	business := makeTask("business", "*/15 9-16 * * MON-FRI")
 	seconds := makeTask("seconds", "10,40 * * * * SUN")
 	s := Scheduler{CatchUp: true, TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business, seconds}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	dynamic, err := s.Resolve(makeTask("dynamic", "0 9 * * *"))
 	check(t, err)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return dynamic.Schedule(ctx, tx) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return dynamic.Schedule(ctx, pg.WrapTx(tx)) }))
 	// A replica without the registering scheduler's configuration must still
 	// advance each calendar in the right zone across the spring DST gap.
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-03-09 14:00Z'")
@@ -164,8 +163,8 @@ func TestRecurringPersistedZone(t *testing.T) {
 	check(t, err)
 	s.Static[0] = makeTask("morning", "0 9 * * *")
 	s.Static[1] = makeTask("explicit", "0 9 * * * Europe/Madrid")
-	check(t, s.Sync(ctx, db))
-	n, err := (Scheduler{CatchUp: true, Dynamic: true}).Tick(ctx, db)
+	check(t, s.Sync(ctx, pg.Wrap(db)))
+	n, err := (Scheduler{CatchUp: true, Dynamic: true}).Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 7 {
 		t.Fatal(n)
@@ -194,12 +193,12 @@ func TestRecurringPersistedZone(t *testing.T) {
 	verify("explicit", 8)
 	verify("alias", 0)
 	s.TimeZone = "Bad/Zone"
-	if err := s.Sync(ctx, db); err == nil {
+	if err := s.Sync(ctx, pg.Wrap(db)); err == nil {
 		t.Fatal("invalid default")
 	}
 	verify("morning", 13)
 	s.TimeZone = "Asia/Tokyo"
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	if got := read("morning"); got.Year() == 2024 || got.Hour() != 0 {
 		t.Fatal(got)
 	}
@@ -287,11 +286,11 @@ func TestRecurringRepeatedHour(t *testing.T) {
 	task, err := Recurring("repeat", "30 1 * * SAT-SUN America/Toronto", Queue[int]("q"), 1, Options{})
 	check(t, err)
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-11-03 05:30Z'")
 	check(t, err)
 	for range 2 {
-		n, err := s.Tick(ctx, db)
+		n, err := s.Tick(ctx, pg.Wrap(db))
 		check(t, err)
 		if n != 1 {
 			t.Fatal(n)

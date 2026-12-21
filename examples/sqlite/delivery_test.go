@@ -38,7 +38,7 @@ func TestInterruptedResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	user := func(*http.Request, int64) string { return "staff" }
 	gallery, err := g.UploadForm(make([]byte, 32), user)
 	if err != nil {

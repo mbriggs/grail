@@ -15,7 +15,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -25,7 +24,7 @@ func privatePhoto(t *testing.T, handle http.HandlerFunc) (Photos, http.Handler, 
 	photo := a.upload(t, 32)
 	photo.Filename = "tea.png"
 	preview := a.attach(t, 1, photo)
-	row, err := inventory.ProductPhotos.Find(t.Context(), sqlite.Wrap(a.DB), 1)
+	row, err := inventory.ProductPhotos.Find(t.Context(), a.DB, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +204,7 @@ func TestOriginalInFlight(t *testing.T) {
 			}
 			switch mode {
 			case "detach":
-				if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 1); err != nil {
+				if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 1); err != nil {
 					t.Fatal(err)
 				}
 				close(release)

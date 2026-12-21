@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -93,15 +91,15 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 				return Queue[int]("task").EnqueueWith(ctx, tx, 1, Options{Batch: id, Concurrency: key})
 			})
 			check(t, err)
-			c, err := takeTx(ctx, tx, "task", 0)
+			c, err := takeTx(ctx, pg.WrapTx(tx), "task", 0)
 			check(t, err)
-			check(t, c.apply(ctx, tx, resolution{action: park, cause: errors.New("failed")}))
+			check(t, c.apply(ctx, pg.WrapTx(tx), resolution{action: park, cause: errors.New("failed")}))
 			status, err := jobadmin.Batch(ctx, pg.Wrap(tx), id)
 			check(t, err)
 			if status.FinishedAt == nil || status.Failed != 1 {
 				t.Fatal(status)
 			}
-			if _, err := takeTx(ctx, tx, "notify", 0); err != nil {
+			if _, err := takeTx(ctx, pg.WrapTx(tx), "notify", 0); err != nil {
 				t.Fatal("lost callback", err)
 			}
 		})

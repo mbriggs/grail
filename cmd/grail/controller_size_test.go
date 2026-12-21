@@ -58,7 +58,7 @@ func checkReferenceInput(t *testing.T, r resource, controller []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(controller, []byte("model.References")) || !bytes.Contains(controller, []byte("in.Save(ctx, c.Records(),")) {
+	if bytes.Contains(controller, []byte("model.References")) || !bytes.Contains(controller, []byte("in.Save(ctx, c.DB,")) {
 		t.Fatalf("parent checks leaked into the controller:\n%s", controller)
 	}
 	if !bytes.Contains(input, []byte("refs.Validate(ctx, tx)")) || bytes.Count(input, []byte("does not exist.")) != len(r.References) {
@@ -101,6 +101,25 @@ func TestScaffoldColumnEdits(t *testing.T) {
 			if changed != (name == "model" || name == "show.html") {
 				t.Errorf("sqlite=%v: %s changed=%v", sqlite, name, changed)
 			}
+		}
+	}
+}
+
+func TestScaffoldWebDatabase(t *testing.T) {
+	app := resource{Module: "example.org/shop", Domain: "domain", Table: "products", Controller: "Products", Relation: "Products", Model: "Product", Scope: "product"}
+	for _, name := range []string{"routes", "resources", "files", "views", "controller", "sessions"} {
+		app.SQLite = false
+		pg, err := app.render(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.SQLite = true
+		sqlite, err := app.render(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(pg, sqlite) || bytes.Contains(pg, []byte("github.com/mbriggs/grail/record/")) {
+			t.Errorf("%s depends on the database adapter", name)
 		}
 	}
 }

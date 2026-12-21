@@ -2,18 +2,20 @@
 
 Choose a refresh signal when the receiver can reload current state. Choose retained messages when each payload matters. The two modes can share one PostgreSQL listener.
 
-Both logs take a [record.DB](../record/README.md). At startup wrap a native
+A `cable.Log` takes a [record.DB](../record/README.md). At startup wrap a native
 pool with `pg.Open(pool)` or `sqlite.Wrap(db)`. Inside a managed transaction
-pass the callback’s `record.Tx` directly. A log for the wrong database
-returns `record.ErrDialectMismatch` before executing SQL.
+pass the callback’s `record.Tx` directly. The log selects its SQL from the handle’s dialect.
 
 ## Refresh signals
 
+Import `github.com/mbriggs/grail/cable/pg` as `cablepg` for PostgreSQL notifications.
+
 ```go
-hub := new(cable.Hub)
-go hub.Listen(ctx, pool.Config().ConnConfig)
+notifications := new(cablepg.Listener)
+hub := &notifications.Hub
+go notifications.Listen(ctx, pool.Config().ConnConfig)
 select {
-case <-hub.Ready():
+case <-notifications.Ready():
 case <-ctx.Done():
     return ctx.Err()
 }
@@ -21,7 +23,7 @@ changes, stop := hub.Subscribe("room:42", "user:7")
 defer stop()
 ```
 
-Use `cable.Publish(ctx, tx, "room:42")` in the writer's transaction, or call `pg_notify('grail_cable', topic)` from a trigger. PostgreSQL delivers on commit. The fixed channel carries only topic names, which must be nonempty UTF-8 under 8,000 bytes without NUL. Keep private information out of topic names. Notifications coalesce in the database and in each subscription's one-slot buffer.
+Use `cablepg.Publish(ctx, tx, "room:42")` in the writer's transaction, or call `pg_notify('grail_cable', topic)` from a trigger. PostgreSQL delivers on commit. The fixed channel carries only topic names, which must be nonempty UTF-8 under 8,000 bytes without NUL. Keep private information out of topic names. Notifications coalesce in the database and in each subscription's one-slot buffer.
 
 Use a dedicated session per listener with a direct or session-pooled DSN. A transaction pool cannot retain LISTEN state. The hub owns the notification callback on its connection. It delivers signals even while waiting for an idle probe to finish. Connection cleanup uses a one-second timeout and honors listener cancellation. It probes idle connections every 30 seconds by default, retries with jittered exponential backoff and logs disconnections via slog. Ready signals the first successful LISTEN. A reconnect signals each subscription once, even when it follows several topics. A pending signal can absorb that refresh. Subscribe before reading the initial state to avoid a lost update between the initial read and registration. Stop unregisters the subscription and leaves its channel open.
 
@@ -53,8 +55,8 @@ cable migrations.
 
 ```go
 db := testdb.SQLite(t, cable.SQLiteMigrations())
-log := cable.SQLite{DB: sqlite.Wrap(db)}
-listener := cable.Stream{Source: log}.Shared()
+log := cable.Log{DB: sqlite.Wrap(db)}
+listener := &cable.Listener{Source: log}
 ```
 
 To wake SQLite subscribers in the same process, share one hub per
@@ -62,10 +64,10 @@ database. Set it on the stream for reads and on the log for writes.
 
 ```go
 hub := new(cable.Hub)
-listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}, Hub: hub}.Shared()
+listener := &cable.Listener{Source: cable.Log{DB: sqlite.Wrap(db)}, Hub: hub}
 
 // Inside record.Transaction, publish with the business write.
-log := cable.SQLite{DB: tx, Hub: hub}
+log := cable.Log{DB: tx, Hub: hub}
 _, err := log.Broadcast(ctx, "room:42", []byte("hello"))
 ```
 
@@ -74,19 +76,16 @@ signals after the outer commit. Rolling back a savepoint discards its
 signals. Batches wake each topic once. Encryption uses the same path.
 Raw `*sql.Tx` and `*sql.Conn` handles rely on polling because the log
 cannot observe their commit. Other processes continue to poll as well.
-SQLite needs no background listener or `hub.Ready()` wait.
+SQLite needs no background listener or startup wait.
 
-If one request writes to a single database from several packages, pass
-`cable.WithSQLiteHub(ctx, hub)` down its call chain.
-[Campfire](../examples/campfire/web/application.go) does this for HTTP
-and WebSocket actions. An explicit `SQLite.Hub` takes precedence. Use it
-on the store passed to `NewWriter`, which runs in the background.
+When using `NewWriter`, set the hub directly on its pool-backed log.
+Pass the same hub to any log you construct inside a transaction.
 
 In a PostgreSQL application with a running hub, subscribe before publishing.
 
 ```go
-log := cable.Postgres{DB: pg.Open(pool)}
-stream := cable.Stream{Source: log, Hub: hub}
+log := cable.Log{DB: pg.Open(pool)}
+stream := &cable.Listener{Source: log, Hub: hub}
 sub, err := stream.Subscribe(ctx, "room:42")
 if err != nil {
     return err
@@ -101,7 +100,7 @@ if err != nil {
 msg, err := sub.Next(ctx)
 ```
 
-For SQLite, use `cable.SQLite{DB: sqlite.Wrap(db), Hub: hub}` as the source and pass
+For SQLite, use `cable.Log{DB: sqlite.Wrap(db), Hub: hub}` as the source and pass
 the same hub to the stream. You can omit both `Hub` fields if all writes
 come from other processes. With either engine, readers need a connection
 that sees new commits.
@@ -110,9 +109,10 @@ that sees new commits.
 you processed. Positions start at one on each topic and keep increasing
 after trimming. Persist a position only after handling its message. Call
 `Next` from one goroutine per subscription. `Close` cancels an outstanding
-read. If you cancel just the context passed to `Next`, you can retry.
+read. The listener cancels a shared database query when its last waiting
+reader leaves. If you cancel just the context passed to `Next`, you can retry.
 
-By default each direct subscription polls independently every 100 ms and
+By default each listener polls every 100 ms while readers are waiting and
 reads up to 64 messages at a time. A hub can wake the reader sooner. If
 several signals arrive together or one goes missing, the next read still
 starts from that subscription’s cursor. Payloads are opaque bytes. Storage
@@ -132,11 +132,11 @@ config, err := cable.NewEncryption(currentKey)
 if err != nil {
     return err
 }
-log := (cable.Postgres{DB: pg.Open(pool)}).Encrypted(config)
-listener := (cable.Stream{Source: log, Hub: hub}).Shared()
+log := (cable.Log{DB: pg.Open(pool)}).Encrypted(config)
+listener := &cable.Listener{Source: log, Hub: hub}
 
 // Publish inside an existing transaction.
-_, err = (cable.Postgres{DB: tx}).Encrypted(config).Broadcast(ctx, topic, payload)
+_, err = (cable.Log{DB: tx}).Encrypted(config).Broadcast(ctx, topic, payload)
 ```
 
 The wrapper also supports BroadcastBatch, NewWriter, Trim and cursor replay. A batch is encrypted before the database write. The asynchronous writer queues plaintext in memory until it flushes. A decryption error discards the affected read batch and leaves the subscription cursor unchanged. Other cursors in a shared poll can still receive messages.
@@ -158,7 +158,7 @@ See the [PostgreSQL and SQLite tests](encryption_test.go) and [Stockroom replay 
 For multiple subscribers, create one listener per database and access boundary. Keep it for the lifetime of the application. Use a connection pool. A custom reader must give every subscriber to the same topic and position the same view. Authorize each subscriber separately before subscribing and recheck access as needed.
 
 ```go
-listener := (cable.Stream{Source: log, Hub: hub}).Shared()
+listener := &cable.Listener{Source: log, Hub: hub}
 sub, err := listener.Subscribe(ctx, "room:42")
 if err != nil {
     return err
@@ -223,7 +223,7 @@ Broadcast and BroadcastBatch run on the supplied connection or transaction. For 
 
 Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times between two stored timestamps. For elapsed retention, use `log.TrimOlderThan(ctx, 24*time.Hour, 500)`. Both native stores and their encrypted wrappers measure a positive age on the database clock within the delete statement. A message expires only when its measured age strictly exceeds retention. PostgreSQL measures whole microseconds and SQLite whole milliseconds. At one tick of retention a one-tick-old message survives. At any shorter positive retention it expires. PostgreSQL skips locked rows.
 
-`WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. From the first Close, remaining trims share one final database timeout. The writer skips any remaining maintenance backlog after that deadline. Each accepted broadcast batch still gets its own timeout. Stores must honor context cancellation. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
+`WriterOptions.Retention` enables background trimming proportional to successful writes with a default trim batch of 100. It is disabled by default. From the first Close, remaining writes and trims share one final database timeout. After that deadline the writer reports unfinished batches and skips maintenance. Canceling a Close wait leaves the drain running. Call Close again to retrieve its result. Stores must honor context cancellation. The writer uses `TrimOlderThan` when available. A custom store implementing only `BatchStore` receives a cutoff based on the writer's clock. For low-volume topics or strict retention schedules, call the trim method periodically as well.
 
 Topic heads remain after the payloads are gone. Direct and shared reads return ErrGap with no messages if the cursor is ahead of the head or any position in the requested page through the committed head is missing. A gap beyond the page leaves that page readable. The [retention tests](retention_test.go) exercise every subset of four messages on both engines. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
 

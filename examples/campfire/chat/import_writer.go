@@ -13,7 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
@@ -21,13 +21,13 @@ import (
 
 // ImportHistory replays an inspected export as its administrator. Each
 // source message commits independently so interrupted runs can be retried.
-func ImportHistory(ctx context.Context, db *sql.DB, creator int64, plan imports.Plan, limit AttachmentLimit) error {
+func ImportHistory(ctx context.Context, db record.DB, creator int64, plan imports.Plan, limit AttachmentLimit) error {
 	return (history{db: db, creator: creator, plan: plan, limit: int64(limit)}).run(ctx)
 }
 
 type history struct {
 	claim   *ImportRun
-	db      *sql.DB
+	db      record.DB
 	fetch   func(context.Context, string, imports.File) (*storage.Upload, error)
 	plan    imports.Plan
 	creator int64
@@ -51,7 +51,7 @@ type importedFile struct {
 // another worker can finish while this one is fetching attachments.
 func (h history) write(ctx context.Context, room int64, m imports.Message) error {
 	seen := ImportOrigins.Where(ImportOrigins.KeyColumn.Eq(m.Key))
-	if exists, err := seen.Exists(ctx, sqlite.Wrap(h.db)); err != nil || exists {
+	if exists, err := seen.Exists(ctx, h.db); err != nil || exists {
 		return err
 	}
 	var files []importedFile
@@ -70,7 +70,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 		}
 		files = append(files, importedFile{draft: draft, file: info, missing: src.Name})
 	}
-	return h.change(ctx, func(tx *sqlite.Tx) error {
+	return h.change(ctx, func(tx record.Tx) error {
 		if exists, err := seen.Exists(ctx, tx); err != nil || exists {
 			return err
 		}
@@ -104,7 +104,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 	})
 }
 
-func writeParts(ctx context.Context, tx *sqlite.Tx, room, author int64, at time.Time, body preparedBody, files []importedFile) (Message, error) {
+func writeParts(ctx context.Context, tx record.Tx, room, author int64, at time.Time, body preparedBody, files []importedFile) (Message, error) {
 	var first Message
 	if body.markup != "" {
 		var err error
@@ -131,7 +131,7 @@ func writeParts(ctx context.Context, tx *sqlite.Tx, room, author int64, at time.
 	return first, nil
 }
 
-func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reactions []imports.Reaction) error {
+func (h history) boost(ctx context.Context, tx record.Tx, first Message, reactions []imports.Reaction) error {
 	type boost struct {
 		content string
 		user    int64
@@ -161,7 +161,7 @@ func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reacti
 	return nil
 }
 
-func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.Message) (preparedBody, error) {
+func (h history) body(ctx context.Context, tx record.Tx, room int64, m imports.Message) (preparedBody, error) {
 	keys, err := attachmentSigners(ctx, tx)
 	if err != nil {
 		return preparedBody{}, err
@@ -215,7 +215,7 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 
 // An export can reference an arbitrary message ID. Never copy text
 // from a different room into this room's history.
-func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (string, error) {
+func importQuote(ctx context.Context, tx record.Tx, room int64, key string) (string, error) {
 	quote, err := quotedMessage(ctx, tx, key, room)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

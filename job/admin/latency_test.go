@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/job"
 )
 
 // Supply the memoized whole-second age so the reference uses the real
@@ -49,7 +49,7 @@ end)
 		t.Fatal(len(labels))
 	}
 	for i, s := range seconds {
-		stats := jobadmin.Stats{Latency: time.Duration(s)*time.Second + time.Microsecond}
+		stats := job.Stats{Latency: time.Duration(s)*time.Second + time.Microsecond}
 		if got := stats.HumanLatency(); got != labels[i] {
 			t.Fatalf("%d seconds: %q want %q", s, got, labels[i])
 		}

@@ -26,6 +26,7 @@ func TestRouteTree(t *testing.T) {
 		{"GET", "/products/17/stock", 200, "17", ""},
 		{"GET", "/products/17/Stock", 404, "", ""},
 		{"GET", "/ready", 204, "", ""},
+		{"POST", "/webhook", 401, "", ""},
 		{"OPTIONS", "/products/17", 405, "", "DELETE, GET, HEAD, PATCH, PUT"},
 		{"OPTIONS", "/passwords", 405, "", "PATCH, POST"},
 		{"OPTIONS", "/session", 405, "", "DELETE, GET, HEAD, POST"},

@@ -24,7 +24,7 @@ func (c *BaseController) missingRoom() (web.Response, error) {
 }
 
 func (c *BaseController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
-	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
+	err := chat.DestroyRoom(ctx, c.Store, c.UserID, id, namespace)
 	return c.roomResult(c.Redirect("/", 302), err)
 }
 

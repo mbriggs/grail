@@ -15,7 +15,6 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/cable"
@@ -26,6 +25,8 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -68,6 +69,7 @@ func TestQueueInstall(t *testing.T) {
 			check(err)
 			defer testcases.Close(t, migrations)
 			const q job.Queue[string] = "welcome"
+			records := pg.Open(db)
 			var first, local string
 			if path == "upgrade" {
 				files, readDirErr := fs.ReadDir(migrations.FS(), ".")
@@ -82,7 +84,7 @@ func TestQueueInstall(t *testing.T) {
 				check(migrations.WriteFile(first, []byte(local), 0600))
 			}
 			run("db:migrate")
-			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "first") }))
+			check(records.Transaction(ctx, func(tx record.Tx) error { return q.Enqueue(ctx, tx, "first") }))
 			if path == "upgrade" {
 				// Exercise a future additive migration with a job already queued.
 				const next = "999_add_dispatch_note.sql"
@@ -108,7 +110,7 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 			run("db:check")
 			// db:check allows applied versions with missing files. Require a
 			// one-to-one match with the complete package after reinstall.
-			r := migrate.Runner{URL: app.env["DATABASE_URL"], Environment: "test", Sources: []fs.FS{migrations.FS()}}
+			r := migrate.Runner{Connect: migratepg.Connect, URL: app.env["DATABASE_URL"], Environment: "test", Sources: []fs.FS{migrations.FS()}}
 			files, err := r.Status(ctx)
 			check(err)
 			if len(files) != len(scripts) {
@@ -127,16 +129,16 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 					t.Fatal("reinstall overwrote the application's migration")
 				}
 			}
-			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "second") }))
+			check(records.Transaction(ctx, func(tx record.Tx) error { return q.Enqueue(ctx, tx, "second") }))
 			for _, want := range []string{"first", "second", ""} {
 				calls := 0
-				poll, pollErr := q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, body string) error {
+				poll, pollErr := q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, body string) error {
 					calls++
 					if body != want {
 						t.Errorf("got %q, want %q", body, want)
 					}
 					return nil
-				}).Poll(db)
+				}).Poll(records)
 				if pollErr != nil {
 					t.Fatal(pollErr)
 				}
@@ -184,8 +186,9 @@ func checkLockedUpgrade(t *testing.T, db *pgxpool.Pool, app cli, check func(erro
 func TestMailboxInstall(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := testdb.Postgres(t)
-	app, run := postgresInstaller(t, db)
+	pool := testdb.Postgres(t)
+	db := pg.Open(pool)
+	app, run := postgresInstaller(t, pool)
 	run("g", "install", "job", "mailbox")
 	run("db:migrate")
 	raw := []byte("To: shop@example.org\r\n\r\nHi")
@@ -198,7 +201,7 @@ func TestMailboxInstall(t *testing.T) {
 	if err := app.run(ctx, []string{"db:rollback"}); err == nil || !strings.Contains(err.Error(), "purge inbound mail") {
 		t.Fatal(err)
 	}
-	if worked, err := (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil }); err != nil || !worked {
+	if worked, err := (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, record.Tx, *mail.Message) error { return nil }); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
 	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 1 {
@@ -233,7 +236,7 @@ func TestStorePackageReinstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	run("db:migrate")
-	store := cache.Postgres{DB: db}
+	store := cache.Store{DB: pg.Wrap(db)}
 	checkCount := func(want int64) {
 		t.Helper()
 		if got, err := store.Increment(ctx, "orders", time.Hour); err != nil || got != want {
@@ -246,7 +249,7 @@ func TestStorePackageReinstall(t *testing.T) {
 	if err := store.Set(ctx, "latest", []byte("order"), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	events := cable.Postgres{DB: pg.Wrap(db)}
+	events := cable.Log{DB: pg.Wrap(db)}
 	if pos, err := events.Broadcast(ctx, "orders", []byte("created")); err != nil || pos != 1 {
 		t.Fatal(pos, err)
 	}

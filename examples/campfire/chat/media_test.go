@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -21,11 +22,12 @@ func TestVideoPublication(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	raw := []byte("\x1a\x45\xdf\xa3clip")
 	d := Draft{File: upload("clip.webm", raw)}
 	render := func(p Post) ([]byte, error) { return []byte("posted"), nil }
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
@@ -56,7 +58,7 @@ func TestVideoPublication(t *testing.T) {
 	}
 	failure := errors.New("render")
 	reject := func(Post) ([]byte, error) { return nil, failure }
-	if err := prepareMedia(ctx, db, 1, reject, process); !errors.Is(err, failure) {
+	if err := prepareMedia(ctx, records, 1, reject, process); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	if _, err := ref.Attachment("").Playback(ctx, records); !errors.Is(err, sql.ErrNoRows) {
@@ -71,10 +73,10 @@ func TestVideoPublication(t *testing.T) {
 		}
 		return []byte("replace"), nil
 	}
-	if err := prepareMedia(ctx, db, 1, update, process); err != nil {
+	if err := prepareMedia(ctx, records, 1, update, process); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareMedia(ctx, db, 1, reject, process); err != nil || calls != 2 {
+	if err := prepareMedia(ctx, records, 1, reject, process); err != nil || calls != 2 {
 		t.Fatal(err, calls)
 	}
 	r, err := ref.Attachment("").Playback(ctx, records)
@@ -93,11 +95,11 @@ func TestVideoPublication(t *testing.T) {
 	if _, err := r.Read(make([]byte, 1)); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	deleted = true
-	if err := prepareMedia(ctx, db, 2, reject, process); err != nil || calls != 3 {
+	if err := prepareMedia(ctx, records, 2, reject, process); err != nil || calls != 3 {
 		t.Fatal(err, calls)
 	}
 	if _, err := db.ExecContext(t.Context(), "DELETE FROM messages"); err != nil {
@@ -107,7 +109,7 @@ func TestVideoPublication(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_video_parts").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	poll, registerErr := PrepareMedia(db, reject)
+	poll, registerErr := PrepareMedia(records, reject)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -121,6 +123,7 @@ func TestVideoPublication(t *testing.T) {
 func TestMediaJobRecovery(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -142,10 +145,10 @@ esac`,
 	}
 	raw := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
 	d := Draft{File: upload("clip.mp4", raw)}
-	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
+	if _, err := d.Publish(ctx, events.Store{DB: records}, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
 		t.Fatal(err)
 	}
-	poll, registerErr := PrepareMedia(db, func(Post) ([]byte, error) { return []byte("replace"), nil })
+	poll, registerErr := PrepareMedia(records, func(Post) ([]byte, error) { return []byte("replace"), nil })
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -173,11 +176,12 @@ func TestVideoRedelivery(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	raw := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
 	d := Draft{File: upload("clip.mp4", raw)}
 	render := func(p Post) ([]byte, error) { return []byte("append"), nil }
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
@@ -196,12 +200,12 @@ func TestVideoRedelivery(t *testing.T) {
 		return media.Result{Poster: []byte("first")}, nil
 	}
 	late := func(context.Context, io.Reader, string) (media.Result, error) {
-		if err := prepareMedia(ctx, db, 1, update, first); err != nil {
+		if err := prepareMedia(ctx, records, 1, update, first); err != nil {
 			t.Fatal(err)
 		}
 		return media.Result{Poster: []byte("late")}, nil
 	}
-	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
+	if err := prepareMedia(ctx, records, 1, update, late); err != nil {
 		t.Fatal(err)
 	}
 	if poster, err := ref.Attachment("").Preview(ctx, records); err != nil || string(poster) != "first" || updates != 1 {
@@ -210,11 +214,11 @@ func TestVideoRedelivery(t *testing.T) {
 	if _, err := ref.Attachment("").Playback(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	broken := func(context.Context, io.Reader, string) (media.Result, error) { return media.Result{}, media.ErrMedia }
-	if err := prepareMedia(ctx, db, 2, update, broken); err != nil || updates != 1 {
+	if err := prepareMedia(ctx, records, 2, update, broken); err != nil || updates != 1 {
 		t.Fatal(err, updates)
 	}
 	ref.ID = 2
@@ -229,6 +233,7 @@ func TestVideoRedelivery(t *testing.T) {
 
 func TestPlaybackWithoutPoster(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	var reports, updates int
 	ctx := report.WithSubscriber(t.Context(), "media", func(_ context.Context, event report.Event) {
 		if event.Source != "campfire.media" || !errors.Is(event.Err, media.ErrMedia) {
@@ -237,7 +242,7 @@ func TestPlaybackWithoutPoster(t *testing.T) {
 		reports++
 	})
 	d := Draft{File: upload("clip.webm", []byte("\x1a\x45\xdf\xa3clip"))}
-	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
+	if _, err := d.Publish(ctx, events.Store{DB: records}, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
 		t.Fatal(err)
 	}
 	update := func(p Post) ([]byte, error) {
@@ -258,19 +263,19 @@ func TestPlaybackWithoutPoster(t *testing.T) {
 		return media.Result{MP4: f, Warning: media.ErrMedia}, nil
 	}
 	late := func(context.Context, io.Reader, string) (media.Result, error) {
-		if err := prepareMedia(ctx, db, 1, update, first); err != nil {
+		if err := prepareMedia(ctx, records, 1, update, first); err != nil {
 			t.Fatal(err)
 		}
 		return media.Result{Poster: []byte("late")}, nil
 	}
-	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
+	if err := prepareMedia(ctx, records, 1, update, late); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareMedia(ctx, db, 1, update, first); err != nil || reports != 1 || updates != 1 {
+	if err := prepareMedia(ctx, records, 1, update, first); err != nil || reports != 1 || updates != 1 {
 		t.Fatalf("redelivery: %d reports, %d updates, %v", reports, updates, err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	detail, err := ref.Find(ctx, db)
+	detail, err := ref.Find(ctx, records)
 	if err != nil || !detail.Post.HasPlayback || detail.Post.HasPreview {
 		t.Fatal("stored playback", detail, err)
 	}
@@ -280,10 +285,11 @@ func TestReplacedVideo(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	d := Draft{File: upload("old.webm", []byte("\x1a\x45\xdf\xa3clip"))}
 	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
@@ -292,10 +298,10 @@ func TestReplacedVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	err = prepareMedia(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (media.Result, error) {
+	err = prepareMedia(ctx, records, 1, render, func(_ context.Context, src io.Reader, _ string) (media.Result, error) {
 		called = true
 		replacement := Draft{File: upload("new.webm", []byte("\x1a\x45\xdf\xa3new!"))}
-		if _, updateErr := ref.Update(ctx, db, replacement, render); updateErr != nil {
+		if _, updateErr := ref.Update(ctx, store, replacement, render); updateErr != nil {
 			t.Fatal(updateErr)
 		}
 		for _, r := range []io.Reader{download, src} {
@@ -316,7 +322,7 @@ func TestReplacedVideo(t *testing.T) {
 INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ref.Update(ctx, db, d, render); err != nil {
+	if _, err := ref.Update(ctx, store, d, render); err != nil {
 		t.Fatal(err)
 	}
 	var stale bool
@@ -329,6 +335,8 @@ INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
 func TestAudioPublication(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 1}
 	d := Draft{File: upload("note.mp3", []byte("ID3recording"))}
@@ -338,13 +346,13 @@ func TestAudioPublication(t *testing.T) {
 		}
 		return []byte("posted"), nil
 	}
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	reject := func(Post) ([]byte, error) { return nil, errors.New("worker replaced an active player") }
 	check := func(seconds float64) {
 		t.Helper()
-		detail, err := ref.Find(ctx, db)
+		detail, err := ref.Find(ctx, records)
 		if err != nil || detail.Post.Duration != seconds || !detail.Post.Audio() {
 			t.Fatal(detail, err)
 		}
@@ -359,22 +367,22 @@ func TestAudioPublication(t *testing.T) {
 	audioCtx := report.WithSubscriber(ctx, "audio", func(_ context.Context, event report.Event) {
 		reported = append(reported, event)
 	})
-	if err := prepareMedia(audioCtx, db, 1, reject, process); err != nil {
+	if err := prepareMedia(audioCtx, records, 1, reject, process); err != nil {
 		t.Fatal(err)
 	}
 	if len(reported) != 1 || !errors.Is(reported[0].Err, io.ErrClosedPipe) || reported[0].Source != "campfire.media" {
 		t.Fatal(reported)
 	}
 	check(2.04)
-	if _, err := ref.Update(ctx, db, d, render); err != nil {
+	if _, err := ref.Update(ctx, store, d, render); err != nil {
 		t.Fatal(err)
 	}
 	check(0)
 	stale := func(ctx context.Context, src io.Reader, kind string) (media.Result, error) {
-		_, err := ref.Update(ctx, db, d, render)
+		_, err := ref.Update(ctx, store, d, render)
 		return media.Result{Duration: 7}, err
 	}
-	if err := prepareMedia(ctx, db, 1, reject, stale); err != nil {
+	if err := prepareMedia(ctx, records, 1, reject, stale); err != nil {
 		t.Fatal(err)
 	}
 	check(0)

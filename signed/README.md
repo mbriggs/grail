@@ -95,6 +95,8 @@ To run the live interoperability tests, set GRAIL_ACTIVE_SUPPORT_LIB to the abso
 
 ## Key derivation and rotation
 
+Use `keys.Verifier[int64]("room streams", "room/messages")` to derive a 32-byte key and build a SHA256 verifier with a purpose.
+
 Use the exact secret, salt, digest, iteration count and byte length from the source application. `signed.NewKeyGenerator(secret, signed.KeyOptions{})` follows Rails 7 application defaults.
 
 | Source settings | Digest | Iterations | Output bytes |

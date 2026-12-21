@@ -26,21 +26,24 @@ The generated shop includes `internal/testapp/database.go`. In a test,
 call `testapp.Database(t)` to get a new database with the shop's embedded
 migrations applied. You can call it from any test package in the app.
 Changing the working directory has no effect on which migrations run.
-For a test that only calls generated models, use `testapp.Records(t)`
-to get a private `record.DB`. When a worker and a model need to share
-data, wrap the worker's pool with `pg.Open(db)` or `sqlite.Wrap(db)` instead.
+For tests that use generated models or job workers, use `testapp.Records(t)`
+to get a private `record.DB`. Pass the same handle to both so the worker
+can see the records that the test creates.
 
 ## Choose an engine
 
+Import `github.com/mbriggs/grail/testdb/pg` as `pgtest` for PostgreSQL
+and `github.com/mbriggs/grail/testdb` for SQLite.
+
 | Operation | PostgreSQL | SQLite |
 | --- | --- | --- |
-| Fresh database | `Postgres(t, url, migrations)` | `SQLite(t, migrations)` |
-| Clone a schema | `PostgresTemplate(t, url, migrations)` | `SQLiteTemplate(migrations)` |
-| Clone seeded data | `PostgresFixture(t, url, seed, migrations)` | `SQLiteFixture(seed, migrations)` |
-| Roll back at cleanup | `PostgresTx(t, url)` | `SQLiteTx(t, db)` |
-| Measure statements | `PostgresQueries(t, db)` | `SQLiteQueries(t, db)` |
-| Read SQL text | `postgresStatements(t, db)` | `SQLiteStatements(t, db)` |
-| Explain a read | `PostgresReadPlan(t, db, read)` | `SQLiteReadPlan(t, db, read)` |
+| Fresh database | `pgtest.Fresh(t, url, migrations)` | `testdb.SQLite(t, migrations)` |
+| Clone a schema | `pgtest.Template(t, url, migrations)` | `testdb.SQLiteTemplate(migrations)` |
+| Clone seeded data | `pgtest.Fixture(t, url, seed, migrations)` | `testdb.SQLiteFixture(seed, migrations)` |
+| Roll back at cleanup | `pgtest.Tx(t, url)` | `testdb.SQLiteTx(t, db)` |
+| Measure statements | `pgtest.Queries(t, db)` | `testdb.SQLiteQueries(t, db)` |
+| Read SQL text | — | `testdb.SQLiteStatements(t, db)` |
+| Explain a read | `pgtest.ReadPlan(t, db, read)` | `testdb.SQLiteReadPlan(t, db, read)` |
 
 Both query helpers return a pool and a counter. Call `count()` to drain
 the count as an `int64` or `count(3)` to enforce a three-statement limit.
@@ -52,7 +55,7 @@ setup until the first test.
 
 Set `GRAIL_APP_TEST_URL` to a direct URL on a dedicated test server.
 For this test, the role needs `CREATEDB` and permission to apply your
-migrations. The generated helper calls `testdb.Postgres` with that URL
+migrations. The generated helper calls `pgtest.Fresh` with that URL
 and `database.Migrations`. It returns a `*pgxpool.Pool`. Cleanup closes
 the pool and drops the private database. An interrupted test process
 can leave a database behind.
@@ -66,7 +69,7 @@ role. Neither helper falls back to `DATABASE_URL`.
 ### Roll back a request test
 
 When every request uses the same connection, call
-`tx := testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL"))`. Pass
+`tx := pg.WrapTx(pgtest.Tx(t, os.Getenv("GRAIL_APP_TEST_URL")))`. Pass
 `tx` to the handler and to each domain call. Use a dedicated test
 database with the migrations already applied. The test role can run
 without CREATEDB.
@@ -124,7 +127,7 @@ import (
 )
 
 func TestResetDelivery(t *testing.T) {
-    db := testapp.Database(t)
+    db := testapp.Records(t)
     ctx := t.Context()
     const email = "ada@example.org"
     _, err := domain.CreateUser(ctx, db, email, "old password")
@@ -330,7 +333,7 @@ changes to the schema under test outside the fixture.
 
 ## PostgreSQL fixtures and query budgets
 
-Call `testdb.PostgresFixture(t, adminURL, seed, sources...)` in a parent
+Call `pgtest.Fixture(t, adminURL, seed, sources...)` in a parent
 test. Its seed function takes a `testing.TB` and a `*pgxpool.Pool`, commits
 the initial data and returns an immutable value such as a record ID. The
 parent owns the template database. Each call to the returned helper in a
@@ -341,13 +344,13 @@ Use the measured pool for application queries and the original pool for
 setup and assertions.
 
 ```go
-measured, check := testdb.PostgresQueries(t, db)
+measured, check := pgtest.Queries(t, db)
 var count int
 if err := measured.QueryRow(t.Context(), "SELECT count(*) FROM items").Scan(&count); err != nil {
     t.Fatal(err)
 }
 check(1)
-t.Log(testdb.PostgresPlan(t, db, "SELECT * FROM items WHERE id = $1", 42))
+t.Log(pgtest.Plan(t, db, "SELECT * FROM items WHERE id = $1", 42))
 ```
 
 Each check resets the count. A failed budget prints the SQL text. Bind

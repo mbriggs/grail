@@ -30,6 +30,16 @@ type layout struct {
 }
 
 func Routes() (http.Handler, error) {
+	pages, err := pageHandler()
+	if err != nil {
+		return nil, err
+	}
+	public := http.NewServeMux()
+	public.Handle("/", pages)
+	return (web.App{Env: os.Getenv, Health: true, Public: public}).Handler(nil)
+}
+
+func pageHandler() (http.Handler, error) {
 	if os.Getenv("GRAIL_RELOAD_VIEWS") != "1" {
 		return build(source, published)
 	}
@@ -81,7 +91,7 @@ func render(files fs.FS) (*renderedSite, error) {
 	if err != nil {
 		return nil, err
 	}
-	set, err := web.LoadViews(views, web.WithLayout(entry, "layouts/site"))
+	set, err := web.LoadViews(views, entry.WithLayout("site"))
 	if err != nil {
 		return nil, err
 	}

@@ -30,7 +30,7 @@ const (
 
 func (c AccountsController) actions() web.Actions {
 	c.Heading = "Account settings"
-	c.LoadViews(web.WithLayout(accountEdit, "layouts/application"), accountSettings)
+	c.LoadViews(accountEdit.WithLayout("application"), accountSettings)
 	return web.BindActions(c, web.Methods[*AccountsController]{Edit: (*AccountsController).Edit, Update: (*AccountsController).Update}, web.HTMLOnly)
 }
 
@@ -61,14 +61,14 @@ func (c *AccountsController) Edit(ctx context.Context) (web.Response, error) {
 	}
 	data := accountPage{AccountDetails: details, Feedback: c.Feedback()}
 	if c.WantsFrame("settings") && details.Admin {
-		return web.RenderView(c, accountSettings, data, 200), nil
+		return web.Render(c, accountSettings, data, 200), nil
 	}
 	data.Back, err = c.BackToRoom(ctx)
 	if err != nil {
 		return nil, err
 	}
 	data.People, err = c.Viewer.People(ctx, c.DB, page, true)
-	return web.RenderView(c, accountEdit, data, 200), err
+	return web.Render(c, accountEdit, data, 200), err
 }
 
 type setting = model.Field[accounts.Settings, bool]

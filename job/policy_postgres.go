@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -10,9 +8,9 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record"
 )
 
 // Rule matches one class of errors. A retry rule needs a stable Name.
@@ -24,7 +22,7 @@ type Rule[T any] struct {
 	Priority *int32 // nil keeps current priority
 	// Handle runs on discard or exhaustion before Runner.OnStop. Success
 	// consumes the job. The value is nil if argument decoding failed.
-	Handle   func(context.Context, pgx.Tx, *T, Stop) error
+	Handle   func(context.Context, record.Tx, *T, Stop) error
 	Name     string
 	Queue    Queue[T] // optional destination for the next attempt
 	Attempts int      // includes the first failure, zero selects five
@@ -39,9 +37,9 @@ type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.
 	// The transaction is nil for external jobs.
-	Resolve           func(context.Context, pgx.Tx, *T) error
+	Resolve           func(context.Context, record.Tx, *T) error
 	AroundPerform     Hook[T]
-	OnStop            func(context.Context, pgx.Tx, Stop) error
+	OnStop            func(context.Context, record.Tx, Stop) error
 	Queue             Queue[T]
 	Rules             []Rule[T]
 	DispatchBatchSize int // zero selects DefaultBatchSize
@@ -77,7 +75,7 @@ const (
 
 type resolution struct {
 	priority      *int32
-	handle        func(context.Context, pgx.Tx, Stop) error
+	handle        func(context.Context, record.Tx, Stop) error
 	cause         error
 	rule          string
 	queue         string
@@ -119,7 +117,7 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 			result.action = discard
 			if d.Index >= 0 {
 				handle := r.Rules[d.Index].Handle
-				result.handle = func(ctx context.Context, tx pgx.Tx, stop Stop) error { return handle(ctx, tx, value, stop) }
+				result.handle = func(ctx context.Context, tx record.Tx, stop Stop) error { return handle(ctx, tx, value, stop) }
 			}
 		}
 		return result

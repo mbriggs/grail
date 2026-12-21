@@ -5,17 +5,20 @@ import (
 	"errors"
 	"net/mail"
 	"strings"
+
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 var errReplyEngine = errors.New("mailbox: notification queue uses a different database engine")
 
-type bounceReply[Tx any] struct {
-	enqueue func(context.Context, Tx) error
+type bounceReply struct {
+	enqueue func(context.Context, record.Tx) error
+	dialect arel.Dialect
 }
 
-func (*bounceReply[Tx]) notification() {}
-func (*bounceReply[Tx]) Error() string { return ErrBounce.Error() }
-func (*bounceReply[Tx]) Unwrap() error { return ErrBounce }
+func (*bounceReply) Error() string { return ErrBounce.Error() }
+func (*bounceReply) Unwrap() error { return ErrBounce }
 
 // Check the original headers before the handler can edit them. Ambiguous
 // auto-response markers suppress replies. They never grant permission.

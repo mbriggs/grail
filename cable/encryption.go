@@ -146,13 +146,13 @@ type messageLog interface {
 }
 
 // EncryptedLog preserves the store's transaction and ordering semantics.
-// Use Postgres.Encrypted or SQLite.Encrypted to construct it.
+// Use Log.Encrypted to construct it.
 type EncryptedLog struct {
 	store      messageLog
 	encryption Encryption
 }
 
-func (p SQLite) Encrypted(e Encryption) EncryptedLog { return EncryptedLog{p, e} }
+func (p Log) Encrypted(e Encryption) EncryptedLog { return EncryptedLog{p, e} }
 
 func (l EncryptedLog) validateSize(n int) error {
 	return l.encryption.validateSize(n)

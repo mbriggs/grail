@@ -2,86 +2,10 @@ package web
 
 import (
 	"errors"
-	"maps"
 	"net/http"
 	"strings"
 	"time"
 )
-
-// flashMessages holds one request's messages. Its zero value is empty.
-// Keys such as "notice" and "alert" are application conventions.
-type flashMessages[T any] struct {
-	current map[string]T
-	next    map[string]T
-}
-
-func (f *flashMessages[T]) Get(key string) (T, bool) {
-	v, ok := f.current[key]
-	return v, ok
-}
-
-// All returns a shallow copy of the messages visible now.
-func (f *flashMessages[T]) All() map[string]T { return maps.Clone(f.current) }
-
-// Set makes a message visible now and on the following request.
-func (f *flashMessages[T]) Set(key string, value T) {
-	f.Now(key, value)
-	f.Keep(key)
-}
-
-// Now replaces a message for this request only.
-func (f *flashMessages[T]) Now(key string, value T) {
-	if f.current == nil {
-		f.current = make(map[string]T)
-	}
-	f.current[key] = value
-	delete(f.next, key)
-}
-
-// Keep carries the selected messages forward, or all messages with no arguments.
-func (f *flashMessages[T]) Keep(keys ...string) {
-	if len(keys) == 0 {
-		f.next = maps.Clone(f.current)
-		return
-	}
-	for _, key := range keys {
-		if v, ok := f.Get(key); ok {
-			if f.next == nil {
-				f.next = make(map[string]T)
-			}
-			f.next[key] = v
-		}
-	}
-}
-
-// Discard removes messages from the next request while leaving them visible now.
-// With no arguments it applies to all messages.
-func (f *flashMessages[T]) Discard(keys ...string) {
-	if len(keys) == 0 {
-		clear(f.next)
-	}
-	for _, key := range keys {
-		delete(f.next, key)
-	}
-}
-
-func (f *flashMessages[T]) Delete(key string) {
-	delete(f.current, key)
-	delete(f.next, key)
-}
-
-func (f *flashMessages[T]) Clear() { clear(f.current); clear(f.next) }
-
-func (f *flashMessages[T]) Update(values map[string]T) {
-	for k, v := range values {
-		f.Set(k, v)
-	}
-}
-
-func (f *flashMessages[T]) Replace(values map[string]T) {
-	f.Clear()
-	f.Update(values)
-}
 
 // flashValue follows ActionDispatch::Flash::FlashHash#to_session_value.
 type flashValue[T any] struct {
@@ -106,26 +30,18 @@ func NewFlashStore[T any](name string, ttl time.Duration, keys ...[]byte) (*Flas
 	return &FlashStore[T]{cookie, ttl}, nil
 }
 
-// load reads the messages once for a handler. Incoming entries expire on
-// commit unless the handler calls Keep or assigns them again.
-func (s *FlashStore[T]) load(r *http.Request) *flashMessages[T] {
+// Rails may mark messages for discard in a serialized flash value.
+func (s *FlashStore[T]) load(r *http.Request) map[string]T {
 	value, _ := s.cookie.Get(r)
 	for _, key := range value.Discard {
 		delete(value.Flashes, key)
 	}
-	return &flashMessages[T]{current: value.Flashes}
+	return value.Flashes
 }
 
-// commit writes the next request's messages or expires a presented cookie.
-// Call once before writing headers, including when rendering a flash.
-func (s *FlashStore[T]) commit(w HeaderWriter, r *http.Request, f *flashMessages[T]) error {
-	if len(f.next) == 0 {
-		if _, err := r.Cookie(hostCookieName(r, s.cookie.name)); err == nil {
-			s.cookie.Delete(w, r)
-		}
-		return nil
-	}
-	return s.cookie.Set(w, r, flashValue[T]{Discard: []string{}, Flashes: f.next}, time.Now().Add(s.ttl))
+func (s *FlashStore[T]) save(w HeaderWriter, r *http.Request, path string, value T) error {
+	message := flashValue[T]{Discard: []string{}, Flashes: map[string]T{path: value}}
+	return s.cookie.Set(w, r, message, time.Now().Add(s.ttl))
 }
 
 // Redirect sends a local redirect with one message for the destination.
@@ -141,7 +57,7 @@ func (s *FlashStore[T]) Redirect(r *http.Request, target string, status int, val
 		if i := strings.IndexAny(path, "?#"); i >= 0 {
 			path = path[:i]
 		}
-		if err := s.commit(w, r, &flashMessages[T]{next: map[string]T{path: value}}); err != nil {
+		if err := s.save(w, r, path, value); err != nil {
 			return err
 		}
 		writeRedirect(w, target, code)
@@ -162,7 +78,7 @@ func (s *FlashStore[T]) TakeFor(w HeaderWriter, r *http.Request, path string) (T
 		var zero T
 		return zero, false
 	}
-	value, ok := s.load(r).Get(path)
+	value, ok := s.load(r)[path]
 	if ok {
 		s.cookie.Delete(w, r)
 	}

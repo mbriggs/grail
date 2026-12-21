@@ -2,21 +2,20 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"strconv"
 
-	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
+	"github.com/mbriggs/grail/record"
 )
 
 func TypingTopic(room int64) string { return "room:" + strconv.FormatInt(room, 10) + ":typing" }
 
 // NotifyTyping derives the author from the live session. Check room access
 // in the transaction that publishes the event, even on a long-lived socket.
-func NotifyTyping(ctx context.Context, db *sql.DB, session *accounts.RoomSession, typing bool) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func NotifyTyping(ctx context.Context, store events.Store, session *accounts.RoomSession, typing bool) error {
+	return store.DB.Transaction(ctx, func(tx record.Tx) error {
 		name, err := session.Member(ctx, tx)
 		if err != nil {
 			return err
@@ -29,7 +28,7 @@ func NotifyTyping(ctx context.Context, db *sql.DB, session *accounts.RoomSession
 		if err != nil {
 			return err
 		}
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, TypingTopic(session.RoomID), payload)
+		_, err = store.In(tx).Log().Broadcast(ctx, TypingTopic(session.RoomID), payload)
 		return err
 	})
 }

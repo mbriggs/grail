@@ -119,7 +119,7 @@ func TestProductReviews(t *testing.T) {
 	}
 
 	latest := p.Reviews.Order(r.ID.Desc())
-	rows, err := record.RelationOf(p.Order(p.Name.Asc())).Preload(latest).All(ctx, db)
+	rows, err := p.Order(p.Name.Asc()).Preload(latest).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}

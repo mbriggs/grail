@@ -8,9 +8,11 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -18,11 +20,12 @@ import (
 func TestBoostFrames(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,10 +84,10 @@ func TestBoostFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.AddEmoji(ctx, db, 1, "campfire", icon); err != nil {
+	if err := chat.AddEmoji(ctx, records, 1, "campfire", icon); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (chat.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, db, 1, 1, web.LoadMessageStreams().Append); err != nil {
+	if _, err := (chat.Draft{Body: "Time to :campfire:", ClientMessageID: "party"}).Publish(ctx, events.Store{DB: records}, 1, 1, web.LoadMessageStreams().Append); err != nil {
 		t.Fatal(err)
 	}
 	fields.Set("boost[content]", ":campfire:")
@@ -101,7 +104,7 @@ func TestBoostFrames(t *testing.T) {
 func TestBoostQueries(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	pool, takeCount := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}

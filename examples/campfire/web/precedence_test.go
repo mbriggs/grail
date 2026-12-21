@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -24,7 +25,7 @@ func roomRouter(t *testing.T, db *sql.DB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, anchor, forms := (routes{}).browser(controllers.ApplicationController{DB: db, Destination: destination, Files: files}, http.NewServeMux())
+	root, anchor, forms := (routes{}).browser(controllers.ApplicationController{DB: sqlite.Wrap(db), Destination: destination, Files: files}, http.NewServeMux())
 	return root.Handler(anchor, forms)
 }
 

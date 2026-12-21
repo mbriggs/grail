@@ -1,23 +1,19 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"runtime/debug"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -27,7 +23,7 @@ const lease = jobrun.Lease
 type claim struct {
 	polled              time.Time
 	counts              map[string]int
-	enqueued, scheduled pgtype.Timestamptz
+	enqueued, scheduled sql.NullTime
 	token               string
 	payload             []byte
 	environment         []byte
@@ -38,21 +34,17 @@ type claim struct {
 	more                bool
 }
 
-type queryRow interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
-
 func (c claim) execution(queue string) Execution {
 	return Execution{Queue: queue, JobID: c.id, Attempt: c.attempt, Resumptions: c.counts[""], Priority: c.priority,
 		EnqueuedAt: c.enqueued.Time.UTC(), ScheduledAt: c.scheduled.Time.UTC()}
 }
 
-func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, dest ...any) error {
+func (c *claim) poll(ctx context.Context, tx record.Tx, source string, args []any, dest ...any) error {
 	query := "SELECT * FROM " + source
 	var id *int64
 	dest = append(dest, &id, &c.attempt, &c.payload, &c.counts)
 	c.polled = time.Now()
-	if err := tx.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
+	if err := record.ScanRow(ctx, tx, query, args, dest...); err != nil {
 		return err
 	}
 	if id == nil {
@@ -63,22 +55,22 @@ func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, 
 	// A volatile poll can see a retry newer than the calling statement's
 	// snapshot. Read our own locked row in a second statement. A manual
 	// retry can reset attempts, so only the lease token proves ownership.
-	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,enqueued_at,scheduled_at
+	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,CASE WHEN isfinite(enqueued_at) THEN enqueued_at END,CASE WHEN isfinite(scheduled_at) THEN scheduled_at END
  FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2`
-	err := tx.QueryRow(ctx, query, c.id, c.token).Scan(&c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := record.ScanRow(ctx, tx, query, []any{c.id, c.token}, &c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrClaimLost
 	}
 	return err
 }
 
 // Commit even an idle poll: dispatch may have promoted another queue.
-func take(ctx context.Context, pool *pgxpool.Pool, queue string, batchSize int) (claim, error) {
+func take(ctx context.Context, pool record.DB, queue string, batchSize int) (claim, error) {
 	var c claim
 	var pollErr error
-	err := observePromotions(ctx, pool, func(tx pgx.Tx) error {
+	err := observePromotions(ctx, pool, func(tx record.Tx) error {
 		c, pollErr = takeTx(ctx, tx, queue, batchSize)
-		if errors.Is(pollErr, pgx.ErrNoRows) {
+		if errors.Is(pollErr, sql.ErrNoRows) {
 			return nil
 		}
 		return pollErr
@@ -91,7 +83,7 @@ func take(ctx context.Context, pool *pgxpool.Pool, queue string, batchSize int) 
 
 // available_at is the next eligible time, including after a worker crash.
 // The token fences late completions even if an operator retries the same ID.
-func takeTx(ctx context.Context, db pgx.Tx, queue string, batchSize int) (claim, error) {
+func takeTx(ctx context.Context, db record.Tx, queue string, batchSize int) (claim, error) {
 	if batchSize == 0 {
 		batchSize = DefaultBatchSize
 	}
@@ -106,7 +98,7 @@ func takeTx(ctx context.Context, db pgx.Tx, queue string, batchSize int) (claim,
 var errClaimExpired = errors.New("job: final claim expired")
 
 // Both execution modes enter hooks after decoding and inside panic recovery.
-func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
+func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx record.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
@@ -196,10 +188,10 @@ func (c claim) transition(result resolution) (string, []any) {
 	return query, args
 }
 
-func (c claim) apply(ctx context.Context, db pg.Execer, result resolution) error {
+func (c claim) apply(ctx context.Context, db record.DB, result resolution) error {
 	query, args := c.transition(result)
 	tag, err := db.Exec(ctx, query, args...)
-	if err == nil && tag.RowsAffected() != 1 {
+	if err == nil && tag != 1 {
 		return ErrClaimLost
 	}
 	return err
@@ -207,18 +199,18 @@ func (c claim) apply(ctx context.Context, db pg.Execer, result resolution) error
 
 // Capture the trigger outcome before another worker can finish the batch.
 // Only observed acknowledgements need this transaction boundary.
-func (a *attemptResult) acknowledge(ctx context.Context, db pg.DB, c claim) error {
+func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) error {
 	if observer(ctx) == nil {
 		return c.apply(ctx, db, a.result)
 	}
-	apply := func(tx pgx.Tx) error {
+	apply := func(tx record.Tx) error {
 		if a.result.action == reschedule {
 			return c.apply(ctx, tx, a.result)
 		}
 		query, args := c.transition(a.result)
 		var id BatchID
-		err := tx.QueryRow(ctx, query+" RETURNING coalesce(batch_id,0)", args...).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		err := record.ScanRow(ctx, tx, query+" RETURNING coalesce(batch_id,0)", args, &id)
+		if errors.Is(err, sql.ErrNoRows) {
 			return ErrClaimLost
 		}
 		if err == nil && id != 0 {
@@ -226,7 +218,7 @@ func (a *attemptResult) acknowledge(ctx context.Context, db pg.DB, c claim) erro
 		}
 		return err
 	}
-	if tx, ok := db.(pgx.Tx); ok {
+	if tx, ok := db.(record.Tx); ok {
 		return apply(tx)
 	}
 	return observePromotions(ctx, db, apply)
@@ -235,8 +227,8 @@ func (a *attemptResult) acknowledge(ctx context.Context, db pg.DB, c claim) erro
 // Only a clean savepoint rollback lets the caller record an application
 // failure and commit the surrounding transaction. A failed RELEASE or
 // ROLLBACK TO can leave PostgreSQL ready to commit the work we meant to undo.
-func workSavepoint(ctx context.Context, tx pgx.Tx, run func(pgx.Tx) error) (failure, storage error) {
-	err := pg.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+func workSavepoint(ctx context.Context, tx record.Tx, run func(record.Tx) error) (failure, storage error) {
+	err := tx.Transaction(ctx, func(work record.Tx) error {
 		if err := run(work); err != nil {
 			return &workFailure{err}
 		}
@@ -255,7 +247,7 @@ type workFailure struct{ error }
 
 func (e *workFailure) Unwrap() error { return e.error }
 
-func (r Runner[T]) finalize(ctx context.Context, db pg.DB, c claim, value *T, failure error, attempt *attemptResult) error {
+func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
 	}
@@ -268,24 +260,24 @@ func (r Runner[T]) finalize(ctx context.Context, db pg.DB, c claim, value *T, fa
 	}
 	// Lock and verify ownership before running application code. If the
 	// callback fails, roll back its writes and preserve the job for inspection.
-	return observePromotions(ctx, db, func(tx pgx.Tx) error {
+	return observePromotions(ctx, db, func(tx record.Tx) error {
 		// External handlers finalize in their own transaction. A transactional
 		// handler already tracks the enclosing acknowledgement transaction.
-		if _, nested := db.(pgx.Tx); !nested {
-			if err := pg.AfterCommit(tx, attempt.markCommitted); err != nil {
+		if _, nested := db.(record.Tx); !nested {
+			if err := tx.AfterCommit(attempt.markCommitted); err != nil {
 				return err
 			}
 		}
 		var id int64
-		err := tx.QueryRow(ctx, "SELECT id FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR UPDATE", c.id, c.token).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		err := record.ScanRow(ctx, tx, "SELECT id FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR UPDATE", []any{c.id, c.token}, &id)
+		if errors.Is(err, sql.ErrNoRows) {
 			return ErrClaimLost
 		}
 		if err != nil {
 			return err
 		}
 		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard}
-		callbackErr, storage := workSavepoint(ctx, tx, func(work pgx.Tx) (err error) {
+		callbackErr, storage := workSavepoint(ctx, tx, func(work record.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
 					assert.Rethrow(v)
@@ -315,20 +307,20 @@ func (r Runner[T]) finalize(ctx context.Context, db pg.DB, c claim, value *T, fa
 
 // pollTx preserves the caller's savepoint and commits handler writes with
 // acknowledgement. Roll back a failed handler before recording its retry.
-func (h Handler) pollTx(ctx context.Context, db pg.DB) (bool, error) {
+func (h Handler) pollTx(ctx context.Context, db record.DB) (bool, error) {
 	report := observeClaim(ctx)
 	var attempt attemptResult
 	work := ctx
 	defer func() { attempt.unwind(work) }()
-	_, nested := db.(pgx.Tx)
+	_, nested := db.(record.Tx)
 	for page := 0; page < jobrun.MaxPages; page++ {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
 		more := false
-		worked, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (bool, error) {
+		worked, err := promotionTransaction(ctx, db, func(tx record.Tx) (bool, error) {
 			c, err := takeTx(ctx, tx, h.name, h.batch)
-			if errors.Is(err, pgx.ErrNoRows) {
+			if errors.Is(err, sql.ErrNoRows) {
 				return false, nil
 			}
 			if err != nil {
@@ -359,16 +351,16 @@ func (a *attemptResult) markCommitted() {
 	a.committed = true
 }
 
-func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
+func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx record.Tx, c claim, handle func(context.Context, record.Tx, int64, T) error) error {
 	if !attempt.nested {
-		if err := pg.AfterCommit(tx, attempt.markCommitted); err != nil && !errors.Is(err, pg.ErrUnmanagedTransaction) {
+		if err := tx.AfterCommit(attempt.markCommitted); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
 			return err
 		}
 	}
 	var decoded *T
 	// The transaction helper rolls back with its own bounded cleanup
 	// context, even when grace expired inside the handler.
-	failure, storage := workSavepoint(ctx, tx, func(work pgx.Tx) error {
+	failure, storage := workSavepoint(ctx, tx, func(work record.Tx) error {
 		var err error
 		decoded, err = r.perform(ctx, attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
 		return err
@@ -383,7 +375,7 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx
 	return r.finalize(ctx, tx, c, decoded, failure, attempt)
 }
 
-func (h Handler) pollExternal(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+func (h Handler) pollExternal(ctx context.Context, pool record.DB) (bool, error) {
 	report := observeClaim(ctx)
 	var c claim
 	var err error
@@ -392,7 +384,7 @@ func (h Handler) pollExternal(ctx context.Context, pool *pgxpool.Pool) (bool, er
 			break
 		}
 		c, err = take(ctx, pool, h.name, h.batch)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
 		if err != nil || !c.more {
@@ -409,7 +401,7 @@ func (h Handler) pollExternal(ctx context.Context, pool *pgxpool.Pool) (bool, er
 	return true, h.external(ctx, pool, c)
 }
 
-func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, handle func(context.Context, int64, T) error) error {
+func (r Runner[T]) execute(ctx context.Context, pool record.DB, c claim, handle func(context.Context, int64, T) error) error {
 	work, attempt := beginAttempt(ctx, string(r.Queue), c)
 	defer attempt.unwind(work)
 	var decoded *T
@@ -433,7 +425,7 @@ func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, han
 }
 
 // Keep the original slot for its configured reservation window.
-func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progress []byte) error {
+func (c claim) releaseInterrupted(ctx context.Context, pool record.DB, progress []byte) error {
 	query := `UPDATE grail_jobs.pending SET claim_token=NULL, attempts=attempts-1,
  available_at=clock_timestamp(), reserved_until=CASE WHEN slot IS NOT NULL
  THEN clock_timestamp()+reservation_duration END`
@@ -443,7 +435,7 @@ func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progr
 		args = append(args, progress)
 	}
 	tag, err := promotionExec(ctx, pool, query+" WHERE id=$1 AND claim_token=$2", args...)
-	if err == nil && tag.RowsAffected() != 1 {
+	if err == nil && tag != 1 {
 		return ErrClaimLost
 	}
 	return err
@@ -453,11 +445,15 @@ func graceInterrupted(ctx context.Context, err error) bool {
 	return jobrun.Interrupted(ctx, err)
 }
 
-func (c claim) guard(ctx context.Context, db pg.Execer, run func(context.Context)) error {
+type leaseWriter interface {
+	Exec(context.Context, string, ...any) (int64, error)
+}
+
+func (c claim) guard(ctx context.Context, db leaseWriter, run func(context.Context)) error {
 	return jobrun.Guard(ctx, c.polled, func(tick context.Context) error { return c.renew(tick, db) }, run)
 }
 
-func (c claim) renew(ctx context.Context, db pg.Execer) error {
+func (c claim) renew(ctx context.Context, db leaseWriter) error {
 	// A lock-only wait does not force PostgreSQL to recheck a WHERE
 	// predicate. Read the deadline under lock before consulting the clock.
 	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
@@ -465,7 +461,7 @@ func (c claim) renew(ctx context.Context, db pg.Execer) error {
 )
 UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval
  WHERE id=$1 AND (SELECT available_at>clock_timestamp() FROM locked)`, c.id, c.token, lease)
-	if err == nil && tag.RowsAffected() != 1 {
+	if err == nil && tag != 1 {
 		return ErrClaimLost
 	}
 	return err
@@ -476,7 +472,7 @@ func observeChange(ctx context.Context, db any, queue string, kind EventKind, co
 	if o == nil {
 		return func(*int64, *error) {}
 	}
-	_, nested := db.(pgx.Tx)
+	_, nested := db.(record.Tx)
 	start := time.Now()
 	return func(n *int64, err *error) {
 		o.emit(ctx, Event{Kind: kind, Execution: Execution{Queue: queue}, Count: count, Affected: *n, Err: *err, Duration: time.Since(start), InTransaction: nested})

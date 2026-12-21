@@ -2,12 +2,11 @@ package accounts
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -44,8 +43,8 @@ const (
 // UpdateProfile authenticates the proposed change against the old digest.
 // Keep bcrypt outside the writer lock, then fence the save with the session
 // and both credential values read before bcrypt.
-func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit ProfileEdit) (string, error) {
-	user, err := activePeople().Where(Users.ID.Eq(id)).First(ctx, sqlite.Wrap(db))
+func UpdateProfile(ctx context.Context, store events.Store, id int64, token string, edit ProfileEdit) (string, error) {
+	user, err := activePeople().Where(Users.ID.Eq(id)).First(ctx, store.DB)
 	if err != nil {
 		return "", err
 	}
@@ -78,16 +77,16 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 		}
 		user.PasswordDigest = string(hash)
 	}
-	return user.saveProfile(ctx, db, token, edit.Avatar)
+	return user.saveProfile(ctx, store, token, edit.Avatar)
 }
 
-func (u User) saveProfile(ctx context.Context, db *sql.DB, token string, avatar []byte) (string, error) {
+func (u User) saveProfile(ctx context.Context, store events.Store, token string, avatar []byte) (string, error) {
 	before, ok := Users.Original(u)
 	if !ok {
 		return "", ErrUnauthorized
 	}
 	changes := Users.Changes(u)
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) (string, error) {
 		if token == "" {
 			return "", ErrUnauthorized
 		}
@@ -118,14 +117,14 @@ func (u User) saveProfile(ctx context.Context, db *sql.DB, token string, avatar 
 		if !changes.Changed(Users.PasswordDigest) {
 			return "", nil
 		}
-		if err := revokeSessions(ctx, db, tx, u.ID); err != nil {
+		if err := revokeSessions(ctx, store, tx, u.ID); err != nil {
 			return "", err
 		}
 		return issueSession(ctx, tx, u, "")
 	})
 }
 
-func saveAvatar(ctx context.Context, tx *sqlite.Tx, id int64, data []byte) error {
+func saveAvatar(ctx context.Context, tx record.Tx, id int64, data []byte) error {
 	if data == nil {
 		return nil
 	}

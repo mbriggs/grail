@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -78,7 +79,7 @@ func (s Scheduler) Resolve(t Task) (Task, error) {
 	return t, nil
 }
 
-func (t Task) save(ctx context.Context, tx sqlite.Execer, dynamic bool, now time.Time) error {
+func (t Task) save(ctx context.Context, tx writer, dynamic bool, now time.Time) error {
 	next, err := t.Next(now)
 	if err != nil {
 		return err
@@ -112,7 +113,11 @@ func clock(ctx context.Context, tx sqlite.DB) (time.Time, error) {
 }
 
 // Schedule registers a dynamic task in the caller's transaction.
-func (t Task) Schedule(ctx context.Context, tx *sqlite.Tx) error {
+func (t Task) Schedule(ctx context.Context, scope record.Tx) error {
+	tx, err := writerTx(scope)
+	if err != nil {
+		return err
+	}
 	now, err := clock(ctx, tx)
 	if err != nil {
 		return err
@@ -121,12 +126,11 @@ func (t Task) Schedule(ctx context.Context, tx *sqlite.Tx) error {
 }
 
 // Unschedule removes only a dynamic task. Existing jobs and markers survive.
-func Unschedule(ctx context.Context, db sqlite.Execer, key string) error {
-	res, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE task_key=? AND dynamic", key)
-	if err != nil {
+func Unschedule(ctx context.Context, db record.DB, key string) error {
+	if err := checkDatabase(db); err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
+	n, err := db.Exec(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE task_key=? AND dynamic", key)
 	if err == nil && n == 0 {
 		return sql.ErrNoRows
 	}
@@ -149,7 +153,11 @@ func (s Scheduler) validate() error {
 
 // Sync atomically replaces the static tasks. Nil leaves them untouched.
 // An empty non-nil slice removes them all.
-func (s Scheduler) Sync(ctx context.Context, db *sql.DB) error {
+func (s Scheduler) Sync(ctx context.Context, handle record.DB) error {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return poolErr
+	}
 	apply, err := s.prepare()
 	if err != nil || apply == nil {
 		return err

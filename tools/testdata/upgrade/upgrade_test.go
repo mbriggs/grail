@@ -40,20 +40,20 @@ func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
 				return queue.Enqueue(ctx, tx, "parked")
 			})
 		},
-		stats: func() (queueStats, error) { return queue.Stats(ctx, db) },
+		stats: func() (queueStats, error) { return queue.Stats(ctx, sqliteDB(db)) },
 		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
-			poll, err := queues.Select(db, nil, worker.Handle(handler))
+			poll, err := queues.Select(sqliteDB(db), nil, worker.Handle(handler))
 			if err != nil {
 				return false, err
 			}
 			return poll(ctx)
 		},
 		retry: func() error {
-			failures, err := queue.Failures(ctx, db, 0, 2)
+			failures, err := queue.Failures(ctx, sqliteDB(db), 0, 2)
 			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
 				return fmt.Errorf("parked job %+v: %v", failures, err)
 			}
-			ok, err := queue.Retry(ctx, db, failures[0].FailureID)
+			ok, err := queue.Retry(ctx, sqliteDB(db), failures[0].FailureID)
 			if err != nil || !ok {
 				return fmt.Errorf("retried=%t: %v", ok, err)
 			}
@@ -90,7 +90,7 @@ func TestUpgrade(t *testing.T) {
 	}
 	db := open("store.db", queues.Migrations())
 	cacheDB := open("cache.db", cache.SQLiteMigrations())
-	log := cable.SQLite{DB: sqliteDB(open("messages.db", cable.SQLiteMigrations()))}
+	log := sqliteLog{DB: sqliteDB(open("messages.db", cable.SQLiteMigrations()))}
 	check(os.MkdirAll("uploads", 0700))
 	root, err := os.OpenRoot("uploads")
 	check(err)
@@ -100,7 +100,7 @@ func TestUpgrade(t *testing.T) {
 	check(err)
 	ring, err := cache.NewKeyring(secret)
 	check(err)
-	values := cache.Typed(cache.SQLite{DB: cacheDB}, cache.Text[string]{}).Encrypted(ring)
+	values := cache.Typed(sqliteCache(cacheDB), cache.Text[string]{}).Encrypted(ring)
 	cookie, err := web.NewEncryptedCookie[string]("session", secret)
 	check(err)
 	verifier, err := signed.New[string]("order", secret)
@@ -202,7 +202,7 @@ func TestUpgrade(t *testing.T) {
 		want := orders(chain)
 		for i, id := range want {
 			read(id)
-			stats, err := queue.Stats(ctx, db)
+			stats, err := queue.Stats(ctx, sqliteDB(db))
 			check(err)
 			checkReservations(t, stats, want, i)
 			handler := queues.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
@@ -211,7 +211,7 @@ func TestUpgrade(t *testing.T) {
 				}
 				return nil
 			})
-			poll, err := queues.Select(db, nil, handler)
+			poll, err := queues.Select(sqliteDB(db), nil, handler)
 			check(err)
 			ran, err := poll(ctx)
 			check(err)
@@ -219,7 +219,7 @@ func TestUpgrade(t *testing.T) {
 				t.Fatal("lost job", id)
 			}
 		}
-		stats, err := queue.Stats(ctx, db)
+		stats, err := queue.Stats(ctx, sqliteDB(db))
 		check(err)
 		checkReservations(t, stats, want, len(want))
 	default:

@@ -5,12 +5,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/web"
 )
 
 func TestLocalRateLimit(t *testing.T) {
-	c := cache.NewMemoryCounters(4096)
+	c := memory.NewCounters(4096)
 	l := web.RateLimit{Scope: "login", Max: 1}
 	ctx := t.Context()
 	for _, d := range []time.Duration{0, -1, time.Nanosecond} {
@@ -37,7 +37,7 @@ func TestLocalRateLimit(t *testing.T) {
 func TestLocalRateLimitExpiryPressure(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := cache.NewMemoryCounters(1024)
+		c := memory.NewCounters(1024)
 		login := web.RateLimit{Scope: "login", Max: 1, Within: time.Hour}
 		burst := web.RateLimit{Scope: "burst", Max: 1, Within: time.Minute}
 		allow := func(l web.RateLimit, key string, want bool) {

@@ -6,14 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
 func TestSharedRoomScope(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Bender")}); err != nil {
+	if err := CreateBot(ctx, records, 1, BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO rooms(name,type,creator_id) VALUES
@@ -21,10 +23,10 @@ func TestSharedRoomScope(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES (2,3),(3,3),(4,3),(3,2)`); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := SharedRooms.Count(ctx, sqlite.Wrap(db)); err != nil || n != 3 {
+	if n, err := SharedRooms.Count(ctx, records); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	bots, err := BotDirectory(ctx, db, 1)
+	bots, err := BotDirectory(ctx, records, 1)
 	want := []BotRoom{{ID: 1, Name: "All Talk"}, {ID: 4, Name: "ALPHA"}, {ID: 3, Name: "zulu"}}
 	if err != nil || len(bots) != 1 {
 		t.Fatal(len(bots), err)
@@ -32,7 +34,7 @@ func TestSharedRoomScope(t *testing.T) {
 	if !slices.Equal(bots[0].Rooms, want) {
 		t.Fatalf("bot rooms %v, want %v", bots[0].Rooms, want)
 	}
-	if err := DeactivateBot(ctx, db, 1, 3); err != nil {
+	if err := DeactivateBot(ctx, events.Store{DB: records}, 1, 3); err != nil {
 		t.Fatal(err)
 	}
 	var remaining string
@@ -49,16 +51,17 @@ func TestSharedRoomScope(t *testing.T) {
 
 func TestBotBlankWebhook(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := CreateBot(ctx, db, 1, BotEdit{}); !errors.Is(err, ErrBot) {
+	if err := CreateBot(ctx, records, 1, BotEdit{}); !errors.Is(err, ErrBot) {
 		t.Fatalf("missing name on creation: %v", err)
 	}
-	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Helper"), WebhookURL: "  "}); err != nil {
+	if err := CreateBot(ctx, records, 1, BotEdit{Name: new("Helper"), WebhookURL: "  "}); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
 		t.Helper()
-		edit, err := BotForEdit(ctx, sqlite.Wrap(db), 1, 3)
+		edit, err := BotForEdit(ctx, records, 1, 3)
 		if err != nil || edit.Name != "Helper" || edit.WebhookURL != want {
 			t.Fatalf("got %q, %q, %v, want Helper and %q", edit.Name, edit.WebhookURL, err, want)
 		}
@@ -66,7 +69,7 @@ func TestBotBlankWebhook(t *testing.T) {
 	check("")
 	update := func(value, want string) {
 		t.Helper()
-		if err := UpdateBot(ctx, db, 1, 3, BotEdit{WebhookURL: value}); err != nil {
+		if err := UpdateBot(ctx, records, 1, 3, BotEdit{WebhookURL: value}); err != nil {
 			t.Fatal(err)
 		}
 		check(want)

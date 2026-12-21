@@ -80,3 +80,21 @@ func TestFailedShutdown(t *testing.T) {
 		t.Fatalf("missing open pipe %s in %v", want, failure)
 	}
 }
+
+func TestInitialDescriptors(t *testing.T) {
+	for _, first := range []int{5, 7} {
+		samples := []int{first, 6, 6}
+		before, err := initialDescriptors(func() int {
+			n := samples[0]
+			samples = samples[1:]
+			return n
+		})
+		if err != nil || before != 6 {
+			t.Fatalf("first sample %d: baseline %d, error %v", first, before, err)
+		}
+	}
+	n := 0
+	if _, err := initialDescriptors(func() int { n++; return n }); err == nil {
+		t.Fatal("accepted unstable descriptor baseline")
+	}
+}

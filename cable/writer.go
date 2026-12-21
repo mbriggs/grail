@@ -36,13 +36,13 @@ type WriterOptions struct {
 // Writer batches accepted broadcasts in a background goroutine. Enqueue
 // acknowledges a memory copy. Use BroadcastBatch for durable acknowledgement.
 type Writer struct {
-	trimUntil time.Time // nonzero once Close stops admission
-	store     BatchStore
-	firstErr  error
-	queue     chan Broadcast
-	done      chan struct{}
-	options   WriterOptions
-	mu        sync.Mutex
+	drainUntil time.Time // nonzero once Close stops admission
+	store      BatchStore
+	firstErr   error
+	queue      chan Broadcast
+	done       chan struct{}
+	options    WriterOptions
+	mu         sync.Mutex
 }
 
 func NewWriter(store BatchStore, options WriterOptions) (*Writer, error) {
@@ -81,7 +81,7 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !w.trimUntil.IsZero() {
+	if !w.drainUntil.IsZero() {
 		return ErrStopped
 	}
 	if len(w.queue) == cap(w.queue) {
@@ -97,8 +97,8 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 // again and retrieve the first asynchronous failure.
 func (w *Writer) Close(ctx context.Context) error {
 	w.mu.Lock()
-	if w.trimUntil.IsZero() {
-		w.trimUntil = time.Now().Add(w.options.Timeout)
+	if w.drainUntil.IsZero() {
+		w.drainUntil = time.Now().Add(w.options.Timeout)
 		close(w.queue)
 	}
 	w.mu.Unlock()
@@ -133,19 +133,25 @@ func (w *Writer) trim(ctx context.Context) error {
 	return err
 }
 
+// Compute each operation deadline under the same lock as admission. Once
+// Close starts, neither a flush nor a trim can extend the drain window.
+func (w *Writer) deadline() time.Time {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.drainUntil.IsZero() {
+		return time.Now().Add(w.options.Timeout)
+	}
+	return w.drainUntil
+}
+
 func (w *Writer) runTrims(trims <-chan struct{}) {
 	//grail:loop daemon
 	for range trims {
-		w.mu.Lock()
-		deadline := w.trimUntil
-		now := time.Now()
-		w.mu.Unlock()
-		if deadline.IsZero() {
-			deadline = now.Add(w.options.Timeout)
-		} else if !now.Before(deadline) {
+		ctx, cancel := context.WithDeadline(context.Background(), w.deadline())
+		if ctx.Err() != nil {
+			cancel()
 			return
 		}
-		ctx, cancel := context.WithDeadline(context.Background(), deadline)
 		err := w.trim(ctx)
 		cancel()
 		if err != nil {
@@ -170,13 +176,7 @@ func (w *Writer) run() {
 	//grail:loop daemon
 	for first := range w.queue {
 		batch := w.collect(first)
-		w.mu.Lock()
-		deadline := w.trimUntil
-		w.mu.Unlock()
-		if deadline.IsZero() {
-			deadline = time.Now().Add(w.options.Timeout)
-		}
-		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		ctx, cancel := context.WithDeadline(context.Background(), w.deadline())
 		var err error
 		if ctx.Err() != nil {
 			err = ctx.Err()

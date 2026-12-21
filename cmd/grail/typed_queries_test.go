@@ -359,7 +359,13 @@ SELECT name,id FROM items WHERE id=1;`)
 		t.Fatal(err)
 	}
 	src := read()
-	for _, want := range []string{"row.Scan(&result.Title, &result.Count)", "snapshotItem(&result)"} {
+	for _, want := range []string{
+		"record.Query[Summary]",
+		"return []any{&result.Title, &result.Count}",
+		"record.Query[Item]",
+		"return []any{&result.Name, &result.ID}",
+		"Snapshot: snapshotItem",
+	} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("missing %s", want)
 		}

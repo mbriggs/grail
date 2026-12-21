@@ -45,7 +45,7 @@ func TestSQLiteGeneration(t *testing.T) {
 	}
 	const file = "domain/records.gen.go"
 	old, err := readSource(dir, file)
-	if err != nil || !bytes.Contains(old, []byte("record.Collection[Product]")) {
+	if err != nil || !bytes.Contains(old, []byte("record.Table[Product]")) {
 		t.Fatal(err, string(old))
 	}
 	sql("ALTER TABLE products ADD COLUMN notes text")
@@ -120,7 +120,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	if err := app.run(t.Context(), append(args, "--check")); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(flat, []byte("record.Collection[Membership]")) || !bytes.Equal(read("rooms"), rooms) {
+	if !bytes.Contains(flat, []byte("record.Table[Membership]")) || !bytes.Equal(read("rooms"), rooms) {
 		t.Fatal("changing associations should only affect the selected package")
 	}
 	config(`,"associations":true,"tables":[]`)

@@ -104,7 +104,7 @@ func checkPlacementLinks(t *testing.T, root string) {
 	allowed(PlacementIDs{old.Warehouse, fresh.Product}, true)
 	allowed(PlacementIDs{fresh.Warehouse, old.Product}, true)
 	// The native QueryRowContext path also supports a single snapshot.
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.pool.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func checkPlacementLinks(t *testing.T, root string) {
 		}
 		allowed(relay.IDs, false)
 	}
-	if _, err := db.ExecContext(ctx, "DELETE FROM products WHERE id=1"); err != nil {
+	if _, err := db.Exec(ctx, "DELETE FROM products WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	trace = append(trace, open(fresh, record.RelationOf(w), record.RelationOf(p), false, sql.ErrNoRows))

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -17,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -166,7 +164,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 	if len(failures) != 1 || failures[0].Attempts != 10 || failures[0].JobID != id {
 		t.Fatal(failures)
 	}
-	n, err := q.Retry(ctx, db, failures[0].ID)
+	n, err := q.Retry(ctx, pg.Wrap(db), failures[0].ID)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -187,7 +185,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 	failure := errors.New("throttled")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "remote", Match: func(err error) bool { return errors.Is(err, failure) }, Attempts: 2, Wait: Polynomial(0), Queue: dest, Priority: &p}}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 42) }))
-	handle := func(ctx context.Context, tx pgx.Tx, id int64, value int) error {
+	handle := func(ctx context.Context, tx record.Tx, id int64, value int) error {
 		if value != 42 {
 			t.Fatal(value)
 		}
@@ -208,7 +206,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 		t.Fatal(priority, due)
 	}
 	r.Queue = dest
-	r.OnStop = func(ctx context.Context, tx pgx.Tx, s Stop) error {
+	r.OnStop = func(ctx context.Context, tx record.Tx, s Stop) error {
 		if !errors.Is(s.Cause, failure) || s.Attempts != 2 || s.Rule != "remote" || s.Discarded {
 			t.Fatal(s)
 		}
@@ -239,7 +237,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	obsolete := errors.New("obsolete")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(err error) bool { return errors.Is(err, obsolete) }}}}
 	hooks := 0
-	r.OnStop = func(ctx context.Context, tx pgx.Tx, s Stop) error {
+	r.OnStop = func(ctx context.Context, tx record.Tx, s Stop) error {
 		hooks++
 		if !s.Discarded || !errors.Is(s.Cause, obsolete) {
 			t.Fatal(s)
@@ -269,17 +267,17 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	if count != 1 || stats.Failed != 1 || stats.Ready != 1 {
 		t.Fatal(count, stats)
 	}
-	stale, err := take(ctx, db, string(q), 0)
+	stale, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", stale.id)
 	check(t, err)
-	replacement, err := take(ctx, db, string(q), 0)
+	replacement, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
-	err = r.finalize(ctx, db, stale, nil, obsolete, &attemptResult{})
+	err = r.finalize(ctx, pg.Wrap(db), stale, nil, obsolete, &attemptResult{})
 	if !errors.Is(err, ErrClaimLost) || hooks != 2 {
 		t.Fatal("stale callback", hooks, err)
 	}
-	check(t, replacement.apply(ctx, db, resolution{}))
+	check(t, replacement.apply(ctx, pg.Wrap(db), resolution{}))
 }
 
 func TestPolicyUpgradeAndRollback(t *testing.T) {
@@ -302,9 +300,9 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 		t.Fatal(failures)
 	}
 	first := failures[0]
-	retry := func(id jobadmin.FailureID, want int64) {
+	retry := func(id FailureID, want int64) {
 		t.Helper()
-		n, retryErr := q.Retry(ctx, db, id)
+		n, retryErr := q.Retry(ctx, pg.Wrap(db), id)
 		if retryErr != nil || n != want {
 			t.Fatalf("retry %d affected %d, want %d: %v", id, n, want, retryErr)
 		}
@@ -343,7 +341,7 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 		t.Fatal(worked, err)
 	}
 	for range maxAttempts {
-		_, takeErr := take(ctx, db, string(q), 0)
+		_, takeErr := take(ctx, pg.Wrap(db), string(q), 0)
 		check(t, takeErr)
 		_, updateErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, updateErr)
@@ -366,13 +364,13 @@ func TestExplicitPayloadDiscard(t *testing.T) {
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.pending(queue,payload) VALUES('decode','{}')")
 	check(t, err)
 	r := Runner[int]{Queue: "decode", Rules: []Rule[int]{{Match: func(err error) bool { return errors.Is(err, ErrInvalidPayload) }, Discard: true}}}
-	worked, err := pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { t.Fatal("decoded wrong type"); return nil }))
+	worked, err := pollOne(ctx, db, r.HandleTx(func(context.Context, record.Tx, int64, int) error { t.Fatal("decoded wrong type"); return nil }))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	s, err := r.Queue.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if s != (jobadmin.Stats{}) {
+	if s != (Stats{}) {
 		t.Fatal(s)
 	}
 }
@@ -436,7 +434,7 @@ func retryBudgetHistory(t *testing.T) []string {
 	r := Runner[int]{Rules: []Rule[int]{
 		{Discard: true, Match: func(e error) bool { return errors.Is(e, bad) }},
 		{Name: "quota", Attempts: Unlimited, Match: func(e error) bool { return errors.Is(e, quota) }, Wait: wait},
-		{Name: "network", Attempts: 3, Match: func(e error) bool { return errors.Is(e, network) || errors.Is(e, eof) }, Wait: wait, Queue: "slow", Priority: &priority, Handle: func(context.Context, pgx.Tx, *int, Stop) error { got = append(got, "exhausted"); return nil }},
+		{Name: "network", Attempts: 3, Match: func(e error) bool { return errors.Is(e, network) || errors.Is(e, eof) }, Wait: wait, Queue: "slow", Priority: &priority, Handle: func(context.Context, record.Tx, *int, Stop) error { got = append(got, "exhausted"); return nil }},
 	}}
 	c := claim{counts: map[string]int{}}
 	for _, cause := range []error{network, quota, quota, eof, network, bad} {

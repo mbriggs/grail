@@ -21,7 +21,9 @@ type Runner struct {
 	// Progress selects plain command output in place of structured logging.
 	// A failed write stops the run and identifies the step already committed.
 	// Use io.Discard to suppress progress.
-	Progress    io.Writer
+	Progress io.Writer
+	// Connect opens a dedicated session for URL. Use migrate/pg.Connect.
+	Connect     func(context.Context, string) (Session, error)
 	URL         string
 	SQLitePath  string
 	Scope       string

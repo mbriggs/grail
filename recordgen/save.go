@@ -87,7 +87,7 @@ func (g *generator) writeChanges(t schema.Table, policy writePolicy) {
 		} else if !c.Nullable && !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
 			required = ",insert"
 		}
-		fmt.Fprintf(&g.body, "%s.%s(&fields,%s,before.%s,row.%s%s)\n", g.comparisonPackage(c), method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required)
+		fmt.Fprintf(&g.body, "record.%s(&fields,%s,before.%s,row.%s%s%s)\n", method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required, g.comparisonOption(c))
 		if key {
 			fmt.Fprintln(&g.body, "}")
 		}

@@ -148,6 +148,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
  record.Transaction(ctx, db, func(tx record.Tx) (int,error) {
   q.All(ctx, tx)
   q.All(ctx, db)
+  tx.Callbacks().AfterCommit(func() { q.All(ctx, db) })
   return 0,nil
  })
 }`

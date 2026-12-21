@@ -172,7 +172,7 @@ func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn) frame 
 
 func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
 	t.Helper()
-	db, err := sqlite.OpenPool(ctx, path)
+	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string
 		t.Fatal(receipt)
 	}
 	// A failed Leave during shutdown must reach the default subscriber.
-	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_leave BEFORE DELETE ON visits
+	if _, err := db.Exec(ctx, `CREATE TRIGGER reject_leave BEFORE DELETE ON visits
  BEGIN SELECT RAISE(ABORT, 'private cleanup detail'); END`); err != nil {
 		t.Fatal(err)
 	}

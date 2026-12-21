@@ -15,7 +15,7 @@ func TestProductProjections(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := record.RelationOf(p).Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)
+	q := p.Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)
 	type entry struct {
 		Category *int64
 		Label    string

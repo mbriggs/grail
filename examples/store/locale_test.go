@@ -102,7 +102,7 @@ func TestRegionalEditor(t *testing.T) {
 		return inventory.ErrMailUnavailable
 	}}
 	for range 2 {
-		worked, deliverOneErr := provider.DeliverOne(worker, db)
+		worked, deliverOneErr := pollRestock(worker, records, provider)
 		if !worked || !errors.Is(deliverOneErr, inventory.ErrMailUnavailable) {
 			t.Fatal(worked, deliverOneErr)
 		}
@@ -110,7 +110,7 @@ func TestRegionalEditor(t *testing.T) {
 	if attempts != 2 {
 		t.Fatal(attempts)
 	}
-	callbacks, callbackErr := inventory.RestockCallbacks(db)
+	callbacks, callbackErr := job.BatchCallbacks(records, inventory.RestockCallback())
 	check(t, callbackErr)
 	worked, err := callbacks(worker)
 	if !worked || err != nil {
@@ -118,11 +118,11 @@ func TestRegionalEditor(t *testing.T) {
 	}
 	var finished time.Time
 	check(t, db.QueryRow(ctx, "SELECT finished_at FROM grail_jobs.batches").Scan(&finished))
-	worked, err = inventory.DeliverRestockFailure(worker, db)
+	worked, err = pollRestockFailure(worker, records)
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	letters, err := deliveries.All(ctx, db)
+	letters, err := deliveries.All(ctx, records)
 	check(t, err)
 	zone, err := time.LoadLocation("America/Toronto")
 	check(t, err)
@@ -183,21 +183,21 @@ func TestConcurrentEditors(t *testing.T) {
 		return inventory.ErrMailUnavailable
 	}}
 	for range 8 {
-		if worked, deliverOneErr := provider.DeliverOne(worker, db); !worked || !errors.Is(deliverOneErr, inventory.ErrMailUnavailable) {
+		if worked, deliverOneErr := pollRestock(worker, records, provider); !worked || !errors.Is(deliverOneErr, inventory.ErrMailUnavailable) {
 			t.Fatal(worked, deliverOneErr)
 		}
 	}
-	poll, callbackErr := inventory.RestockCallbacks(db)
+	poll, callbackErr := job.BatchCallbacks(records, inventory.RestockCallback())
 	check(t, callbackErr)
 	for range 2 {
 		if ok, pollErr := poll(worker); !ok || pollErr != nil {
 			t.Fatal(ok, pollErr)
 		}
-		if ok, deliverRestockFailureErr := inventory.DeliverRestockFailure(worker, db); !ok || deliverRestockFailureErr != nil {
+		if ok, deliverRestockFailureErr := pollRestockFailure(worker, records); !ok || deliverRestockFailureErr != nil {
 			t.Fatal(ok, deliverRestockFailureErr)
 		}
 	}
-	letters, err := deliveries.All(ctx, db)
+	letters, err := deliveries.All(ctx, records)
 	check(t, err)
 	want := map[string]string{
 		"Restock delivery failures for Coffee":       "2 notifications out of 2",

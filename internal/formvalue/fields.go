@@ -1,8 +1,11 @@
 package formvalue
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
+	"time"
 )
 
 var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
@@ -37,3 +40,67 @@ func DatabaseField(t reflect.Type, fields []reflect.StructField, name string) (r
 	}
 	return result, result.Index != nil
 }
+
+// Field is one directly declared request field. Name is its wire name.
+// Callers choose whether to require a label and a matching database column.
+type Field struct {
+	Name, Kind string
+	Source     reflect.StructField
+	Formatted  bool
+}
+
+// Fields resolves tags once in declaration order for both partial edits and
+// complete HTML forms. A bad declaration invalidates the whole selection.
+func Fields(t reflect.Type) ([]Field, error) {
+	var fields []Field
+	seen := make(map[string]bool)
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, ok := f.Tag.Lookup("form")
+		if !ok || name == "-" {
+			continue
+		}
+		if !f.IsExported() || f.Anonymous || !ValidName(name) {
+			return nil, fmt.Errorf("invalid record field %s", f.Name)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("duplicate record field %s", name)
+		}
+		seen[name] = true
+		field := Field{Source: f, Name: name, Kind: f.Tag.Get("control")}
+		field.Formatted = Formatted(field.Kind, f.Type)
+		if err := field.validateControl(); err != nil {
+			return nil, err
+		}
+		fields = append(fields, field)
+	}
+	return fields, nil
+}
+
+func (f Field) validateControl() error {
+	typ := f.Source.Type
+	if typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	switch f.Kind {
+	case "":
+	case "timestamp":
+		if typ != reflect.TypeFor[time.Time]() {
+			return errors.New("expected time.Time")
+		}
+	case "textarea", "email":
+		if typ != reflect.TypeFor[string]() {
+			return fmt.Errorf("invalid control for %s", f.Name)
+		}
+	case "decimal", "uuid":
+		if f.Formatted && !Accepts(f.Kind, f.Source.Type) {
+			return fmt.Errorf("invalid format %s", f.Kind)
+		}
+	default:
+		return fmt.Errorf("invalid control for %s", f.Name)
+	}
+	return nil
+}
+
+// Blank clears a nullable field only when a single empty value was submitted.
+func Blank(raw []string) bool { return len(raw) == 1 && raw[0] == "" }

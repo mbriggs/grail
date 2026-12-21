@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package admin_test
 
 import (
@@ -7,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -25,11 +22,6 @@ func TestPostgresInspectionDialect(t *testing.T) {
 			t.Fatalf("expected dialect mismatch, got %v", err)
 		}
 	}
-	check(admin.Queues(ctx, db))
-	check(admin.Processes(ctx, db))
-	check(admin.RecurringTasks(ctx, db))
-	check(admin.Batch(ctx, db, 1))
-	check(admin.Batches(ctx, db, 0, 1))
 	check(q.Stats(ctx, db))
 	check(q.Failures(ctx, db, 0, 1))
 	check(q.DispatchNext(ctx, db, 1))
@@ -37,5 +29,5 @@ func TestPostgresInspectionDialect(t *testing.T) {
 	check(dispatcher.DispatchNext(ctx, db))
 	check(dispatcher.SweepBlocked(ctx, db))
 	check(dispatcher.SweepBatches(ctx, db))
-	check(job.BatchMaintenance(db)(ctx))
+	check((job.Dispatcher{}).BatchMaintenance(db)(ctx))
 }

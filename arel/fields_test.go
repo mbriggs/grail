@@ -75,7 +75,7 @@ func TestBoundSQLiteFields(t *testing.T) {
 		t.Fatal(refArgs, refErr)
 	}
 	later := at.AddDate(0, 0, 2)
-	full := sqlcore.SQLiteDateColumn[*post]("day")
+	full := arel.SQLiteDateColumn[*post]("day")
 	// Compare the bound field and the expression builder in both dialects.
 	type comparisons interface {
 		Eq(time.Time) arel.Predicate[*post]
@@ -119,5 +119,14 @@ func TestBoundNumber(t *testing.T) {
 	}
 	if _, _, err := mean.BuildFor(arel.PostgreSQL); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBoundConflictTarget(t *testing.T) {
+	title := arel.BindText[*post]("title")
+	stmt := arel.Insert[*post]("", "posts").Values(title.Set("first")).OnConflict(title)
+	sql, args, err := stmt.Build()
+	if err != nil || sql != `INSERT INTO "posts" ("title") VALUES ($1) ON CONFLICT ("title") DO NOTHING` || len(args) != 1 || args[0] != "first" {
+		t.Fatalf("bound conflict target: %s %v %v", sql, args, err)
 	}
 }

@@ -1,6 +1,11 @@
 package view
 
-import "path"
+import (
+	"errors"
+	"io/fs"
+	"path"
+	"strings"
+)
 
 // Page resolves its layout on every reload. Candidate names are logical
 // paths. Read failures reach the selection policy.
@@ -35,4 +40,30 @@ func (p Page) layout(read readView) (string, error) {
 
 // HTMLName resolves a logical name without cleaning it. Invalid filesystem
 // paths must fail validation instead of aliasing a different entry.
-func HTMLName(name string) string { return name + htmlSuffix }
+func HTMLName(name string) string {
+	if strings.HasSuffix(name, htmlSuffix) || name == "." || !fs.ValidPath(name) {
+		return name
+	}
+	return name + htmlSuffix
+}
+
+// WithLayout binds a standalone HTML entry to a required layout. Register
+// the result with the view set and render through the original entry.
+// A simple name resolves under layouts/. Paths start at the template root.
+func (e Entry[C, D]) WithLayout(name string) Binding {
+	return NamedLayout(e, name)
+}
+
+// NamedLayout shares explicit layout selection with controller pages.
+func NamedLayout(entry entryBinding, name string) Page {
+	return WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
+		if name == "." || !fs.ValidPath(name) {
+			return "", errors.New("invalid layout path " + name)
+		}
+		candidate := name
+		if !strings.Contains(name, "/") {
+			candidate = "layouts/" + name
+		}
+		return candidate, lookup(candidate)
+	})
+}

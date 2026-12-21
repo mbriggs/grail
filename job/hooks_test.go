@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -13,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -21,7 +20,7 @@ func TestHookContinuation(t *testing.T) {
 	ctx := t.Context()
 	var retained Next
 	var n int
-	duplicate := Hook[int](func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+	duplicate := Hook[int](func(ctx context.Context, _ record.Tx, _ *int, next Next) error {
 		retained = next
 		check(t, next(ctx))
 		_ = next(ctx)
@@ -33,7 +32,7 @@ func TestHookContinuation(t *testing.T) {
 	if err := retained(ctx); !errors.Is(err, jobrun.ErrNext) || n != 1 {
 		t.Fatal(n, err)
 	}
-	swallow := Hook[int](func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+	swallow := Hook[int](func(ctx context.Context, _ record.Tx, _ *int, next Next) error {
 		defer func() {
 			if v := recover(); v != nil && v != "oops" {
 				t.Errorf("unexpected hook panic: %v", v)
@@ -67,9 +66,9 @@ func TestProducerLifecycle(t *testing.T) {
 	after := errors.New("after enqueue")
 	at := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
 	var commits []int
-	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
+	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[int], next Next) error {
 		value := e.Value
-		check(t, pg.AfterCommit(tx, func() { commits = append(commits, value) }))
+		check(t, record.AfterCommit(tx, func() { commits = append(commits, value) }))
 		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", value)
 		if err != nil || value == 0 {
 			return err
@@ -86,13 +85,13 @@ func TestProducerLifecycle(t *testing.T) {
 		}
 		return nil
 	}}
-	check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	check(t, pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
 		for i, want := range []error{ErrAborted, after, nil} {
 			var err error
 			if i == 2 {
-				err = p.SubmitWith(ctx, pg.Wrap(tx), i, Options{At: at})
+				err = p.SubmitWith(ctx, tx, i, Options{At: at})
 			} else {
-				err = p.Submit(ctx, pg.Wrap(tx), i)
+				err = p.Submit(ctx, tx, i)
 			}
 			if !errors.Is(err, want) {
 				t.Fatalf("%d: %v", i, err)
@@ -101,7 +100,7 @@ func TestProducerLifecycle(t *testing.T) {
 		if len(commits) != 0 {
 			t.Fatal(commits)
 		}
-		return p.Queue.EnqueueAll(ctx, pg.WrapTx(tx), []int{3, 4})
+		return p.Queue.EnqueueAll(ctx, tx, []int{3, 4})
 	}))
 	if !slices.Equal(commits, []int{2}) {
 		t.Fatal(commits)
@@ -138,7 +137,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 	type key struct{}
 	var calls []int
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Match: func(err error) bool { return errors.Is(err, after) }, Name: "temporary", Attempts: 2, Wait: Fixed(0, 0)}},
-		AroundPerform: func(ctx context.Context, tx pgx.Tx, v *int, next Next) error {
+		AroundPerform: func(ctx context.Context, tx record.Tx, v *int, next Next) error {
 			exec, ok := Current(ctx)
 			if !ok || tx == nil {
 				t.Fatal(exec)
@@ -156,7 +155,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 			}
 			return nil
 		}}
-	poll, err := Select(db, []string{"work"}, r.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+	poll, err := Select(pg.Wrap(db), []string{"work"}, r.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
 		if ctx.Value(key{}) != id {
 			t.Fatal(id)
 		}
@@ -188,7 +187,7 @@ func TestExternalPerformHook(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "external"
 	check(t, q.Submit(ctx, pg.Wrap(db), 1))
-	r := Runner[int]{Queue: q, AroundPerform: func(ctx context.Context, tx pgx.Tx, v *int, next Next) error {
+	r := Runner[int]{Queue: q, AroundPerform: func(ctx context.Context, tx record.Tx, v *int, next Next) error {
 		if tx != nil {
 			t.Fatal("external hook has transaction")
 		}
@@ -217,14 +216,14 @@ func TestProducerPanics(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
-	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
+	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[int], next Next) error {
 		if err := next(ctx); err != nil {
 			return err
 		}
 		if e.Value == 1 {
 			panic("before commit")
 		}
-		return pg.AfterCommit(tx, func() { panic("after commit") })
+		return record.AfterCommit(tx, func() { panic("after commit") })
 	}}
 	for i, want := range []string{"before commit", "after commit"} {
 		func() {
@@ -253,14 +252,14 @@ func TestNestedEnqueueAbortFollowsParentPolicy(t *testing.T) {
 	ctx, events := captureEvents(t)
 	parent := Producer[int]{Queue: "parent"}
 	check(t, parent.Submit(ctx, pg.Wrap(db), 1))
-	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, pgx.Tx, *Entry[int], Next) error {
+	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, record.Tx, *Entry[int], Next) error {
 		return nil
 	}}
-	runner := Runner[int]{Queue: parent.Queue, AroundPerform: func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+	runner := Runner[int]{Queue: parent.Queue, AroundPerform: func(ctx context.Context, _ record.Tx, _ *int, next Next) error {
 		return next(ctx)
 	}, Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, ErrAborted) }}}}
-	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
-		return child.Submit(ctx, pg.Wrap(tx), v)
+	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
+		return child.Submit(ctx, tx, v)
 	}))
 	if !worked || !errors.Is(err, ErrAborted) {
 		t.Fatal(worked, err)

@@ -15,7 +15,7 @@ import (
 func TestSQLiteHub(t *testing.T) {
 	db := testdb.SQLite(t, SQLiteMigrations())
 	var hub, other Hub
-	ctx := WithSQLiteHub(t.Context(), &hub)
+	ctx := t.Context()
 	a, stopA := hub.Subscribe("a")
 	defer stopA()
 	b, stopB := hub.Subscribe("b")
@@ -39,7 +39,7 @@ func TestSQLiteHub(t *testing.T) {
 	pool := sqlite.Wrap(db)
 	save := func(tx record.Tx) error {
 		spErr := tx.Transaction(ctx, func(sp record.Tx) error {
-			if _, err := (SQLite{DB: sp}).Broadcast(ctx, "b", nil); err != nil {
+			if _, err := (Log{DB: sp, Hub: &hub}).Broadcast(ctx, "b", nil); err != nil {
 				return err
 			}
 			return abort
@@ -49,7 +49,7 @@ func TestSQLiteHub(t *testing.T) {
 		}
 		spErr = tx.Transaction(ctx, func(sp record.Tx) error {
 			batch := []Broadcast{{Topic: "a"}, {Topic: "a"}}
-			err := (SQLite{DB: sp}).BroadcastBatch(ctx, batch)
+			err := (Log{DB: sp, Hub: &hub}).BroadcastBatch(ctx, batch)
 			batch[0].Topic, batch[1].Topic = "b", "b"
 			return err
 		})
@@ -73,7 +73,7 @@ func TestSQLiteHub(t *testing.T) {
 	check(a, true)
 	check(b, false)
 	check(second, false)
-	log := SQLite{DB: pool, Hub: &other}
+	log := Log{DB: pool, Hub: &other}
 	if pos, err := log.Broadcast(ctx, "a", nil); err != nil || pos != 3 {
 		t.Fatal(pos, err)
 	}
@@ -87,7 +87,7 @@ func TestSQLiteHub(t *testing.T) {
 	if beginErr != nil {
 		t.Fatal(beginErr)
 	}
-	_, writeErr := (SQLite{DB: sqlite.Wrap(raw)}).Broadcast(ctx, "a", nil)
+	_, writeErr := (Log{DB: sqlite.Wrap(raw), Hub: &hub}).Broadcast(ctx, "a", nil)
 	if rollback := raw.Rollback(); rollback != nil || writeErr != nil {
 		t.Fatal(rollback, writeErr)
 	}
@@ -128,8 +128,8 @@ func TestSQLiteLocalDelivery(t *testing.T) {
 	key := encryption(t, make([]byte, 32))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	source := idleSQLite{Reader: SQLite{DB: sqlite.Wrap(db)}.Encrypted(key), idle: make(chan struct{}, 1)}
-	s := (Stream{Source: source, Hub: &hub, PollInterval: time.Hour}).Shared()
+	source := idleSQLite{Reader: Log{DB: sqlite.Wrap(db)}.Encrypted(key), idle: make(chan struct{}, 1)}
+	s := &Listener{Source: source, Hub: &hub, PollInterval: time.Hour}
 	sub, startErr := s.Resume("room", 0)
 	if startErr != nil {
 		t.Fatal(startErr)
@@ -158,7 +158,7 @@ func TestSQLiteLocalDelivery(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	writeErr := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		writer := SQLite{DB: tx, Hub: &hub}.Encrypted(key)
+		writer := Log{DB: tx, Hub: &hub}.Encrypted(key)
 		if _, err := writer.Broadcast(ctx, "room", []byte("hello")); err != nil {
 			return err
 		}
@@ -182,8 +182,8 @@ func BenchmarkSQLiteDelivery(b *testing.B) {
 
 func benchmarkSQLiteDelivery(b *testing.B, hub *Hub) {
 	db := testdb.SQLite(b, SQLiteMigrations())
-	reader := idleSQLite{Reader: SQLite{DB: sqlite.Wrap(db)}, idle: make(chan struct{}, 1)}
-	listener := (Stream{Source: reader, Hub: hub}).Shared()
+	reader := idleSQLite{Reader: Log{DB: sqlite.Wrap(db)}, idle: make(chan struct{}, 1)}
+	listener := &Listener{Source: reader, Hub: hub}
 	sub, err := listener.Resume("room", 0)
 	if err != nil {
 		b.Fatal(err)
@@ -202,7 +202,7 @@ func benchmarkSQLiteDelivery(b *testing.B, hub *Hub) {
 			b.Fatal("expected empty snapshot", err)
 		}
 		err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-			_, err := (SQLite{DB: tx, Hub: hub}).Broadcast(ctx, "room", []byte("hello"))
+			_, err := (Log{DB: tx, Hub: hub}).Broadcast(ctx, "room", []byte("hello"))
 			return err
 		})
 		if err != nil {

@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
@@ -86,7 +86,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if migrateErr := runner.Migrate(ctx); migrateErr != nil {
 		return migrateErr
 	}
-	db, err := sqlite.OpenPool(ctx, path)
+	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Demo Admin", Email: "admin@example.test", Password: password}); err != nil {
 		return err
 	}
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	if err := db.Transaction(ctx, func(tx record.Tx) error {
 		if err := clearSessions(ctx, tx); err != nil {
 			return err
 		}
@@ -105,12 +105,12 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if err := chat.ReindexMessages(ctx, db); err != nil {
 		return err
 	}
-	return markDemoReady(ctx, sqlite.Wrap(db))
+	return markDemoReady(ctx, db)
 }
 
 // First run already made the administrator, All Talk and its first membership.
 // Load history without announcing thousands of old posts to subscribers.
-func history(ctx context.Context, tx *sqlite.Tx, users, rooms, messages int) error {
+func history(ctx context.Context, tx record.Tx, users, rooms, messages int) error {
 	if err := seedUsers(ctx, tx, users-1); err != nil {
 		return err
 	}
@@ -128,16 +128,16 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) (r
 	if err != nil {
 		return err
 	}
-	path, err = migrate.CheckedSQLitePath(ctx, path, database.Migrations)
+	path, err = migrate.CheckedSQLitePath(ctx, path, "", database.Migrations)
 	if err != nil {
 		return err
 	}
-	db, err := sqlite.OpenPool(ctx, path)
+	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
-	ready, err := demoReady(ctx, sqlite.Wrap(db))
+	ready, err := demoReady(ctx, db)
 	if err != nil {
 		return err
 	}
@@ -146,11 +146,11 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) (r
 	}
 	return postMessages(ctx, db, room, count, interval)
 }
-func postMessages(ctx context.Context, db *sql.DB, room int64, count int, interval time.Duration) error {
+func postMessages(ctx context.Context, db record.DB, room int64, count int, interval time.Duration) error {
 	members := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room))
 	people := accounts.Users.Where(accounts.Users.Status.Eq("active"), accounts.Users.Role.Ne("bot"),
 		accounts.Users.ID.InQuery(chat.Memberships.UserID.SelectFrom(members)))
-	users, err := record.Pluck(ctx, sqlite.Wrap(db), accounts.Users.ID.SelectFrom(people))
+	users, err := record.Pluck(ctx, db, accounts.Users.ID.SelectFrom(people))
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func postMessages(ctx context.Context, db *sql.DB, room int64, count int, interv
 		// #nosec G404 -- Choose a synthetic speaker in a development database.
 		user := users[random.IntN(len(users))]
 		draft := chat.Draft{Body: fmt.Sprintf("%04d Live message", n)}
-		if _, err := draft.Publish(ctx, db, room, user, render); err != nil {
+		if _, err := draft.Publish(ctx, events.Store{DB: db}, room, user, render); err != nil {
 			return err
 		}
 	}

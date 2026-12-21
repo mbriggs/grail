@@ -15,9 +15,8 @@ import (
 	//grail:ignore domain-dependency RemoteID publishes session revocation in the account transaction.
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -56,7 +55,7 @@ func activePeople() record.Collection[User] {
 	return Users.Where(Users.Status.Eq("active"), Users.Role.Ne("bot"))
 }
 
-func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (string, error) {
+func SignIn(ctx context.Context, db record.DB, email, password, previous string) (string, error) {
 	if password == "" || len(password) > 72 {
 		return "", ErrUnauthorized
 	}
@@ -64,7 +63,7 @@ func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, sqlite.Wrap(db))
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Do the expensive step even for an unknown email address.
 		if _, generateFromPasswordErr := bcrypt.GenerateFromPassword([]byte("missing"), bcrypt.DefaultCost); generateFromPasswordErr != nil {
@@ -82,13 +81,13 @@ func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (
 }
 
 // Check the same credentials again under the writer lock after bcrypt.
-func startSession(ctx context.Context, db *sql.DB, user User, previous string) (string, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+func startSession(ctx context.Context, db record.DB, user User, previous string) (string, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (string, error) {
 		return issueSession(ctx, tx, user, previous)
 	})
 }
 
-func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string) (string, error) {
+func issueSession(ctx context.Context, tx record.Tx, user User, previous string) (string, error) {
 	token := rand.Text()
 	d, _ := ctx.Value(deviceKey{}).(device)
 	now := time.Now()
@@ -117,8 +116,8 @@ type Viewer struct {
 	CanCreateRooms bool
 }
 
-func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
-	return currentViewer(ctx, sqlite.Wrap(db), token, time.Now())
+func CurrentViewer(ctx context.Context, db record.DB, token string) (Viewer, error) {
+	return currentViewer(ctx, db, token, time.Now())
 }
 
 func currentViewer(ctx context.Context, db record.DB, token string, now time.Time) (Viewer, error) {
@@ -204,8 +203,8 @@ func sessionError(err error) error {
 	return err
 }
 
-func SignOut(ctx context.Context, db *sql.DB, token, endpoint string) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func SignOut(ctx context.Context, store events.Store, token, endpoint string) error {
+	return store.DB.Transaction(ctx, func(tx record.Tx) error {
 		user, err := deleteSession(ctx, tx, TokenDigest(token))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -218,11 +217,11 @@ func SignOut(ctx context.Context, db *sql.DB, token, endpoint string) error {
 				return err
 			}
 		}
-		return sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user) })
+		return tx.AfterCommit(func() { disconnect(ctx, store, user) })
 	})
 }
 
-func signOutAll(ctx context.Context, tx *sqlite.Tx, user int64) error {
+func signOutAll(ctx context.Context, tx record.Tx, user int64) error {
 	if _, err := Sessions.Where(Sessions.UserID.Eq(user)).DeleteAll(ctx, tx); err != nil {
 		return err
 	}
@@ -234,25 +233,25 @@ func RemoteUser(id int64) actioncable.RemoteID {
 	return actioncable.RemoteID(fmt.Sprintf("user:%d", id))
 }
 
-func revokeSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user int64) error {
+func revokeSessions(ctx context.Context, store events.Store, tx record.Tx, user int64) error {
 	if err := signOutAll(ctx, tx, user); err != nil {
 		return err
 	}
-	return sqlite.AfterCommit(tx, func() { disconnect(ctx, db, user) })
+	return tx.AfterCommit(func() { disconnect(ctx, store, user) })
 }
 
 // Session revocation is durable even if the realtime service is down.
 // Open sockets also check the session on heartbeats and before delivery.
-func disconnect(ctx context.Context, db *sql.DB, user int64) {
+func disconnect(ctx context.Context, store events.Store, user int64) {
 	delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	if err := RemoteUser(user).Disconnect(delivery, cable.SQLite{DB: sqlite.Wrap(db)}, true); err != nil {
+	if err := RemoteUser(user).Disconnect(delivery, store.Log(), true); err != nil {
 		report.Send(delivery, err, report.Options{Source: "session.disconnect"})
 	}
 }
 
 // CheckRoomCreation reuses the viewer policy while the caller holds the writer.
-func CheckRoomCreation(ctx context.Context, tx *sqlite.Tx, user int64) error {
+func CheckRoomCreation(ctx context.Context, tx record.Tx, user int64) error {
 	allowed, err := roomCreationAllowed(ctx, tx, user)
 	if err != nil {
 		return err

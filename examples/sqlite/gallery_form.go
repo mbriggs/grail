@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -58,7 +57,7 @@ func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
 
 func (g Gallery) showForm(w http.ResponseWriter, r *http.Request, id int64) error {
 	ctx := r.Context()
-	row, err := inventory.Products.Find(ctx, sqlite.Wrap(g.DB), id)
+	row, err := inventory.Products.Find(ctx, g.DB, id)
 	if err != nil {
 		return err
 	}

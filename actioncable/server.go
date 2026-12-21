@@ -37,6 +37,8 @@ var (
 // Server is an HTTP handler. Configure it before serving. Each accepted
 // socket authenticates once before the welcome frame, including reconnects.
 type Server struct {
+	// Listener supplies retained disconnect commands for authenticated Remote IDs.
+	Listener *cable.Listener
 	// AllowOrigin replaces the default same-origin check. Leave Origin unset
 	// when using this predicate. It receives a single HTTP(S) origin.
 	AllowOrigin func(string) bool
@@ -66,10 +68,10 @@ type Server struct {
 // when Remote is set, once before welcome regardless of CheckInterval.
 // Close runs after every channel has stopped.
 type Connection struct {
-	Remote        *cable.Subscription // Optional private disconnect commands, one subscription per socket.
 	Channels      map[string]Subscribe
 	Check         func(context.Context) error
 	Close         func()
+	Remote        RemoteID      // Optional identity for private disconnect commands.
 	CheckInterval time.Duration // Minimum between checks, starting at welcome. Zero checks every heartbeat.
 }
 
@@ -140,7 +142,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancelCause(s.reports(context.WithoutCancel(r.Context())))
 	defer cancel(nil)
 	c := &session{
-		ctx: ctx, cancel: cancel,
+		ctx: ctx, cancel: cancel, listener: s.Listener,
 		subs:   make(map[string]*subscription),
 		events: make(chan event),
 		max:    s.MaxSubscriptions,
@@ -276,6 +278,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 type session struct {
+	listener    *cable.Listener
 	ctx         context.Context //nolint:containedctx // Session cancellation stops the socket reader and heartbeat together.
 	logger      *slog.Logger
 	probe       chan struct{}
@@ -351,20 +354,27 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	})
 	defer stop()
 	conn, err := connect(r.WithContext(authCtx))
+	if conn.Close != nil {
+		defer conn.Close()
+	}
+	var remote *cable.Subscription
+	if err == nil && conn.Remote != "" {
+		if c.listener == nil {
+			return ErrConfiguration
+		}
+		remote, err = conn.Remote.Subscribe(authCtx, c.listener)
+	}
 	stop()
 	if err == nil {
 		err = authCtx.Err()
 	}
 	reportFailure(authCtx, "connect", err)
 	cancel()
-	if conn.Close != nil {
-		defer conn.Close()
-	}
-	if conn.Remote != nil {
+	if remote != nil {
 		if err != nil {
-			conn.Remote.Close()
+			remote.Close()
 		} else {
-			stop := c.monitor(r.Context(), conn.Remote)
+			stop := c.monitor(r.Context(), remote)
 			defer stop()
 		}
 	}
@@ -381,7 +391,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	}
 	// A disconnect issued after authentication but before Remote subscribed
 	// is behind its cursor. Recheck while the monitor covers new commands.
-	if conn.Remote != nil && conn.Check != nil {
+	if remote != nil && conn.Check != nil {
 		if err = conn.check(r.Context()); err != nil {
 			return err
 		}
@@ -531,6 +541,9 @@ var ErrConfiguration = errors.New("actioncable: invalid server configuration")
 // Check validates static settings without invoking a connection callback.
 func (s *Server) Check() error {
 	if s == nil || s.Connect == nil && s.ConnectNative == nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.ConnectTimeout < 0 {
+		return ErrConfiguration
+	}
+	if s.Listener != nil && s.Listener.Check() != nil {
 		return ErrConfiguration
 	}
 	if s.Origin != "" && (s.AllowOrigin != nil || !s.allows(s.Origin, nil)) {

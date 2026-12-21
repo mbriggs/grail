@@ -3,7 +3,6 @@ package channels
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"time"
@@ -12,20 +11,20 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
 // NewServer shares one listener across the application's connections.
-func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCookie, hub *cable.Hub) *actioncable.Server {
-	stream := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}, Hub: hub}
-	s := streams{db: db, names: names, cookie: cookie, listener: stream.Shared()}
-	return &actioncable.Server{Connect: s.connect}
+func NewServer(store events.Store, names *signed.Verifier[int64], cookie web.SessionCookie) *actioncable.Server {
+	stream := &cable.Listener{Source: store.Log(), Hub: store.Hub}
+	s := streams{Store: store, names: names, cookie: cookie, listener: stream}
+	return &actioncable.Server{Listener: stream, Connect: s.connect}
 }
 
 type streams struct {
-	db       *sql.DB
+	events.Store
 	names    *signed.Verifier[int64]
 	listener *cable.Listener
 	cookie   web.SessionCookie
@@ -33,7 +32,7 @@ type streams struct {
 
 func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 	token := s.cookie.Token(r)
-	user, err := accounts.Resume(r.Context(), sqlite.Wrap(s.db), token)
+	user, err := accounts.Resume(r.Context(), s.DB, token)
 	if errors.Is(err, accounts.ErrUnauthorized) {
 		return actioncable.Connection{}, actioncable.ErrUnauthorized
 	}
@@ -41,7 +40,7 @@ func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 		return actioncable.Connection{}, err
 	}
 	c := connection{s, token, user}
-	remote, err := accounts.RemoteUser(user).Subscribe(r.Context(), s.listener)
+	remote := accounts.RemoteUser(user)
 	check := c.check
 	sidebar := actioncable.SubscribeTo[string](s.listener, chat.DirectoryTopic(user), check)
 	imports := actioncable.SubscribeTo[string](s.listener, chat.ImportTopic, c.adminAccess)
@@ -56,7 +55,7 @@ func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 			"SidebarChannel":             sidebar,
 			"ImportsChannel":             imports,
 		},
-	}, err
+	}, nil
 }
 
 type connection struct {
@@ -66,7 +65,7 @@ type connection struct {
 }
 
 func (c connection) check(ctx context.Context) error {
-	id, err := accounts.Resume(ctx, sqlite.Wrap(c.db), c.token)
+	id, err := accounts.Resume(ctx, c.DB, c.token)
 	if errors.Is(err, accounts.ErrUnauthorized) || err == nil && id != c.user {
 		return actioncable.ErrUnauthorized
 	}
@@ -74,7 +73,7 @@ func (c connection) check(ctx context.Context) error {
 }
 
 func (c connection) adminAccess(ctx context.Context) error {
-	viewer, err := accounts.CurrentViewer(ctx, c.db, c.token)
+	viewer, err := accounts.CurrentViewer(ctx, c.DB, c.token)
 	if err != nil {
 		return roomError(err)
 	}

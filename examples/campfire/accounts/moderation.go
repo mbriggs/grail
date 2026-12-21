@@ -7,10 +7,9 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type deviceKey struct{}
@@ -46,8 +45,8 @@ const Removals sqlitejob.Queue[Removal] = "users.remove_banned_content"
 
 // SetBan serializes the administrator check, session revocation and cleanup
 // boundary with message writes. A later unban never restores old sessions.
-func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error {
-	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+func SetBan(ctx context.Context, store events.Store, actor, user int64, ban bool) error {
+	return Administer(ctx, store.DB, actor, func(tx record.Tx) error {
 		if actor == user {
 			return ErrForbidden
 		}
@@ -70,7 +69,7 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 		if banSessionsErr := banSessions(ctx, tx, user); banSessionsErr != nil {
 			return banSessionsErr
 		}
-		if disconnectErr := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); disconnectErr != nil {
+		if disconnectErr := RemoteUser(user).Disconnect(ctx, store.In(tx).Log(), false); disconnectErr != nil {
 			return disconnectErr
 		}
 		through, err := lastMessageID(ctx, tx, user)
@@ -83,7 +82,7 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 
 // Recheck stored addresses as well as incoming requests. Revoke all sessions
 // even if none has a public address. Push subscriptions survive an unban.
-func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
+func banSessions(ctx context.Context, tx record.Tx, user int64) error {
 	addresses, err := revokeUserSessions(ctx, tx, user)
 	if err != nil || len(addresses) == 0 {
 		return err
@@ -96,8 +95,8 @@ func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
 
 // Administer checks privileges in the same transaction as the change.
 // Concurrent demotions must leave at least one active administrator.
-func Administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlite.Tx) error) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func Administer(ctx context.Context, db record.DB, actor int64, change func(record.Tx) error) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		admins := activePeople().Where(Users.Role.Eq("administrator"))
 		authorized, err := admins.Where(Users.ID.Eq(actor)).Exists(ctx, tx)
 		if err != nil {
@@ -117,8 +116,8 @@ func Administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlit
 	})
 }
 
-func ChangeRole(ctx context.Context, db *sql.DB, actor, user int64, role string) error {
-	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+func ChangeRole(ctx context.Context, db record.DB, actor, user int64, role string) error {
+	return Administer(ctx, db, actor, func(tx record.Tx) error {
 		if role != "member" && role != "administrator" {
 			return ErrForbidden
 		}
@@ -130,22 +129,23 @@ func ChangeRole(ctx context.Context, db *sql.DB, actor, user int64, role string)
 	})
 }
 
-func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
-	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+func Deactivate(ctx context.Context, store events.Store, actor, user int64) error {
+	return Administer(ctx, store.DB, actor, func(tx record.Tx) error {
 		person, err := activePeople().Where(Users.ID.Eq(user)).First(ctx, tx)
 		if err != nil {
 			return err
 		}
-		return deactivate(ctx, tx, *person)
+		return deactivate(ctx, store.In(tx), *person)
 	})
 }
 
-func deactivate(ctx context.Context, tx *sqlite.Tx, person User) error {
+func deactivate(ctx context.Context, w events.Write, person User) error {
+	tx := w.Tx
 	user := person.ID
 	if err := signOutAll(ctx, tx, user); err != nil {
 		return err
 	}
-	if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
+	if err := RemoteUser(user).Disconnect(ctx, w.Log(), false); err != nil {
 		return err
 	}
 	if err := leaveSharedRooms(ctx, tx, user); err != nil {

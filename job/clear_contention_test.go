@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -44,7 +42,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 	worker, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, worker)
-	job, err := takeTx(ctx, worker, string(q), 0)
+	job, err := takeTx(ctx, pg.WrapTx(worker), string(q), 0)
 	check(t, err)
 	if string(job.payload) != "1" {
 		t.Fatalf("unexpected claim %s", job.payload)
@@ -53,7 +51,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 	// Here the retry is already due at statement start, but uncommitted.
 	// The timestamp alone cannot distinguish it from the original admission.
 	if outcome == "retry-before-snapshot" {
-		check(t, job.apply(ctx, worker, retry))
+		check(t, job.apply(ctx, pg.WrapTx(worker), retry))
 	}
 	admin, err := db.Acquire(ctx)
 	check(t, err)
@@ -70,7 +68,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 			}
 			var err error
 			if size == 0 {
-				deleted, err = q.clearReady(ctx, tx)
+				deleted, err = q.clearReady(ctx, pg.WrapTx(tx))
 			} else {
 				deleted, err = q.ClearReadyInBatches(ctx, pg.Wrap(tx), size)
 			}
@@ -89,7 +87,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 		check(t, worker.Rollback(ctx))
 	} else {
 		if outcome == "retry" {
-			check(t, job.apply(ctx, worker, retry))
+			check(t, job.apply(ctx, pg.WrapTx(worker), retry))
 		}
 		check(t, worker.Commit(ctx))
 	}

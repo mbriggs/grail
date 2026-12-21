@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
 	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -47,7 +48,7 @@ func TestWorkerReport(t *testing.T) {
 		}
 		if report == "" && strings.Contains(line, "source=application.active_job") {
 			report = line
-			processes, err := jobadmin.SQLiteProcesses(ctx, db)
+			processes, err := jobadmin.Processes(ctx, sqlite.Wrap(db))
 			counts := make(map[string]int)
 			for _, p := range processes {
 				counts[p.Name] = p.Concurrency

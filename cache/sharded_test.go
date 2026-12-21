@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -15,15 +13,16 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestPostgresShards(t *testing.T) {
 	t.Parallel()
-	stores := map[string]cache.Postgres{}
+	stores := map[string]cache.Store{}
 	counters := map[string]*observedQueries{}
 	for _, name := range []string{"node2", "node1", "node3"} {
 		db := &observedQueries{DB: testdb.Postgres(t, cache.Migrations())}
-		stores[name] = cache.Postgres{DB: db}
+		stores[name] = cache.Store{DB: pg.Wrap(db)}
 		counters[name] = db
 	}
 	s, err := cache.NewSharded(stores)
@@ -55,28 +54,28 @@ func TestPostgresShards(t *testing.T) {
 	}
 	// Use the underlying concurrent pools for the contention tests.
 	for name, db := range counters {
-		stores[name] = cache.Postgres{DB: db.DB}
+		stores[name] = cache.Store{DB: pg.Wrap(db.DB)}
 	}
 	s, err = cache.NewSharded(stores)
 	check(t, err)
-	exerciseShards(t, s, func(name string) cache.Local { return stores[name].Local() })
+	exerciseShards(t, s, func(name string) cache.Store { return stores[name] })
 	exerciseValues(t, s.Local(), cache.Typed(s, cache.JSON[cachedCard]{}))
 }
 
 func TestSQLiteShards(t *testing.T) {
 	t.Parallel()
-	stores := make(map[string]cache.SQLite)
+	stores := make(map[string]cache.Store)
 	for _, name := range []string{"node1", "node2", "node3"} {
 		db, _ := sqliteStores(t)
 		stores[name] = db
 	}
 	s, err := cache.NewSharded(stores)
 	check(t, err)
-	exerciseShards(t, s, func(name string) cache.Local { return stores[name].Local() })
+	exerciseShards(t, s, func(name string) cache.Store { return stores[name] })
 	exerciseValues(t, s.Local(), cache.Typed(s, cache.JSON[cachedCard]{}))
 }
 
-func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.Local) {
+func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.Store) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	keys := []string{"5", "1", "3"} // Solid Cache's three-node destinations.
@@ -188,9 +187,9 @@ func TestShardFailure(t *testing.T) {
 	ctx := t.Context()
 	a, _ := sqliteStores(t)
 	b, _ := sqliteStores(t)
-	s, err := cache.NewSharded(map[string]cache.SQLite{"node1": a, "node2": b})
+	s, err := cache.NewSharded(map[string]cache.Store{"node1": a, "node2": b})
 	check(t, err)
-	check(t, a.DB.Close())
+	check(t, cachePool(t, a).Close())
 	failed := func(err error) {
 		t.Helper()
 		var failure *cache.ShardError
@@ -225,4 +224,18 @@ func TestShardFailure(t *testing.T) {
 	if err := s.SetMulti(canceled, map[string][]byte{"1": nil}, 0); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
+}
+
+func TestMixedShards(t *testing.T) {
+	t.Parallel()
+	a, _ := sqliteStores(t)
+	b, _ := sqliteStores(t)
+	stores := map[string]cache.Store{
+		"node1": a,
+		"node2": {DB: pg.Open(testdb.Postgres(t, cache.Migrations()))},
+		"node3": b,
+	}
+	s, err := cache.NewSharded(stores)
+	check(t, err)
+	exerciseShards(t, s, func(name string) cache.Store { return stores[name] })
 }

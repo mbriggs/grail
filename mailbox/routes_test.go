@@ -11,19 +11,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 type applicationMailbox struct {
 	Mail *mail.Message
-	Tx   pgx.Tx
+	Tx   record.Tx
 }
 
 type ticketsMailbox struct{ applicationMailbox }
 
-func recordRoute(ctx context.Context, tx pgx.Tx, name string, msg *mail.Message) error {
+func recordRoute(ctx context.Context, tx record.Tx, name string, msg *mail.Message) error {
 	body, err := io.ReadAll(msg.Body)
 	if err != nil {
 		return err
@@ -34,7 +34,7 @@ func recordRoute(ctx context.Context, tx pgx.Tx, name string, msg *mail.Message)
 
 // Both branches match the first message. A failure in the selected
 // mailbox must never fall through to the ordinary function.
-func routeMessage(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+func routeMessage(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 	recipients, err := Recipients(msg.Header)
 	if err != nil {
 		return err

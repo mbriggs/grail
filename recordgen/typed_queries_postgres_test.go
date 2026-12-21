@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package recordgen_test
 
 import (
@@ -9,7 +7,7 @@ import (
 	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/recordgen"
-	"github.com/mbriggs/grail/schema"
+	schemapg "github.com/mbriggs/grail/schema/pg"
 )
 
 func TestPostgresTypedQueries(t *testing.T) {
@@ -43,7 +41,7 @@ $$ SELECT * FROM items WHERE id>min_id $$;`); err != nil {
 SELECT * FROM metrics WHERE id=@id::item_number AND '$100' <> '';
 -- name: windows :one
 SELECT '{[2,5)}'::int4multirange AS spans, NULL::int4multirange AS missing; `, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
-	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
+	tables, err := schemapg.Inspect(ctx, conn.Conn(), "public")
 	if err != nil {
 		t.Fatal(err)
 	}

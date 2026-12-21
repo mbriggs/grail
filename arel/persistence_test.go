@@ -99,7 +99,7 @@ func TestConflictTargets(t *testing.T) {
 func TestTransactionOptions(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()
-	got, err := pgdb.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
+	got, err := pgdb.Transaction(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
 		var isolation string
 		must(t, tx.QueryRow(ctx, "SHOW transaction_isolation").Scan(&isolation))
 		if isolation != "repeatable read" {
@@ -140,7 +140,7 @@ func TestTupleBounds(t *testing.T) {
 
 func TestNativeConflictTarget(t *testing.T) {
 	base := arel.Insert[item]("", "items").Values(title.Set("A"), score.Set(3))
-	target := base.OnConflictSQL(arel.SQLite, catalogsql.Trusted("(lower(title)) WHERE score > 0")).Set(score.SetExpr(score.Excluded()))
+	target := sqlcore.OnConflictSQL(base, arel.SQLite, catalogsql.Trusted("(lower(title)) WHERE score > 0")).Set(score.SetExpr(score.Excluded()))
 	sql, args, err := target.BuildFor(arel.SQLite)
 	if err != nil || len(args) != 2 || !strings.Contains(sql, "ON CONFLICT (lower(title)) WHERE score > 0 DO UPDATE SET") {
 		t.Fatal(sql, args, err)
@@ -151,7 +151,7 @@ func TestNativeConflictTarget(t *testing.T) {
 	if _, _, err := target.ConflictWhere(score.Gt(2)).BuildFor(arel.SQLite); err == nil {
 		t.Fatal("extra predicate")
 	}
-	if _, _, err := base.OnConflictSQL(arel.PostgreSQL, catalogsql.Trusted("")).Build(); err == nil {
+	if _, _, err := sqlcore.OnConflictSQL(base, arel.PostgreSQL, catalogsql.Trusted("")).Build(); err == nil {
 		t.Fatal("empty index")
 	}
 	for _, m := range []arel.Mutation[item]{target.OnConstraint("items_unique"), target.OnConflict(title)} {

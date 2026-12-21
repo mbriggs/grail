@@ -6,6 +6,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -35,7 +36,7 @@ func (*CustomEmojisController) Filters() web.Filters[*CustomEmojisController] {
 }
 
 func (c *CustomEmojisController) permissions(ctx context.Context) (web.Response, error) {
-	allowed, err := accounts.CanAddEmoji(ctx, c.Records(), c.UserID)
+	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,12 +55,12 @@ type emojiList struct {
 }
 
 func (c *CustomEmojisController) Index(ctx context.Context) (emojiList, error) {
-	items, err := chat.Emojis(ctx, c.Records(), c.UserID)
+	items, err := chat.Emojis(ctx, c.DB, c.UserID)
 	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
 func (c *CustomEmojisController) Show(ctx context.Context, id int64) (web.Response, error) {
-	emoji, err := chat.CustomEmojis.Find(ctx, c.Records(), id)
+	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +85,7 @@ func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, erro
 	}
 	if message, ok := web.ValidationMessage(err, chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken); ok {
 		if format == web.TurboStream {
-			body, renderErr := web.Renderer(c, emojiFailure)(message)
-			if renderErr != nil {
-				return nil, renderErr
-			}
-			return web.RenderTurboStream(body, 422), nil
+			return controllers.TurboError(c, emojiFailure, message, 422)
 		}
 		page, loadErr := c.Index(ctx)
 		if loadErr != nil {

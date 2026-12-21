@@ -125,7 +125,7 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 	if typ == "time.Time" || typ == "pgtype.Time" {
 		return calendarDefault(c, decl, sql)
 	}
-	if c.EnumValues != nil || extensionCodecs[c.Type] != "" {
+	if c.EnumValues != nil || extensionTypes[c.Type] {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {

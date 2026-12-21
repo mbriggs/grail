@@ -7,6 +7,8 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -14,8 +16,9 @@ import (
 func TestInvolvementCommit(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
-	head := func(log cable.SQLite) int64 {
+	head := func(log cable.Log) int64 {
 		t.Helper()
 		n, err := log.Head(ctx, DirectoryTopic(1))
 		if err != nil {
@@ -23,14 +26,14 @@ func TestInvolvementCommit(t *testing.T) {
 		}
 		return n
 	}
-	outside := cable.SQLite{DB: sqlite.Wrap(db)}
+	outside := cable.Log{DB: records}
 	before := head(outside)
 	cancel := errors.New("cancel preference change")
-	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if err := ChangeInvolvement(ctx, tx, 1, 1, "invisible"); err != nil {
+	err := records.Transaction(ctx, func(tx record.Tx) error {
+		if err := ChangeInvolvement(ctx, events.Store{DB: tx}, 1, 1, "invisible"); err != nil {
 			return err
 		}
-		if head(cable.SQLite{DB: tx}) != before+1 || head(outside) != before {
+		if head(cable.Log{DB: tx}) != before+1 || head(outside) != before {
 			t.Fatal("refresh not isolated to the outer write")
 		}
 		return cancel
@@ -38,7 +41,7 @@ func TestInvolvementCommit(t *testing.T) {
 	if !errors.Is(err, cancel) {
 		t.Fatal(err)
 	}
-	i, err := RoomInvolvement(ctx, sqlite.Wrap(db), 1, 1)
+	i, err := RoomInvolvement(ctx, records, 1, 1)
 	if err != nil || i.Mode != "mentions" || head(outside) != before {
 		t.Fatal("preference or refresh survived rollback", i, err)
 	}
@@ -47,27 +50,29 @@ func TestInvolvementCommit(t *testing.T) {
 func TestInvolvementSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	reads, takeCount := testdb.SQLiteQueries(t, db)
-	viewer, err := accounts.CurrentViewer(ctx, reads, token)
+	readsRecords := sqlite.Wrap(reads)
+	viewer, err := accounts.CurrentViewer(ctx, readsRecords, token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, err := RoomInvolvement(ctx, sqlite.Wrap(reads), viewer.UserID, 1)
+	settings, err := RoomInvolvement(ctx, readsRecords, viewer.UserID, 1)
 	if count := takeCount(); err != nil || settings.Mode != "mentions" || settings.Direct || count != 2 {
 		t.Fatalf("session and settings took %d reads: %+v %v", count, settings, err)
 	}
 	// A second request resolves the same session just before revocation.
-	viewer, err = accounts.CurrentViewer(ctx, reads, token)
+	viewer, err = accounts.CurrentViewer(ctx, readsRecords, token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1; UPDATE rooms SET type='Rooms::Direct'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RoomInvolvement(ctx, sqlite.Wrap(db), viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := RoomInvolvement(ctx, records, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("read after removal", err)
 	}
-	if err := ChangeInvolvement(ctx, db, viewer.UserID, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
+	if err := ChangeInvolvement(ctx, events.Store{DB: records}, viewer.UserID, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("write after removal", err)
 	}
 }

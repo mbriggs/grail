@@ -7,12 +7,12 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 // Use the source identity on retries, even after a local rename or
 // change of address. Only Slack supplies an address for account matching.
-func (h history) person(ctx context.Context, tx *sqlite.Tx, p imports.Person) (int64, error) {
+func (h history) person(ctx context.Context, tx record.Tx, p imports.Person) (int64, error) {
 	if p.ID == "" && !p.Bot {
 		return h.creator, nil
 	}

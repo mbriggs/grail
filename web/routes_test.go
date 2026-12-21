@@ -380,7 +380,7 @@ func TestRouteGroupProtection(t *testing.T) {
 	api.HandleFunc("POST /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
 	api.HandleFunc("DELETE /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
 	shop.HandleFunc("OPTIONS /products/preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
-	app, err := (web.App{}).Routes(web.NewRoutes(api), web.NewRoutes(http.NewServeMux()), web.NewRoutes(shop))
+	app, err := (web.App{API: api}).Handler(web.NewRoutes(http.NewServeMux()).Handler(web.NewRoutes(shop)))
 	if err != nil {
 		t.Fatal(err)
 	}

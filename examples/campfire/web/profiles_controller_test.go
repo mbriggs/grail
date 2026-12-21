@@ -27,14 +27,17 @@ import (
 func TestProfilePushTools(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	t.Setenv("SECRET_KEY_BASE", strings.Repeat("a", 64))
+	t.Setenv("GRAIL_ALLOWED_HOSTS", "campfire.example")
+	t.Setenv("GRAIL_TRUSTED_PROXIES", "10.0.0.0/8")
 	const path = "/users/me/push_subscriptions"
 	for _, env := range []string{"", "development", "test", "production", "staging"} {
 		t.Setenv("GRAIL_ENV", env)
-		app, err := web.Routes(db)
+		app, err := web.Routes(sqlite.Wrap(db))
 		if err != nil {
 			t.Fatal(err)
 		}
-		client := signedIn(t, app, token)
+		client := webtest.New(t, app, "https://campfire.example")
+		client.SetSession(controllers.SessionCookie, token)
 		body := client.Get("/users/me/profile", 200).Body.String()
 		want := env == "" || env == "development"
 		if linked := strings.Contains(body, `href="`+path+`"`); linked != want {
@@ -47,7 +50,7 @@ func TestProfilePushTools(t *testing.T) {
 func TestBrowserProfilePassword(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, _ := twoReaders(t)
-	second, err := accounts.SignIn(t.Context(), db, "ada@example.org", "secret123456", "")
+	second, err := accounts.SignIn(t.Context(), sqlite.Wrap(db), "ada@example.org", "secret123456", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +65,7 @@ func TestBrowserProfileEmail(t *testing.T) {
 
 func TestProfileBackPath(t *testing.T) {
 	db, _, member := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +111,7 @@ func TestProfileCredentials(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,11 +119,11 @@ func TestProfileCredentials(t *testing.T) {
 	if encodeErr := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 2, 2))); encodeErr != nil {
 		t.Fatal(encodeErr)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := accounts.SignIn(ctx, db, "ada@example.org", "correct horse", "")
+	other, err := accounts.SignIn(ctx, records, "ada@example.org", "correct horse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +243,7 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	update(url.Values{"user[password]": {"third password"}, "user[password_challenge]": {"second password"}}, 302)
 	client.Get(path, 200)
-	if _, err := accounts.SignIn(ctx, db, "ada@example.org", "third password", ""); err != nil {
+	if _, err := accounts.SignIn(ctx, records, "ada@example.org", "third password", ""); err != nil {
 		t.Fatal("password-only rotation", err)
 	}
 }
@@ -248,7 +251,7 @@ func TestProfileCredentials(t *testing.T) {
 func TestProfileEmailConflict(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +288,7 @@ func TestProfileEmailConflict(t *testing.T) {
 func TestProfileChallengeLimit(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +337,7 @@ func TestProfileChallengeLimit(t *testing.T) {
 func TestProfileParameterShapes(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,13 +30,14 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
 
 func TestQuotes(t *testing.T) {
 	db := testdb.SQLite(t, cache.SQLiteMigrations())
-	store := cache.SQLite{DB: db, Namespace: "parcel:quotes:v1"}
+	store := cache.Store{DB: sqlite.Wrap(db), Namespace: "parcel:quotes:v1"}
 	checkQuotes(t, cache.Typed(store, cache.JSON[int64]{}))
 }
 
@@ -102,7 +103,7 @@ func TestQuotePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.DB.Close()
+	defer store.Close()
 	quotes := cache.Typed(store, cache.JSON[int64]{})
 	const key = "shipment-42"
 	price := func(view cache.Values[int64], want int64) {
@@ -136,12 +137,12 @@ The same call works with a file-backed or PostgreSQL cache. A local view also re
 
 ## Use PostgreSQL {#postgresql}
 
-To try the same contract in the [PostgreSQL shop](/guides/migrations#postgresql), copy `quotes_test.go` there. Remove the SQLite driver import, add `"os"` to the imports and replace only `TestQuotes` with this version.
+To try the same contract in the [PostgreSQL shop](/guides/migrations#postgresql), copy `quotes_test.go` there. Remove the SQLite driver import, switch `"github.com/mbriggs/grail/record/sqlite"` to `"github.com/mbriggs/grail/record/pg"`, replace `"github.com/mbriggs/grail/testdb"` with `"github.com/mbriggs/grail/testdb/pg"`, add `"os"` and replace `TestQuotes` with this version.
 
 ```go
 func TestQuotes(t *testing.T) {
-	db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), cache.Migrations())
-	store := cache.Postgres{DB: db, Namespace: "parcel:quotes:v1"}
+	db := pgtest.Fresh(t, os.Getenv("GRAIL_APP_TEST_URL"), cache.Migrations())
+	store := cache.Store{DB: pg.Open(db), Namespace: "parcel:quotes:v1"}
 	checkQuotes(t, cache.Typed(store, cache.JSON[int64]{}))
 }
 ```
@@ -162,4 +163,4 @@ If the cache database fails, the caller receives an error. Before sending everyo
 
 ## Retire old quotes {#cleanup}
 
-Expiry stops a reader from using an old quote. Reclaiming disk space is a separate job. Schedule [Prune](https://pkg.go.dev/github.com/mbriggs/grail/cache#SQLite.Prune) on the underlying store with a bounded batch size. When changing the stored format, switch the namespace and keep pruning the old one until its entries have expired.
+Expiry stops a reader from using an old quote. Reclaiming disk space is a separate job. Schedule [Prune](https://pkg.go.dev/github.com/mbriggs/grail/cache#Store.Prune) on the underlying store with a bounded batch size. When changing the stored format, switch the namespace and keep pruning the old one until its entries have expired.

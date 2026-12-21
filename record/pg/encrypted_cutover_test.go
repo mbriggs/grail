@@ -22,7 +22,7 @@ type exportedLink struct {
 }
 
 func cutoverLinks(ctx context.Context, db *pgx.Conn, keys *signed.Encryptor[destination], rows []exportedLink) error {
-	return pgdb.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	return nativeTransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "LOCK TABLE links IN ACCESS EXCLUSIVE MODE"); err != nil {
 			return err
 		}

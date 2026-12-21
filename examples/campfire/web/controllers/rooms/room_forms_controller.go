@@ -116,7 +116,7 @@ func (c *RoomFormsController) Edit(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomFormsController) Show(ctx context.Context) (web.Response, error) {
-	room, err := chat.SharedRoom(ctx, c.Records(), c.UserID, c.roomID)
+	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.roomID)
 	if err != nil {
 		return c.roomResult(nil, err)
 	}
@@ -143,7 +143,7 @@ func (c *RoomFormsController) Save(ctx context.Context) (web.Response, error) {
 	if !ok {
 		return web.Head(400), nil
 	}
-	room, err := change.Save(ctx, c.DB, c.UserID, c.roomID)
+	room, err := change.Save(ctx, c.Store, c.UserID, c.roomID)
 	if errors.Is(err, chat.ErrRoomInput) {
 		return c.rejected(ctx, change, err)
 	}

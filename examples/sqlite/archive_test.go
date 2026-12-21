@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -267,7 +267,7 @@ func TestArchiveRecovery(t *testing.T) {
 func TestArchiveSnapshot(t *testing.T) {
 	ctx := t.Context()
 	a, _ := photoShop(t)
-	if _, err := a.DB.ExecContext(ctx, "CREATE TABLE documents(body BLOB);INSERT INTO documents VALUES(randomblob(6000000))"); err != nil {
+	if _, err := a.DB.Exec(ctx, "CREATE TABLE documents(body BLOB);INSERT INTO documents VALUES(randomblob(6000000))"); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
@@ -296,13 +296,13 @@ func TestArchiveSnapshot(t *testing.T) {
 	if restoreErr := archives.Restore(ctx, sum, out); !errors.Is(restoreErr, os.ErrExist) {
 		t.Fatal(restoreErr)
 	}
-	db, err := sql.Open("sqlite", out)
+	db, err := sqlite.Open(ctx, out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
 	var n int
-	if err := db.QueryRowContext(t.Context(), "SELECT length(body) FROM documents").Scan(&n); err != nil || n != 6000000 {
+	if err := record.ScanRow(t.Context(), db, "SELECT length(body) FROM documents", nil, &n); err != nil || n != 6000000 {
 		t.Fatal(n, err)
 	}
 	b.mu.Lock()

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // From ../solid_cache/lib/solid_cache/maglev_hash.rb. For each node set hash
@@ -21,9 +23,9 @@ func TestSolidCacheRouting(t *testing.T) {
 		{"node1 node2 node3 node4 node5", "96bbf419dec8154269ac2335872b12dd5b83f6ead95f031a05b7b9354452b881", "d13c50cd94d036b9f10da5bd7ef23a55169d7e9cf1a2b1976f102bafc0a687e6"},
 		{"zulu alpha café", "ab9be5ba5a27720008e297cae1b8edcb757fd218e0838a52a52b72356a030c73", "bdd60eb9fa3b12e37c30dad46d23caa6b58e2a2c11c7d00887bb8b0562cc44ba"},
 	} {
-		nodes := map[string]SQLite{}
+		nodes := map[string]Store{}
 		for _, name := range strings.Fields(tc.nodes) {
-			nodes[name] = SQLite{DB: new(sql.DB), Namespace: "prefix"}
+			nodes[name] = Store{DB: sqlite.Wrap(new(sql.DB)), Namespace: "prefix"}
 		}
 		s, err := NewSharded(nodes)
 		if err != nil {
@@ -49,19 +51,19 @@ func TestSolidCacheRouting(t *testing.T) {
 
 func TestShardConfiguration(t *testing.T) {
 	t.Parallel()
-	db := SQLite{DB: new(sql.DB)}
-	for _, nodes := range []map[string]SQLite{nil, {"": db}, {"a": {}}, {"a": db.WithVersion("")}, {"a": db, "b": {DB: new(sql.DB), Namespace: "other"}}} {
+	db := Store{DB: sqlite.Wrap(new(sql.DB))}
+	for _, nodes := range []map[string]Store{nil, {"": db}, {"a": {}}, {"a": db.WithVersion("")}, {"a": db, "b": {DB: sqlite.Wrap(new(sql.DB)), Namespace: "other"}}} {
 		if _, err := NewSharded(nodes); err == nil {
 			t.Fatal("accepted", nodes)
 		}
 	}
-	nodes := map[string]SQLite{"0": db}
+	nodes := map[string]Store{"0": db}
 	one, err := NewSharded(nodes)
 	if err != nil || one.ShardFor("k") != "0" {
 		t.Fatal(err)
 	}
 	for i := 1; i < tableSize; i++ {
-		nodes[strconv.Itoa(i)] = SQLite{DB: new(sql.DB)}
+		nodes[strconv.Itoa(i)] = Store{DB: sqlite.Wrap(new(sql.DB))}
 	}
 	s, err := NewSharded(nodes)
 	if err != nil {
@@ -84,9 +86,9 @@ func TestShardConfiguration(t *testing.T) {
 // shard names after normalizing each key through the store's normalize_key.
 func TestSolidCacheLongKeyRouting(t *testing.T) {
 	t.Parallel()
-	stores := make(map[string]SQLite)
+	stores := make(map[string]Store)
 	for _, name := range []string{"primary_shard_one", "primary_shard_two", "secondary_shard_one", "secondary_shard_two"} {
-		stores[name] = SQLite{DB: new(sql.DB), Namespace: "prefix"}
+		stores[name] = Store{DB: sqlite.Wrap(new(sql.DB)), Namespace: "prefix"}
 	}
 	s, err := NewSharded(stores)
 	if err != nil {

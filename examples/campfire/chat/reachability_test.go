@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -21,6 +22,8 @@ import (
 func TestMessageReachability(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	exec := func(q string) {
 		t.Helper()
 		if _, err := db.ExecContext(t.Context(), q); err != nil {
@@ -31,7 +34,7 @@ func TestMessageReachability(t *testing.T) {
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES
  (1,1,'match','a',1),(2,1,'match','b',1),(1,1,'other','c',1),
  (2,1,'other','d',1),(1,1,'match','e',1),(2,1,'match','f',1)`)
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	check := func(h History, got []Post, err error, want []int64, wantErr error) {
@@ -57,7 +60,7 @@ func TestMessageReachability(t *testing.T) {
 		if step.change != "" {
 			exec(step.change)
 		}
-		matches, err := SearchMessages(ctx, db, 1, "match", "")
+		matches, err := SearchMessages(ctx, records, 1, "match", "")
 		check(History{}, matches, err, step.hits, nil)
 		for _, room := range []int64{1, 2} {
 			var all []int64
@@ -68,10 +71,10 @@ func TestMessageReachability(t *testing.T) {
 			}
 			for anchor := int64(1); anchor <= 6; anchor++ {
 				h := History{Viewer: 1, Room: room, Around: []int64{anchor}}
-				posts, err := h.Page(ctx, db)
+				posts, err := h.Page(ctx, records)
 				// Foreign permalinks fall back to the latest page of the requested room.
 				check(h, posts, err, all, denied)
-				timeline, err := h.Timeline(ctx, db)
+				timeline, err := h.Timeline(ctx, records)
 				check(h, timeline.Posts, err, all, denied)
 				checkRoomCursors(t, db, room, anchor, all)
 			}
@@ -79,22 +82,23 @@ func TestMessageReachability(t *testing.T) {
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
 	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
-	if _, err := ref.Update(ctx, db, Draft{Body: "changed"}, render); err != nil {
+	if _, err := ref.Update(ctx, store, Draft{Body: "changed"}, render); err != nil {
 		t.Fatal(err)
 	}
-	matches, err := SearchMessages(ctx, db, 1, "match", "")
+	matches, err := SearchMessages(ctx, records, 1, "match", "")
 	check(History{}, matches, err, []int64{5}, nil)
 	checkRoomCursors(t, db, 1, 1, []int64{1, 3, 5})
-	if _, destroyErr := ref.Destroy(ctx, db, renderRemoval); destroyErr != nil {
+	if _, destroyErr := ref.Destroy(ctx, store, renderRemoval); destroyErr != nil {
 		t.Fatal(destroyErr)
 	}
 	checkRoomCursors(t, db, 1, 1, []int64{3, 5})
 	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
-	posts, err := h.Page(ctx, db)
+	posts, err := h.Page(ctx, records)
 	check(h, posts, err, []int64{3, 5}, nil)
 }
 
 func checkRoomCursors(t *testing.T, db *sql.DB, room, anchor int64, all []int64) {
+	records := sqlite.Wrap(db)
 	t.Helper()
 	ctx := t.Context()
 	for _, h := range []History{{Viewer: 1, Room: room, Before: anchor}, {Viewer: 1, Room: room, After: anchor}} {
@@ -107,12 +111,12 @@ func checkRoomCursors(t *testing.T, db *sql.DB, room, anchor int64, all []int64)
 		} else {
 			want = all[i+1:]
 		}
-		posts, err := h.Page(ctx, db)
+		posts, err := h.Page(ctx, records)
 		var got []int64
 		for _, p := range posts {
 			got = append(got, p.ID)
 		}
-		bot, botErr := countAndRead(ctx, sqlite.Wrap(db), h)
+		bot, botErr := countAndRead(ctx, records, h)
 		var api []int64
 		for _, p := range bot.Posts {
 			api = append(api, p.ID)
@@ -131,7 +135,7 @@ func TestHistoryCursorReads(t *testing.T) {
 	}
 	for _, h := range []History{{Viewer: 1, Room: 1, Before: 2}, {Viewer: 1, Room: 1, After: 2}} {
 		ranges := 0
-		probe := &readProbe{DB: db, observe: func(query string, args ...any) {
+		probe := &readProbe{DB: sqlite.Wrap(db), observe: func(query string, args ...any) {
 			if strings.Contains(query, "FROM messages m") {
 				plan := testdb.SQLitePlan(t, db, query, args...)
 				if !strings.Contains(plan, "messages_room (room_id=? AND created_at") || strings.Contains(plan, "TEMP B-TREE") {
@@ -140,12 +144,12 @@ func TestHistoryCursorReads(t *testing.T) {
 				ranges++
 			}
 		}}
-		posts, err := h.page(t.Context(), sqlite.Wrap(probe))
+		posts, err := h.page(t.Context(), probe)
 		if err != nil || len(posts) != 1 || probe.reads != 2 {
 			t.Errorf("%+v browser: %d posts, %d reads, %v", h, len(posts), probe.reads, err)
 		}
 		probe.reads = 0
-		page, err := countAndRead(t.Context(), sqlite.Wrap(probe), h)
+		page, err := countAndRead(t.Context(), probe, h)
 		if err != nil || len(page.Posts) != 1 || probe.reads != 2 {
 			t.Errorf("%+v bot: %d posts, %d reads, %v", h, len(page.Posts), probe.reads, err)
 		}
@@ -166,6 +170,8 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 					t.Fatal(err)
 				}
 				writer, calls := testdb.SQLiteQueries(t, db)
+				writerRecords := sqlite.Wrap(writer)
+				writerStore := events.Store{DB: writerRecords}
 				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 				defer cancel()
 				tx, err := db.BeginTx(ctx, nil)
@@ -179,7 +185,7 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 
 				// WAL readers still see permission while the removal is pending.
 				ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 2}}
-				if allowed, canEditErr := ref.CanEdit(ctx, sqlite.Wrap(writer)); canEditErr != nil || !allowed {
+				if allowed, canEditErr := ref.CanEdit(ctx, writerRecords); canEditErr != nil || !allowed {
 					t.Fatal(allowed, canEditErr)
 				}
 				calls()
@@ -189,9 +195,9 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 					render := func(Post) ([]byte, error) { return []byte("changed"), nil }
 					var writeErr error
 					if op == "post" {
-						_, writeErr = draft.Publish(ctx, writer, 1, 2, render)
+						_, writeErr = draft.Publish(ctx, writerStore, 1, 2, render)
 					} else {
-						_, writeErr = ref.Update(ctx, writer, draft, render)
+						_, writeErr = ref.Update(ctx, writerStore, draft, render)
 					}
 					done <- writeErr
 				}()

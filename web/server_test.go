@@ -17,7 +17,7 @@ import (
 func TestListenAddress(t *testing.T) {
 	for _, tc := range []struct{ addr, env, want string }{
 		{"", "", "127.0.0.1:3000"},
-		{"", ":4000", ":4000"},
+		{"", ":4000", "127.0.0.1:3000"},
 		{"[::1]:0", ":4000", "[::1]:0"},
 	} {
 		t.Setenv("GRAIL_ADDR", tc.env)
@@ -91,7 +91,7 @@ func TestWithHealth(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
-	handler := WithHealth(next)
+	handler := withHealth(next)
 	for _, path := range []string{"/up", "/up.json"} {
 		for _, method := range []string{"GET", "HEAD", "POST", "DELETE"} {
 			w := httptest.NewRecorder()
@@ -171,7 +171,7 @@ func TestServePublicListener(t *testing.T) {
 		defer cancel()
 		addr := make(chan string, 1)
 		//nolint:gosec // Test that Serve installs the default header timeout.
-		srv := &http.Server{Addr: "127.0.0.1:0", Handler: WithHealth(http.NotFoundHandler()), BaseContext: func(ln net.Listener) context.Context { addr <- ln.Addr().String(); return ctx }}
+		srv := &http.Server{Addr: "127.0.0.1:0", Handler: withHealth(http.NotFoundHandler()), BaseContext: func(ln net.Listener) context.Context { addr <- ln.Addr().String(); return ctx }}
 		done := make(chan error, 1)
 		drained := errors.New("drain")
 		go func() {

@@ -13,8 +13,9 @@ mux with [trusted proxy handling](../web/README.md) when TLS terminates
 upstream. Keep the relay password in deployment configuration.
 
 ```go
+db := pg.Open(pool)
 mux.Handle("/inbound", mailbox.Relay{
-    DB: pool, Password: password, MaxBytes: 1 << 20,
+    DB: db, Password: password, MaxBytes: 1 << 20,
 })
 ```
 
@@ -36,30 +37,34 @@ grail generate install --sqlite job mailbox
 grail db:migrate --sqlite app.sqlite
 ```
 
-Use the same relay protocol and router policy with a `*sql.DB`. The handler
-takes a `*sqlite.Tx` from `record/sqlite`. Run the poll function from a worker.
+Wrap the SQLite pool once at startup. Both engines use the same relay,
+router and handler signature. Give the relay a pool so it owns the commit.
+It rejects a transaction because releasing a savepoint cannot guarantee delivery.
 
 ```go
-mux.Handle("/inbound", mailbox.SQLiteRelay{
+db := sqlite.Wrap(pool)
+mux.Handle("/inbound", mailbox.Relay{
     DB: db, Password: password, MaxBytes: 1 << 20,
 })
 router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Minute, 0)}
-poll := func(ctx context.Context) (bool, error) {
-    return router.ProcessOneSQLite(ctx, db, handle)
+poll, err := router.Poll(db, handle)
+if err != nil {
+    return err
 }
+return (job.Worker{Queues: []job.Poll{poll}}).Run(ctx)
 ```
 
 Keep the handler short. It holds the SQLite writer. The [ticket example](sqlite_ticket_test.go)
 stores a comment and enqueues a reply together, then reads the current
-owner in the reply worker. Use `mailbox.BounceWithSQLite(queue, id)` with
+owner in the reply worker. Use `mailbox.BounceWith(queue, id)` with
 a queue from `job/sqlite` to request a notification on rejection.
 
-For a custom ingress, call `mailbox.ReceiveSQLite(ctx, db, raw)` with
+For a custom ingress, call `mailbox.Receive(ctx, db, raw)` with
 the original bytes. Inspect failed rows in `grail_mailbox_inbound_emails`
-and use `mailbox.RetrySQLite(ctx, db, id)` after fixing the cause. A
+and use `mailbox.Retry(ctx, db, id)` after fixing the cause. A
 pending receipt with a parked job needs [job recovery](#recovery-and-retention).
 
-Call `mailbox.PurgeBatchSQLite(ctx, db, cutoff, 500)` once per page.
+Call `mailbox.PurgeBatch(ctx, db, cutoff, 500)` once per page.
 The cutoff is exclusive. SQLite records processing time in Unix
 milliseconds and deletes ties in receipt ID order. A busy writer can
 delay the whole page. Configure a busy timeout on each connection and
@@ -70,10 +75,10 @@ for identical bytes.
 
 ```go
 router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
-worked, err := router.ProcessOne(ctx, pool, handleReply)
+worked, err := router.ProcessOne(ctx, db, handleReply)
 ```
 
-A handler takes `(context.Context, pgx.Tx, *mail.Message)` and returns
+A handler takes `(context.Context, record.Tx, *mail.Message)` and returns
 an error. Use the supplied transaction for database writes and enqueues.
 Keep external effects in separate jobs. For multiple routes, use a Go
 switch and return from the first match. Construct an application mailbox
@@ -246,7 +251,7 @@ SELECT id, processed_at FROM grail_mailbox.inbound_emails
 WHERE status = 'failed' ORDER BY processed_at;
 ```
 
-After fixing the cause, call `mailbox.Retry(ctx, pool, id)`. A true result
+After fixing the cause, call `mailbox.Retry(ctx, db, id)`. A true result
 with no error means the failed receipt returned to pending with a fresh
 routing job. A simultaneous retry or purge that loses the race changes
 nothing. With a caller-owned transaction, both Retry and Receive still
@@ -256,8 +261,8 @@ If recording a terminal status or enqueuing a bounce reply failed, the receipt r
 Use the [job failure tools](../job/README.md) on queue `grail.mailbox.route`
 and retry by job failure ID instead.
 
-Use `mailbox.Purge(ctx, pool, cutoff)` for a whole range or
-`mailbox.PurgeBatch(ctx, pool, cutoff, 500)` for one bounded worker turn.
+Use `mailbox.Purge(ctx, db, cutoff)` for a whole range or
+`mailbox.PurgeBatch(ctx, db, cutoff, 500)` for one bounded worker turn.
 Both delete delivered, bounced and failed receipts processed
 strictly before the cutoff, including their raw sources and duplicate
 markers. Recover failures first. An identical message received after
@@ -271,7 +276,7 @@ write lock while PostgreSQL rebuilds the index.
 ```go
 sweep := mailbox.Sweep{Before: cutoff}
 for {
-    n, err := sweep.Next(ctx, pool, 500)
+    n, err := sweep.Next(ctx, db, 500)
     if err != nil {
         return err
     }

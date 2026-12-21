@@ -3,11 +3,10 @@ package accounts
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"math/big"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 var ErrRegistered = errors.New("already registered")
@@ -28,23 +27,23 @@ func joinCode() string {
 	return string(code)
 }
 
-func RotateInvite(ctx context.Context, db *sql.DB, user int64) error {
-	return accountChange(changeInvitation(ctx, sqlite.Wrap(db), joinCode(), user))
+func RotateInvite(ctx context.Context, db record.DB, user int64) error {
+	return accountChange(changeInvitation(ctx, db, joinCode(), user))
 }
 
 // JoinPage reads the invitation, branding and verification policy in one
 // snapshot. Join checks the invitation and policy again under the write lock.
-func JoinPage(ctx context.Context, db *sql.DB, code string) (LoginPage, error) {
-	row, err := joinPage(ctx, sqlite.Wrap(db), code)
+func JoinPage(ctx context.Context, db record.DB, code string) (LoginPage, error) {
+	row, err := joinPage(ctx, db, code)
 	return LoginPage{Name: row.Name, VerifyEmailAddresses: row.VerifyEmailAddresses, Branding: Branding{LogoVersion: row.LogoVersion, StylesVersion: row.StylesVersion}}, err
 }
 
-func (m MailLinks) Join(ctx context.Context, db *sql.DB, code, token string, input Registration) (string, error) {
+func (m MailLinks) Join(ctx context.Context, db record.DB, code, token string, input Registration) (string, error) {
 	address, digest, err := input.credentials()
 	if err != nil {
 		return "", err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (string, error) {
 		// BEGIN IMMEDIATE serializes code rotation, duplicate signups and
 		// creation of open rooms with these checks and membership grants.
 		verify, err := invitationPolicy(ctx, tx, code)

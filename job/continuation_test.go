@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -194,7 +192,7 @@ func TestContinuationShutdown(t *testing.T) {
 		ID    int64
 	}
 	calls := 0
-	poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+	poll, err := Select(pg.Wrap(db), nil, r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "items"}, position{}, func(c *Cursor[position]) error {
 			calls++
 			if !c.Resumed() {
@@ -276,7 +274,7 @@ func TestContinuationAtomicity(t *testing.T) {
 	batch, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 7, Options{Batch: id}) })
 	check(t, err)
 	fail := errors.New("rollback")
-	handle := func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+	handle := func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "load"}, 1, func(c *Cursor[int]) error {
 			_, err := tx.Exec(ctx, "INSERT INTO imported VALUES($1)", c.Value())
 			if err != nil {
@@ -320,17 +318,17 @@ func TestContinuationUpgradeAndLease(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "lease"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
-	first, err := take(ctx, db, string(q), 0)
+	first, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	second, err := take(ctx, db, string(q), 0)
+	second, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	saved := resolution{action: reschedule, progress: []byte(`{"current":"items","cursor":1}`)}
-	if err = first.apply(ctx, db, saved); !errors.Is(err, ErrClaimLost) {
+	if err = first.apply(ctx, pg.Wrap(db), saved); !errors.Is(err, ErrClaimLost) {
 		t.Fatal(err)
 	}
-	check(t, second.apply(ctx, db, saved))
+	check(t, second.apply(ctx, pg.Wrap(db), saved))
 	refuseUninstall(t, db)
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
 	_, err = pollOne(ctx, db, r.Handle(func(ctx context.Context, _ int64, _ int) error {
@@ -432,7 +430,7 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 		if len(failures) != 1 {
 			t.Fatal(failures)
 		}
-		n, err := q.Retry(ctx, db, failures[0].ID)
+		n, err := q.Retry(ctx, pg.Wrap(db), failures[0].ID)
 		check(t, err)
 		if n != 1 {
 			t.Fatal(n)
@@ -462,7 +460,7 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 	}
 	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) {
+	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
 }

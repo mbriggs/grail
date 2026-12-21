@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -7,10 +5,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 )
 
 func (s Scheduler) Process(name string) Process {
@@ -21,21 +17,15 @@ func (s Scheduler) Process(name string) Process {
 		serve:    func(ctx context.Context, db processStore) error { return s.Run(ctx, db.(postgresProcesses).pool) }}
 }
 
-func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group, host string) (*registration, error) {
+func (s Supervisor) register(ctx context.Context, db record.DB, p Process, group, host string) (*registration, error) {
 	r := &registration{name: p.name, last: time.Now()}
 	const query = `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at,dispatcher)
  VALUES($1,$2,$3,$4,$5,$6,statement_timestamp()+$7::interval,$8) RETURNING id`
-	err := db.QueryRow(ctx, query, group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout, p.dispatcher).Scan(&r.id)
+	err := record.ScanRow(ctx, db, query, []any{group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout, p.dispatcher}, &r.id)
 	return r, err
 }
 
-// Run validates and registers the entire group before launching any child.
-// Cancellation stops new work and waits for all children to drain.
-func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
-	return s.run(ctx, postgresProcesses{db}, children)
-}
-
-func (r *registration) renew(ctx context.Context, db pg.Execer, timeout time.Duration) error {
+func (r *registration) renew(ctx context.Context, db record.DB, timeout time.Duration) error {
 	// As with a job lease, check expiry after any row lock wait.
 	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
  SELECT expires_at FROM grail_jobs.processes WHERE id=$1 FOR NO KEY UPDATE
@@ -43,20 +33,20 @@ func (r *registration) renew(ctx context.Context, db pg.Execer, timeout time.Dur
 UPDATE grail_jobs.processes SET heartbeat_at=statement_timestamp(),
  expires_at=statement_timestamp()+$2::interval,active=$3
  WHERE id=$1 AND (SELECT expires_at>clock_timestamp() FROM locked)`, r.id, timeout, r.active.Load())
-	if err == nil && tag.RowsAffected() != 1 {
+	if err == nil && tag != 1 {
 		return ErrRegistrationLost
 	}
 	return err
 }
 
-type postgresProcesses struct{ pool *pgxpool.Pool }
+type postgresProcesses struct{ pool record.DB }
 
 func (db postgresProcesses) sqlite() bool { return false }
 
 func (db postgresProcesses) missing() bool { return db.pool == nil }
 
 func (db postgresProcesses) registerGroup(startup context.Context, s Supervisor, children []Process, scheduler scheduleConfig, group, host string, registrations []*registration) error {
-	return pgx.BeginFunc(startup, db.pool, func(tx pgx.Tx) error {
+	return db.pool.Transaction(startup, func(tx record.Tx) error {
 		if scheduler != nil {
 			if err := scheduler.(*Scheduler).Sync(startup, tx); err != nil {
 				return err

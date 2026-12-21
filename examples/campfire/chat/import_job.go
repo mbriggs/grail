@@ -12,7 +12,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -20,7 +19,7 @@ var errSuperseded = errors.New("import claim expired")
 
 // ImportJobs keeps network requests and archive parsing outside SQLite
 // transactions. A late worker cannot write after another claim takes over.
-func ImportJobs(db *sql.DB, limit AttachmentLimit) (job.Poll, error) {
+func ImportJobs(db record.DB, limit AttachmentLimit) (job.Poll, error) {
 	return importQueue.Handle(func(ctx context.Context, jobID, id int64) error {
 		r, err := claimImport(ctx, db, id, jobID)
 		if err != nil || r.ID == 0 {
@@ -49,7 +48,7 @@ func (s importSource) ReadAt(p []byte, off int64) (int, error) {
 	return n, err
 }
 
-func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimit) (err error) {
+func (r ImportRun) process(ctx context.Context, db record.DB, limit AttachmentLimit) (err error) {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer func() {
 		if cause := context.Cause(ctx); cause != nil {
@@ -58,14 +57,14 @@ func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimi
 		stop(nil)
 	}()
 	reader := partReader(r.ByteSize, func(index int64) ([]byte, error) {
-		part, findErr := ImportParts.Find(ctx, sqlite.Wrap(db), r.ID, index)
+		part, findErr := ImportParts.Find(ctx, db, r.ID, index)
 		return part.Data, findErr
 	})
 	plan, err := imports.Inspect(importSource{reader, stop}, r.ByteSize)
 	if err != nil {
 		return err
 	}
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	if err := db.Transaction(ctx, func(tx record.Tx) error {
 		return r.publish(ctx, tx, ImportRuns.Source.Set(plan.Source), ImportRuns.RoomsTotal.Set(int64(len(plan.Rooms))))
 	}); err != nil {
 		return err
@@ -88,19 +87,19 @@ func (r ImportRun) progress(ctx context.Context, db record.DB, fields ...record.
 // the number of retained cursors independent of the number of imports.
 const ImportTopic = "imports"
 
-func (r ImportRun) publish(ctx context.Context, tx *sqlite.Tx, fields ...record.Assignment[ImportRun]) error {
+func (r ImportRun) publish(ctx context.Context, tx record.Tx, fields ...record.Assignment[ImportRun]) error {
 	if err := r.progress(ctx, tx, fields...); err != nil {
 		return err
 	}
-	return refreshImports(ctx, tx)
+	return refreshImports(ctx, cable.Log{DB: tx})
 }
 
-func refreshImports(ctx context.Context, tx *sqlite.Tx) error {
-	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, ImportTopic, []byte("refresh"))
+func refreshImports(ctx context.Context, log cable.Log) error {
+	_, err := log.Broadcast(ctx, ImportTopic, []byte("refresh"))
 	return err
 }
 
-func (r ImportRun) finish(ctx context.Context, db *sql.DB, cause error) error {
+func (r ImportRun) finish(ctx context.Context, db record.DB, cause error) error {
 	// A superseded write is harmless only if its rollback succeeded.
 	var reason string
 	switch {
@@ -126,12 +125,12 @@ func (r ImportRun) finish(ctx context.Context, db *sql.DB, cause error) error {
 	return err
 }
 
-func (r ImportRun) recordOutcome(ctx context.Context, db *sql.DB, reason string) error {
+func (r ImportRun) recordOutcome(ctx context.Context, db record.DB, reason string) error {
 	status := "completed"
 	if reason != "" {
 		status = "failed"
 	}
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		if err := r.publish(ctx, tx, ImportRuns.Status.Set(status), ImportRuns.Failure.Set(reason)); err != nil {
 			return err
 		}
@@ -151,8 +150,8 @@ func (r ImportRun) recordOutcome(ctx context.Context, db *sql.DB, reason string)
 	})
 }
 
-func (h history) change(ctx context.Context, fn func(*sqlite.Tx) error) error {
-	return accounts.Administer(ctx, h.db, h.creator, func(tx *sqlite.Tx) error {
+func (h history) change(ctx context.Context, fn func(record.Tx) error) error {
+	return accounts.Administer(ctx, h.db, h.creator, func(tx record.Tx) error {
 		if h.claim != nil {
 			if err := h.claim.progress(ctx, tx); err != nil {
 				return err

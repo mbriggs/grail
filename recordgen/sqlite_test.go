@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
 	"github.com/mbriggs/grail/schema/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 func TestSQLiteFunctionTarget(t *testing.T) {

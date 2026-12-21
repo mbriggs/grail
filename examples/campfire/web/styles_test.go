@@ -11,12 +11,14 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestCustomStyles(t *testing.T) {
 	db, admin, member := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +62,7 @@ func TestCustomStyles(t *testing.T) {
 	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	fields.Set("account[custom_styles]", "bad")
 	client.Post(path, fields, 403)
-	if err := accounts.SetStyles(t.Context(), db, 2, "bad"); !errors.Is(err, accounts.ErrForbidden) {
+	if err := accounts.SetStyles(t.Context(), records, 2, "bad"); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal(err)
 	}
 	if got := guest.Get(path, 200).Body.String(); got != css {

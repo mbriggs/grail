@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job_test
 
 import (
@@ -10,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -46,7 +44,7 @@ func TestRecoveryBeforeBackendExit(t *testing.T) {
 	}
 	defer fixtures.RollbackContext(ctx, t, tx)
 	var first, retry int64
-	ran, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, n int) error {
+	ran, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, _ record.Tx, id int64, n int) error {
 		first = id
 		if n != 7 {
 			return fmt.Errorf("first payload %d", n)
@@ -56,7 +54,7 @@ func TestRecoveryBeforeBackendExit(t *testing.T) {
 	if err != nil || !ran || first == 0 {
 		t.Fatal(ran, first, err)
 	}
-	recoverJob := func(_ context.Context, _ pgx.Tx, id int64, n int) error {
+	recoverJob := func(_ context.Context, _ record.Tx, id int64, n int) error {
 		retry = id
 		if n != 7 {
 			return fmt.Errorf("retry payload %d", n)
@@ -168,11 +166,11 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 				if point == "claimed" {
 					return pollOne(ctx, db, queue.Handle(claim))
 				}
-				return pollOne(ctx, db, queue.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, n int) error {
+				return pollOne(ctx, db, queue.HandleTx(func(ctx context.Context, tx record.Tx, id int64, n int) error {
 					if _, err := tx.Exec(ctx, "INSERT INTO receipts VALUES ($1,$2)", id, n); err != nil {
 						return err
 					}
-					return effect(ctx, point, func(f func()) error { return pg.AfterCommit(tx, f) })
+					return effect(ctx, point, tx.AfterCommit)
 				}))
 			},
 			expire: func() error {
@@ -217,18 +215,18 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 		enqueue: func(n int) error { return queue.SubmitWith(ctx, sqlite.Wrap(db), n, opts) },
 		run: func(point string) (bool, error) {
 			if point == "claimed" {
-				registered, registerErr := queue.Handle(claim).Poll(db)
+				registered, registerErr := queue.Handle(claim).Poll(sqlite.Wrap(db))
 				if registerErr != nil {
 					return false, registerErr
 				}
 				return registered(ctx)
 			}
-			registered, registerErr := queue.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO receipts VALUES (?,?)", id, n); err != nil {
+			registered, registerErr := queue.HandleTx(func(ctx context.Context, tx record.Tx, id int64, n int) error {
+				if _, err := tx.Exec(ctx, "INSERT INTO receipts VALUES (?,?)", id, n); err != nil {
 					return err
 				}
-				return effect(ctx, point, func(f func()) error { return sqlite.AfterCommit(tx, f) })
-			}).Poll(db)
+				return effect(ctx, point, tx.AfterCommit)
+			}).Poll(sqlite.Wrap(db))
 			if registerErr != nil {
 				return false, registerErr
 			}
@@ -248,7 +246,7 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 }
 
 func pollOne(ctx context.Context, db pg.DB, h job.Handler) (bool, error) {
-	poll, err := h.Poll(db)
+	poll, err := h.Poll(pg.Wrap(db))
 	if err != nil {
 		return false, err
 	}

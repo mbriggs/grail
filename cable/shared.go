@@ -2,6 +2,7 @@ package cable
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -9,15 +10,19 @@ import (
 
 // Listener shares polling across concurrent Next calls. A listener owns
 // no database connections. Use a pool that sees commits from other sessions.
+// Set Source before first use and do not copy the listener once started.
+// Polling stops when the last reader leaves.
 type Listener struct {
-	db      batchReader
-	hub     *Hub
-	waiting map[cursor]*poll
-	ready   map[*poll]struct{}
-	wake    chan struct{}
-	stream  Stream
-	mu      sync.Mutex
-	running bool
+	Source       Reader
+	Hub          *Hub
+	db           batchReader
+	waiting      map[cursor]*poll
+	ready        map[*poll]struct{}
+	wake         chan struct{}
+	PollInterval time.Duration
+	BatchSize    int
+	mu           sync.Mutex
+	running      bool
 }
 
 type cursor struct {
@@ -45,38 +50,60 @@ type readBatch struct {
 	active int
 }
 
-// Shared creates one polling group. Reuse it for subscriptions to all
-// topics on this stream. Polling stops when no Next calls are waiting.
-func (s Stream) Shared() *Listener {
-	hub := s.Hub
-	s.Hub = nil
-	l := &Listener{
-		stream: s.defaults(), hub: hub,
-		waiting: make(map[cursor]*poll),
-		ready:   make(map[*poll]struct{}),
-		wake:    make(chan struct{}, 1),
+// Called with l.mu held when the first reader arrives.
+func (l *Listener) init() {
+	if l.waiting != nil {
+		return
 	}
-	// Wrappers may transform or authorize each Read. Never bypass them
-	// through a promoted method on an embedded backend.
-	switch db := s.Source.(type) {
-	case EncryptedLog:
-		l.db = db
-	case *EncryptedLog:
-		l.db = db
-	default:
-		l.db = postgresReader(db)
-	case SQLite:
-		l.db = db
-	case *SQLite:
-		l.db = db
+	l.waiting = make(map[cursor]*poll)
+	l.ready = make(map[*poll]struct{})
+	l.wake = make(chan struct{}, 1)
+	// Never bypass Read on a wrapper that embeds a native log.
+	switch db := l.Source.(type) {
+	case Log, *Log, EncryptedLog, *EncryptedLog:
+		l.db = db.(batchReader)
 	}
-	return l
 }
 
-// Subscribe starts after the topic's current committed head. Use [Listener.Resume]
-// to replay messages from a saved position.
+func (l *Listener) batchSize() int {
+	if l.BatchSize == 0 {
+		return 64
+	}
+	return l.BatchSize
+}
+
+func (l *Listener) interval() time.Duration {
+	if l.PollInterval == 0 {
+		return 100 * time.Millisecond
+	}
+	return l.PollInterval
+}
+
+var errListener = errors.New("cable: invalid listener configuration")
+
+// Check validates the listener configuration without reading history.
+func (l *Listener) Check() error {
+	if l == nil || l.Source == nil || l.BatchSize < 0 || l.PollInterval < 0 {
+		return errListener
+	}
+	return nil
+}
+
+// Subscribe starts after the topic's current committed head.
 func (l *Listener) Subscribe(ctx context.Context, topic string) (*Subscription, error) {
-	return subscribe(ctx, l.Resume, topic)
+	sub, err := l.Resume(topic, 0)
+	if err != nil {
+		return nil, err
+	}
+	sub.after, err = l.Source.Head(ctx, topic)
+	if err == nil && sub.after < 0 {
+		err = ErrGap
+	}
+	if err != nil {
+		sub.Close()
+		return nil, err
+	}
+	return sub, nil
 }
 
 // Resume starts after the last position the caller successfully processed.
@@ -84,24 +111,27 @@ func (l *Listener) Subscribe(ctx context.Context, topic string) (*Subscription, 
 // the position is ahead of the stream, [Subscription.Next] returns [ErrGap].
 // Reload authoritative state before starting a new subscription.
 func (l *Listener) Resume(topic string, after int64) (*Subscription, error) {
-	sub, err := l.stream.Resume(topic, after)
-	if err != nil {
+	if err := l.Check(); err != nil {
 		return nil, err
 	}
-	sub.listener = l
-	return sub, nil
+	if err := validateRead(topic, after, l.batchSize()); err != nil {
+		return nil, err
+	}
+	lifetime, cancel := context.WithCancel(context.Background())
+	return &Subscription{listener: l, topic: topic, after: after, lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (l *Listener) read(ctx context.Context, c cursor) ([]Message, error) {
 	l.mu.Lock()
+	l.init()
 	p := l.waiting[c]
 	if p == nil {
 		p = &poll{cursor: c, done: make(chan struct{})}
 		l.waiting[c] = p
 		l.ready[p] = struct{}{}
-		if l.hub != nil {
+		if l.Hub != nil {
 			p.listener = l
-			l.hub.add(hubTarget{poll: p}, c.topic)
+			l.Hub.add(hubTarget{poll: p}, c.topic)
 		}
 		if !l.running {
 			l.running = true
@@ -144,8 +174,8 @@ func (l *Listener) cancelWait(c cursor, p *poll) {
 func (l *Listener) remove(p *poll) {
 	delete(l.waiting, p.cursor)
 	delete(l.ready, p)
-	if l.hub != nil {
-		l.hub.remove(hubTarget{poll: p}, p.topic)
+	if l.Hub != nil {
+		l.Hub.remove(hubTarget{poll: p}, p.topic)
 	}
 	close(p.done)
 }
@@ -187,7 +217,7 @@ func (l *Listener) run() {
 		// Rest after a full sweep, even when queries outlast the interval.
 		// Targeted wakeups must not postpone polling the other topics.
 		if fallback == nil {
-			fallback = time.After(l.stream.PollInterval)
+			fallback = time.After(l.interval())
 		}
 		select {
 		case <-l.wake:
@@ -226,7 +256,7 @@ func (l *Listener) sweep(due []*poll) {
 	}
 }
 
-func (l *Listener) changed(db SQLite, due []*poll) []*poll {
+func (l *Listener) changed(db Log, due []*poll) []*poll {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	active, cursors := l.begin(due, cancel)
@@ -280,10 +310,10 @@ func (l *Listener) query(due []*poll) {
 	var results []readResult
 	var err error
 	if len(active) > 1 {
-		results, err = l.db.readMany(ctx, cursors, l.stream.BatchSize)
+		results, err = l.db.readMany(ctx, cursors, l.batchSize())
 	} else {
 		c := cursors[0]
-		messages, readErr := l.stream.Source.Read(ctx, c.topic, c.after, l.stream.BatchSize)
+		messages, readErr := l.Source.Read(ctx, c.topic, c.after, l.batchSize())
 		results = []readResult{{messages: messages, err: readErr}}
 	}
 	l.finish(active, results, err)

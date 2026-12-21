@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -53,18 +53,18 @@ func TestRecurringClaims(t *testing.T) {
 	task, err := Recurring("daily", "0 9 * * *", q, "hello", Options{Priority: -3})
 	check(t, err)
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	reset := func() {
 		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=$1", at)
 		check(t, execErr)
 	}
 	reset()
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	n, err := s.Tick(ctx, tx)
+	n, err := s.Tick(ctx, pg.WrapTx(tx))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -73,7 +73,7 @@ func TestRecurringClaims(t *testing.T) {
 	observed, events := captureEvents(t)
 	other, cancel := context.WithTimeout(observed, 2*time.Second)
 	defer cancel()
-	n, err = s.Tick(other, db)
+	n, err = s.Tick(other, pg.Wrap(db))
 	checkKinds(t, *events, EnqueueRecurring)
 	if e := (*events)[0]; !e.Skipped || e.Err != nil || e.JobID != 0 || e.TaskKey != "daily" {
 		t.Fatal(e)
@@ -83,7 +83,7 @@ func TestRecurringClaims(t *testing.T) {
 		t.Fatal(n)
 	}
 	check(t, tx.Rollback(ctx))
-	n, err = s.Tick(ctx, db)
+	n, err = s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -101,12 +101,12 @@ func TestRecurringClaims(t *testing.T) {
 	if !run.Equal(at) || !next.Equal(at.Add(24*time.Hour)) || priority != -3 {
 		t.Fatal(next, run, priority)
 	}
-	removed, err := jobadmin.ClearRecurring(ctx, db, time.Now(), 1)
+	removed, err := jobadmin.ClearRecurring(ctx, pg.Wrap(db), time.Now(), 1)
 	check(t, err)
 	if removed != 0 {
 		t.Fatal("pruned live job")
 	}
-	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, v string) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, v string) error {
 		if v != "hello" {
 			t.Fatal(v)
 		}
@@ -117,12 +117,12 @@ func TestRecurringClaims(t *testing.T) {
 		t.Fatal("no job")
 	}
 	reset()
-	n, err = s.Tick(ctx, db)
+	n, err = s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 0 {
 		t.Fatal("duplicate after completion")
 	}
-	removed, err = jobadmin.ClearRecurring(ctx, db, time.Now(), 1)
+	removed, err = jobadmin.ClearRecurring(ctx, pg.Wrap(db), time.Now(), 1)
 	check(t, err)
 	if removed != 1 {
 		t.Fatal(removed)
@@ -135,36 +135,38 @@ func TestDynamicSchedule(t *testing.T) {
 	ctx := t.Context()
 	task, err := Recurring("dynamic", "@daily", Queue[int]("a"), 42, Options{})
 	check(t, err)
-	create := func() error { return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return task.Schedule(ctx, tx) }) }
+	create := func() error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return task.Schedule(ctx, pg.WrapTx(tx)) })
+	}
 	check(t, create())
 	if create() == nil {
 		t.Fatal("duplicate succeeded")
 	}
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
-	if s.Sync(ctx, db) == nil {
+	if s.Sync(ctx, pg.Wrap(db)) == nil {
 		t.Fatal("static overwrote dynamic")
 	}
 	s.Static = []Task{}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
-	n, err := s.Tick(ctx, db)
+	n, err := s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 0 {
 		t.Fatal(n)
 	}
 	s.Dynamic = true
-	n, err = s.Tick(ctx, db)
+	n, err = s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	refuseUninstall(t, db)
-	check(t, Unschedule(ctx, db, "dynamic"))
-	if !errors.Is(Unschedule(ctx, db, "dynamic"), pgx.ErrNoRows) {
+	check(t, Unschedule(ctx, pg.Wrap(db), "dynamic"))
+	if !errors.Is(Unschedule(ctx, pg.Wrap(db), "dynamic"), sql.ErrNoRows) {
 		t.Fatal("missing task")
 	}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	upgradeCycle(t, db, nil)
 	stats, err := Queue[any]("a").Stats(ctx, pg.Wrap(db))
 	check(t, err)
@@ -192,10 +194,10 @@ func TestRecurringFailureIsolation(t *testing.T) {
  CREATE TRIGGER reject_broken BEFORE INSERT ON grail_jobs.pending FOR EACH ROW EXECUTE FUNCTION reject_broken()`)
 	check(t, err)
 	s := Scheduler{CatchUp: true, Static: []Task{discard, broken, normal}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
-	if n, err := s.Tick(ctx, db); err == nil || n != 1 {
+	if n, err := s.Tick(ctx, pg.Wrap(db)); err == nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	var due, recorded string
@@ -205,11 +207,11 @@ func TestRecurringFailureIsolation(t *testing.T) {
 		t.Fatal(due, recorded)
 	}
 	s.Static = []Task{normal}
-	check(t, s.Sync(ctx, db))
-	if err := Unschedule(ctx, db, "ok"); !errors.Is(err, pgx.ErrNoRows) {
+	check(t, s.Sync(ctx, pg.Wrap(db)))
+	if err := Unschedule(ctx, pg.Wrap(db), "ok"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if n, err := s.Tick(ctx, db); n != 0 || err != nil {
+	if n, err := s.Tick(ctx, pg.Wrap(db)); n != 0 || err != nil {
 		t.Fatal(n, err)
 	}
 }
@@ -222,11 +224,11 @@ func TestRecurringRun(t *testing.T) {
 	task, err := Recurring("seconds", "* * * * * *", Queue[int]("seconds"), 1, Options{})
 	check(t, err)
 	scheduler := Scheduler{CatchUp: true, Static: []Task{task}, Interval: 20 * time.Millisecond}
-	check(t, scheduler.Sync(ctx, db))
+	check(t, scheduler.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()-interval '2 seconds' WHERE task_key='seconds'")
 	check(t, err)
 	done := make(chan error, 1)
-	go func() { done <- scheduler.Run(ctx, db) }()
+	go func() { done <- scheduler.Run(ctx, pg.Wrap(db)) }()
 	for {
 		select {
 		case err := <-done:
@@ -262,14 +264,14 @@ func TestRecurringShortMonth(t *testing.T) {
 	filtered, err := Recurring("filtered", "0 12 31 APR,MAY MON", q, 1, Options{})
 	check(t, err)
 	s.Static = append(s.Static, filtered)
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at = CASE task_key
       WHEN 'window' THEN timestamptz '2024-02-02 12:00 UTC'
       WHEN 'filtered' THEN timestamptz '2023-05-31 12:00 UTC'
       WHEN '29th' THEN timestamptz '2024-01-29 12:00 UTC'
       ELSE timestamptz '2024-01-31 12:00 UTC' END`)
 	check(t, err)
-	n, err := (Scheduler{CatchUp: true}).Tick(ctx, db)
+	n, err := (Scheduler{CatchUp: true}).Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 4 {
 		t.Fatal(n)

@@ -7,12 +7,11 @@ import (
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestStockCalculations(t *testing.T) {
 	t.Parallel()
-	ctx, records := t.Context(), pg.Wrap(storeDB(t))
+	ctx, records := t.Context(), storeDB(t)
 	p := inv.Products
 	var ids int64
 	for _, count := range []int32{math.MaxInt32, math.MaxInt32, 2} {
@@ -66,7 +65,7 @@ func TestStockCalculations(t *testing.T) {
 			t.Fatal("expected one repeated stock level")
 		}
 	}
-	empty := record.RelationOf(p.Collection).Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
+	empty := p.Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
 	for i, scope := range []record.Relation[inv.Product]{empty, empty.None()} {
 		n, err := q.Where(arel.Exists[*inv.Product](scope)).Count(ctx, records)
 		check(t, err)

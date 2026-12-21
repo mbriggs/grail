@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -31,7 +31,7 @@ type provider struct {
 	providers webpush.Providers
 }
 
-func (p provider) poll(db *sql.DB) (job.Poll, error) {
+func (p provider) poll(db record.DB) (job.Poll, error) {
 	return chat.PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()

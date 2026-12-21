@@ -12,8 +12,7 @@ Programmatic installations must include its migrations explicitly.
 Stop services and drain or archive data before a downgrade.
 
 Use [job/admin](admin/) for queue names, registered workers and recurring
-schedules. Inspect a PostgreSQL queue with `restocks.Stats(ctx, pg.Wrap(db))`
-or a SQLite queue with `restocks.Stats(ctx, db)`.
+schedules. Pass a `record.DB` to `restocks.Stats(ctx, db)` on either engine.
 An operator who only knows the queue name can use `job.Queue[any](name)`
 on PostgreSQL or `sqlitejob.Queue[any](name)` on SQLite. Retry and discard
 use the failure identifiers returned by that queue.
@@ -42,19 +41,36 @@ or priority, pass the same options to `SubmitWith` or `EnqueueWith`.
 return restocks.SubmitWith(ctx, db, item, job.Options{At: tomorrow})
 ```
 
+## Start workers
+
+Use one `record.DB` backed by a pool for the worker and its dispatcher.
+On PostgreSQL, wrap the pool with `pg.Open(pool)` at startup.
+
 ```go
-poll, err := restocks.Handle(sendNotice).Poll(pool)
-if err != nil {
-    return err
+runtime := job.Runtime{
+    Handlers: []job.Handler{restocks.Handle(sendNotice)},
 }
-return (job.Worker{Queues: []job.Poll{poll}}).Run(ctx)
+return runtime.Run(ctx, db)
 ```
 
-Pass the native worker pool to `Poll`. External handlers such as `sendNotice`
-receive a context, job ID and typed payload. For short database work, use
-`HandleTx`. Its second argument is a `pgx.Tx` on PostgreSQL or a `*sqlite.Tx`
-on SQLite. Its writes commit with the acknowledgement. A configured `Runner` offers
-the same two methods for custom retry rules.
+Use `sqlitejob.Runtime` and `[]sqlitejob.Handler` with a SQLite pool.
+Both runtimes support `Check(db)` for validation without writes,
+`Drain(ctx, db)` to process available work and `RunProcesses(ctx, db)`
+to supervise separate Unix processes. Configure `Scheduler` for recurring
+tasks and `Callbacks` for batch producers. Use `Worker.Concurrency` to
+set local capacity.
+
+External handlers such as `sendNotice` receive a context, job ID and typed
+payload. For short database work, use `HandleTx`. Its second argument is
+a `record.Tx` on both engines. Its writes commit with the acknowledgement.
+A configured `Runner` offers the same two methods for custom retry rules.
+For a single attempt, register `restocks.Handle(sendNotice).Poll(db)`,
+check the error, then call the returned poller with the context.
+
+For custom process groups, use `job.Supervisor` or `job.ExecSupervisor` on
+either engine. `Check(children...)` validates the group without opening
+a database. `Run(ctx, db, children...)` verifies the scheduler and dispatcher
+match the pool before registering any process.
 
 ## Claim consistency
 
@@ -156,8 +172,11 @@ for a limit that spans workers. Derive it from stable business identity.
 
 ### Recovering blocked jobs
 
-Run periodic maintenance to reclaim expired slots and promote eligible
-waiters. Include a maintenance poller even when ordinary claims are idle.
+`Runtime` starts a dispatcher that reclaims expired slots and promotes
+eligible waiters, including when workers are idle. The
+[Store worker](../examples/store/main.go) shows how to register a runtime.
+If you build a worker directly, run a dispatcher or include
+`(job.Dispatcher{}).BatchMaintenance(db)` and `job.ConcurrencyMaintenance(db)` in its pollers.
 
 ## Job batches
 

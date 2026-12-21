@@ -3,6 +3,7 @@ package sqlite
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/rails"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	orm "github.com/mbriggs/grail/record/sqlite"
@@ -30,7 +32,7 @@ func TestProductLabels(t *testing.T) {
 	}
 	defer testcases.Close(t, shop)
 	input := inventory.ProductInput{Name: "Tea & Biscuits", InventoryCount: 3}
-	product, err := input.Create(ctx, orm.Wrap(shop))
+	product, err := input.Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,21 +45,21 @@ func TestProductLabels(t *testing.T) {
 	if err != nil || string(first) != "<strong>Tea &amp; Biscuits</strong> (3 in stock)" {
 		t.Fatal(string(first), err)
 	}
-	if closeErr := labels.DB.Close(); closeErr != nil {
+	if closeErr := labels.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
 	labels, err = OpenLabels(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	typed := cache.Typed(labels, cache.Text[string]{})
 	if cached, hit, getErr := typed.WithVersion("0").Get(ctx, "1"); getErr != nil || !hit || cached != string(first) {
 		t.Fatal(cached, hit, getErr)
 	}
 	// Evict the label by FIFO age while its TTL is still live. Rendering
 	// the same revision must repopulate it from the committed snapshot.
-	if _, execErr := labels.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0"); execErr != nil {
+	if _, execErr := labels.DB.Exec(ctx, "UPDATE grail_cache_entries SET created_at=0"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	if n, pruneErr := labels.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 1); pruneErr != nil || n != 1 {
@@ -74,7 +76,7 @@ func TestProductLabels(t *testing.T) {
 		t.Fatal(string(repaired), productLabelErr)
 	}
 	input.InventoryCount = 5
-	edited, err := input.Update(ctx, orm.Wrap(shop), product)
+	edited, err := input.Update(ctx, shop, product)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestLabelFormatUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, original.DB)
+	defer testcases.Close(t, original)
 	product := inventory.Product{ID: 7, Name: "A & B", InventoryCount: 2}
 	first, err := ProductLabel(ctx, original, product)
 	if err != nil {
@@ -108,7 +110,7 @@ func TestLabelFormatUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, second.DB)
+	defer testcases.Close(t, second)
 	current, err := cache.Typed[string](second.Local(), nil).WithFormats(1, cache.Format[string]{ID: 0, Codec: cache.Text[string]{}})
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +150,7 @@ func TestConcurrentProductLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	product := inventory.Product{ID: 7, Name: "Coffee"}
 	var events []cache.Event
 	var first []byte
@@ -185,9 +187,9 @@ func TestImportedLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 3}
-	product, err := input.Create(ctx, orm.Wrap(shop))
+	product, err := input.Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +199,11 @@ func TestImportedLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := cache.Typed(labels, cache.Text[string]{})
-	entry, err := cache.DecodeRailsString(data, view.MaxBytes)
+	entry, err := rails.DecodeString(data, view.MaxBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, importErr := view.WithVersion("0").Import(ctx, "1", entry, nil); !ok || importErr != nil {
+	if ok, importErr := rails.Import(ctx, view.WithVersion("0"), "1", entry, nil); !ok || importErr != nil {
 		t.Fatal(ok, importErr)
 	}
 	loads := 0
@@ -214,14 +216,14 @@ func TestImportedLabel(t *testing.T) {
 		t.Fatal(string(got), productLabelErr, loads)
 	}
 	input.InventoryCount = 7
-	edited, err := input.Update(ctx, orm.Wrap(shop), product)
+	edited, err := input.Update(ctx, shop, product)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, err := ProductLabel(ctx, labels, edited); err != nil || string(got) != "<strong>Tea</strong> (7 in stock)" || loads != 1 {
 		t.Fatal(string(got), err, loads)
 	}
-	if ok, err := view.Import(ctx, "1", entry, nil); ok || err != nil {
+	if ok, err := rails.Import(ctx, view, "1", entry, nil); ok || err != nil {
 		t.Fatal(ok, err)
 	}
 }
@@ -235,20 +237,20 @@ func TestBusyProductLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	writer, err := OpenLabels(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, writer.DB)
-	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+	defer testcases.Close(t, writer)
+	if _, execErr := labels.DB.Exec(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	old := inventory.Product{ID: 7, Name: "Coffee", InventoryCount: 2}
 	if _, productLabelErr := ProductLabel(ctx, labels, old); productLabelErr != nil {
 		t.Fatal(productLabelErr)
 	}
-	tx, err := writer.DB.BeginTx(ctx, nil)
+	tx, err := labelPool(t, writer).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,19 +299,19 @@ func TestConcurrentBusyLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, writer.DB)
-	var stores [3]cache.SQLite
+	defer testcases.Close(t, writer)
+	var stores [3]cache.Store
 	for i := range stores {
 		stores[i], err = OpenLabels(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer testcases.Close(t, stores[i].DB)
-		if _, execErr := stores[i].DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+		defer testcases.Close(t, stores[i])
+		if _, execErr := stores[i].DB.Exec(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 			t.Fatal(execErr)
 		}
 	}
-	tx, err := writer.DB.BeginTx(ctx, nil)
+	tx, err := labelPool(t, writer).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,4 +364,13 @@ func TestConcurrentBusyLabels(t *testing.T) {
 	if _, hit, err := writer.WithVersion("0").Get(ctx, "7"); err != nil || hit {
 		t.Fatal("published during outage", hit, err)
 	}
+}
+
+func labelPool(t testing.TB, store cache.Store) *sql.DB {
+	t.Helper()
+	pool, err := orm.UnwrapPool(store.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
 }

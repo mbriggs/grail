@@ -17,14 +17,13 @@ package channels
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"net/http"
 
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -36,8 +35,8 @@ func StockScript(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, scripts, "stock.js")
 }
 
-func Stock(db *sql.DB, cookie web.SessionCookie) *actioncable.Server {
-	listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared()
+func Stock(db record.DB, cookie web.SessionCookie) *actioncable.Server {
+	listener := &cable.Listener{Source: cable.Log{DB: db}}
 	connect := func(r *http.Request) (actioncable.Connection, error) {
 		token := cookie.Token(r)
 		check := func(ctx context.Context) error {
@@ -71,7 +70,7 @@ The same check runs at four points. Each answers a different question.
 
 Returning `ErrUnauthorized` ends the whole connection. If a seller loses access to one catalog but can still see others, return `ErrReject` from that subscription’s check.
 
-In `web/routes.go`, import `"example.com/shop/web/channels"`. Add these routes inside `Routes`, just above `// grail:resources`.
+In `web/routes.go`, import `"example.com/shop/web/channels"` and `"example.com/shop/web/controllers"`. Add these routes inside `Routes`, just before the call to `registerResources`.
 
 ```go
 mux.Handle("GET /cable", channels.Stock(db, controllers.SessionCookie))
@@ -156,12 +155,12 @@ func sell() error {
 		return err
 	}
 	ctx := context.Background()
-	db, err := boot.Database(ctx)
+	pool, err := boot.Database(ctx)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	return domain.SellAndNotify(ctx, db, id)
+	defer pool.Close()
+	return domain.SellAndNotify(ctx, boot.Wrap(pool), id, nil)
 }
 ```
 

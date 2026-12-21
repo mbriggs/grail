@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -13,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
@@ -34,7 +32,7 @@ func TestMailboxReports(t *testing.T) {
 				events = append(events, e)
 			})
 			ctx = report.WithSubscriber(ctx, "log", report.Log(slog.New(slog.NewJSONHandler(&logs, nil)), "receipt_id", "attempt", "job_id", "queue"))
-			if ok, err := Receive(ctx, db, []byte("To: private@example.org\r\n\r\nraw-secret")); err != nil || !ok {
+			if ok, err := Receive(ctx, pg.Wrap(db), []byte("To: private@example.org\r\n\r\nraw-secret")); err != nil || !ok {
 				t.Fatal(ok, err)
 			}
 			var id int64
@@ -43,7 +41,7 @@ func TestMailboxReports(t *testing.T) {
 			}
 			router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
 			failure := errors.New("handler-secret")
-			handle := func(context.Context, pgx.Tx, *mail.Message) error {
+			handle := func(context.Context, record.Tx, *mail.Message) error {
 				switch mode {
 				case "bounce":
 					return ErrBounce
@@ -52,7 +50,7 @@ func TestMailboxReports(t *testing.T) {
 				}
 				return failure
 			}
-			poll := func(db pg.DB) error {
+			poll := func(db record.DB) error {
 				worked, err := router.ProcessOne(ctx, db, handle)
 				if !worked {
 					t.Fatal("no work", err)
@@ -60,20 +58,20 @@ func TestMailboxReports(t *testing.T) {
 				return err
 			}
 			if mode == "bounce" {
-				if err := poll(db); err != nil {
+				if err := poll(pg.Wrap(db)); err != nil {
 					t.Fatal(err)
 				}
-				if ok, err := Retry(ctx, db, id); ok || err != nil || len(events) != 0 {
+				if ok, err := Retry(ctx, pg.Wrap(db), id); ok || err != nil || len(events) != 0 {
 					t.Fatal(ok, err, len(events))
 				}
 				return
 			}
-			if err := poll(db); err == nil || len(events) != 0 {
+			if err := poll(pg.Wrap(db)); err == nil || len(events) != 0 {
 				t.Fatal(err, len(events))
 			}
 			rollback := errors.New("rollback")
 			for _, end := range []error{rollback, nil} {
-				err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+				err := pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
 					if err := poll(tx); err != nil {
 						return err
 					}
@@ -99,7 +97,7 @@ func TestMailboxReports(t *testing.T) {
 			if strings.Contains(logs.String(), "secret") || strings.Contains(logs.String(), "private@") || !strings.Contains(logs.String(), "receipt_id") {
 				t.Fatal("unsafe or uncorrelated log")
 			}
-			if ok, err := Retry(ctx, db, id); !ok || err != nil {
+			if ok, err := Retry(ctx, pg.Wrap(db), id); !ok || err != nil {
 				t.Fatal(ok, err)
 			}
 		})
@@ -114,7 +112,7 @@ func TestRelayReport(t *testing.T) {
 	}
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
-	relay := Relay{DB: db, Password: "private-password", MaxBytes: 256}
+	relay := Relay{DB: pg.Wrap(db), Password: "private-password", MaxBytes: 256}
 	for _, password := range []string{"wrong", relay.Password} {
 		req := httptest.NewRequestWithContext(ctx, "POST", "https://example.org/", strings.NewReader("private-source"))
 		req.SetBasicAuth("actionmailbox", password)
@@ -136,7 +134,7 @@ func TestUnmanagedAttemptReport(t *testing.T) {
 	db := database(t)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
-	if ok, err := Receive(ctx, db, []byte("To: private@example.org\r\n\r\nbody")); err != nil || !ok {
+	if ok, err := Receive(ctx, pg.Wrap(db), []byte("To: private@example.org\r\n\r\nbody")); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	tx, err := db.Begin(ctx)
@@ -145,7 +143,7 @@ func TestUnmanagedAttemptReport(t *testing.T) {
 	}
 	defer testdb.Rollback(t, tx)
 	failure := errors.New("offline")
-	worked, err := (Router{Attempts: 1}).ProcessOne(ctx, tx, func(context.Context, pgx.Tx, *mail.Message) error { return failure })
+	worked, err := (Router{Attempts: 1}).ProcessOne(ctx, pg.Wrap(tx), func(context.Context, record.Tx, *mail.Message) error { return failure })
 	if !worked || err != nil || len(events) != 1 || events[0].Source != "grail.mailbox.attempt" || !errors.Is(events[0].Err, failure) {
 		t.Fatalf("worked %v, error %v, events %d", worked, err, len(events))
 	}

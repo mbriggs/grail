@@ -307,7 +307,7 @@ func TestJoinedLockScope(t *testing.T) {
 	defer testdb.Rollback(t, owner)
 	peer := sqlcore.JoinOnAs[item](q, "peer", arel.Ref[item]("peer", id).Eq(2))
 	joined := q.As("target").Where(id.Eq(1)).Join(peer).ForUpdate().LockOf("target")
-	must(t, pgdb.TransactionFunc(ctx, owner, func(tx pgx.Tx) error {
+	must(t, pgx.BeginFunc(ctx, owner, func(tx pgx.Tx) error {
 		ids(t, tx, joined, 1)
 		return nil
 	}))

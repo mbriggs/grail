@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -12,11 +10,12 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func TestPostgresMigrationSchedule(t *testing.T) {
 	url, db := database(t)
-	r := migrate.Runner{URL: url}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: url}
 	must(t, r.Initialize(t.Context()))
 	migrationSchedule(t, r, func(history, mask, writes *int) error {
 		return db.QueryRow(t.Context(), migrationState).Scan(history, mask, writes)
@@ -30,7 +29,7 @@ func TestPostgresMigrationBoundary(t *testing.T) {
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{"1_open.sql": sql(header + "BEGIN; CREATE TABLE unfinished(id int)")}
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{files}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}}
 	if err := r.Migrate(ctx); err == nil {
 		t.Fatal("accepted an open transaction")
 	}
@@ -53,7 +52,7 @@ func TestRoleAndRevert(t *testing.T) {
 	raw, db := database(t)
 	ctx := t.Context()
 	dir := t.TempDir()
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{os.DirFS(dir)}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{os.DirFS(dir)}}
 	for i, name := range []string{"first", "second"} {
 		body := "CREATE TABLE " + name + "(id int);" + split + "DROP TABLE " + name + ";"
 		must(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d_%s.sql", i+1, name)), []byte(body), 0600))
@@ -78,7 +77,7 @@ func TestRoleAndRevert(t *testing.T) {
 
 func TestSeedCannotEscapeTransaction(t *testing.T) {
 	raw, conn := database(t)
-	r := migrate.Runner{URL: raw}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw}
 	must(t, r.Migrate(t.Context()))
 	if err := r.Seed(t.Context(), "ROLLBACK"); err == nil || !strings.Contains(err.Error(), "seed escaped its transaction") {
 		t.Fatalf("escaped seed: %v", err)
@@ -93,11 +92,11 @@ func TestSeedCannotEscapeTransaction(t *testing.T) {
 func TestPostgresCopiedMigrationHeaders(t *testing.T) {
 	t.Parallel()
 	url, _ := database(t)
-	checkCopiedMigrationHeaders(t, migrate.Runner{URL: url})
+	checkCopiedMigrationHeaders(t, migrate.Runner{Connect: migratepg.Connect, URL: url})
 }
 
 func TestPostgresMigrationProgress(t *testing.T) {
 	t.Parallel()
 	raw, _ := database(t)
-	checkMigrationProgress(t, migrate.Runner{URL: raw})
+	checkMigrationProgress(t, migrate.Runner{Connect: migratepg.Connect, URL: raw})
 }

@@ -23,12 +23,12 @@ type tally struct {
 }
 
 func TestCounterHistories(t *testing.T) {
-	withTallies(t, counterHistories[record.DB], counterHistories[record.DB])
+	withTallies(t, counterHistories, counterHistories)
 }
 
-type tallyHistory[D any] func(*testing.T, record.StoreFor[tally, D], D, func(D, func(D) error) error)
+type tallyHistory func(*testing.T, record.StoreFor[tally], record.DB, func(record.DB, func(record.DB) error) error)
 
-func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyHistory[record.DB]) {
+func withTallies(t *testing.T, postgres tallyHistory, embedded tallyHistory) {
 
 	const setup = "CREATE TABLE tallies(id INTEGER PRIMARY KEY, hits INTEGER, lock_version INTEGER, updated_at %s); INSERT INTO tallies VALUES(1,0,1,NULL)"
 	key, writable, stamps := []string{"id"}, []string{"id", "hits", "updated_at"}, []string{"updated_at"}
@@ -60,7 +60,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 	})
 }
 
-func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+func counterHistories(t *testing.T, s record.StoreFor[tally], db record.DB, begin func(record.DB, func(record.DB) error) error) {
 	runCase := testcases.Expect(t, 4*(1<<4))
 	ctx := t.Context()
 	add := record.Add(arel.NumericColumn[*tally, int64, int64, int64]("hits"), 1)
@@ -76,7 +76,7 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 				at := time.Unix(100+int64(mask), 0).UTC()
 				rollback, abort := mask&1 != 0, mask&2 != 0
 				version := before.Version + delta
-				increment := func(tx D, checked bool, prior int64) error {
+				increment := func(tx record.DB, checked bool, prior int64) error {
 					if checked {
 						_, updateErr := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[*tally, int64]("hits").Set(before.Hits+prior+1))
 						return updateErr
@@ -85,8 +85,8 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 					return updateCountersErr
 				}
 				writesDone := false
-				err = begin(db, func(tx D) error {
-					beginErr := begin(tx, func(child D) error {
+				err = begin(db, func(tx record.DB) error {
+					beginErr := begin(tx, func(child record.DB) error {
 						if incrementErr := increment(child, mask&4 != 0, 0); incrementErr != nil {
 							return incrementErr
 						}
@@ -148,10 +148,10 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 func sameStamp(a, b *time.Time) bool { return a == b || a != nil && b != nil && a.Equal(*b) }
 
 func TestUpsertTouchHistories(t *testing.T) {
-	withTallies(t, upsertTouchHistories[record.DB], upsertTouchHistories[record.DB])
+	withTallies(t, upsertTouchHistories, upsertTouchHistories)
 }
 
-func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+func upsertTouchHistories(t *testing.T, s record.StoreFor[tally], db record.DB, begin func(record.DB, func(record.DB) error) error) {
 	runCase := testcases.Expect(t, 4*3*2)
 	ctx := t.Context()
 	id, hits := arel.Column[*tally, int64]("id"), arel.Column[*tally, int64]("hits")
@@ -177,8 +177,8 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 					nextID++
 					at := time.Unix(nextID, 0).UTC()
 					batch := []record.Row[tally]{{id.Set(nextID), hits.Set(9)}, {id.Set(1), hits.Set(before.Hits + tc.proposed)}}
-					err = begin(db, func(tx D) error {
-						beginErr := begin(tx, func(child D) error {
+					err = begin(db, func(tx record.DB) error {
+						beginErr := begin(tx, func(child record.DB) error {
 							rows, upsertAllErr := s.UpsertAll(ctx, child, batch, tc.opts)
 							if upsertAllErr != nil {
 								return upsertAllErr

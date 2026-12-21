@@ -16,7 +16,7 @@ func TestWarehouseCursor(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
-	_, err := db.ExecContext(ctx, "insert into warehouses values ('ca','C'),('us','A'),('mx','Z')")
+	_, err := db.Exec(ctx, "insert into warehouses values ('ca','C'),('us','A'),('mx','Z')")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestSQLiteBatchScope(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	var ids []int64
-	err := record.RelationOf(c).Preload(c.Products.Preload(p.Category)).FindEach(ctx, db, record.BatchOptions[inv.Category]{Size: 2, Order: []arel.Order[*inv.Category]{c.Name.Desc()}}, func(row *inv.Category) error {
+	err := c.Preload(c.Products.Preload(p.Category)).FindEach(ctx, db, record.BatchOptions[inv.Category]{Size: 2, Order: []arel.Order[*inv.Category]{c.Name.Desc()}}, func(row *inv.Category) error {
 		ids = append(ids, row.ID)
 		for _, prod := range row.Products {
 			if prod.Category != row {
@@ -57,11 +57,11 @@ func TestSQLiteBatchScope(t *testing.T) {
 	ids = nil
 	err = c.Products.For(&inv.Category{ID: 2}).FindInBatches(ctx, db, record.BatchOptions[inv.Product]{Size: 1}, func(page []inv.Product) error {
 		ids = append(ids, page[0].ID)
-		_, execErr := db.ExecContext(ctx, "delete from placements where product_id=?", page[0].ID)
+		_, execErr := db.Exec(ctx, "delete from placements where product_id=?", page[0].ID)
 		if execErr != nil {
 			return execErr
 		}
-		_, execErr = db.ExecContext(ctx, "delete from products where id=?", page[0].ID)
+		_, execErr = db.Exec(ctx, "delete from products where id=?", page[0].ID)
 		return execErr
 	})
 	if err != nil || !slices.Equal(ids, []int64{1, 2}) {
@@ -103,7 +103,7 @@ func TestWarehouseBatchDelete(t *testing.T) {
 	t.Parallel()
 	for _, ranges := range []bool{false, true} {
 		ctx, db := catalog(t)
-		_, err := db.ExecContext(ctx, "DELETE FROM placements; INSERT INTO warehouses VALUES ('us','A'), ('mx','Z')")
+		_, err := db.Exec(ctx, "DELETE FROM placements; INSERT INTO warehouses VALUES ('us','A'), ('mx','Z')")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +143,7 @@ func TestBatchUpdate(t *testing.T) {
 	}
 	var pages []record.Relation[inv.Product]
 	stop := errors.New("stop")
-	err := record.RelationOf(p).Preload(p.Category).InBatches(ctx, db, opts, func(page record.Relation[inv.Product]) error {
+	err := p.Preload(p.Category).InBatches(ctx, db, opts, func(page record.Relation[inv.Product]) error {
 		pages = append(pages, page)
 		if len(pages) == 2 {
 			return stop
@@ -171,7 +171,7 @@ func TestBatchParameterBudget(t *testing.T) {
 	// This exercises SQLite's actual bind limit under race and coverage
 	// instrumentation. Use the suite timeout for the large delete.
 	ctx := t.Context()
-	_, err := db.ExecContext(ctx, `WITH RECURSIVE seq(n) AS (
+	_, err := db.Exec(ctx, `WITH RECURSIVE seq(n) AS (
  SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<16385
  ) INSERT INTO warehouses SELECT 'GB',printf('%05d',n) FROM seq`)
 	if err != nil {

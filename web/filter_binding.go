@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-
-	"github.com/mbriggs/grail/internal/view"
 )
 
 // Filters lists controller callbacks in declaration order. Declare
@@ -48,7 +46,7 @@ func (set Filters[P]) bind(path []int) []Filter[any] {
 // Use the same single value-embedded lineage as layout lookup. Collect
 // declarations at startup without binding any method to a shared instance.
 func controllerFilters[C any](actions []string) (map[string][]Filter[any], error) {
-	chain, err := view.ControllerChain(reflect.TypeFor[C](), reflect.TypeFor[Controller]())
+	chain, err := controllerChain(reflect.TypeFor[C]())
 	if err != nil {
 		return nil, err
 	}

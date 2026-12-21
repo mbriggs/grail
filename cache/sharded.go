@@ -19,16 +19,13 @@ type Sharded struct {
 type distribution struct {
 	prefix string
 	names  []string
-	stores []backendStore
+	stores []Store
 	slots  maglev
 }
 
 // NewSharded copies the configuration. Each database needs its own cache
 // migrations. Apply revisions to the resulting view.
-func NewSharded[S interface {
-	backendStore
-	shard() (string, version, bool)
-}](stores map[string]S) (Sharded, error) {
+func NewSharded(stores map[string]Store) (Sharded, error) {
 	if len(stores) == 0 || len(stores) > tableSize {
 		return Sharded{}, fmt.Errorf("cache: expected 1 to %d shards", tableSize)
 	}
@@ -39,17 +36,16 @@ func NewSharded[S interface {
 			return Sharded{}, errors.New("cache: empty shard name")
 		}
 		store := stores[name]
-		ns, revision, missing := store.shard()
-		if missing {
+		if isNil(store.DB) {
 			return Sharded{}, fmt.Errorf("cache: missing database for shard %q", name)
 		}
-		if revision.present {
+		if store.version.present {
 			return Sharded{}, fmt.Errorf("cache: shard %q already has a version", name)
 		}
-		if i > 0 && ns != namespace {
+		if i > 0 && store.Namespace != namespace {
 			return Sharded{}, fmt.Errorf("cache: inconsistent namespace for shard %q", name)
 		}
-		namespace = ns
+		namespace = store.Namespace
 		d.stores = append(d.stores, store)
 	}
 	if namespace != "" {
@@ -73,10 +69,10 @@ func (s Sharded) ShardFor(key string) string { return s.shards.names[s.index(key
 
 func (s Sharded) index(key string) int { return s.shards.slots.index(s.shards.prefix, key) }
 
-func (s Sharded) backend(i int) backendStore {
+func (s Sharded) backend(i int) Store {
 	p := s.shards.stores[i]
 	if s.version.present {
-		return p.atVersion(s.version.value)
+		return p.WithVersion(s.version.value)
 	}
 	return p
 }
@@ -116,8 +112,12 @@ func (s Sharded) Set(ctx context.Context, key string, data []byte, ttl time.Dura
 }
 
 func (s Sharded) SetIfAbsent(ctx context.Context, key string, data []byte, ttl time.Duration) (bool, error) {
+	return s.insert(ctx, key, data, insertion{ttl: ttl})
+}
+
+func (s Sharded) insert(ctx context.Context, key string, data []byte, opts insertion) (bool, error) {
 	i := s.index(key)
-	ok, err := s.backend(i).SetIfAbsent(ctx, key, data, ttl)
+	ok, err := s.backend(i).insert(ctx, key, data, opts)
 	return ok, s.wrap(i, err)
 }
 
@@ -203,5 +203,3 @@ func (s Sharded) publish(ctx context.Context, key, token string, data []byte, wr
 	published, err := s.backend(i).publish(ctx, key, token, data, write)
 	return published, s.wrap(i, err)
 }
-
-func (p SQLite) shard() (string, version, bool) { return p.Namespace, p.version, p.DB == nil }

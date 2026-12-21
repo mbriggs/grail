@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -42,7 +42,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 			return fmt.Errorf("upload: %w", cause)
 		}
 		// Rebuild the consumer each time so counters must survive on disk.
-		poll, err := Select(other, nil, Runner[string]{Queue: q, Rules: rules}.Handle(handle), Runner[string]{Queue: slow, Rules: rules}.Handle(handle))
+		poll, err := Select(sqlite.Wrap(other), nil, Runner[string]{Queue: q, Rules: rules}.Handle(handle), Runner[string]{Queue: slow, Rules: rules}.Handle(handle))
 		mustOK(t, err)
 		worked, err := poll(ctx)
 		if !worked || !errors.Is(err, cause) {
@@ -51,7 +51,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 		db, other = other, db
 	}
 	run(timeout)
-	checkCounts(t, db, q, jobadmin.Stats{})
+	checkCounts(t, db, q, job.Stats{})
 	for range 7 {
 		run(quota)
 	}
@@ -63,12 +63,12 @@ func TestNamedRetryBudgets(t *testing.T) {
 	if len(events) != 3 || !events[0].Handled || !events[1].Handled || events[2].Handled || events[2].Fields["queue"] != "slow" {
 		t.Fatal(events)
 	}
-	failures, err := slow.Failures(ctx, db, 0, 10)
+	failures, err := slow.Failures(ctx, sqlite.Wrap(db), 0, 10)
 	mustOK(t, err)
 	if len(failures) != 1 || failures[0].Attempts != 10 || failures[0].JobID != id || failures[0].Priority != -2 {
 		t.Fatal(failures)
 	}
-	ok, err := slow.Retry(ctx, db, failures[0].FailureID)
+	ok, err := slow.Retry(ctx, sqlite.Wrap(db), failures[0].FailureID)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -91,17 +91,17 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	failure := errors.New("offline")
 	var callbacks []string
 	rule := Rule[int]{Name: "printer", Attempts: 1, Match: func(e error) bool { return errors.Is(e, failure) },
-		Handle: func(ctx context.Context, tx *sqlite.Tx, v *int, s job.Stop) error {
+		Handle: func(ctx context.Context, tx record.Tx, v *int, s job.Stop) error {
 			if v == nil || int64(*v) != s.JobID || !s.Discarded || s.Rule != "printer" || s.Attempts != 1 || !errors.Is(s.Cause, failure) {
 				t.Fatal(v, s)
 			}
 			callbacks = append(callbacks, "handle")
-			_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handle')")
+			_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES ('handle')")
 			return execErr
 		}}
-	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx *sqlite.Tx, s job.Stop) error {
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx record.Tx, s job.Stop) error {
 		callbacks = append(callbacks, "stop")
-		_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('stop')")
+		_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES ('stop')")
 		if execErr != nil {
 			return execErr
 		}
@@ -110,8 +110,8 @@ func TestStopRollbackAndFencing(t *testing.T) {
 		}
 		return nil
 	}}
-	poll := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
-		_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handler')")
+	poll := r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
+		_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES ('handler')")
 		if execErr != nil {
 			return execErr
 		}
@@ -120,11 +120,11 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
-	checkCounts(t, other, q, jobadmin.Stats{Ready: 1, Blocked: 1})
+	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
 	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, failure) || !strings.Contains(pollErr.Error(), "stop failed") {
 		t.Fatal(worked, pollErr)
 	}
-	checkCounts(t, other, q, jobadmin.Stats{Ready: 1, Failed: 1})
+	checkCounts(t, other, q, job.Stats{Ready: 1, Failed: 1})
 	var steps string
 	mustOK(t, other.QueryRowContext(ctx, "SELECT group_concat(step,',' ORDER BY rowid) FROM effects").Scan(&steps))
 	if steps != "handle,stop" {
@@ -155,7 +155,7 @@ func TestRuleBoundaries(t *testing.T) {
 	}
 	mustOK(t, Queue[string](q).Submit(ctx, sqlite.Wrap(db), "invalid"))
 	var stopped bool
-	rule := Rule[int]{Discard: true, Match: func(e error) bool { return errors.Is(e, job.ErrInvalidPayload) }, Handle: func(_ context.Context, _ *sqlite.Tx, v *int, s job.Stop) error {
+	rule := Rule[int]{Discard: true, Match: func(e error) bool { return errors.Is(e, job.ErrInvalidPayload) }, Handle: func(_ context.Context, _ record.Tx, v *int, s job.Stop) error {
 		stopped = true
 		if v != nil || !s.Discarded {
 			t.Fatal(v, s)
@@ -177,5 +177,5 @@ func TestRuleBoundaries(t *testing.T) {
 	if ok, err := r.Handle(reject).mustPoll(t, db)(ctx); !ok || err == nil || !strings.Contains(err.Error(), "expired") {
 		t.Fatal(ok, err)
 	}
-	checkCounts(t, db, q, jobadmin.Stats{Failed: 1})
+	checkCounts(t, db, q, job.Stats{Failed: 1})
 }

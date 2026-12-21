@@ -25,12 +25,12 @@ import (
 func TestSQLiteExecCheck(t *testing.T) {
 	d := Dispatcher{}.Process("dispatch")
 	s := job.ExecSupervisor{}
-	mustOK(t, s.CheckSQLite(d))
-	if s.Check(d) == nil {
-		t.Fatal("PostgreSQL accepted SQLite dispatcher")
+	mustOK(t, s.Check(d))
+	if s.Check(d, job.Scheduler{}.Process("pg")) == nil {
+		t.Fatal("accepted mixed group")
 	}
 	for _, invalid := range []job.ExecSupervisor{{BootTimeout: -time.Second}, {ShutdownTimeout: -time.Second}} {
-		if invalid.CheckSQLite(d) == nil {
+		if invalid.Check(d) == nil {
 			t.Fatal("SQLite ignored invalid child deadlines")
 		}
 	}
@@ -56,7 +56,7 @@ func TestSQLiteExecHelper(t *testing.T) {
 	}
 	db := execDB(t, path)
 	stopped := make(chan struct{})
-	poll := execLabels.Handle(func(ctx context.Context, id int64, value int) error {
+	handler := execLabels.Handle(func(ctx context.Context, id int64, value int) error {
 		var n int
 		err := db.QueryRowContext(ctx, "INSERT INTO deliveries(job,pid,value) VALUES(?,?,?) RETURNING id", id, os.Getpid(), value).Scan(&n)
 		if err != nil {
@@ -71,17 +71,17 @@ func TestSQLiteExecHelper(t *testing.T) {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}).mustPoll(t, db)
-	w := job.Worker{Queues: []job.Poll{poll}, Interval: 20 * time.Millisecond}
+	})
 	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
-		if e.Kind == job.ProcessRegistered && e.ProcessName == "labels" {
+		if e.Kind == job.ProcessRegistered && e.ProcessName == "worker" {
 			context.AfterFunc(ctx, func() { close(stopped) })
 		}
 	})
-	s := job.ExecSupervisor{Supervisor: job.Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 10 * time.Second, RestartDelay: 20 * time.Millisecond}, BootTimeout: 15 * time.Second, ShutdownTimeout: 10 * time.Second}
+	s := job.Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 10 * time.Second, RestartDelay: 20 * time.Millisecond}
 	clock := Scheduler{Interval: time.Hour, Static: []Task{scheduleTask(t, "daily", "@daily", 1, job.Options{})}}
 	d := Dispatcher{BatchSize: 3, Interval: time.Hour}
-	mustOK(t, s.RunSQLite(ctx, db, w.Process("labels"), clock.Process("clock"), d.Process("dispatch")))
+	runtime := Runtime{Handlers: []Handler{handler}, Worker: job.Worker{Interval: 20 * time.Millisecond}, Supervisor: s, Scheduler: clock, Dispatcher: d}
+	mustOK(t, runtime.RunProcesses(ctx, sqlite.Wrap(db)))
 }
 
 func TestSQLiteExecSupervisor(t *testing.T) {
@@ -143,22 +143,22 @@ func runSQLiteExec(t *testing.T, mode string) {
 		seen[r.PID] = true
 		services[r.Name] = r
 	}
-	if services["labels"].Kind != "worker" || services["clock"].Kind != "scheduler" || services["dispatch"].Dispatcher == nil || services["dispatch"].Dispatcher.BatchSize != 3 {
+	if services["worker"].Kind != "worker" || services["scheduler"].Kind != "scheduler" || services["dispatcher"].Dispatcher == nil || services["dispatcher"].Dispatcher.BatchSize != 3 {
 		t.Fatal(rows)
 	}
-	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
+	tasks, err := jobadmin.RecurringTasks(ctx, sqlite.Wrap(db))
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "daily" {
 		t.Fatal(tasks, err)
 	}
 	mustOK(t, execLabels.Submit(ctx, sqlite.Wrap(db), 7))
-	worker := services["labels"]
+	worker := services["worker"]
 	if mode == "crash" {
 		rows = waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool {
 			if len(rows) != 3 {
 				return false
 			}
 			for _, r := range rows {
-				if r.Name == "labels" && r.ID != worker.ID {
+				if r.Name == "worker" && r.ID != worker.ID {
 					return true
 				}
 			}
@@ -168,7 +168,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 			if r.Supervisor != worker.Supervisor {
 				t.Fatal(rows)
 			}
-			if r.Name == "labels" {
+			if r.Name == "worker" {
 				if r.PID == worker.PID {
 					t.Fatal(rows)
 				}
@@ -177,7 +177,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 				t.Fatal("sibling replaced", rows)
 			}
 		}
-		checkCounts(t, db, execLabels, jobadmin.Stats{Claimed: 1})
+		checkCounts(t, db, execLabels, job.Stats{Claimed: 1})
 		expire(t, db)
 	}
 	waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool {
@@ -195,7 +195,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 		mustOK(t, cmd.Wait())
 	}
 	waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 0 })
-	checkCounts(t, db, execLabels, jobadmin.Stats{})
+	checkCounts(t, db, execLabels, job.Stats{})
 	var count, jobs, pids, last, value int
 	mustOK(t, db.QueryRowContext(ctx, `SELECT count(*), count(distinct job), count(distinct pid),
  (SELECT pid FROM deliveries ORDER BY id DESC LIMIT 1), min(value) FROM deliveries`).Scan(&count, &jobs, &pids, &last, &value))
@@ -222,21 +222,21 @@ func TestSQLiteExecStartup(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	mustOK(t, err)
 	defer testcases.Close(t, db)
-	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "file-backed") {
-		t.Fatal(runSQLiteErr)
+	if runErr := s.Run(ctx, sqlite.Wrap(db), p); runErr == nil || !strings.Contains(runErr.Error(), "file-backed") {
+		t.Fatal(runErr)
 	}
 
 	file, reader := openQueue(t)
 	old := Scheduler{Static: []Task{scheduleTask(t, "old", "@daily", 1, job.Options{})}}
-	mustOK(t, old.Sync(ctx, file))
+	mustOK(t, old.Sync(ctx, sqlite.Wrap(file)))
 	_, err = file.ExecContext(ctx, `CREATE TRIGGER refuse_sync BEFORE INSERT ON grail_jobs_recurring_tasks
  BEGIN SELECT raise(ABORT,'blocked sync'); END`)
 	mustOK(t, err)
 	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, job.Options{})}}
-	if runSQLiteErr := s.RunSQLite(ctx, file, p, next.Process("clock")); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "blocked sync") {
-		t.Fatal(runSQLiteErr)
+	if runErr := s.Run(ctx, sqlite.Wrap(file), p, next.Process("clock")); runErr == nil || !strings.Contains(runErr.Error(), "blocked sync") {
+		t.Fatal(runErr)
 	}
-	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, reader)
+	tasks, err := jobadmin.RecurringTasks(ctx, sqlite.Wrap(reader))
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "old" {
 		t.Fatal(tasks, err)
 	}

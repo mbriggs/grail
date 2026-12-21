@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func TestDatabaseURLParseErrorsHideCredentials(t *testing.T) {
@@ -12,7 +13,9 @@ func TestDatabaseURLParseErrorsHideCredentials(t *testing.T) {
 	c := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": raw}}
 	checks := []func() error{
 		func() error { return c.databaseCommand(t.Context(), []string{"db:migrate:status"}, "", "db/migrate") },
-		func() error { return c.database(context.Background(), migrate.Runner{URL: raw}, "db:create") },
+		func() error {
+			return c.database(context.Background(), migrate.Runner{Connect: migratepg.Connect, URL: raw}, "db:create")
+		},
 		func() error { _, err := inspect(context.Background(), raw, "public"); return err },
 		func() error { return c.records(context.Background(), raw, false) },
 	}

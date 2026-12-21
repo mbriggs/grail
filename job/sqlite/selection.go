@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -29,7 +30,7 @@ func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 // transaction. Cancellation while acquiring the writer releases the unused
 // attempt after a clean rollback if the lease is still owned and release
 // succeeds. Use Handle for network calls.
-func (q Queue[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
+func (q Queue[T]) HandleTx(fn func(context.Context, record.Tx, int64, T) error) Handler {
 	return Runner[T]{Queue: q}.HandleTx(fn)
 }
 
@@ -37,7 +38,7 @@ func (q Queue[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error)
 // several handlers should compete for a single priority-ordered claim.
 // Without schedules or reservations to dispatch, empty and paused queues
 // need only a read. Work committed after that read waits for the next poll.
-func (h Handler) Poll(db *sql.DB) (job.Poll, error) {
+func (h Handler) Poll(db record.DB) (job.Poll, error) {
 	return Select(db, nil, h)
 }
 
@@ -46,11 +47,11 @@ func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	if fn == nil {
 		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
 	}
-	return r.bind(false, func(ctx context.Context, _ *sqlite.Tx, id int64, value T) error { return fn(ctx, id, value) })
+	return r.bind(false, func(ctx context.Context, _ record.Tx, id int64, value T) error { return fn(ctx, id, value) })
 }
 
 // HandleTx registers a transactional handler with the configured retry policy.
-func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
+func (r Runner[T]) HandleTx(fn func(context.Context, record.Tx, int64, T) error) Handler {
 	if fn == nil {
 		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
 	}
@@ -76,9 +77,10 @@ func (h Handler) poll(db *sql.DB) job.Poll {
 // Select builds a worker poller. An empty list or "*" selects global
 // priority across registered queues. Otherwise queue order wins, with
 // trailing stars expanded in lexical order. Each pattern must match.
-func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error) {
-	if db == nil {
-		return nil, errors.New("sqlitejob: missing worker database")
+func Select(handle record.DB, patterns []string, handlers ...Handler) (job.Poll, error) {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return nil, poolErr
 	}
 	names := make([]string, 0, len(handlers))
 	byName := make(map[string]Handler, len(handlers))

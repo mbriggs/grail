@@ -40,7 +40,7 @@ func (c *PushSubscriptionsController) Index(ctx context.Context) (devicePage, er
 	if err != nil {
 		return devicePage{}, err
 	}
-	devices, err := accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.Records())
+	devices, err := accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
 	return devicePage{Back: back, Devices: devices}, err
 }
 
@@ -66,7 +66,7 @@ func (c *PushSubscriptionsController) Create(ctx context.Context) (web.Response,
 }
 
 func (c *PushSubscriptionsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	_, err := accounts.Device(c.UserID, id).DeleteAll(ctx, c.Records())
+	_, err := accounts.Device(c.UserID, id).DeleteAll(ctx, c.DB)
 	return c.Redirect(c.PushPath()), err
 }
 

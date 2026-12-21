@@ -282,7 +282,6 @@ func checkShopBinaries(t *testing.T, backend string, run func(...string) string)
 	args := []string{"go", "build", "-o", bin}
 	driver, excluded := "github.com/jackc/pgx/", "modernc.org/sqlite"
 	if backend == "sqlite" {
-		args = append(args, "-tags=grail_sqlite")
 		driver, excluded = excluded, driver
 	}
 	run(append(args, ".", "./cmd/...")...)

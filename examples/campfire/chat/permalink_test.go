@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -26,7 +27,7 @@ func permalinkWindow(t *testing.T) [][]int64 {
 	}
 	h := History{Viewer: 1, Room: 1, Around: []int64{43}}
 	reader, count := testdb.SQLiteQueries(t, db)
-	posts, err := h.Page(t.Context(), reader)
+	posts, err := h.Page(t.Context(), sqlite.Wrap(reader))
 	if calls := count(); err != nil || len(posts) != 81 || calls != 4+snapshotPragmas {
 		t.Fatalf("got %d posts in %d calls including BEGIN and COMMIT: %v", len(posts), calls, err)
 	}
@@ -66,7 +67,7 @@ func TestTiedPermalink(t *testing.T) {
 	}
 	reader, count := testdb.SQLiteQueries(t, db)
 	h := History{Viewer: 1, Room: 1, Around: []int64{2001}}
-	posts, err := h.Page(t.Context(), reader)
+	posts, err := h.Page(t.Context(), sqlite.Wrap(reader))
 	if calls := count(); err != nil || len(posts) != 81 || calls != 4+snapshotPragmas {
 		t.Fatalf("got %d posts in %d calls including BEGIN and COMMIT: %v", len(posts), calls, err)
 	}

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job_test
 
 import (
@@ -9,7 +7,6 @@ import (
 
 	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -29,10 +26,10 @@ func postgresCapacity(t *testing.T) capacityStore {
 			if err != nil || len(failures) == 0 {
 				return false, err
 			}
-			n, err := queue.Retry(ctx, db, failures[0].ID)
+			n, err := queue.Retry(ctx, pg.Wrap(db), failures[0].ID)
 			return n == 1, err
 		},
-		stats: func(ctx context.Context) (jobadmin.Stats, error) { return queue.Stats(ctx, pg.Wrap(db)) },
+		stats: func(ctx context.Context) (job.Stats, error) { return queue.Stats(ctx, pg.Wrap(db)) },
 		reset: func(ctx context.Context) error {
 			if _, err := db.Exec(ctx, "DELETE FROM grail_jobs.pending"); err != nil {
 				return err

@@ -10,7 +10,12 @@ import (
 )
 
 func TestHealth(t *testing.T){
- handler,err:=web.ServerHandler(nil,"192.0.2.0/24")
+ t.Setenv("GRAIL_ENV","production")
+ t.Setenv("GRAIL_DEBUG_ERRORS","")
+ t.Setenv("GRAIL_RELOAD_VIEWS","")
+ t.Setenv("GRAIL_ALLOWED_HOSTS","shop.example")
+ t.Setenv("GRAIL_TRUSTED_PROXIES","192.0.2.0/24")
+ handler,err:=web.Routes(nil)
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"http://shop.example")
  for path,want:=range map[string]int{"/up":http.StatusOK,"/up.json":http.StatusOK,"/":http.StatusBadRequest}{

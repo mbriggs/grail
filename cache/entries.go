@@ -2,8 +2,9 @@ package cache
 
 import (
 	"crypto/sha256"
-	"errors"
 	"time"
+
+	"github.com/mbriggs/grail/cache/internal/counter"
 )
 
 // Short keys and digested keys have disjoint representations. The bound
@@ -17,8 +18,5 @@ func entryKey(key string) []byte {
 }
 
 func validateTTL(ttl time.Duration) error {
-	if ttl < 0 || (ttl > 0 && ttl < time.Microsecond) {
-		return errors.New("cache: expiry must be zero or at least a microsecond")
-	}
-	return nil
+	return counter.ValidateTTL(ttl)
 }

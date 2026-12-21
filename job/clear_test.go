@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -32,7 +30,7 @@ func TestClearReadyBatchEvents(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	n, err := q.clearReady(ctx, tx)
+	n, err := q.clearReady(ctx, pg.WrapTx(tx))
 	check(t, err)
 	if n != 6 {
 		t.Fatal(n)
@@ -61,7 +59,7 @@ func TestClearReadyBatchEvents(t *testing.T) {
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT no_finish CHECK (queue<>'finish')")
 	check(t, err)
 	*events = nil
-	n, err = q.clearReady(ctx, db)
+	n, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	checkKinds(t, *events, BatchProgress, BatchProgressError, ClearReady)
 	if e := (*events)[1]; n != 6 || e.BatchID != second || e.CallbackError != "23514" || e.Affected != 3 || e.InTransaction || e.Err != nil {
@@ -96,7 +94,7 @@ func TestClearReadyCommitFailure(t *testing.T) {
 		t.Fatal(e)
 	}
 	*events = nil
-	n, err = q.clearReady(ctx, db)
+	n, err = q.clearReady(ctx, pg.Wrap(db))
 	if err == nil || n != 0 {
 		t.Fatal(n, err)
 	}
@@ -104,7 +102,7 @@ func TestClearReadyCommitFailure(t *testing.T) {
 	_, err = db.Exec(ctx, "DROP TRIGGER refuse_delete ON grail_jobs.pending; ALTER VIEW grail_jobs.batch_status RENAME TO unavailable")
 	check(t, err)
 	*events = nil
-	n, err = q.clearReady(ctx, db)
+	n, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	checkKinds(t, *events, BatchProgressError, ClearReady)
 	if e := (*events)[0]; n != 2 || e.Err == nil || e.BatchID != id || e.Affected != 2 {
@@ -129,7 +127,7 @@ func TestFailureAdministrationPreservesBatch(t *testing.T) {
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "stop", Attempts: 1, Match: func(error) bool { return true }}}}
 	cause := errors.New("failed")
 	for range 2 {
-		_, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
+		_, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(context.Context, record.Tx, int64, int) error { return cause }))
 		if !errors.Is(workOneTxErr, cause) {
 			t.Fatal(workOneTxErr)
 		}
@@ -140,11 +138,11 @@ func TestFailureAdministrationPreservesBatch(t *testing.T) {
 		t.Fatal(failures)
 	}
 	*events = nil
-	_, err = q.Retry(ctx, db, failures[0].ID)
+	_, err = q.Retry(ctx, pg.Wrap(db), failures[0].ID)
 	check(t, err)
-	_, err = q.Discard(ctx, db, failures[1].ID)
+	_, err = q.Discard(ctx, pg.Wrap(db), failures[1].ID)
 	check(t, err)
-	_, err = q.clearReady(ctx, db)
+	_, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	checkKinds(t, *events, RetryFailures, DiscardFailures, ClearReady)
 	for _, e := range *events {
@@ -169,7 +167,7 @@ func TestClearReadyObserver(t *testing.T) {
 		var n int64
 		var err error
 		if i == 0 {
-			n, err = q.clearReady(ctx, db)
+			n, err = q.clearReady(ctx, pg.Wrap(db))
 		} else {
 			n, err = q.ClearReadyInBatches(ctx, pg.Wrap(db), 1)
 		}
@@ -253,7 +251,7 @@ func TestClearFailurePreservesTransactionSemantics(t *testing.T) {
 		tx, err := db.Begin(call)
 		check(t, err)
 		defer testdb.Rollback(t, tx)
-		if _, err := q.clearReady(call, tx); err == nil {
+		if _, err := q.clearReady(call, pg.WrapTx(tx)); err == nil {
 			t.Fatal("expected delete error")
 		}
 		if err := tx.Commit(call); !errors.Is(err, pgx.ErrTxCommitRollback) {
@@ -268,7 +266,7 @@ func TestClearFailurePreservesTransactionSemantics(t *testing.T) {
 
 // clearReady deletes only unclaimed jobs already due at statement start.
 // Blocked, scheduled, leased (including expired leases) and failed jobs survive.
-func (q Queue[T]) clearReady(ctx context.Context, db pg.Execer) (affected int64, err error) {
+func (q Queue[T]) clearReady(ctx context.Context, db record.DB) (affected int64, err error) {
 	defer observeChange(ctx, db, string(q), ClearReady, 0)(&affected, &err)
 	// Match only the row version visible at statement start so a new
 	// admission of the same job during a lock wait survives.
@@ -277,11 +275,11 @@ func (q Queue[T]) clearReady(ctx context.Context, db pg.Execer) (affected int64,
  SELECT id,ctid` + readyRows + ` AND available_at<=statement_timestamp()
  ORDER BY admission_id,id FOR UPDATE
  ) s WHERE p.id=s.id AND p.ctid=s.ctid`
-	observed := clearObserver(ctx, db)
+	observed := observer(ctx)
 	if observed != nil {
-		result, clearErr := q.observedClear(ctx, observed, remove, string(q))
+		result, clearErr := q.observedClear(ctx, db, remove, string(q))
 		return result.count, clearErr
 	}
 	tag, err := db.Exec(ctx, remove, string(q))
-	return tag.RowsAffected(), err
+	return tag, err
 }

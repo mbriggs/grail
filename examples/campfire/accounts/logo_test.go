@@ -11,6 +11,7 @@ import (
 
 func TestSmallLogoVersion(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	// The 512px resize averages adjacent pairs. Moving the bright pixel
 	// within one pair changes only the independently sampled 192px icon.
@@ -22,10 +23,10 @@ func TestSmallLogoVersion(t *testing.T) {
 		if err := png.Encode(&data, img); err != nil {
 			t.Fatal(err)
 		}
-		if err := SetLogo(ctx, db, 1, data.Bytes()); err != nil {
+		if err := SetLogo(ctx, records, 1, data.Bytes()); err != nil {
 			t.Fatal(err)
 		}
-		logo, err := Logos.Find(ctx, sqlite.Wrap(db), 1)
+		logo, err := Logos.Find(ctx, records, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

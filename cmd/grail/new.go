@@ -188,6 +188,7 @@ func writeSkeleton(stage *os.Root, r resource) error {
 		"internal/boot/database.go":    "database",
 		"internal/testapp/database.go": "test_database",
 		"web/routes.go":                "routes",
+		"web/resources.go":             "resources",
 		"web/routes_test.go":           "routes_test",
 	}
 	for file, name := range files {

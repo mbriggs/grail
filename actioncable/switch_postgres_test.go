@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package actioncable_test
 
 import (
@@ -11,5 +9,5 @@ import (
 )
 
 func postgresSwitch(t *testing.T, root string) {
-	switchTrace(t, root, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
+	switchTrace(t, root, cable.Log{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }

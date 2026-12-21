@@ -10,8 +10,10 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -33,6 +35,7 @@ type roomModel struct {
 // committed history through the application, the job queue and the cable log.
 func TestRoomSchedule(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	seeds, err := sim.Seeds()
 	if err != nil {
@@ -50,12 +53,12 @@ func TestRoomSchedule(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES (1,2);`); resetErr != nil {
 			return "reset", resetErr
 		}
-		log := cable.SQLite{DB: sqlite.Wrap(db)}
+		log := cable.Log{DB: records}
 		head, headErr := log.Head(ctx, command.Topic)
 		if headErr != nil {
 			return "head", headErr
 		}
-		member, readErr := Memberships.Find(ctx, sqlite.Wrap(db), 1, 2)
+		member, readErr := Memberships.Find(ctx, records, 1, 2)
 		if readErr != nil {
 			return "initial membership", readErr
 		}
@@ -92,9 +95,10 @@ func TestRoomSchedule(t *testing.T) {
 }
 
 func (m *roomModel) apply(ctx context.Context, db *sql.DB, step int, op roomOperation) (string, error) {
+	store := events.Store{DB: sqlite.Wrap(db)}
 	if op.command == "ban" || op.command == "unban" {
 		ban := op.command == "ban"
-		err := accounts.SetBan(ctx, db, op.actor, 2, ban)
+		err := accounts.SetBan(ctx, store, op.actor, 2, ban)
 		if op.actor == 2 {
 			return "", roomResult(err, accounts.ErrForbidden)
 		}
@@ -127,14 +131,14 @@ func (m *roomModel) apply(ctx context.Context, db *sql.DB, step int, op roomOper
 	}
 	var err error
 	if op.command == "abort" {
-		err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-			if _, saveErr := change.Save(ctx, tx, op.actor, 1); saveErr != nil {
+		err = store.DB.Transaction(ctx, func(tx record.Tx) error {
+			if _, saveErr := change.Save(ctx, events.Store{DB: tx}, op.actor, 1); saveErr != nil {
 				return saveErr
 			}
 			return abort
 		})
 	} else {
-		_, err = change.Save(ctx, db, op.actor, 1)
+		_, err = change.Save(ctx, store, op.actor, 1)
 	}
 	if want != nil {
 		return "", roomResult(err, want)
@@ -159,6 +163,7 @@ func roomResult(got, want error) error {
 }
 
 func (m *roomModel) check(ctx context.Context, db *sql.DB, topic, payload string) (string, error) {
+	records := sqlite.Wrap(db)
 	var name, access string
 	var removals int
 	var banned bool
@@ -181,14 +186,14 @@ func (m *roomModel) check(ctx context.Context, db *sql.DB, topic, payload string
 		m.access = access
 		m.seen[access] = true
 	}
-	visible, err := Member(ctx, sqlite.Wrap(db), 2, 1)
+	visible, err := Member(ctx, records, 2, 1)
 	if err != nil {
 		return "membership", err
 	}
 	if visible != (m.granted && !m.banned) {
 		return "visibility", fmt.Errorf("visible %t while granted %t and banned %t", visible, m.granted, m.banned)
 	}
-	messages, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, topic, m.position, 2)
+	messages, err := (cable.Log{DB: records}).Read(ctx, topic, m.position, 2)
 	if err != nil {
 		return "read cable", err
 	}

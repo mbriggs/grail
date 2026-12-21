@@ -61,7 +61,7 @@ func (c *UsersController) Index(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if format == web.HTML {
-		return web.RenderView(c, mentionPrompt, page.Users, 200), nil
+		return web.Render(c, mentionPrompt, page.Users, 200), nil
 	}
 	c.Header().Set("X-Total-Count", strconv.FormatInt(page.Total, 10))
 	if page.More {

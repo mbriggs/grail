@@ -3,13 +3,13 @@ package web
 import (
  "embed"
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
+ "github.com/mbriggs/grail/record"
  "<%.Module%>/web/controllers"
 )
 
 //go:embed all:views
 var files embed.FS
 
-func application(db <%template "authDB" .%>) controllers.ApplicationController {
+func application(db record.DB) controllers.ApplicationController {
  return controllers.ApplicationController{DB:db, Files:files}
 }

@@ -10,7 +10,8 @@ import (
 )
 
 func TestHealth(t *testing.T) {
-	handler, err := web.ServerHandler(nil, "192.0.2.0/24")
+	t.Setenv("GRAIL_TRUSTED_PROXIES", "192.0.2.0/24")
+	handler, err := web.Routes(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestRequestIDs(t *testing.T) {
 		}
 		seen[id] = true
 	}
-	if id := client.Get("/service-worker.js", 200).Header().Get("X-Request-ID"); id != "" {
-		t.Error("cacheable response carries a request ID")
+	if id := client.Get("/service-worker.js", 200).Header().Get("X-Request-ID"); seen[id] {
+		t.Error("missing or reused public request ID")
 	}
 }

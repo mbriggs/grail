@@ -12,11 +12,9 @@ The checkout uses `go.work` for four independent example modules. Run
 `go test github.com/mbriggs/grail/...` to include them or
 `go test ./...` for the framework alone.
 
-For SQLite-only deployments use `go build -tags=grail_sqlite -o bin/ . ./cmd/...`
-in the generated app. The tag excludes PostgreSQL adapters from the
-server and workers. Keep the default build for the CLI, tests and apps
-that use both engines. Go still resolves module requirements for all
-build tags. SQLite records alone are independent of pgx in either build.
+Build the server and workers with `go build -o bin/ . ./cmd/...` in the
+generated app. The choice of database adapter at startup determines which
+driver ships in these binaries.
 
 **Windows is unsupported.**
 

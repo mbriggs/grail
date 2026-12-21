@@ -8,12 +8,13 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestUnfurlLink(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

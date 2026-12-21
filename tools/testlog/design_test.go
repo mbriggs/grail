@@ -1,6 +1,10 @@
 package testlog
 
 import (
+	"go/ast"
+	"go/doc"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path"
@@ -124,4 +128,53 @@ func headingIDs(t *testing.T, docs fs.FS, file string) map[string]bool {
 		ids[id] = true
 	}
 	return ids
+}
+
+// Type aliases can compile fluent queries while hiding their entire method
+// set from go doc and pkg.go.dev. Check the documentation a reader sees.
+func TestArelBuilderDocumentation(t *testing.T) {
+	checkDocMethods(t, "arel", "Select.Where Select.Order Select.Limit Select.Join Select.GroupBy Select.Build Column.Eq Column.Set Expr.As Expr.Add Join.Left Join.And Predicate.Or Mutation.Returning Argument.Equal")
+}
+
+func TestRecordDocumentation(t *testing.T) {
+	checkDocMethods(t, "record", "Collection.Preload Collection.Excluding Collection.FindMany Collection.GroupBy Table.Find Table.InsertAll Association.WithInverse StoreFor.ForOwner")
+}
+
+func checkDocMethods(t *testing.T, name, methods string) {
+	t.Helper()
+	pkg := standard.list(t)[name]
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, name := range pkg.GoFiles {
+		file, err := parser.ParseFile(fset, filepath.Join(pkg.Dir, name), nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	docs, err := doc.NewFromFiles(fset, files, pkg.ImportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := make(map[string]bool)
+	for _, typ := range docs.Types {
+		// go/doc keeps interface methods in the declaration itself.
+		for _, spec := range typ.Decl.Specs {
+			if body, ok := spec.(*ast.TypeSpec).Type.(*ast.InterfaceType); ok {
+				for _, field := range body.Methods.List {
+					for _, id := range field.Names {
+						visible[typ.Name+"."+id.Name] = true
+					}
+				}
+			}
+		}
+		for _, method := range typ.Methods {
+			visible[typ.Name+"."+method.Name] = true
+		}
+	}
+	for _, method := range strings.Fields(methods) {
+		if !visible[method] {
+			t.Errorf("missing documented method %s.%s", name, method)
+		}
+	}
 }

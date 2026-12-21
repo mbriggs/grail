@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -53,9 +53,9 @@ func ImportProgress(ctx context.Context, db record.DB, id int64) (ImportRun, err
 
 // The check and enqueue share the same writer transaction. Two tabs
 // submitting concurrently both land on the same progress page.
-func queueImport(ctx context.Context, db *sql.DB, actor int64, prepare func(*sqlite.Tx) (ImportRun, error)) (int64, error) {
+func queueImport(ctx context.Context, db record.DB, actor int64, prepare func(record.Tx) (ImportRun, error)) (int64, error) {
 	var id int64
-	err := accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+	err := accounts.Administer(ctx, db, actor, func(tx record.Tx) error {
 		_, err := ImportRuns.Where(ImportRuns.Status.Eq("failed"), ImportRuns.UpdatedAt.Lt(time.Now().Add(-7*24*time.Hour).UnixMicro())).DeleteAll(ctx, tx)
 		if err != nil {
 			return err
@@ -81,12 +81,12 @@ func queueImport(ctx context.Context, db *sql.DB, actor int64, prepare func(*sql
 	return id, err
 }
 
-func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.Upload) (int64, error) {
+func StartImport(ctx context.Context, db record.DB, actor int64, upload *storage.Upload) (int64, error) {
 	if !validImportUpload(upload) {
 		return 0, ErrBody
 	}
 	var created bool
-	id, err := queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
+	id, err := queueImport(ctx, db, actor, func(tx record.Tx) (ImportRun, error) {
 		r, err := ImportRuns.Create(ctx, tx, ImportRuns.CreatorID.Set(actor), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"), ImportRuns.ByteSize.Set(upload.Size), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
 		created = err == nil
 		return r, err
@@ -97,7 +97,7 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 	cleanup := func(cause error) (int64, error) {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		_, cleanupErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).DeleteAll(cleanupCtx, sqlite.Wrap(db))
+		_, cleanupErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).DeleteAll(cleanupCtx, db)
 		return 0, errors.Join(cause, cleanupErr)
 	}
 	buf := make([]byte, min(upload.Size, partSize))
@@ -109,7 +109,7 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 			}
 			return cleanup(readErr)
 		}
-		err = accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		err = accounts.Administer(ctx, db, actor, func(tx record.Tx) error {
 			if writeErr := writeImportPart(ctx, tx, id, off/partSize, part); writeErr != nil {
 				return writeErr
 			}
@@ -123,7 +123,7 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 	}
 	// Staging is private to this upload. Only publish a redirect after
 	// every part is durable, rechecking for a concurrent winner.
-	winner, err := queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
+	winner, err := queueImport(ctx, db, actor, func(tx record.Tx) (ImportRun, error) {
 		return ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set(""))
 	})
 	if err != nil || winner != id {
@@ -133,8 +133,8 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 	return winner, nil
 }
 
-func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error) {
-	return queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
+func RetryImport(ctx context.Context, store events.Store, actor, id int64) (int64, error) {
+	return queueImport(ctx, store.DB, actor, func(tx record.Tx) (ImportRun, error) {
 		r, err := ImportProgress(ctx, tx, id)
 		if err != nil || r.Failure == "" {
 			return r, err
@@ -146,15 +146,15 @@ func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error
 		if err != nil {
 			return ImportRun{}, err
 		}
-		return r, refreshImports(ctx, tx)
+		return r, refreshImports(ctx, store.In(tx).Log())
 	})
 }
 
 // The queue can redeliver its own job before the application stall timer
 // expires. A new attempt fences the previous worker on every write. Other
 // jobs, including duplicates for the same import, must still wait.
-func claimImport(ctx context.Context, db *sql.DB, id, jobID int64) (ImportRun, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (ImportRun, error) {
+func claimImport(ctx context.Context, db record.DB, id, jobID int64) (ImportRun, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (ImportRun, error) {
 		busy, err := recentImports().Where(ImportRuns.Status.Eq("processing"),
 			ImportRuns.ID.Ne(id).Or(ImportRuns.JobID.Ne(jobID))).Exists(ctx, tx)
 		if err != nil || busy {

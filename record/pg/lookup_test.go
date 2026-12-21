@@ -6,13 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/internal/core"
+	pgdb "github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestLookupScopeValidation(t *testing.T) {
@@ -43,12 +42,20 @@ func TestLookupScopeValidation(t *testing.T) {
 	}
 }
 
-// A custom StoreFor scanner executes exactly the supplied statement.
+type lookupCounter struct {
+	record.DB
+	calls int
+}
+
+func (c *lookupCounter) Query(ctx context.Context, query string, args ...any) (record.Rows, error) {
+	c.calls++
+	return c.DB.Query(ctx, query, args...)
+}
+
 // Count statements to distinguish an insert from a successful fallback.
 func TestLookupReturning(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
-		db := stdlib.OpenDBFromPool(testdb.Postgres(t))
-		defer testcases.Close(t, db)
+		db := pgdb.Open(testdb.Postgres(t))
 		checkLookupReturning(t, db, arel.PostgreSQL)
 	})
 	t.Run("sqlite", func(t *testing.T) {
@@ -58,30 +65,19 @@ func TestLookupReturning(t *testing.T) {
 		}
 		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
-		checkLookupReturning(t, db, arel.SQLite)
+		checkLookupReturning(t, sqlite.Wrap(db), arel.SQLite)
 	})
 }
 
-func checkLookupReturning(t *testing.T, db *sql.DB, dialect arel.Dialect) {
+func checkLookupReturning(t *testing.T, db record.DB, dialect arel.Dialect) {
 	ctx := t.Context()
-	if _, err := db.ExecContext(ctx, "CREATE TABLE items(code text PRIMARY KEY, note text NOT NULL DEFAULT 'stored')"); err != nil {
+	if _, err := db.Exec(ctx, "CREATE TABLE items(code text PRIMARY KEY, note text NOT NULL DEFAULT 'stored')"); err != nil {
 		t.Fatal(err)
 	}
 	type item struct{ code, note string }
-	var calls int
-	scan := func(ctx context.Context, db *sql.DB, stmt arel.Statement) (item, error) {
-		calls++
-		var got item
-		text, args, err := stmt.(interface {
-			BuildFor(arel.Dialect) (string, []any, error)
-		}).BuildFor(dialect)
-		if err != nil {
-			return got, err
-		}
-		err = db.QueryRowContext(ctx, text, args...).Scan(&got.code, &got.note)
-		return got, err
-	}
-	store := core.NewStoreFor("", "items", []string{"code"}, []string{"code", "note"}, nil, scan, sqlcore.ClockTimestamp[*item]())
+	counted := &lookupCounter{DB: db}
+	table := record.NewTable(record.Definition[item]{Dialect: dialect, Name: "items", Columns: []string{"code", "note"}, Keys: []string{"code"}, Writable: []string{"code", "note"}, Dest: func(v *item) []any { return []any{&v.code, &v.note} }})
+	store := record.AssociationStore(table)
 	for _, readFirst := range []bool{false, true} {
 		find, first, repeat := store.CreateOrFind, 1, 2
 		key := "insert"
@@ -91,10 +87,10 @@ func checkLookupReturning(t *testing.T, db *sql.DB, dialect arel.Dialect) {
 		}
 		lookup := record.Lookup[item]{Match: store.Table().Where(arel.Column[*item, string]("code").Eq(key))}
 		for i, want := range []int{first, repeat} {
-			calls = 0
-			got, created, err := find(ctx, db, lookup)
-			if err != nil || created != (i == 0) || got != (item{key, "stored"}) || calls != want {
-				t.Errorf("%s attempt %d: got %+v created=%t err=%v statements=%d want %d", key, i, got, created, err, calls, want)
+			counted.calls = 0
+			got, created, err := find(ctx, counted, lookup)
+			if err != nil || created != (i == 0) || got != (item{key, "stored"}) || counted.calls != want {
+				t.Errorf("%s attempt %d: got %+v created=%t err=%v statements=%d want %d", key, i, got, created, err, counted.calls, want)
 			}
 		}
 	}

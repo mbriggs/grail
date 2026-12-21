@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
@@ -130,10 +131,10 @@ func TestSubmittedErrors(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		var state string
-		err := db.QueryRowContext(t.Context(), `SELECT printf('%d/%d/%s/%s/%d/%d',inventory_count,lock_version,
+		err := record.ScanRow(t.Context(), db, `SELECT printf('%d/%d/%s/%s/%d/%d',inventory_count,lock_version,
  (SELECT group_concat(label,',' ORDER BY id) FROM packs),
  (SELECT group_concat(pack_id||':'||code,',' ORDER BY id) FROM barcodes),
- (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages)) FROM products WHERE id=1`).Scan(&state)
+ (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages)) FROM products WHERE id=1`, nil, &state)
 		if err != nil || state != want {
 			t.Fatal(state, err)
 		}

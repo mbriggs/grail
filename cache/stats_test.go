@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -10,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestNamespaceStats(t *testing.T) {
@@ -22,9 +21,9 @@ func TestNamespaceStats(t *testing.T) {
 	})
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		other := cache.Postgres{DB: db, Namespace: "other"}
+		other := cache.Store{DB: pg.Wrap(db), Namespace: "other"}
 		check(t, other.Set(t.Context(), "x", nil, 0))
-		exerciseStats(t, cache.Postgres{DB: db}.Local())
+		exerciseStats(t, cache.Store{DB: pg.Wrap(db)}.Local())
 	})
 }
 
@@ -63,7 +62,7 @@ func TestShardedStats(t *testing.T) {
 	t.Parallel()
 	a, _ := sqliteStores(t)
 	b, _ := sqliteStores(t)
-	p, err := cache.NewSharded(map[string]cache.SQLite{"a": a, "b": b})
+	p, err := cache.NewSharded(map[string]cache.Store{"a": a, "b": b})
 	check(t, err)
 	ctx := t.Context()
 	check(t, b.Set(ctx, "x", nil, 0))
@@ -73,7 +72,7 @@ func TestShardedStats(t *testing.T) {
 	if len(stats) != 2 || stats["a"].Entries != 0 || stats["b"].Entries != 1 {
 		t.Fatal(stats)
 	}
-	check(t, a.DB.Close())
+	check(t, cachePool(t, a).Close())
 	stats, err = v.Stats(ctx)
 	var shard *cache.ShardError
 	if !errors.As(err, &shard) || shard.Name != "a" || len(stats) != 1 || stats["b"].Entries != 1 {

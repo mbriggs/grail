@@ -15,11 +15,11 @@ import (
 )
 
 func TestFetchBatchEngines(t *testing.T) {
-	testcases.RunEngines(t, postgresBatch, func(t *testing.T) { a, _ := sqliteStores(t); a.DB.SetMaxOpenConns(4); exerciseBatch(t, a) })
+	testcases.RunEngines(t, postgresBatch, func(t *testing.T) { a, _ := sqliteStores(t); cachePool(t, a).SetMaxOpenConns(4); exerciseBatch(t, a) })
 	t.Run("Memory", checkMemoryBatch)
 }
 
-func exerciseBatch(t *testing.T, store cache.Store) {
+func exerciseBatch(t *testing.T, store cache.Backend) {
 	t.Run("concurrent prune", func(t *testing.T) { batchLeaseRace(t, store) })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -100,11 +100,11 @@ func exerciseBatch(t *testing.T, store cache.Store) {
 func checkMemoryBatch(t *testing.T) {
 	store, err := cache.OpenSQLiteMemory(t.Context())
 	check(t, err)
-	defer func() { check(t, store.DB.Close()) }()
+	defer func() { check(t, store.Close()) }()
 	exerciseBatch(t, store)
 	other, err := cache.OpenSQLiteMemory(t.Context())
 	check(t, err)
-	defer func() { check(t, other.DB.Close()) }()
+	defer func() { check(t, other.Close()) }()
 	if _, hit, err := other.Get(t.Context(), "hot"); hit || err != nil {
 		t.Fatal(hit, err)
 	}
@@ -112,7 +112,7 @@ func checkMemoryBatch(t *testing.T) {
 
 // Hold the first loader past expiry. Pruning must evict the expired row
 // while a second loader owns the lease, and late publication must lose.
-func batchLeaseRace(t *testing.T, store cache.Store) {
+func batchLeaseRace(t *testing.T, store cache.Backend) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	v := cache.Typed(store, cache.Text[string]{})

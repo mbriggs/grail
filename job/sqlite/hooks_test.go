@@ -13,7 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -29,7 +29,7 @@ func individualHooks(t *testing.T) string {
 	db, other := openQueue(t)
 	ctx := t.Context()
 	var trace strings.Builder
-	p := Producer[int]{Queue: "labels", AroundEnqueue: func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[int], next job.Next) error {
+	p := Producer[int]{Queue: "labels", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *job.Entry[int], next job.Next) error {
 		fmt.Fprintln(&trace, "enqueue", e.Value)
 		if e.Value == 0 {
 			return nil
@@ -48,7 +48,7 @@ func individualHooks(t *testing.T) string {
 		}
 		mustOK(t, err)
 	}
-	r := Runner[int]{Queue: p.Queue, AroundPerform: func(ctx context.Context, tx *sqlite.Tx, v *int, next job.Next) error {
+	r := Runner[int]{Queue: p.Queue, AroundPerform: func(ctx context.Context, tx record.Tx, v *int, next job.Next) error {
 		if tx != nil {
 			t.Fatal("unexpected writer")
 		}
@@ -91,13 +91,13 @@ func TestProducerLifecycle(t *testing.T) {
 	after := errors.New("after enqueue")
 	at := time.Now().Add(time.Hour)
 	var committed []int
-	p := Producer[int]{Queue: "labels", AroundEnqueue: func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[int], next job.Next) error {
+	p := Producer[int]{Queue: "labels", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *job.Entry[int], next job.Next) error {
 		v := e.Value
-		_, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
+		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES (?)", v)
 		if execErr != nil {
 			return execErr
 		}
-		if afterCommitErr := sqlite.AfterCommit(tx, func() { committed = append(committed, v) }); afterCommitErr != nil {
+		if afterCommitErr := record.AfterCommit(tx, func() { committed = append(committed, v) }); afterCommitErr != nil {
 			return afterCommitErr
 		}
 		if v == 0 {
@@ -162,9 +162,9 @@ func TestTransactionalPerformHook(t *testing.T) {
 	after := errors.New("printer busy")
 	var stops []job.Stop
 	r := Runner[int]{Queue: "print", Rules: []Rule[int]{{Name: "busy", Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, after) }}},
-		OnStop: func(_ context.Context, _ *sqlite.Tx, s job.Stop) error { stops = append(stops, s); return nil },
-		AroundPerform: func(ctx context.Context, tx *sqlite.Tx, v *int, next job.Next) error {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", *v); err != nil {
+		OnStop: func(_ context.Context, _ record.Tx, s job.Stop) error { stops = append(stops, s); return nil },
+		AroundPerform: func(ctx context.Context, tx record.Tx, v *int, next job.Next) error {
+			if _, err := tx.Exec(ctx, "INSERT INTO audit VALUES (?)", *v); err != nil {
 				return err
 			}
 			if *v == 1 {
@@ -182,8 +182,8 @@ func TestTransactionalPerformHook(t *testing.T) {
 	for _, v := range []int{1, 2} {
 		mustOK(t, r.Queue.Submit(ctx, sqlite.Wrap(db), v))
 	}
-	poll := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
+	poll := r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
+		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES (?)", v)
 		return err
 	}).mustPoll(t, other)
 	for i, want := range []error{nil, after, nil} {
@@ -199,21 +199,21 @@ func TestTransactionalPerformHook(t *testing.T) {
 	if len(stops) != 1 || !errtree.Exact(stops[0].Cause, job.ErrAborted) || !stops[0].Discarded || !slices.Equal(outcomes, []job.EventKind{job.Discarded, job.RetryScheduled, job.Completed}) {
 		t.Fatal(stops, outcomes)
 	}
-	checkCounts(t, db, r.Queue, jobadmin.Stats{})
+	checkCounts(t, db, r.Queue, job.Stats{})
 }
 
 func TestProducerPanics(t *testing.T) {
 	db, _ := openQueue(t)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
-	p := Producer[int]{Queue: "print", AroundEnqueue: func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[int], next job.Next) error {
+	p := Producer[int]{Queue: "print", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *job.Entry[int], next job.Next) error {
 		if err := next(ctx); err != nil {
 			return err
 		}
 		if e.Value == 0 {
 			panic("hook")
 		}
-		return sqlite.AfterCommit(tx, func() { panic("commit") })
+		return record.AfterCommit(tx, func() { panic("commit") })
 	}}
 	for i, want := range []string{"hook", "commit"} {
 		func() {
@@ -224,7 +224,7 @@ func TestProducerPanics(t *testing.T) {
 			}()
 			_ = p.Submit(ctx, sqlite.Wrap(db), i)
 		}()
-		checkCounts(t, db, p.Queue, jobadmin.Stats{Ready: int64(i)})
+		checkCounts(t, db, p.Queue, job.Stats{Ready: int64(i)})
 	}
 	if len(events) != 2 || events[0].Err == nil || events[1].Err != nil {
 		t.Fatal(events)
@@ -234,10 +234,10 @@ func TestProducerPanics(t *testing.T) {
 func TestNestedEnqueueAbort(t *testing.T) {
 	db, _ := openQueue(t)
 	ctx := t.Context()
-	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, *sqlite.Tx, *job.Entry[int], job.Next) error { return nil }}
+	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, record.Tx, *job.Entry[int], job.Next) error { return nil }}
 	parent := Runner[int]{Queue: "parent", Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, job.ErrAborted) }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
 	mustOK(t, parent.Queue.Submit(ctx, sqlite.Wrap(db), 1))
-	poll := parent.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
+	poll := parent.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {
 			return child.Submit(ctx, tx, v)
 		}
@@ -248,14 +248,14 @@ func TestNestedEnqueueAbort(t *testing.T) {
 			t.Fatal(i, ok, err)
 		}
 	}
-	checkCounts(t, db, child.Queue, jobadmin.Stats{Ready: 1})
+	checkCounts(t, db, child.Queue, job.Stats{Ready: 1})
 }
 
 func TestPerformHookPause(t *testing.T) {
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	var finished int
-	r := Runner[int]{Queue: "pages", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}, AroundPerform: func(ctx context.Context, tx *sqlite.Tx, _ *int, next job.Next) error {
+	r := Runner[int]{Queue: "pages", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}, AroundPerform: func(ctx context.Context, tx record.Tx, _ *int, next job.Next) error {
 		if !errors.Is(job.Pause(ctx), job.ErrInvalidStep) {
 			t.Fatal("hook owns continuation")
 		}
@@ -284,5 +284,5 @@ func TestPerformHookPause(t *testing.T) {
 	if finished != 2 || !slices.Equal(pages, []int{0, 1}) {
 		t.Fatal(finished, pages)
 	}
-	checkCounts(t, db, r.Queue, jobadmin.Stats{})
+	checkCounts(t, db, r.Queue, job.Stats{})
 }

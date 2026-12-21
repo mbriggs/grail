@@ -29,7 +29,14 @@ func rememberPanicContext(original, current *http.Request) {
 // mux so panics include the matched route. Leave response ownership and
 // optional interfaces (including Hijacker and Flusher) to the next handler.
 func ReportErrors(next http.Handler) http.Handler {
+	return reportErrors(next, nil)
+}
+
+func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if getenv != nil {
+			r = r.WithContext(report.WithEnvironment(r.Context(), getenv))
+		}
 		// Let the outer boundary report once, using the innermost mux request.
 		if current, ok := r.Context().Value(panicContextKey{}).(*atomic.Pointer[http.Request]); ok {
 			previous := current.Swap(r)

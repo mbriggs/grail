@@ -25,10 +25,10 @@ import (
 
 func TestDepots(t *testing.T) {
 	ctx := t.Context()
-	stores := make(map[string]cache.SQLite)
+	stores := make(map[string]cache.Store)
 	for _, name := range []string{"north", "south"} {
 		db := testdb.SQLite(t, cache.SQLiteMigrations())
-		stores[name] = cache.SQLite{DB: db, Namespace: "depot:v1"}
+		stores[name] = cache.OwnSQLite(db, "depot:v1")
 	}
 	store, err := cache.NewSharded(stores)
 	if err != nil {
@@ -55,7 +55,7 @@ func TestDepots(t *testing.T) {
 		t.Fatal(price, ok, err)
 	}
 	owner := stores[store.ShardFor(shipment)]
-	if err := owner.DB.Close(); err != nil {
+	if err := owner.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := quotes.Get(ctx, shipment); err == nil {

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package actioncable_test
 
 import (
@@ -15,7 +13,7 @@ import (
 )
 
 func TestForwardPostgres(t *testing.T) {
-	exerciseForward(t, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
+	exerciseForward(t, cable.Log{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }
 
 // Replaying an ID must run the subscriber's lookup even when another delivery
@@ -34,12 +32,12 @@ func TestStreamReplayPostgres(t *testing.T) {
 		insert into posts values ('p', 'hello', 'Ada', 'photo');
 		create table readers(name text primary key);
 		insert into readers values ('one'), ('two')`)
-	log := cable.Postgres{DB: pg.Wrap(db)}
+	log := cable.Log{DB: pg.Wrap(db)}
 	position, err := log.Broadcast(ctx, "posts", []byte("p"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := cable.Stream{Source: log}.Shared()
+	listener := &cable.Listener{Source: log}
 	replay := func(reader string, afterRead func(), want string) {
 		t.Helper()
 		sub, err := listener.Resume("posts", position-1)

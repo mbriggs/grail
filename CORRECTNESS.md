@@ -114,7 +114,7 @@ for checks still to implement.
 | Generated records type-check and expose the requested columns | [Schema graphs](recordgen/graph_test.go) run both engines and generation modes, check deterministic source and field nullability with Go types, and run Go vet on isolated ID-only and connected packages. | At most four tables with integer keys, acyclic references, indexes, defaults, timestamps and PostgreSQL enums. |
 | Compiled reads, existence checks and writes agree with row membership | [Statement trees](arel/statement_tree_test.go) execute 256 cases on each engine and compare six rows against a bit set. Fuzzing executes SQLite and checks both compilers for contiguous slots and empty output on build errors. | Bounded predicates, membership subqueries, ordering, pagination, updates and deletes on an integer table. |
 | Composite cursor bounds select the expected rows in both directions | [512 database checks](arel/batch_bound_test.go) compare PostgreSQL and SQLite results to a three-bit rank model for every direction, pivot and inclusive or exclusive endpoint. | Non-null integers. The planner still chooses the access path. |
-| Batch walks check all page shapes before calling user code | [1,512 compiler comparisons](record/internal/core/batch_test.go) and boundary cases in [Stockroom](examples/store/batches_test.go) and [SQLite](examples/sqlite/batches_test.go) | Assumes native driver limits. The visitor owns any additional filters and assignments. |
+| Batch walks check all page shapes before calling user code | [1,512 compiler comparisons](record/batch_test.go) and boundary cases in [Stockroom](examples/store/batches_test.go) and [SQLite](examples/sqlite/batches_test.go) | Assumes native driver limits. The visitor owns any additional filters and assignments. |
 | SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across explicit touches and deletes. | Custom key types and concurrent handle use |
 | Callback failures respect transaction boundaries | [Two PostgreSQL sessions](job/callback_producer_test.go) force a repeatable-read conflict after both inserts, then retry immediately. [Member resolution](job/batch_progress_test.go) injects a callback deadlock after completion, failure or deletion and checks the next holder. | The deadlock test injects the SQLSTATE. It does not model the lock graph. |
 | Duplicate owners reach the same nested graph through the first owner | [PostgreSQL](recordgen/testdata/association_test.go) and [SQLite](examples/sqlite/associations_test.go) check inverse addresses, nested results and bind counts. | Shared graph identity depends on keeping the loaded slice in place. |
@@ -327,8 +327,10 @@ identify an absent dependency through the test event stream.
 `bin/verify external` runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
-these by Go's `[no test files]` diagnostic. The [live comparison inventory](tools/testlog/references.txt)
-names every test and each dependency it must exercise. The runner rejects
+these by Go's `[no test files]` diagnostic. The [live comparison inventory](tools/testlog/discover.go)
+follows calls from each test to local helpers, `testcases.Reference` and
+`testcases.RailsFixture`. Mark tests that should run on all three engines
+with a `// grail:cross` comment above the test function. The runner rejects
 missing and unlisted comparisons. A dependency used in several subtests
 counts once per passing top-level test per run. The inventory test checks
 names against the Go sources and enforces [independent minimum counts](tools/testlog/reference.go).

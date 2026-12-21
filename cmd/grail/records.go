@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
+	schemapg "github.com/mbriggs/grail/schema/pg"
 	"github.com/mbriggs/grail/schema/sqlite"
 )
 
@@ -26,7 +27,7 @@ func inspect(ctx context.Context, raw, namespace string) (tables []schema.Table,
 		return nil, err
 	}
 	defer closePostgres(ctx, conn, &result)
-	return schema.Inspect(ctx, conn, namespace)
+	return schemapg.Inspect(ctx, conn, namespace)
 }
 
 func printSchema(ctx context.Context, raw, namespace string) error {
@@ -48,7 +49,7 @@ func (c cli) records(ctx context.Context, raw string, check bool) (result error)
 		return err
 	}
 	defer closePostgres(ctx, conn, &result)
-	tables, err := schema.Inspect(ctx, conn, "public")
+	tables, err := schemapg.Inspect(ctx, conn, "public")
 	if err != nil {
 		return err
 	}

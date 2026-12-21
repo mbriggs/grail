@@ -83,7 +83,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o oc
 			return 0, err
 		}
 		// Record the durable ID before running application commit callbacks.
-		if afterCommitErr := sqlite.AfterCommit(tx, func() { committed = task.inserted }); afterCommitErr != nil {
+		if afterCommitErr := tx.AfterCommit(func() { committed = task.inserted }); afterCommitErr != nil {
 			return 0, afterCommitErr
 		}
 		err = sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) error { return p.run(ctx, work, &task) })

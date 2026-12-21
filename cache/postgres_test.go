@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -11,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Move the deadline past the waiting statement's start but before unlock.
@@ -28,8 +27,8 @@ func TestCounterWindowAfterLock(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.Rollback(t, tx)
-			check(t, (cache.Postgres{DB: tx}).WriteCounter(ctx, op, 41, time.Hour))
-			waiter := cache.Postgres{DB: conn}
+			check(t, (cache.Store{DB: pg.Wrap(tx)}).WriteCounter(ctx, op, 41, time.Hour))
+			waiter := cache.Store{DB: pg.Wrap(conn)}
 			pid := conn.Conn().PgConn().PID()
 			const ttl = time.Minute
 			var n int64
@@ -72,7 +71,7 @@ func TestCounterWindow(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	c := cache.Postgres{DB: db}
+	c := cache.Store{DB: pg.Wrap(db)}
 	if _, err := c.Increment(ctx, "k", time.Nanosecond); err == nil {
 		t.Fatal("sub-microsecond expiry accepted")
 	}
@@ -114,7 +113,7 @@ func TestFetchRejectsTransactionalLease(t *testing.T) {
 	tx, err := db.Begin(t.Context())
 	check(t, err)
 	defer func() { check(t, tx.Rollback(t.Context())) }()
-	_, err = (cache.Postgres{DB: tx}).Fetch(t.Context(), "key", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+	_, err = (cache.Store{DB: pg.Wrap(tx)}).Fetch(t.Context(), "key", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
 		t.Fatal("loader ran while transaction held the lease")
 		return nil, nil
 	})

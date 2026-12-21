@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
@@ -73,12 +74,14 @@ func TestAttachmentSize(t *testing.T) {
 
 func TestMessageFileParts(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	data := bytes.Repeat([]byte("abcdefg"), partSize/3)
 	d := Draft{File: upload("data", data), Limit: int64(len(data) - 1)}
 	render := func(Post) ([]byte, error) { return []byte("append"), nil }
-	if _, err := d.Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
+	if _, err := d.Publish(ctx, store, 1, 1, render); !errors.Is(err, ErrBody) {
 		t.Fatal(err)
 	}
 	d.Limit = 0
@@ -89,7 +92,7 @@ func TestMessageFileParts(t *testing.T) {
 		}
 	}
 	exec("CREATE TRIGGER reject BEFORE INSERT ON message_file_parts WHEN new.position=1 BEGIN SELECT raise(ABORT,'offline'); END")
-	if _, err := d.Publish(ctx, db, 1, 1, render); err == nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err == nil {
 		t.Fatal("second part accepted")
 	}
 	var n int
@@ -97,15 +100,15 @@ func TestMessageFileParts(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	exec("DROP TRIGGER reject")
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	author := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 1}
-	if _, err := author.Update(ctx, db, Draft{Body: "new caption", Limit: 1}, render); err != nil {
+	if _, err := author.Update(ctx, store, Draft{Body: "new caption", Limit: 1}, render); err != nil {
 		t.Fatalf("lower upload limit blocked caption edit: %v", err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
-	_, src, err := ref.Attachment("").File(ctx, sqlite.Wrap(db))
+	_, src, err := ref.Attachment("").File(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,13 +142,15 @@ func TestAttachmentEditRollback(t *testing.T) {
 	} {
 		t.Run(step, func(t *testing.T) {
 			db, _ := presenceDB(t)
+			records := sqlite.Wrap(db)
+			store := events.Store{DB: records}
 			db.SetMaxOpenConns(1)
 			ctx := t.Context()
 			original := Draft{Body: "Original", File: upload("old.txt", []byte("old"))}
-			if _, err := original.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
+			if _, err := original.Publish(ctx, store, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
 				t.Fatal(err)
 			}
-			before, err := MessageFiles.Find(ctx, sqlite.Wrap(db), 1)
+			before, err := MessageFiles.Find(ctx, records, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +159,7 @@ func TestAttachmentEditRollback(t *testing.T) {
 			}
 			author := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 1}
 			edit := Draft{Body: "Changed", File: upload("new.txt", []byte("new"))}
-			_, err = author.Update(ctx, db, edit, func(Post) ([]byte, error) {
+			_, err = author.Update(ctx, store, edit, func(Post) ([]byte, error) {
 				t.Fatal("rendered failed edit")
 				return nil, nil
 			})
@@ -192,9 +197,10 @@ func TestAttachmentPartReuse(t *testing.T) {
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "https://example.org/hook")
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	render := func(p Post) ([]byte, error) { return []byte(p.FileID), nil }
 	data := bytes.Repeat([]byte("a"), partSize+1)
-	first, err := (Draft{File: upload("first.txt", data)}).Publish(ctx, db, room, 1, render)
+	first, err := (Draft{File: upload("first.txt", data)}).Publish(ctx, store, room, 1, render)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +219,7 @@ BEGIN SELECT raise(ABORT,'rewrote identical part'); END;`); err != nil {
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: room, ID: 1}
 	replace := func(data []byte) {
 		t.Helper()
-		next, err := ref.Update(ctx, db, Draft{File: upload("second.txt", data)}, render)
+		next, err := ref.Update(ctx, store, Draft{File: upload("second.txt", data)}, render)
 		if err != nil || len(next) != 32 || bytes.Equal(first, next) {
 			t.Fatal("replacement identity", string(next), err)
 		}

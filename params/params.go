@@ -22,10 +22,11 @@ import (
 
 // Selection is an ordered allowlist shared by input handlers and renderers.
 type Selection[T any] struct {
-	policy     model.Errors[T]
-	root       string
-	fields     []field[T]
-	checkboxes bool
+	policy       model.Errors[T]
+	root         string
+	fields       []field[T]
+	checkboxes   bool
+	blankStrings bool
 }
 
 type field[T any] struct {
@@ -97,9 +98,14 @@ func binding[T any](column model.Attribute[T], name string, typ reflect.Type) (m
 		}
 		return column, formatted(c.Kind)
 	}
-	switch typ {
-	case reflect.TypeFor[*multipart.FileHeader]():
+	if typ == reflect.TypeFor[*multipart.FileHeader]() {
 		return typed[T, *multipart.FileHeader](column, name, setFile)
+	}
+	return scalarBinding(column, name, typ)
+}
+
+func scalarBinding[T any](column model.Attribute[T], name string, typ reflect.Type) (model.Attribute[T], setter) {
+	switch typ {
 	case reflect.TypeFor[string](), reflect.TypeFor[*string]():
 		return typed[T, string](column, name, bind[string](typ))
 	case reflect.TypeFor[bool](), reflect.TypeFor[*bool]():
@@ -179,6 +185,14 @@ func (s Selection[T]) WithRoot(root string) Selection[T] {
 	return s
 }
 
+// WithBlankStrings preserves an explicitly empty HTML text value as a
+// pointer to "" for plain *string fields. Use it for patches where nil
+// means omitted. JSON and formatted controls keep their usual behavior.
+func (s Selection[T]) WithBlankStrings() Selection[T] {
+	s.blankStrings = true
+	return s
+}
+
 // WithCheckboxes requires submitted boolean form fields to use Checkbox's
 // hidden 0 and optional 1. Omitted fields and JSON edits are unchanged.
 func (s Selection[T]) WithCheckboxes() Selection[T] {
@@ -208,7 +222,7 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	bad := formvalue.Alternates(s.root, form.Value, nil, names...)
 	bad = formvalue.Alternates(s.root, form.File, bad, names...)
 	return s.cast(old, func(f field[T]) value {
-		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
+		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name], blankStrings: s.blankStrings}
 		if !s.validCheckbox(f.column, v.form) {
 			v.malformed = true
 		}
@@ -338,11 +352,12 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 var errInvalidScalar = errors.New("invalid scalar")
 
 type value struct {
-	files     []*multipart.FileHeader
-	form      []string
-	raw       jsontext.Value
-	malformed bool
-	json      bool
+	files        []*multipart.FileHeader
+	form         []string
+	raw          jsontext.Value
+	malformed    bool
+	blankStrings bool
+	json         bool
 }
 
 func (v value) present() bool { return v.malformed || len(v.files) > 0 || v.json || len(v.form) > 0 }
@@ -352,11 +367,10 @@ type scalar interface {
 }
 
 func setNullable[V scalar](dst **V, v value) error {
-	// An explicitly blank string differs from an omitted edit.
 	var next V
 	_, text := any(next).(string)
 	if (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null"))) ||
-		(!text && !v.json && len(v.files) == 0 && len(v.form) == 1 && v.form[0] == "") {
+		(!v.json && len(v.files) == 0 && formvalue.Blank(v.form) && !(text && v.blankStrings)) {
 		*dst = nil
 		return nil
 	}

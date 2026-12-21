@@ -8,7 +8,7 @@ import(
  "time"
 
  domain "<%.Module%>/<%.Domain%>"
- "github.com/mbriggs/grail/cache"
+ "github.com/mbriggs/grail/cache/memory"
  "github.com/mbriggs/grail/web"
 )
 
@@ -23,7 +23,7 @@ type SessionsController struct{
 var signInPage = web.Page("session/new",(*SessionsController).New)
 
 func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
- c:=SessionsController{ApplicationController:app,Limits:cache.NewMemoryCounters(1<<20)}
+ c:=SessionsController{ApplicationController:app,Limits:memory.NewCounters(1<<20)}
  c.Heading="Account"
  c.Paths=web.Paths("/session")
  var resets *web.Actions
@@ -63,7 +63,7 @@ func(c *SessionsController) New(context.Context)(string,error){
 }
 
 func(c *SessionsController) Show(ctx context.Context)(string,error){
- user,err:=domain.Users.Find(ctx,c.Records(),c.UserID)
+ user,err:=domain.Users.Find(ctx,c.DB,c.UserID)
  return user.EmailAddress,err
 }
 

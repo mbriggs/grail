@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -14,6 +12,8 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // The opt-in URL identifies a maintenance database. Each test owns its database.
@@ -31,30 +31,30 @@ func TestCheckPostgres(t *testing.T) {
 	t.Chdir(t.TempDir())
 	ctx := t.Context()
 	src := fstest.MapFS{"migrate/1_setup.sql": sql("CREATE TABLE items(id int)")}
-	if err := migrate.CheckPostgres(ctx, conn, nil); err == nil {
+	if err := migrate.Check(ctx, pg.Wrap(conn), nil); err == nil {
 		t.Fatal("accepted missing embedded migrations")
 	}
 	pending := func(path string) {
 		t.Helper()
-		err := migrate.CheckPostgres(ctx, conn, src)
+		err := migrate.Check(ctx, pg.Wrap(conn), src)
 		if !errors.Is(err, migrate.ErrPending) || !strings.Contains(err.Error(), path) {
 			t.Fatalf("expected pending %s, got %v", path, err)
 		}
 	}
 	pending("1_setup.sql")
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{src}, Environment: "test"}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{src}, Environment: "test"}
 	must(t, r.Migrate(ctx))
-	must(t, migrate.CheckPostgres(ctx, conn, src))
+	must(t, migrate.Check(ctx, pg.Wrap(conn), src))
 	must(t, os.MkdirAll("db/migrate", 0700))
 	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
-	must(t, migrate.CheckPostgres(ctx, conn, src))
+	must(t, migrate.Check(ctx, pg.Wrap(conn), src))
 	src["migrate/2_binary.sql"] = sql("SELECT 2")
 	pending("2_binary.sql")
 	delete(src, "migrate/2_binary.sql")
 	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
-	must(t, migrate.CheckPostgres(ctx, conn, src))
+	must(t, migrate.Check(ctx, pg.Wrap(conn), src))
 	must(t, conn.Close(ctx))
-	if err := migrate.CheckPostgres(ctx, conn, src); err == nil || errors.Is(err, migrate.ErrPending) {
+	if err := migrate.Check(ctx, pg.Wrap(conn), src); err == nil || errors.Is(err, migrate.ErrPending) {
 		t.Fatalf("expected connection failure, got %v", err)
 	}
 }
@@ -72,7 +72,7 @@ func TestHistory(t *testing.T) {
 		"003_posts.sql":      sql("CREATE TABLE posts(id int)" + split + "DROP TABLE posts"),
 		"sub/001_people.sql": sql("CREATE TABLE people(id int)" + split + "DROP TABLE people"),
 	}
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{files}, Environment: "test"}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}, Environment: "test"}
 	history := func(want string) {
 		t.Helper()
 		var got string
@@ -130,7 +130,7 @@ func TestAtomicity(t *testing.T) {
 		"2_broken.sql": sql("CREATE TABLE broken(id int); SELECT 1/0"),
 		"3_last.sql":   sql("CREATE TABLE last_table(id int)"),
 	}
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{files}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}}
 	if r.Migrate(ctx) == nil {
 		t.Fatal("expected failure")
 	}
@@ -157,7 +157,7 @@ func TestLock(t *testing.T) {
 	raw, conn := database(t)
 	_, err := conn.Exec(ctx, "SELECT pg_advisory_lock(715230441995)")
 	must(t, err)
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{fstest.MapFS{"1_a.sql": sql("CREATE TABLE a(id int)")}}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{fstest.MapFS{"1_a.sql": sql("CREATE TABLE a(id int)")}}}
 	if migrateErr := r.Migrate(ctx); !errors.Is(migrateErr, migrate.ErrLocked) {
 		t.Fatalf("lock: %v", migrateErr)
 	}
@@ -180,7 +180,7 @@ func TestSnapshot(t *testing.T) {
 		"2_pending.sql": sql("CREATE TABLE pending(id int)"),
 		"3_fn.sql":      sql("CREATE FUNCTION n() RETURNS integer LANGUAGE plpgsql AS $$ BEGIN RETURN 42; END; $$"),
 	}
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{files}, Environment: "development"}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}, Environment: "development"}
 	must(t, r.Up(ctx, 1))
 	must(t, r.Up(ctx, 3))
 	_, err := conn.Exec(ctx, "INSERT INTO tags VALUES(2)")
@@ -210,11 +210,11 @@ func TestMultipleDatabases(t *testing.T) {
 	ctx := t.Context()
 	a, primary := database(t)
 	b, archive := database(t)
-	left := migrate.Runner{URL: a, Sources: []fs.FS{fstest.MapFS{
+	left := migrate.Runner{Connect: migratepg.Connect, URL: a, Sources: []fs.FS{fstest.MapFS{
 		"1_first.sql": sql("CREATE TABLE people(id int)"),
 		"3_last.sql":  sql("ALTER TABLE people ADD COLUMN email text"),
 	}}}
-	right := migrate.Runner{URL: b, Sources: []fs.FS{fstest.MapFS{
+	right := migrate.Runner{Connect: migratepg.Connect, URL: b, Sources: []fs.FS{fstest.MapFS{
 		"2_first.sql": sql("SELECT 1/0"),
 	}}}
 	if migrate.MigrateAll(ctx, left, right) == nil {
@@ -236,7 +236,7 @@ func TestEmptySQLCannotChangeHistory(t *testing.T) {
 	ctx := t.Context()
 	raw, conn := database(t)
 	files := fstest.MapFS{"1_blank.sql": sql("SELECT 1" + split + "-- irreversible")}
-	r := migrate.Runner{URL: raw, Sources: []fs.FS{files}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}}
 	must(t, r.Migrate(ctx))
 	if !errors.Is(r.Down(ctx, 1), migrate.ErrIrreversible) {
 		t.Fatal("comment-only rollback changed history")
@@ -256,7 +256,7 @@ func TestMigrationIsolation(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
-	r := migrate.Runner{URL: raw}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw}
 	must(t, r.Migrate(ctx))
 	checkFresh := func() {
 		t.Helper()

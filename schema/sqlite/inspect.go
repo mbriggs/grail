@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/schema"
-	_ "modernc.org/sqlite"
 )
 
 //go:embed catalog.sql
@@ -31,7 +30,7 @@ func Inspect(ctx context.Context, db interface {
 	return decode(data)
 }
 
-// InspectFile opens the literal filename read-only using the embedded driver.
+// InspectFile opens the literal filename read-only using the application’s registered sqlite driver.
 func InspectFile(ctx context.Context, path string) (tables []schema.Table, err error) {
 	db, err := sqlitefile.Open(path, true)
 	if err != nil {

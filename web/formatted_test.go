@@ -1,12 +1,11 @@
 package web_test
 
 import (
+	"database/sql"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
@@ -14,13 +13,13 @@ import (
 )
 
 type charge struct {
-	Reference *pgtype.UUID   `db:"reference"`
-	Total     pgtype.Numeric `db:"total"`
-	ID        int64          `db:"id"`
+	Reference *sql.NullString `db:"reference"`
+	Total     sql.NullString  `db:"total"`
+	ID        int64           `db:"id"`
 }
 type chargeInput struct {
-	Reference *pgtype.UUID   `form:"reference" label:"Reference" control:"uuid"`
-	Total     pgtype.Numeric `form:"total" label:"Total" control:"decimal"`
+	Reference *sql.NullString `form:"reference" label:"Reference" control:"uuid"`
+	Total     sql.NullString  `form:"total" label:"Total" control:"decimal"`
 }
 
 func (chargeInput) Validate() model.Errors[charge] { return model.Errors[charge]{} }
@@ -37,12 +36,12 @@ func TestFormattedRecord(t *testing.T) {
 	r := &http.Request{PostForm: url.Values{"charge[reference]": {strings.ToUpper(reference)}, "charge[total]": {price + "0"}}}
 	form, in = bind(target, charge{}, r)
 	amount, err := in.Total.Value()
-	if !form.OK() || in.Reference == nil || in.Reference.String() != reference || err != nil || amount != price {
+	if !form.OK() || in.Reference == nil || in.Reference.String != reference || err != nil || amount != price {
 		t.Fatal(form, in, amount, err)
 	}
 	row := charge{ID: 1, Total: in.Total, Reference: in.Reference}
 	form, edit := bind(target, row, nil)
-	if form.Fields[0].Value != reference || form.Fields[1].Value != price || edit.Reference == row.Reference || edit.Total.Int == row.Total.Int {
+	if form.Fields[0].Value != reference || form.Fields[1].Value != price || edit.Reference == row.Reference {
 		t.Fatal(form, edit)
 	}
 	for _, raw := range [][]string{nil, {"1", "2"}, {"<bad>"}, {"1e2147483647"}, {""}} {
@@ -63,7 +62,7 @@ func TestFormattedRecord(t *testing.T) {
 	}
 	r.PostForm.Set("charge[reference]", "")
 	form, cleared := bind(target, row, r)
-	if !form.OK() || cleared.Reference != nil || row.Reference.String() != reference {
+	if !form.OK() || cleared.Reference != nil || row.Reference.String != reference {
 		t.Fatal(form, cleared)
 	}
 	type approximate struct {
@@ -74,7 +73,7 @@ func TestFormattedRecord(t *testing.T) {
 		t.Fatal(rateForm)
 	}
 	if params.Tagged[struct {
-		Price pgtype.UUID `form:"price" control:"decimal"`
+		Price int64 `form:"price" control:"decimal"`
 	}]("charge").Err() == nil {
 		t.Fatal("accepted decimal on a UUID")
 	}

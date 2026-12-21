@@ -74,11 +74,11 @@ Why does refreshing the page show the same post instead of publishing a second c
 1. The browser submits a form to `/posts/1` if this is your first post. The form sends a POST with a hidden `_method` field set to PATCH. Grail uses that field to select the update action. After the write, the controller responds with **303 See Other** and the address of the post.
 2. The browser sends a GET to that address. Refreshing repeats this read.
 
-In `web/routes.go`, find the call to `Resources` that registers the posts controller. Then open `web/controllers/posts/posts_controller.go` and look for the method that handles the GET.
+In `web/resources.go`, find the call to `Resources` that registers the posts controller. Then open `web/controllers/posts/posts_controller.go` and look for the method that handles the GET.
 
 ```go
 func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, error) {
-	return domain.Posts.Find(ctx, c.Records(), id)
+	return domain.Posts.Find(ctx, c.DB, id)
 }
 ```
 

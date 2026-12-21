@@ -32,7 +32,7 @@ func (c *UnfurlLinksController) Create(ctx context.Context) (web.Response, error
 	if preview == nil {
 		return web.Head(204), nil
 	}
-	card, err := chat.PreviewLink(ctx, c.Records(), c.Request.Host, *preview)
+	card, err := chat.PreviewLink(ctx, c.DB, c.Request.Host, *preview)
 	if err != nil {
 		return nil, err
 	}

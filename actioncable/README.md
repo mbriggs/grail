@@ -66,7 +66,7 @@ use [Stream](#application-connections-and-channels) and its send callback.
 
 For an authenticated application, keep identity on one object per socket.
 [Campfire](../examples/campfire/web/channels/connection.go) reads the session cookie in
-`connect`, subscribes to remote disconnects and keeps the user ID and
+`connect`, sets the remote identity and keeps the user ID and
 token on the connection. Each room subscription gets a separate
 [RoomSession](../examples/campfire/accounts/authentication.go). Its first
 successful check records the membership ID. Leaving and rejoining
@@ -283,19 +283,18 @@ until unsubscribe or teardown.
 Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.
 
 ```go
-log := cable.Postgres{DB: pg.Open(pool)}
-listener := cable.Stream{Source: log, Hub: hub}.Shared()
+log := cable.Log{DB: pg.Open(pool)}
+server.Listener = &cable.Listener{Source: log, Hub: hub}
 
 // During Connect, before returning the authenticated connection
 id := actioncable.RemoteID(fmt.Sprintf("tenant/%d/user/%d", tenantID, userID))
-sub, err := id.Subscribe(r.Context(), listener)
 return actioncable.Connection{
-    Remote: sub, Check: c.activeSession, CheckInterval: time.Minute,
+    Remote: id, Check: c.activeSession, CheckInterval: time.Minute,
     Channels: channels,
-}, err
+}, nil
 ```
 
-Call `id.Disconnect(ctx, log, true)` from any process to request reconnection or pass `false` to stop automatic reconnect. SQLite uses `cable.SQLite` with the same API and no Hub. A broadcast through a transaction becomes visible on commit. Success means the command was written. Clients do not acknowledge it.
+The server opens the remote subscription before welcome, rechecks the session, and closes the subscription during socket teardown. Call `id.Disconnect(ctx, log, true)` from any process to request reconnection or pass `false` to stop automatic reconnect. SQLite uses `cable.Log` with the same API and no Hub. A broadcast through a transaction becomes visible on commit. Success means the command was written. Clients do not acknowledge it.
 
 To combine revocation with other broadcasts, prepare the command first.
 Pass the batch to the log backed by the transaction changing access.
@@ -308,7 +307,7 @@ if err != nil {
 return log.BroadcastBatch(ctx, append(events, command))
 ```
 
-Each socket follows its own cursor starting at subscribe time. The server owns the subscription once returned from Connect. A command cancels ongoing work and sends a disconnect frame with reason `remote`. A read error or history gap closes the socket with reconnect enabled so the next handshake can reauthorize. Schedule trimming for the log. Trimming retains one position per targeted identity.
+Each socket follows its own cursor starting at subscribe time. The server opens the subscription after Connect returns the authenticated identity. A command cancels ongoing work and sends a disconnect frame with reason `remote`. A read error or history gap closes the socket with reconnect enabled so the next handshake can reauthorize. Schedule trimming for the log. Trimming retains one position per targeted identity.
 
 Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently. A disconnect issued before subscription
 falls behind the new cursor. Supply `Check` to revalidate the session

@@ -11,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRailsInverseTraversal(t *testing.T) {
@@ -41,7 +40,7 @@ func inverseTraversal(t *testing.T) [][]int64 {
 	for i := range options {
 		outer := &options[i]
 		owners := []inv.Category{{ID: 2}, {ID: 2}}
-		want, err := outer.For(&owners[0]).All(ctx, sqlite.Wrap(db.DB))
+		want, err := outer.For(&owners[0]).All(ctx, db.DB)
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}

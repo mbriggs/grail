@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -85,16 +86,17 @@ func (c callback) override(opts job.Options) (callback, error) {
 // deliveries and is returned after recording the retry.
 // Check registration before starting the worker. A missing database or
 // an invalid or duplicate producer returns an error and no poller.
-func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) (job.Poll, error) {
+func BatchCallbacks(handle record.DB, producers ...CallbackProducer) (job.Poll, error) {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return nil, poolErr
+	}
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
 			return nil, errors.New("sqlitejob: invalid or duplicate callback producer")
 		}
 		registered[p.queue] = p
-	}
-	if db == nil {
-		return nil, errors.New("sqlitejob: missing batch callback database")
 	}
 	return func(ctx context.Context) (bool, error) {
 		var id job.BatchID

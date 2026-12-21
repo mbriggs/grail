@@ -91,7 +91,7 @@ Put `---- tern: disable-tx ----` in the leading comments of each direction that 
 
 ## PostgreSQL startup
 
-Generated applications call `migrate.CheckPostgres(ctx, pool, database.Migrations)`
+Generated applications call `migrate.Check(ctx, pg.Open(pool), database.Migrations)`
 before serving requests or polling jobs. It uses the application connection
 pool to check the embedded migrations and any `db/migrate` directory in
 the working directory. Either source can report pending migrations.
@@ -117,9 +117,9 @@ grail db:generate --sqlite inventory.db --check
 
 The migration and model generators use `--sqlite` before the name to select SQL syntax. SQL remains editable. The scaffold generator also accepts `--sqlite` before the name. Migration filenames, scopes, separators, version targets, redo, pending checks and missing-file handling share Grail's planner. Use `--dump=false` to skip the automatic development snapshot and record generation. SQLite supports prepare, setup, seed, migrate, up, down, forward, rollback, redo, check, version, status and schema dump/load. An empty plan leaves a missing database file and any pending schema snapshot untouched. Use `db:prepare` to create a fresh database even without migrations. Administrative create, drop and reset commands and coordinated MigrateAll remain PostgreSQL-only.
 
-At startup, `migrate.CheckedSQLitePath(ctx, path, database.Migrations)`
+At startup, `migrate.CheckedSQLitePath(ctx, path, environment, database.Migrations)`
 returns the absolute path to pass to `sqlite.Open` or
-`sqlite.OpenWithBackgroundCheckpoints`. Pass the embedded migration
+`sqlite.OpenPool`. Pass the embedded migration
 filesystem as the third argument. The check reads the applied versions
 once and requires every version in the binary and in the working
 directory’s `db/migrate` if present. It checks versions only. It never

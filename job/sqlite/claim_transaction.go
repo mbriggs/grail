@@ -78,7 +78,7 @@ func (c lease) watchCommit(tx *sqlite.Tx, decision *jobrun.Decision) error {
 	if c.Outcome == nil {
 		return nil
 	}
-	return sqlite.AfterCommit(tx, func() { c.Outcome.Decision, c.Outcome.Finished = *decision, true })
+	return tx.AfterCommit(func() { c.Outcome.Decision, c.Outcome.Finished = *decision, true })
 }
 
 type batchProgress struct {

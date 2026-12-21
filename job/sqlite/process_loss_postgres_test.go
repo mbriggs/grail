@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package sqlitejob
 
 import (
@@ -25,16 +23,16 @@ func postgresPrinter(t *testing.T, ctx context.Context, s job.Supervisor, opts j
 		return nil
 	}))
 	return ctx, printer{
-		run: func(ctx context.Context, p job.Process) error { return s.Run(ctx, db, p) },
+		run: func(ctx context.Context, p job.Process) error { return s.Run(ctx, pg.Wrap(db), p) },
 		poll: func(ctx context.Context, h labelHandler) (bool, error) {
-			poll, err := q.Handle(h).Poll(db)
+			poll, err := q.Handle(h).Poll(pg.Wrap(db))
 			if err != nil {
 				return false, err
 			}
 			return poll(ctx)
 		},
 		processes: func() ([]jobadmin.ProcessStatus, error) { return jobadmin.Processes(ctx, pg.Wrap(db)) },
-		prune:     func() (int64, error) { return jobadmin.PruneProcesses(ctx, db, 1) },
+		prune:     func() (int64, error) { return jobadmin.PruneProcesses(ctx, pg.Wrap(db), 1) },
 		expireProcess: func() error {
 			_, err := db.Exec(ctx, "UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
 			return err
@@ -43,6 +41,6 @@ func postgresPrinter(t *testing.T, ctx context.Context, s job.Supervisor, opts j
 			_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE claim_token IS NOT NULL")
 			return err
 		},
-		stats: func() (jobadmin.Stats, error) { return q.Stats(ctx, pg.Wrap(db)) },
+		stats: func() (job.Stats, error) { return q.Stats(ctx, pg.Wrap(db)) },
 	}
 }

@@ -16,9 +16,7 @@ import (
 var files embed.FS
 
 func Routes(db record.DB) http.Handler {
-	key := make([]byte, 32)
-	rand.Read(key)
-	handler, err := RoutesWithKeys(db, key)
+	handler, err := RoutesWithKeys(db, web.App{})
 	if err != nil {
 		panic(err)
 	}
@@ -26,7 +24,12 @@ func Routes(db record.DB) http.Handler {
 }
 
 // RoutesWithKeys shares flash messages across server replicas.
-func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
+func RoutesWithKeys(db record.DB, edge web.App, keys ...[]byte) (http.Handler, error) {
+	if len(keys) == 0 {
+		key := make([]byte, 32)
+		rand.Read(key)
+		keys = [][]byte{key}
+	}
 	notices, err := web.NewFlashStore[string]("store_flash", time.Minute, keys...)
 	if err != nil {
 		return nil, err
@@ -35,7 +38,11 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	root := http.NewServeMux()
 	root.HandleFunc("GET /store.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") })
 	const collection = "products"
-	app := controllers.New(db, notices, "/"+collection, files)
+	var devDir string
+	if edge.Env != nil && edge.Env("GRAIL_RELOAD_VIEWS") == "1" {
+		devDir = "web/views"
+	}
+	app := controllers.New(db, notices, "/"+collection, files, devDir)
 	mux.Handle("GET /{$}", http.RedirectHandler(string(app.Paths), http.StatusSeeOther))
 
 	products := controllers.ProductsController{ApplicationController: app}
@@ -48,10 +55,7 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	updates := controllers.ProductUpdatesController{DB: db}
 	mux.HandleFunc("PATCH /api/products/{id}", updates.Handler())
 	// grail:resources
-	browser, err := (web.App{Scripts: &web.ScriptPolicy{}}).Handler(mux)
-	if err != nil {
-		return nil, err
-	}
-	root.Handle("/", browser)
-	return root, nil
+	edge.Public = root
+	edge.Scripts = &web.ScriptPolicy{}
+	return edge.Handler(mux)
 }

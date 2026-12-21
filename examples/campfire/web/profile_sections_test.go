@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"golang.org/x/net/html"
 )
 
@@ -58,7 +60,7 @@ end
 		t.Fatalf("unexpected Rails controls %q", out)
 	}
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,8 @@ end
 
 func TestProfileSections(t *testing.T) {
 	db, token, _ := roomMembers(t, "Grace")
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +103,7 @@ func TestProfileSections(t *testing.T) {
 		}
 	}
 	check(true, false)
-	if _, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(t.Context(), db, 1, 0); err != nil {
+	if _, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(t.Context(), events.Store{DB: records}, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	check(true, true)

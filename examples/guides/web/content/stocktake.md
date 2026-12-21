@@ -24,7 +24,7 @@ product from the form to the database.
 
 | File | What to look for |
 | --- | --- |
-| `web/routes.go` | The product routes use `products.Actions`. |
+| `web/resources.go` | The product routes use `products.Actions`. |
 | `web/controllers/products/products_controller.go` | `RecordForm` pairs `product.Input` with `domain.Product`. |
 | `domain/product/input.go` | `Input` validates the count and calls `domain.Products.Create` for a new product. |
 | `domain/records.gen.go` | Grail generates `Product`, its columns and a typed collection for reading products. |
@@ -164,11 +164,11 @@ The generated `testapp.Records(t)` opens a private database for each run.
 This test needs only one connection. You can also run it in a
 [rollback transaction](/guides/testing#isolation) on PostgreSQL. In
 `domain/stock_test.go`, replace the `example.com/depot/internal/testapp`
-import with `"os"`, `"github.com/mbriggs/grail/record/pg"` and `"github.com/mbriggs/grail/testdb"`. Replace
+import with `"os"`, `"github.com/mbriggs/grail/record/pg"` and `"github.com/mbriggs/grail/testdb/pg"`. Replace
 the line that calls `testapp.Records` with this one.
 
 ```go
-db := pg.Wrap(testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL")))
+db := pg.Wrap(pgtest.Tx(t, os.Getenv("GRAIL_APP_TEST_URL")))
 ```
 
 ```bash

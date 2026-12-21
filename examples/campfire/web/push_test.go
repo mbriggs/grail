@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -21,7 +22,7 @@ func TestPushSubscriptions(t *testing.T) {
 
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestPushSubscriptions(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].UserID != 2 {
 		t.Fatal("cross-account delete", err)
 	}
-	if err := accounts.SignOut(t.Context(), db, token, ""); err != nil {
+	if err := accounts.SignOut(t.Context(), events.Store{DB: records}, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	send(`{"push_subscription":{"endpoint":"https://example.org/new"}}`, 303)
@@ -99,9 +100,9 @@ func registerPush(t *testing.T, existing bool) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	logout := false
-	app, err := web.RoutesWithPushLookup(db, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+	app, err := web.RoutesWithPushLookup(records, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
 		if logout {
-			if err := accounts.SignOut(ctx, db, token, ""); err != nil {
+			if err := accounts.SignOut(ctx, events.Store{DB: records}, token, ""); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -2,7 +2,6 @@
 package web
 
 import (
-	"database/sql"
 	"embed"
 	"fmt"
 	"net/http"
@@ -14,16 +13,24 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/webpush"
 )
 
 //go:embed all:views assets/* service-worker.js
 var files embed.FS
+
+func developmentViews() string {
+	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
+		return "web/views"
+	}
+	return ""
+}
 
 // All instances serve the same embedded files. Hash the media catalog once.
 var staticAssets = sync.OnceValues(func() (*web.Assets, error) {
@@ -41,11 +48,11 @@ type Application struct {
 	Sockets *actioncable.Server
 }
 
-func Routes(db *sql.DB) (*Application, error) {
+func Routes(db record.DB) (*Application, error) {
 	return application(db, nil)
 }
 
-func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
+func application(db record.DB, lookup accounts.LookupIP) (*Application, error) {
 	static, err := staticAssets()
 	if err != nil {
 		return nil, err
@@ -53,25 +60,21 @@ func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
 	return applicationWithAssets(db, lookup, static)
 }
 
-func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Assets) (*Application, error) {
+func applicationWithAssets(db record.DB, lookup accounts.LookupIP, static *web.Assets) (*Application, error) {
 	keys, err := boot.WebKeys()
 	if err != nil {
 		return nil, err
 	}
-	base, err := controllers.NewApplicationController(db, files, static, keys)
+	store := events.Store{DB: db, Hub: new(cable.Hub)}
+	base, err := controllers.NewApplicationController(store, files, developmentViews(), static, keys)
 	if err != nil {
 		return nil, err
 	}
-	streamKey, err := keys.GenerateKey("campfire room streams", 32)
+	names, err := keys.Verifier[int64]("campfire room streams", "room/messages")
 	if err != nil {
 		return nil, err
 	}
-	names, err := signed.New[int64]("room/messages", streamKey)
-	if err != nil {
-		return nil, err
-	}
-	var hub cable.Hub
-	sockets := channels.NewServer(db, names, controllers.SessionCookie, &hub)
+	sockets := channels.NewServer(store, names, controllers.SessionCookie)
 	config, err := settings.Load()
 	if err != nil {
 		return nil, err
@@ -98,10 +101,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	if err != nil {
 		return nil, err
 	}
-	local := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		serve.ServeHTTP(w, req.WithContext(cable.WithSQLiteHub(req.Context(), &hub)))
-	})
-	return &Application{local, sockets}, nil
+	return &Application{serve, sockets}, nil
 }
 
 func appVersion(version, revision string) string {

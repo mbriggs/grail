@@ -14,8 +14,8 @@ import (
 var linkText = regexp.MustCompile(`(?i)(?:^|[\s\p{Z}(\[{"<“])((?:https?://|www\.)[^\s\p{Z}<>"\x00-\x1f]+|(?:[a-z0-9._+'-]+@)+[a-z0-9-]+(?:\.[a-z0-9-]+)+)`)
 
 // AutoLink makes HTTP(S) URLs, www addresses and, with Mailto enabled,
-// email addresses clickable in rendered rich text. Existing anchors and
-// attributes are left alone. Use it for display, never to sanitize input.
+// email addresses clickable in rendered rich text. It skips anchors, code,
+// preformatted blocks and attributes. Use it only for display.
 func (p LinkPolicy) AutoLink(markup template.HTML) template.HTML {
 	// A character reference can hide any of the three markers.
 	if !strings.ContainsAny(string(markup), ":@.&") {
@@ -42,7 +42,7 @@ func (p LinkPolicy) AutoLink(markup template.HTML) template.HTML {
 		return template.HTML(html.EscapeString(strings.TrimSuffix(match, raw)) +
 			`<a href="` + html.EscapeString(href) + `" target="_blank" rel="noopener noreferrer">` +
 			html.EscapeString(label) + `</a>` + html.EscapeString(raw[len(label):]))
-	}, "a")
+	}, "a", "pre", "code")
 }
 
 func trimLink(raw string) string {

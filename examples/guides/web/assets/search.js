@@ -32,7 +32,8 @@ function searchGuides(rows, query) {
 
   // Short package names work when unambiguous. Several paths end in /sqlite.
   const [name] = value.split(".")
-  const named = pkg => pkg === name || pkg.endsWith("/"+name)
+  const named = pkg => pkg === name || pkg.endsWith("/"+name) ||
+    (name === "pgtest" && pkg === "testdb/pg")
   const owners = rows.filter(row => row.Packages?.some(named))
   const owner = owners.length === 1 ? owners[0] : owners.find(row => row.Packages.includes(name))
   const phrase = owner && value.includes(".") ? value.split("/").at(-1) : value

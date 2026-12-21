@@ -2,12 +2,11 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // BotMessage binds the room and message from the URL to the credential
@@ -22,33 +21,33 @@ func (m BotMessage) resolve(ctx context.Context, tx record.DB) (MessageRef, erro
 	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: accounts.Viewer{UserID: id}}, err
 }
 
-func (m BotMessage) Create(ctx context.Context, db sqlite.DB, d Draft, render AppendPost) (int64, error) {
+func (m BotMessage) Create(ctx context.Context, store events.Store, d Draft, render AppendPost) (int64, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return 0, err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int64, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) (int64, error) {
 		ref, err := m.resolve(ctx, tx)
 		if err != nil {
 			return 0, err
 		}
 		d.Host = ref.Host
-		change, err := d.insert(ctx, tx, ref.Room, ref.Viewer.UserID, file, true, render)
+		change, err := d.insert(ctx, store.In(tx), ref.Room, ref.Viewer.UserID, file, true, render)
 		return change.post.ID, err
 	})
 }
 
-func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render ReplacePost) (BotPost, error) {
+func (m BotMessage) Update(ctx context.Context, store events.Store, d Draft, render ReplacePost) (BotPost, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return BotPost{}, err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (BotPost, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) (BotPost, error) {
 		ref, err := m.resolve(ctx, tx)
 		if err != nil {
 			return BotPost{}, err
 		}
-		edit, err := ref.update(ctx, tx, d, file, render)
+		edit, err := ref.update(ctx, store.In(tx), d, file, render)
 		if err != nil {
 			return BotPost{}, err
 		}
@@ -61,13 +60,13 @@ func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render Repl
 	})
 }
 
-func (m BotMessage) Destroy(ctx context.Context, db *sql.DB, render RemovePost) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func (m BotMessage) Destroy(ctx context.Context, store events.Store, render RemovePost) error {
+	return store.DB.Transaction(ctx, func(tx record.Tx) error {
 		ref, err := m.resolve(ctx, tx)
 		if err != nil {
 			return err
 		}
-		_, err = ref.destroy(ctx, tx, render)
+		_, err = ref.destroy(ctx, store.In(tx), render)
 		return err
 	})
 }

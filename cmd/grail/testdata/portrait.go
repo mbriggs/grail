@@ -71,7 +71,7 @@ func checkPortrait(t *testing.T, base controllers.ApplicationController, email s
 	if size.Width != 256 || size.Height != 128 {
 		t.Fatal(size)
 	}
-	account, err := domain.Users.Find(t.Context(), base.Records(), id)
+	account, err := domain.Users.Find(t.Context(), base.DB, id)
 	check(err)
 	if account.PhotoKey == nil {
 		t.Fatal("missing portrait key")
@@ -82,7 +82,7 @@ func checkPortrait(t *testing.T, base controllers.ApplicationController, email s
 	}
 	sweep := func() {
 		check(disk.Sweep(time.Now().Add(time.Hour), func(k string) error {
-			owner, err := domain.Users.Find(t.Context(), base.Records(), id)
+			owner, err := domain.Users.Find(t.Context(), base.DB, id)
 			if err != nil {
 				return err
 			}
@@ -100,7 +100,7 @@ func checkPortrait(t *testing.T, base controllers.ApplicationController, email s
 	check(root.Remove(key + "/original"))
 	client.Get("/portrait", 404)
 	account.PhotoKey = nil
-	_, err = domain.Users.Save(t.Context(), base.Records(), account)
+	_, err = domain.Users.Save(t.Context(), base.DB, account)
 	check(err)
 	sweep()
 	client.Get("/portrait", 404)

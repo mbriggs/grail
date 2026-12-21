@@ -16,13 +16,13 @@ type RoomSettings struct {
 	CanAdminister bool
 }
 
-func RoomForEdit(ctx context.Context, db *sql.DB, user, id int64, kind string) (RoomSettings, error) {
+func RoomForEdit(ctx context.Context, db record.DB, user, id int64, kind string) (RoomSettings, error) {
 	if id == 0 {
-		people, err := roomPeople(ctx, sqlite.Wrap(db), user, id, kind)
+		people, err := roomPeople(ctx, db, user, id, kind)
 		return RoomSettings{People: people}, err
 	}
-	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (RoomSettings, error) {
-		return roomSettings(ctx, sqlite.Wrap(reader), user, id, kind)
+	return sqlite.Snapshot(ctx, db, func(reader record.DB) (RoomSettings, error) {
+		return roomSettings(ctx, reader, user, id, kind)
 	})
 }
 

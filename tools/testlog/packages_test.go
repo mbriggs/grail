@@ -22,18 +22,15 @@ type listedPackage struct {
 // while the file lists let the verification checks inspect tests separately.
 type packageGraph struct {
 	packages map[string]listedPackage
-	tags     string
 	once     sync.Once
 }
 
 var standard packageGraph
-var sqliteOnly = packageGraph{tags: "grail_sqlite"}
 
 func (b *packageGraph) list(t *testing.T) map[string]listedPackage {
 	t.Helper()
 	b.once.Do(func() {
-		//nolint:gosec // Both build tags are fixed in this file.
-		cmd := exec.CommandContext(t.Context(), "go", "list", "-tags="+b.tags,
+		cmd := exec.CommandContext(t.Context(), "go", "list",
 			"-json=Dir,ImportPath,Imports,Deps,GoFiles,TestGoFiles,XTestGoFiles", modulePrefix+"...")
 		cmd.Dir = "../.."
 		// Inventory the checkout's examples even when the caller tests the
@@ -60,7 +57,7 @@ func (b *packageGraph) list(t *testing.T) map[string]listedPackage {
 		b.packages = packages
 	})
 	if len(b.packages) == 0 {
-		t.Fatalf("no workspace packages found with tags %q", b.tags)
+		t.Fatal("no workspace packages found")
 	}
 	return b.packages
 }

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
 )
 
@@ -37,7 +36,7 @@ func (opsBoost) Original(row Boost) (Boost, bool) {
 	return *baseline.revision, true
 }
 
-type opsBoost struct{}
+type opsBoost struct{ record.Table[Boost] }
 
 var storeBoost = record.NewTable(record.Definition[Boost]{Dialect: arel.SQLite, Schema: "", Name: "boosts", Columns: []string{"id", "message_id", "booster_id", "content", "created_at"},
 	Dest:     func(r *Boost) []any { return []any{&r.ID, &r.MessageID, &r.BoosterID, &r.Content, &r.CreatedAt} },
@@ -56,7 +55,6 @@ var storeBoost = record.NewTable(record.Definition[Boost]{Dialect: arel.SQLite, 
 })
 
 type tableBoost struct {
-	record.Collection[Boost]
 	opsBoost
 	ID        arel.NumberField[*Boost, int64, int64, float64]
 	MessageID arel.NumberField[*Boost, int64, int64, float64]
@@ -65,7 +63,8 @@ type tableBoost struct {
 	CreatedAt arel.NumberField[*Boost, int64, int64, float64]
 }
 
-var Boosts = tableBoost{Collection: storeBoost.Collection,
+var Boosts = tableBoost{
+	opsBoost:  opsBoost{Table: storeBoost},
 	ID:        arel.BindNumber[*Boost, int64, int64, float64]("id"),
 	MessageID: arel.BindNumber[*Boost, int64, int64, float64]("message_id"),
 	BoosterID: arel.BindNumber[*Boost, int64, int64, float64]("booster_id"),
@@ -86,45 +85,12 @@ func defaultsBoost() Boost {
 	return Boost{}
 }
 
-func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[*Boost], error) {
-	return storeBoost.BuildInsert(rows, opts)
-}
-
-func (opsBoost) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
-	return storeBoost.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[*Boost], error) {
-	return storeBoost.BuildUpsert(rows, opts)
-}
-
-func (opsBoost) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
-	return storeBoost.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsBoost) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
-	return storeBoost.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsBoost) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
-	return storeBoost.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsBoost) Key(keyID int64) record.Key[Boost] {
 	return record.NewKey[Boost](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsBoost) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Boost]) (Boost, error) {
 	return storeBoost.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsBoost) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Boost], updates ...record.CounterUpdate[Boost]) ([]Boost, error) {
-	return storeBoost.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsBoost) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Boost]) (Boost, error) {
-	return storeBoost.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -230,7 +196,7 @@ func (opsCustomEmoji) Original(row CustomEmoji) (CustomEmoji, bool) {
 	return *baseline.revision, true
 }
 
-type opsCustomEmoji struct{}
+type opsCustomEmoji struct{ record.Table[CustomEmoji] }
 
 var storeCustomEmoji = record.NewTable(record.Definition[CustomEmoji]{Dialect: arel.SQLite, Schema: "", Name: "custom_emojis", Columns: []string{"id", "creator_id", "name", "image", "content_type"},
 	Dest:     func(r *CustomEmoji) []any { return []any{&r.ID, &r.CreatorID, &r.Name, &r.Image, &r.ContentType} },
@@ -251,7 +217,6 @@ var storeCustomEmoji = record.NewTable(record.Definition[CustomEmoji]{Dialect: a
 })
 
 type tableCustomEmoji struct {
-	record.Collection[CustomEmoji]
 	opsCustomEmoji
 	ID          arel.NumberField[*CustomEmoji, int64, int64, float64]
 	CreatorID   arel.NumberField[*CustomEmoji, int64, int64, float64]
@@ -260,12 +225,13 @@ type tableCustomEmoji struct {
 	ContentType arel.SQLiteStringField[*CustomEmoji]
 }
 
-var CustomEmojis = tableCustomEmoji{Collection: storeCustomEmoji.Collection,
-	ID:          arel.BindNumber[*CustomEmoji, int64, int64, float64]("id"),
-	CreatorID:   arel.BindNumber[*CustomEmoji, int64, int64, float64]("creator_id"),
-	Name:        arel.BindSQLiteText[*CustomEmoji]("name"),
-	Image:       arel.BindField[*CustomEmoji, []byte]("image"),
-	ContentType: arel.BindSQLiteText[*CustomEmoji]("content_type"),
+var CustomEmojis = tableCustomEmoji{
+	opsCustomEmoji: opsCustomEmoji{Table: storeCustomEmoji},
+	ID:             arel.BindNumber[*CustomEmoji, int64, int64, float64]("id"),
+	CreatorID:      arel.BindNumber[*CustomEmoji, int64, int64, float64]("creator_id"),
+	Name:           arel.BindSQLiteText[*CustomEmoji]("name"),
+	Image:          arel.BindField[*CustomEmoji, []byte]("image"),
+	ContentType:    arel.BindSQLiteText[*CustomEmoji]("content_type"),
 }
 
 func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] {
@@ -281,37 +247,8 @@ func defaultsCustomEmoji() CustomEmoji {
 	return CustomEmoji{}
 }
 
-func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
-	return storeCustomEmoji.BuildInsert(rows, opts)
-}
-
-func (opsCustomEmoji) InsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
-	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
-	return storeCustomEmoji.BuildUpsert(rows, opts)
-}
-
-func (opsCustomEmoji) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
-	return storeCustomEmoji.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsCustomEmoji) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
-	return storeCustomEmoji.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsCustomEmoji) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
-	return storeCustomEmoji.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
 	return record.NewKey[CustomEmoji](arel.Arg("", "INTEGER", keyID))
-}
-
-//go:noinline
-func (opsCustomEmoji) Create(ctx context.Context, db record.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
-	return storeCustomEmoji.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -423,7 +360,7 @@ func (opsImportOrigin) Original(row ImportOrigin) (ImportOrigin, bool) {
 	return *baseline.revision, true
 }
 
-type opsImportOrigin struct{}
+type opsImportOrigin struct{ record.Table[ImportOrigin] }
 
 var storeImportOrigin = record.NewTable(record.Definition[ImportOrigin]{Dialect: arel.SQLite, Schema: "", Name: "import_origins", Columns: []string{"key", "user_id", "room_id", "message_id"},
 	Dest:     func(r *ImportOrigin) []any { return []any{&r.Key, &r.UserID, &r.RoomID, &r.MessageID} },
@@ -440,7 +377,6 @@ var storeImportOrigin = record.NewTable(record.Definition[ImportOrigin]{Dialect:
 })
 
 type tableImportOrigin struct {
-	record.Collection[ImportOrigin]
 	opsImportOrigin
 	KeyColumn arel.SQLiteStringField[*ImportOrigin]
 	UserID    arel.NumberField[*ImportOrigin, int64, int64, float64]
@@ -448,11 +384,12 @@ type tableImportOrigin struct {
 	MessageID arel.NumberField[*ImportOrigin, int64, int64, float64]
 }
 
-var ImportOrigins = tableImportOrigin{Collection: storeImportOrigin.Collection,
-	KeyColumn: arel.BindSQLiteText[*ImportOrigin]("key"),
-	UserID:    arel.BindNumber[*ImportOrigin, int64, int64, float64]("user_id"),
-	RoomID:    arel.BindNumber[*ImportOrigin, int64, int64, float64]("room_id"),
-	MessageID: arel.BindNumber[*ImportOrigin, int64, int64, float64]("message_id"),
+var ImportOrigins = tableImportOrigin{
+	opsImportOrigin: opsImportOrigin{Table: storeImportOrigin},
+	KeyColumn:       arel.BindSQLiteText[*ImportOrigin]("key"),
+	UserID:          arel.BindNumber[*ImportOrigin, int64, int64, float64]("user_id"),
+	RoomID:          arel.BindNumber[*ImportOrigin, int64, int64, float64]("room_id"),
+	MessageID:       arel.BindNumber[*ImportOrigin, int64, int64, float64]("message_id"),
 }
 
 func (opsImportOrigin) Diff(before, after *ImportOrigin) record.Diff[ImportOrigin] {
@@ -467,37 +404,8 @@ func defaultsImportOrigin() ImportOrigin {
 	return ImportOrigin{}
 }
 
-func (opsImportOrigin) BuildInsert(rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
-	return storeImportOrigin.BuildInsert(rows, opts)
-}
-
-func (opsImportOrigin) InsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
-	return storeImportOrigin.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportOrigin) BuildUpsert(rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
-	return storeImportOrigin.BuildUpsert(rows, opts)
-}
-
-func (opsImportOrigin) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
-	return storeImportOrigin.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportOrigin) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
-	return storeImportOrigin.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportOrigin) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
-	return storeImportOrigin.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportOrigin) Key(keyKey string) record.Key[ImportOrigin] {
 	return record.NewKey[ImportOrigin](arel.Arg("", "TEXT", keyKey))
-}
-
-//go:noinline
-func (opsImportOrigin) Create(ctx context.Context, db record.DB, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
-	return storeImportOrigin.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -596,7 +504,7 @@ func (opsImportPart) Original(row ImportPart) (ImportPart, bool) {
 	return *baseline.revision, true
 }
 
-type opsImportPart struct{}
+type opsImportPart struct{ record.Table[ImportPart] }
 
 var storeImportPart = record.NewTable(record.Definition[ImportPart]{Dialect: arel.SQLite, Schema: "", Name: "import_parts", Columns: []string{"import_run_id", "position", "data"},
 	Dest:     func(r *ImportPart) []any { return []any{&r.ImportRunID, &r.Position, &r.Data} },
@@ -615,17 +523,17 @@ var storeImportPart = record.NewTable(record.Definition[ImportPart]{Dialect: are
 })
 
 type tableImportPart struct {
-	record.Collection[ImportPart]
 	opsImportPart
 	ImportRunID arel.NumberField[*ImportPart, int64, int64, float64]
 	Position    arel.NumberField[*ImportPart, int64, int64, float64]
 	Data        arel.ScalarField[*ImportPart, []byte]
 }
 
-var ImportParts = tableImportPart{Collection: storeImportPart.Collection,
-	ImportRunID: arel.BindNumber[*ImportPart, int64, int64, float64]("import_run_id"),
-	Position:    arel.BindNumber[*ImportPart, int64, int64, float64]("position"),
-	Data:        arel.BindField[*ImportPart, []byte]("data"),
+var ImportParts = tableImportPart{
+	opsImportPart: opsImportPart{Table: storeImportPart},
+	ImportRunID:   arel.BindNumber[*ImportPart, int64, int64, float64]("import_run_id"),
+	Position:      arel.BindNumber[*ImportPart, int64, int64, float64]("position"),
+	Data:          arel.BindField[*ImportPart, []byte]("data"),
 }
 
 func (opsImportPart) Diff(before, after *ImportPart) record.Diff[ImportPart] {
@@ -639,37 +547,8 @@ func defaultsImportPart() ImportPart {
 	return ImportPart{}
 }
 
-func (opsImportPart) BuildInsert(rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
-	return storeImportPart.BuildInsert(rows, opts)
-}
-
-func (opsImportPart) InsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) ([]ImportPart, error) {
-	return storeImportPart.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportPart) BuildUpsert(rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
-	return storeImportPart.BuildUpsert(rows, opts)
-}
-
-func (opsImportPart) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) ([]ImportPart, error) {
-	return storeImportPart.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportPart) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
-	return storeImportPart.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportPart) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
-	return storeImportPart.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportPart) Key(keyImportRunID int64, keyPosition int64) record.Key[ImportPart] {
 	return record.NewKey[ImportPart](arel.Arg("", "INTEGER", keyImportRunID), arel.Arg("", "INTEGER", keyPosition))
-}
-
-//go:noinline
-func (opsImportPart) Create(ctx context.Context, db record.DB, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
-	return storeImportPart.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -779,7 +658,7 @@ func (opsImportRun) Original(row ImportRun) (ImportRun, bool) {
 	return *baseline.revision, true
 }
 
-type opsImportRun struct{}
+type opsImportRun struct{ record.Table[ImportRun] }
 
 var storeImportRun = record.NewTable(record.Definition[ImportRun]{Dialect: arel.SQLite, Schema: "", Name: "import_runs", Columns: []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"},
 	Dest: func(r *ImportRun) []any {
@@ -806,7 +685,6 @@ var storeImportRun = record.NewTable(record.Definition[ImportRun]{Dialect: arel.
 })
 
 type tableImportRun struct {
-	record.Collection[ImportRun]
 	opsImportRun
 	ID            arel.NumberField[*ImportRun, int64, int64, float64]
 	CreatorID     arel.NumberField[*ImportRun, int64, int64, float64]
@@ -821,7 +699,8 @@ type tableImportRun struct {
 	JobID         arel.NumberField[*ImportRun, int64, int64, float64]
 }
 
-var ImportRuns = tableImportRun{Collection: storeImportRun.Collection,
+var ImportRuns = tableImportRun{
+	opsImportRun:  opsImportRun{Table: storeImportRun},
 	ID:            arel.BindNumber[*ImportRun, int64, int64, float64]("id"),
 	CreatorID:     arel.BindNumber[*ImportRun, int64, int64, float64]("creator_id"),
 	ByteSize:      arel.BindNumber[*ImportRun, int64, int64, float64]("byte_size"),
@@ -854,45 +733,12 @@ func defaultsImportRun() ImportRun {
 	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0, JobID: 0}
 }
 
-func (opsImportRun) BuildInsert(rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
-	return storeImportRun.BuildInsert(rows, opts)
-}
-
-func (opsImportRun) InsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) ([]ImportRun, error) {
-	return storeImportRun.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportRun) BuildUpsert(rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
-	return storeImportRun.BuildUpsert(rows, opts)
-}
-
-func (opsImportRun) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) ([]ImportRun, error) {
-	return storeImportRun.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsImportRun) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
-	return storeImportRun.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportRun) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
-	return storeImportRun.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportRun) Key(keyID int64) record.Key[ImportRun] {
 	return record.NewKey[ImportRun](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsImportRun) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[ImportRun]) (ImportRun, error) {
 	return storeImportRun.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsImportRun) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*ImportRun], updates ...record.CounterUpdate[ImportRun]) ([]ImportRun, error) {
-	return storeImportRun.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsImportRun) Create(ctx context.Context, db record.DB, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
-	return storeImportRun.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1003,7 +849,7 @@ func (opsMembership) Original(row Membership) (Membership, bool) {
 	return *baseline.revision, true
 }
 
-type opsMembership struct{}
+type opsMembership struct{ record.Table[Membership] }
 
 var storeMembership = record.NewTable(record.Definition[Membership]{Dialect: arel.SQLite, Schema: "", Name: "memberships", Columns: []string{"room_id", "user_id", "involvement", "unread_at", "access_id"},
 	Dest: func(r *Membership) []any {
@@ -1026,7 +872,6 @@ var storeMembership = record.NewTable(record.Definition[Membership]{Dialect: are
 })
 
 type tableMembership struct {
-	record.Collection[Membership]
 	opsMembership
 	RoomID      arel.NumberField[*Membership, int64, int64, float64]
 	UserID      arel.NumberField[*Membership, int64, int64, float64]
@@ -1035,12 +880,13 @@ type tableMembership struct {
 	AccessID    arel.SQLiteStringField[*Membership]
 }
 
-var Memberships = tableMembership{Collection: storeMembership.Collection,
-	RoomID:      arel.BindNumber[*Membership, int64, int64, float64]("room_id"),
-	UserID:      arel.BindNumber[*Membership, int64, int64, float64]("user_id"),
-	Involvement: arel.BindSQLiteText[*Membership]("involvement"),
-	UnreadAt:    arel.BindNumber[*Membership, int64, int64, float64]("unread_at"),
-	AccessID:    arel.BindSQLiteText[*Membership]("access_id"),
+var Memberships = tableMembership{
+	opsMembership: opsMembership{Table: storeMembership},
+	RoomID:        arel.BindNumber[*Membership, int64, int64, float64]("room_id"),
+	UserID:        arel.BindNumber[*Membership, int64, int64, float64]("user_id"),
+	Involvement:   arel.BindSQLiteText[*Membership]("involvement"),
+	UnreadAt:      arel.BindNumber[*Membership, int64, int64, float64]("unread_at"),
+	AccessID:      arel.BindSQLiteText[*Membership]("access_id"),
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
@@ -1056,45 +902,12 @@ func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[*Membership], error) {
-	return storeMembership.BuildInsert(rows, opts)
-}
-
-func (opsMembership) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
-	return storeMembership.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[*Membership], error) {
-	return storeMembership.BuildUpsert(rows, opts)
-}
-
-func (opsMembership) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
-	return storeMembership.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsMembership) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
-	return storeMembership.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMembership) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
-	return storeMembership.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMembership) Key(keyRoomID int64, keyUserID int64) record.Key[Membership] {
 	return record.NewKey[Membership](arel.Arg("", "INTEGER", keyRoomID), arel.Arg("", "INTEGER", keyUserID))
 }
 
 func (opsMembership) UpdateCounters(ctx context.Context, db record.DB, keyRoomID int64, keyUserID int64, updates ...record.CounterUpdate[Membership]) (Membership, error) {
 	return storeMembership.UpdateCounters(ctx, db, []any{keyRoomID, keyUserID}, updates...)
-}
-
-func (opsMembership) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Membership], updates ...record.CounterUpdate[Membership]) ([]Membership, error) {
-	return storeMembership.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsMembership) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Membership]) (Membership, error) {
-	return storeMembership.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1218,7 +1031,7 @@ func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
 	return *baseline.revision, true
 }
 
-type opsMessageFile struct{}
+type opsMessageFile struct{ record.Table[MessageFile] }
 
 var storeMessageFile = record.NewTable(record.Definition[MessageFile]{Dialect: arel.SQLite, Schema: "", Name: "message_files", Columns: []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"},
 	Dest: func(r *MessageFile) []any {
@@ -1245,7 +1058,6 @@ var storeMessageFile = record.NewTable(record.Definition[MessageFile]{Dialect: a
 })
 
 type tableMessageFile struct {
-	record.Collection[MessageFile]
 	opsMessageFile
 	MessageID     arel.NumberField[*MessageFile, int64, int64, float64]
 	Filename      arel.SQLiteStringField[*MessageFile]
@@ -1259,17 +1071,18 @@ type tableMessageFile struct {
 	PreviewHeight arel.NumberField[*MessageFile, int64, int64, float64]
 }
 
-var MessageFiles = tableMessageFile{Collection: storeMessageFile.Collection,
-	MessageID:     arel.BindNumber[*MessageFile, int64, int64, float64]("message_id"),
-	Filename:      arel.BindSQLiteText[*MessageFile]("filename"),
-	Preview:       arel.BindField[*MessageFile, []byte]("preview"),
-	MediaType:     arel.BindSQLiteText[*MessageFile]("media_type"),
-	ByteSize:      arel.BindNumber[*MessageFile, int64, int64, float64]("byte_size"),
-	PlayableSize:  arel.BindNumber[*MessageFile, int64, int64, float64]("playable_size"),
-	FileID:        arel.BindSQLiteText[*MessageFile]("file_id"),
-	Duration:      arel.BindNumber[*MessageFile, float64, float64, float64]("duration"),
-	PreviewWidth:  arel.BindNumber[*MessageFile, int64, int64, float64]("preview_width"),
-	PreviewHeight: arel.BindNumber[*MessageFile, int64, int64, float64]("preview_height"),
+var MessageFiles = tableMessageFile{
+	opsMessageFile: opsMessageFile{Table: storeMessageFile},
+	MessageID:      arel.BindNumber[*MessageFile, int64, int64, float64]("message_id"),
+	Filename:       arel.BindSQLiteText[*MessageFile]("filename"),
+	Preview:        arel.BindField[*MessageFile, []byte]("preview"),
+	MediaType:      arel.BindSQLiteText[*MessageFile]("media_type"),
+	ByteSize:       arel.BindNumber[*MessageFile, int64, int64, float64]("byte_size"),
+	PlayableSize:   arel.BindNumber[*MessageFile, int64, int64, float64]("playable_size"),
+	FileID:         arel.BindSQLiteText[*MessageFile]("file_id"),
+	Duration:       arel.BindNumber[*MessageFile, float64, float64, float64]("duration"),
+	PreviewWidth:   arel.BindNumber[*MessageFile, int64, int64, float64]("preview_width"),
+	PreviewHeight:  arel.BindNumber[*MessageFile, int64, int64, float64]("preview_height"),
 }
 
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
@@ -1290,45 +1103,12 @@ func defaultsMessageFile() MessageFile {
 	return MessageFile{MediaType: "", ByteSize: 0, PreviewWidth: 0, PreviewHeight: 0}
 }
 
-func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
-	return storeMessageFile.BuildInsert(rows, opts)
-}
-
-func (opsMessageFile) InsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
-	return storeMessageFile.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
-	return storeMessageFile.BuildUpsert(rows, opts)
-}
-
-func (opsMessageFile) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
-	return storeMessageFile.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsMessageFile) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
-	return storeMessageFile.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMessageFile) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
-	return storeMessageFile.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMessageFile) Key(keyMessageID int64) record.Key[MessageFile] {
 	return record.NewKey[MessageFile](arel.Arg("", "INTEGER", keyMessageID))
 }
 
 func (opsMessageFile) UpdateCounters(ctx context.Context, db record.DB, keyMessageID int64, updates ...record.CounterUpdate[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.UpdateCounters(ctx, db, []any{keyMessageID}, updates...)
-}
-
-func (opsMessageFile) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*MessageFile], updates ...record.CounterUpdate[MessageFile]) ([]MessageFile, error) {
-	return storeMessageFile.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsMessageFile) Create(ctx context.Context, db record.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
-	return storeMessageFile.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1435,7 +1215,7 @@ func (opsMessage) Original(row Message) (Message, bool) {
 	return *baseline.revision, true
 }
 
-type opsMessage struct{}
+type opsMessage struct{ record.Table[Message] }
 
 var storeMessage = record.NewTable(record.Definition[Message]{Dialect: arel.SQLite, Schema: "", Name: "messages", Columns: []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"},
 	Dest: func(r *Message) []any {
@@ -1457,7 +1237,6 @@ var storeMessage = record.NewTable(record.Definition[Message]{Dialect: arel.SQLi
 })
 
 type tableMessage struct {
-	record.Collection[Message]
 	opsMessage
 	ID              arel.NumberField[*Message, int64, int64, float64]
 	RoomID          arel.NumberField[*Message, int64, int64, float64]
@@ -1467,7 +1246,8 @@ type tableMessage struct {
 	CreatedAt       arel.NumberField[*Message, int64, int64, float64]
 }
 
-var Messages = tableMessage{Collection: storeMessage.Collection,
+var Messages = tableMessage{
+	opsMessage:      opsMessage{Table: storeMessage},
 	ID:              arel.BindNumber[*Message, int64, int64, float64]("id"),
 	RoomID:          arel.BindNumber[*Message, int64, int64, float64]("room_id"),
 	CreatorID:       arel.BindNumber[*Message, int64, int64, float64]("creator_id"),
@@ -1490,45 +1270,12 @@ func defaultsMessage() Message {
 	return Message{}
 }
 
-func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[*Message], error) {
-	return storeMessage.BuildInsert(rows, opts)
-}
-
-func (opsMessage) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
-	return storeMessage.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[*Message], error) {
-	return storeMessage.BuildUpsert(rows, opts)
-}
-
-func (opsMessage) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
-	return storeMessage.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsMessage) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
-	return storeMessage.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMessage) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Message]) (Message, bool, error) {
-	return storeMessage.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMessage) Key(keyID int64) record.Key[Message] {
 	return record.NewKey[Message](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsMessage) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
 	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsMessage) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
-	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsMessage) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Message]) (Message, error) {
-	return storeMessage.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1613,8 +1360,6 @@ type RoomPresence struct {
 	ExpiresAt    *int64 `db:"expires_at"`
 }
 
-type opsRoomPresence struct{}
-
 var storeRoomPresence = record.NewTable(record.Definition[RoomPresence]{Dialect: arel.SQLite, Schema: "", Name: "room_presences", Columns: []string{"room_id", "user_id", "present_until", "expires_at"},
 	Dest:      func(r *RoomPresence) []any { return []any{&r.RoomID, &r.UserID, &r.PresentUntil, &r.ExpiresAt} },
 	View:      true,
@@ -1623,14 +1368,14 @@ var storeRoomPresence = record.NewTable(record.Definition[RoomPresence]{Dialect:
 
 type tableRoomPresence struct {
 	record.Collection[RoomPresence]
-	opsRoomPresence
 	RoomID       arel.NumberField[*RoomPresence, int64, int64, float64]
 	UserID       arel.NumberField[*RoomPresence, int64, int64, float64]
 	PresentUntil arel.NumberField[*RoomPresence, int64, int64, float64]
 	ExpiresAt    arel.NumberField[*RoomPresence, int64, int64, float64]
 }
 
-var RoomPresences = tableRoomPresence{Collection: storeRoomPresence.Collection,
+var RoomPresences = tableRoomPresence{
+	Collection:   storeRoomPresence.Collection,
 	RoomID:       arel.BindNumber[*RoomPresence, int64, int64, float64]("room_id"),
 	UserID:       arel.BindNumber[*RoomPresence, int64, int64, float64]("user_id"),
 	PresentUntil: arel.BindNumber[*RoomPresence, int64, int64, float64]("present_until"),
@@ -1662,7 +1407,7 @@ func (opsRoom) Original(row Room) (Room, bool) {
 	return *baseline.revision, true
 }
 
-type opsRoom struct{}
+type opsRoom struct{ record.Table[Room] }
 
 var storeRoom = record.NewTable(record.Definition[Room]{Dialect: arel.SQLite, Schema: "", Name: "rooms", Columns: []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"},
 	Dest: func(r *Room) []any {
@@ -1684,7 +1429,6 @@ var storeRoom = record.NewTable(record.Definition[Room]{Dialect: arel.SQLite, Sc
 })
 
 type tableRoom struct {
-	record.Collection[Room]
 	opsRoom
 	ID            arel.NumberField[*Room, int64, int64, float64]
 	Name          arel.SQLiteStringField[*Room]
@@ -1694,7 +1438,8 @@ type tableRoom struct {
 	MessagesCount arel.NumberField[*Room, int64, int64, float64]
 }
 
-var Rooms = tableRoom{Collection: storeRoom.Collection,
+var Rooms = tableRoom{
+	opsRoom:       opsRoom{Table: storeRoom},
 	ID:            arel.BindNumber[*Room, int64, int64, float64]("id"),
 	Name:          arel.BindSQLiteText[*Room]("name"),
 	Type:          arel.BindSQLiteText[*Room]("type"),
@@ -1717,45 +1462,12 @@ func defaultsRoom() Room {
 	return Room{UpdatedAt: 0, MessagesCount: 0}
 }
 
-func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
-	return storeRoom.BuildInsert(rows, opts)
-}
-
-func (opsRoom) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
-	return storeRoom.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[*Room], error) {
-	return storeRoom.BuildUpsert(rows, opts)
-}
-
-func (opsRoom) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
-	return storeRoom.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsRoom) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
-	return storeRoom.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsRoom) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Room]) (Room, bool, error) {
-	return storeRoom.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsRoom) Key(keyID int64) record.Key[Room] {
 	return record.NewKey[Room](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsRoom) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
 	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsRoom) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
-	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsRoom) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Room]) (Room, error) {
-	return storeRoom.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -1860,7 +1572,7 @@ func (opsVisit) Original(row Visit) (Visit, bool) {
 	return *baseline.revision, true
 }
 
-type opsVisit struct{}
+type opsVisit struct{ record.Table[Visit] }
 
 var storeVisit = record.NewTable(record.Definition[Visit]{Dialect: arel.SQLite, Schema: "", Name: "visits", Columns: []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"},
 	Dest: func(r *Visit) []any {
@@ -1881,7 +1593,6 @@ var storeVisit = record.NewTable(record.Definition[Visit]{Dialect: arel.SQLite, 
 })
 
 type tableVisit struct {
-	record.Collection[Visit]
 	opsVisit
 	ID           arel.NumberField[*Visit, int64, int64, float64]
 	RoomID       arel.NumberField[*Visit, int64, int64, float64]
@@ -1891,7 +1602,8 @@ type tableVisit struct {
 	RetireAt     arel.NumberField[*Visit, int64, int64, float64]
 }
 
-var Visits = tableVisit{Collection: storeVisit.Collection,
+var Visits = tableVisit{
+	opsVisit:     opsVisit{Table: storeVisit},
 	ID:           arel.BindNumber[*Visit, int64, int64, float64]("id"),
 	RoomID:       arel.BindNumber[*Visit, int64, int64, float64]("room_id"),
 	UserID:       arel.BindNumber[*Visit, int64, int64, float64]("user_id"),
@@ -1914,45 +1626,12 @@ func defaultsVisit() Visit {
 	return Visit{RetireAt: 0}
 }
 
-func (opsVisit) BuildInsert(rows []record.Row[Visit], opts record.InsertOptions[Visit]) (arel.Mutation[*Visit], error) {
-	return storeVisit.BuildInsert(rows, opts)
-}
-
-func (opsVisit) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Visit], opts record.InsertOptions[Visit]) ([]Visit, error) {
-	return storeVisit.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsVisit) BuildUpsert(rows []record.Row[Visit], opts record.UpsertOptions[Visit]) (arel.Mutation[*Visit], error) {
-	return storeVisit.BuildUpsert(rows, opts)
-}
-
-func (opsVisit) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Visit], opts record.UpsertOptions[Visit]) ([]Visit, error) {
-	return storeVisit.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsVisit) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
-	return storeVisit.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsVisit) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
-	return storeVisit.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsVisit) Key(keyID int64) record.Key[Visit] {
 	return record.NewKey[Visit](arel.Arg("", "INTEGER", keyID))
 }
 
 func (opsVisit) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Visit]) (Visit, error) {
 	return storeVisit.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsVisit) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Visit], updates ...record.CounterUpdate[Visit]) ([]Visit, error) {
-	return storeVisit.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-//go:noinline
-func (opsVisit) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Visit]) (Visit, error) {
-	return storeVisit.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -2053,7 +1732,7 @@ func (opsWebhookDelivery) Original(row WebhookDelivery) (WebhookDelivery, bool) 
 	return *baseline.revision, true
 }
 
-type opsWebhookDelivery struct{}
+type opsWebhookDelivery struct{ record.Table[WebhookDelivery] }
 
 var storeWebhookDelivery = record.NewTable(record.Definition[WebhookDelivery]{Dialect: arel.SQLite, Schema: "", Name: "webhook_deliveries", Columns: []string{"id", "message_id", "room_id", "bot_id"},
 	Dest:     func(r *WebhookDelivery) []any { return []any{&r.ID, &r.MessageID, &r.RoomID, &r.BotID} },
@@ -2074,7 +1753,6 @@ var storeWebhookDelivery = record.NewTable(record.Definition[WebhookDelivery]{Di
 })
 
 type tableWebhookDelivery struct {
-	record.Collection[WebhookDelivery]
 	opsWebhookDelivery
 	ID        arel.NumberField[*WebhookDelivery, int64, int64, float64]
 	MessageID arel.NumberField[*WebhookDelivery, int64, int64, float64]
@@ -2082,11 +1760,12 @@ type tableWebhookDelivery struct {
 	BotID     arel.NumberField[*WebhookDelivery, int64, int64, float64]
 }
 
-var WebhookDeliveries = tableWebhookDelivery{Collection: storeWebhookDelivery.Collection,
-	ID:        arel.BindNumber[*WebhookDelivery, int64, int64, float64]("id"),
-	MessageID: arel.BindNumber[*WebhookDelivery, int64, int64, float64]("message_id"),
-	RoomID:    arel.BindNumber[*WebhookDelivery, int64, int64, float64]("room_id"),
-	BotID:     arel.BindNumber[*WebhookDelivery, int64, int64, float64]("bot_id"),
+var WebhookDeliveries = tableWebhookDelivery{
+	opsWebhookDelivery: opsWebhookDelivery{Table: storeWebhookDelivery},
+	ID:                 arel.BindNumber[*WebhookDelivery, int64, int64, float64]("id"),
+	MessageID:          arel.BindNumber[*WebhookDelivery, int64, int64, float64]("message_id"),
+	RoomID:             arel.BindNumber[*WebhookDelivery, int64, int64, float64]("room_id"),
+	BotID:              arel.BindNumber[*WebhookDelivery, int64, int64, float64]("bot_id"),
 }
 
 func (opsWebhookDelivery) Diff(before, after *WebhookDelivery) record.Diff[WebhookDelivery] {
@@ -2101,37 +1780,8 @@ func defaultsWebhookDelivery() WebhookDelivery {
 	return WebhookDelivery{}
 }
 
-func (opsWebhookDelivery) BuildInsert(rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
-	return storeWebhookDelivery.BuildInsert(rows, opts)
-}
-
-func (opsWebhookDelivery) InsertAll(ctx context.Context, db record.DB, rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
-	return storeWebhookDelivery.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsWebhookDelivery) BuildUpsert(rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
-	return storeWebhookDelivery.BuildUpsert(rows, opts)
-}
-
-func (opsWebhookDelivery) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
-	return storeWebhookDelivery.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsWebhookDelivery) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
-	return storeWebhookDelivery.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsWebhookDelivery) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
-	return storeWebhookDelivery.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsWebhookDelivery) Key(keyID int64) record.Key[WebhookDelivery] {
 	return record.NewKey[WebhookDelivery](arel.Arg("", "INTEGER", keyID))
-}
-
-//go:noinline
-func (opsWebhookDelivery) Create(ctx context.Context, db record.DB, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
-	return storeWebhookDelivery.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -2217,100 +1867,52 @@ type ReindexPageRow struct {
 
 func ReindexPage(ctx context.Context, db record.DB, after int64, size int) ([]ReindexPageRow, error) {
 	const querySQL = "SELECT m.id, m.body, coalesce(f.filename, '') AS filename\nFROM messages m LEFT JOIN message_files f ON f.message_id = m.id\nWHERE m.id > :after ORDER BY m.id LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("after", after), sql.Named("size", size)}, func(row record.Scanner) (ReindexPageRow, error) {
-		var result ReindexPageRow
-		err := row.Scan(&result.ID, &result.Body, &result.Filename)
-		return result, err
-	})
+	return record.Query[ReindexPageRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *ReindexPageRow) []any { return []any{&result.ID, &result.Body, &result.Filename} }}.Many(ctx, db, sql.Named("after", after), sql.Named("size", size))
 }
 
 func removeAbandonedMessage(ctx context.Context, db record.DB, room int64) (int64, error) {
 	const querySQL = "DELETE FROM messages WHERE id=(\n SELECT id FROM messages WHERE room_id=:room ORDER BY created_at,id LIMIT 1) AND NOT EXISTS (SELECT 1 FROM memberships WHERE room_id=:room);"
-	if db.Dialect() != arel.SQLite {
-		return 0, record.ErrDialectMismatch
-	}
-	return db.Exec(ctx, querySQL, sql.Named("room", room))
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.ExecRows(ctx, db, sql.Named("room", room))
 }
 
 func removeAbandonedRoom(ctx context.Context, db record.DB, room int64) error {
 	const querySQL = "DELETE FROM rooms WHERE id=:room AND NOT EXISTS (SELECT 1 FROM memberships WHERE room_id=:room);"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("room", room))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("room", room))
 }
 
 func writeFile(ctx context.Context, db record.DB, message int64, filename string, size int64, preview *[]byte, media string, width int64, height int64) (string, error) {
 	const querySQL = "INSERT INTO message_files\n (message_id,filename,byte_size,preview,media_type,preview_width,preview_height)\n VALUES(:message,:filename,:size,:preview,:media,:width,:height)\n ON CONFLICT(message_id) DO UPDATE SET\n file_id=excluded.file_id, filename=excluded.filename, byte_size=excluded.byte_size,\n media_type=excluded.media_type, preview=excluded.preview, preview_width=excluded.preview_width,\n preview_height=excluded.preview_height, playable_size=NULL, duration=NULL\n RETURNING file_id;"
-	if db.Dialect() != arel.SQLite {
-		var zero string
-		return zero, record.ErrDialectMismatch
-	}
-	var result string
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("message", message), sql.Named("filename", filename), sql.Named("size", size), sql.Named("preview", preview), sql.Named("media", media), sql.Named("width", width), sql.Named("height", height)}, &result)
-	if err != nil {
-		var zero string
-		return zero, err
-	}
-	return result, nil
+	return record.Query[string]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *string) []any { return []any{result} }}.One(ctx, db, sql.Named("message", message), sql.Named("filename", filename), sql.Named("size", size), sql.Named("preview", preview), sql.Named("media", media), sql.Named("width", width), sql.Named("height", height))
 }
 
 func writeFilePart(ctx context.Context, db record.DB, owner int64, position int64, data []byte) error {
 	const querySQL = "INSERT INTO message_file_parts(message_id,position,data) VALUES(:owner,:position,:data)\n ON CONFLICT(message_id,position) DO UPDATE SET data=excluded.data\n WHERE message_file_parts.data <> excluded.data;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
 }
 
 func clearFileHooks(ctx context.Context, db record.DB, message int64) error {
 	const querySQL = "DELETE FROM webhook_deliveries WHERE message_id=:message;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("message", message))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("message", message))
 }
 
 func clearVideoParts(ctx context.Context, db record.DB, message int64) error {
 	const querySQL = "DELETE FROM message_video_parts WHERE message_id=:message;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("message", message))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("message", message))
 }
 
 func trimFileParts(ctx context.Context, db record.DB, message int64, first int64) error {
 	const querySQL = "DELETE FROM message_file_parts WHERE message_id=:message AND position>=:first;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("message", message), sql.Named("first", first))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("message", message), sql.Named("first", first))
 }
 
 func writeImportPart(ctx context.Context, db record.DB, owner int64, position int64, data []byte) error {
 	const querySQL = "INSERT INTO import_parts(import_run_id,position,data) VALUES(:owner,:position,:data);"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
 }
 
 func writeVideoPart(ctx context.Context, db record.DB, owner int64, position int64, data []byte) error {
 	const querySQL = "INSERT INTO message_video_parts(message_id,position,data) VALUES(:owner,:position,:data);"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("owner", owner), sql.Named("position", position), sql.Named("data", data))
 }
 
 type pendingMediaRow struct {
@@ -2321,65 +1923,27 @@ type pendingMediaRow struct {
 
 func pendingMedia(ctx context.Context, db record.DB, message int64) (pendingMediaRow, error) {
 	const querySQL = "SELECT byte_size,media_type,file_id FROM message_files\n WHERE message_id=:message AND preview IS NULL AND playable_size IS NULL AND duration IS NULL;"
-	if db.Dialect() != arel.SQLite {
-		var zero pendingMediaRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result pendingMediaRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("message", message)}, &result.ByteSize, &result.MediaType, &result.FileID)
-	if err != nil {
-		var zero pendingMediaRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[pendingMediaRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *pendingMediaRow) []any { return []any{&result.ByteSize, &result.MediaType, &result.FileID} }}.One(ctx, db, sql.Named("message", message))
 }
 
 func saveDuration(ctx context.Context, db record.DB, duration float64, message int64, file string) error {
 	const querySQL = "UPDATE message_files SET duration=:duration WHERE message_id=:message AND file_id=:file AND duration IS NULL;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("duration", duration), sql.Named("message", message), sql.Named("file", file))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("duration", duration), sql.Named("message", message), sql.Named("file", file))
 }
 
 func savePlayback(ctx context.Context, db record.DB, preview []byte, size *int64, width int64, height int64, message int64, file string) (string, error) {
 	const querySQL = "UPDATE message_files SET preview=:preview,playable_size=:size,preview_width=:width,preview_height=:height\n WHERE message_id=:message AND file_id=:file AND preview IS NULL AND playable_size IS NULL\n RETURNING filename;"
-	if db.Dialect() != arel.SQLite {
-		var zero string
-		return zero, record.ErrDialectMismatch
-	}
-	var result string
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("preview", preview), sql.Named("size", size), sql.Named("width", width), sql.Named("height", height), sql.Named("message", message), sql.Named("file", file)}, &result)
-	if err != nil {
-		var zero string
-		return zero, err
-	}
-	return result, nil
+	return record.Query[string]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *string) []any { return []any{result} }}.One(ctx, db, sql.Named("preview", preview), sql.Named("size", size), sql.Named("width", width), sql.Named("height", height), sql.Named("message", message), sql.Named("file", file))
 }
 
 func originalPart(ctx context.Context, db record.DB, position int64, message int64, file string) ([]byte, error) {
 	const querySQL = "SELECT p.data FROM message_files f\n LEFT JOIN message_file_parts p ON p.message_id=f.message_id AND p.position=:position\n WHERE f.message_id=:message AND f.file_id=:file;"
-	if db.Dialect() != arel.SQLite {
-		var zero []byte
-		return zero, record.ErrDialectMismatch
-	}
-	var result []byte
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("position", position), sql.Named("message", message), sql.Named("file", file)}, &result)
-	if err != nil {
-		var zero []byte
-		return zero, err
-	}
-	return result, nil
+	return record.Query[[]byte]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *[]byte) []any { return []any{result} }}.One(ctx, db, sql.Named("position", position), sql.Named("message", message), sql.Named("file", file))
 }
 
 func joinImportedRoom(ctx context.Context, db record.DB, room int64, author int64) error {
 	const querySQL = "INSERT INTO memberships(room_id,user_id) VALUES(:room,:author) ON CONFLICT DO NOTHING;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("room", room), sql.Named("author", author))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("room", room), sql.Named("author", author))
 }
 
 type quotedMessageRow struct {
@@ -2391,25 +1955,14 @@ type quotedMessageRow struct {
 
 func quotedMessage(ctx context.Context, db record.DB, key string, room int64) (quotedMessageRow, error) {
 	const querySQL = "SELECT m.id,m.body,coalesce(f.filename,'') AS filename,u.name FROM import_origins o\n JOIN messages m ON m.id=o.message_id JOIN users u ON u.id=m.creator_id\n LEFT JOIN message_files f ON f.message_id=m.id\n WHERE o.key=:key AND m.room_id=:room;"
-	if db.Dialect() != arel.SQLite {
-		var zero quotedMessageRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result quotedMessageRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("key", key), sql.Named("room", room)}, &result.ID, &result.Body, &result.Filename, &result.Name)
-	if err != nil {
-		var zero quotedMessageRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[quotedMessageRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *quotedMessageRow) []any {
+		return []any{&result.ID, &result.Body, &result.Filename, &result.Name}
+	}}.One(ctx, db, sql.Named("key", key), sql.Named("room", room))
 }
 
 func insertEmoji(ctx context.Context, db record.DB, actor int64, name string, data []byte, media string) (int64, error) {
 	const querySQL = "INSERT INTO custom_emojis(creator_id,name,image,content_type)\n VALUES(:actor,:name,:data,:media) ON CONFLICT(name) DO NOTHING;"
-	if db.Dialect() != arel.SQLite {
-		return 0, record.ErrDialectMismatch
-	}
-	return db.Exec(ctx, querySQL, sql.Named("actor", actor), sql.Named("name", name), sql.Named("data", data), sql.Named("media", media))
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.ExecRows(ctx, db, sql.Named("actor", actor), sql.Named("name", name), sql.Named("data", data), sql.Named("media", media))
 }
 
 type consumeWebhookRow struct {
@@ -2419,17 +1972,7 @@ type consumeWebhookRow struct {
 
 func consumeWebhook(ctx context.Context, db record.DB, id int64) (consumeWebhookRow, error) {
 	const querySQL = "DELETE FROM webhook_deliveries WHERE id=:id RETURNING room_id,bot_id;"
-	if db.Dialect() != arel.SQLite {
-		var zero consumeWebhookRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result consumeWebhookRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("id", id)}, &result.RoomID, &result.BotID)
-	if err != nil {
-		var zero consumeWebhookRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[consumeWebhookRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *consumeWebhookRow) []any { return []any{&result.RoomID, &result.BotID} }}.One(ctx, db, sql.Named("id", id))
 }
 
 type enterRoomRow struct {
@@ -2439,32 +1982,12 @@ type enterRoomRow struct {
 
 func enterRoom(ctx context.Context, db record.DB, until int64, room int64, digest string, now int64) (enterRoomRow, error) {
 	const querySQL = "INSERT INTO visits(room_id,user_id,session_id,present_until,retire_at)\n SELECT m.room_id,m.user_id,s.id,:until,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id\n JOIN memberships m ON m.user_id=u.id WHERE m.room_id=:room AND s.token_digest=:digest\n AND s.expires_at>:now AND u.status='active' AND u.role<>'bot'\n RETURNING id,user_id;"
-	if db.Dialect() != arel.SQLite {
-		var zero enterRoomRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result enterRoomRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("until", until), sql.Named("room", room), sql.Named("digest", digest), sql.Named("now", now)}, &result.ID, &result.UserID)
-	if err != nil {
-		var zero enterRoomRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[enterRoomRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *enterRoomRow) []any { return []any{&result.ID, &result.UserID} }}.One(ctx, db, sql.Named("until", until), sql.Named("room", room), sql.Named("digest", digest), sql.Named("now", now))
 }
 
 func renewVisit(ctx context.Context, db record.DB, until int64, id int64, user int64, room int64, present bool, now int64) (int64, error) {
 	const querySQL = "UPDATE visits SET present_until=:until WHERE id=:id AND user_id=:user AND room_id=:room\n AND (:present OR present_until IS NOT NULL) AND EXISTS (\n SELECT 1 FROM sessions s JOIN users u ON s.user_id=u.id\n WHERE s.id=visits.session_id AND s.expires_at>:now AND u.status='active')\n RETURNING id;"
-	if db.Dialect() != arel.SQLite {
-		var zero int64
-		return zero, record.ErrDialectMismatch
-	}
-	var result int64
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("until", until), sql.Named("id", id), sql.Named("user", user), sql.Named("room", room), sql.Named("present", present), sql.Named("now", now)}, &result)
-	if err != nil {
-		var zero int64
-		return zero, err
-	}
-	return result, nil
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.One(ctx, db, sql.Named("until", until), sql.Named("id", id), sql.Named("user", user), sql.Named("room", room), sql.Named("present", present), sql.Named("now", now))
 }
 
 type deleteBannedPageRow struct {
@@ -2474,29 +1997,12 @@ type deleteBannedPageRow struct {
 
 func deleteBannedPage(ctx context.Context, db record.DB, user int64, through int64, size int) ([]deleteBannedPageRow, error) {
 	const querySQL = "DELETE FROM messages WHERE id IN (\n SELECT id FROM messages WHERE creator_id=:user AND id<=:through ORDER BY id LIMIT :size)\n RETURNING id, room_id;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("user", user), sql.Named("through", through), sql.Named("size", size)}, func(row record.Scanner) (deleteBannedPageRow, error) {
-		var result deleteBannedPageRow
-		err := row.Scan(&result.ID, &result.RoomID)
-		return result, err
-	})
+	return record.Query[deleteBannedPageRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *deleteBannedPageRow) []any { return []any{&result.ID, &result.RoomID} }}.Many(ctx, db, sql.Named("user", user), sql.Named("through", through), sql.Named("size", size))
 }
 
 func filePreview(ctx context.Context, db record.DB, room int64, message int64, user int64, file string) ([]byte, error) {
 	const querySQL = "SELECT f.preview FROM message_files f\nJOIN messages m ON m.id=f.message_id\nJOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=a.user_id AND u.status='active'\nWHERE m.room_id=:room AND m.id=:message AND u.id=:user\nAND (:file='' OR f.file_id=:file) AND f.preview IS NOT NULL;"
-	if db.Dialect() != arel.SQLite {
-		var zero []byte
-		return zero, record.ErrDialectMismatch
-	}
-	var result []byte
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file)}, &result)
-	if err != nil {
-		var zero []byte
-		return zero, err
-	}
-	return result, nil
+	return record.Query[[]byte]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *[]byte) []any { return []any{result} }}.One(ctx, db, sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file))
 }
 
 type fileMetadataRow struct {
@@ -2508,17 +2014,9 @@ type fileMetadataRow struct {
 
 func fileMetadata(ctx context.Context, db record.DB, room int64, message int64, user int64, file string) (fileMetadataRow, error) {
 	const querySQL = "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f\nJOIN messages m ON m.id=f.message_id\nJOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=a.user_id AND u.status='active'\nWHERE m.room_id=:room AND m.id=:message AND u.id=:user\nAND (:file='' OR f.file_id=:file);"
-	if db.Dialect() != arel.SQLite {
-		var zero fileMetadataRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result fileMetadataRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file)}, &result.Filename, &result.ByteSize, &result.FileID, &result.AccessID)
-	if err != nil {
-		var zero fileMetadataRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[fileMetadataRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *fileMetadataRow) []any {
+		return []any{&result.Filename, &result.ByteSize, &result.FileID, &result.AccessID}
+	}}.One(ctx, db, sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file))
 }
 
 type playbackMetadataRow struct {
@@ -2529,74 +2027,29 @@ type playbackMetadataRow struct {
 
 func playbackMetadata(ctx context.Context, db record.DB, room int64, message int64, user int64, file string) (playbackMetadataRow, error) {
 	const querySQL = "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f\nJOIN messages m ON m.id=f.message_id\nJOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=a.user_id AND u.status='active'\nWHERE m.room_id=:room AND m.id=:message AND u.id=:user\nAND (:file='' OR f.file_id=:file) AND f.playable_size IS NOT NULL;"
-	if db.Dialect() != arel.SQLite {
-		var zero playbackMetadataRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result playbackMetadataRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file)}, &result.PlayableSize, &result.FileID, &result.AccessID)
-	if err != nil {
-		var zero playbackMetadataRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[playbackMetadataRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *playbackMetadataRow) []any {
+		return []any{&result.PlayableSize, &result.FileID, &result.AccessID}
+	}}.One(ctx, db, sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file))
 }
 
 func fileChunk(ctx context.Context, db record.DB, room int64, message int64, user int64, file string, position int64, access string) ([]byte, error) {
 	const querySQL = "SELECT p.data FROM message_file_parts p JOIN message_files f USING(message_id)\nJOIN messages m ON m.id=f.message_id\nJOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=a.user_id AND u.status='active'\nWHERE m.room_id=:room AND m.id=:message AND u.id=:user\nAND p.position=:position AND f.file_id=:file AND a.access_id=:access;"
-	if db.Dialect() != arel.SQLite {
-		var zero []byte
-		return zero, record.ErrDialectMismatch
-	}
-	var result []byte
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file), sql.Named("position", position), sql.Named("access", access)}, &result)
-	if err != nil {
-		var zero []byte
-		return zero, err
-	}
-	return result, nil
+	return record.Query[[]byte]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *[]byte) []any { return []any{result} }}.One(ctx, db, sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file), sql.Named("position", position), sql.Named("access", access))
 }
 
 func videoChunk(ctx context.Context, db record.DB, room int64, message int64, user int64, file string, position int64, access string) ([]byte, error) {
 	const querySQL = "SELECT p.data FROM message_video_parts p JOIN message_files f USING(message_id)\nJOIN messages m ON m.id=f.message_id\nJOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=a.user_id AND u.status='active'\nWHERE m.room_id=:room AND m.id=:message AND u.id=:user\nAND p.position=:position AND f.file_id=:file AND a.access_id=:access;"
-	if db.Dialect() != arel.SQLite {
-		var zero []byte
-		return zero, record.ErrDialectMismatch
-	}
-	var result []byte
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file), sql.Named("position", position), sql.Named("access", access)}, &result)
-	if err != nil {
-		var zero []byte
-		return zero, err
-	}
-	return result, nil
+	return record.Query[[]byte]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *[]byte) []any { return []any{result} }}.One(ctx, db, sql.Named("room", room), sql.Named("message", message), sql.Named("user", user), sql.Named("file", file), sql.Named("position", position), sql.Named("access", access))
 }
 
 func listEmojis(ctx context.Context, db record.DB, actor int64) ([]Emoji, error) {
 	const querySQL = "SELECT e.id,e.name,u.role='administrator' OR e.creator_id IS u.id AS removable\nFROM custom_emojis e JOIN users u ON u.id=:actor AND u.status='active'\nORDER BY e.name;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("actor", actor)}, func(row record.Scanner) (Emoji, error) {
-		var result Emoji
-		err := row.Scan(&result.ID, &result.Name, &result.Removable)
-		return result, err
-	})
+	return record.Query[Emoji]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *Emoji) []any { return []any{&result.ID, &result.Name, &result.Removable} }}.Many(ctx, db, sql.Named("actor", actor))
 }
 
 func canRemoveEmoji(ctx context.Context, db record.DB, actor int64, id int64) (bool, error) {
 	const querySQL = "SELECT u.role='administrator' OR e.creator_id IS u.id AS allowed\nFROM custom_emojis e JOIN users u ON u.id=:actor AND u.status='active' WHERE e.id=:id;"
-	if db.Dialect() != arel.SQLite {
-		var zero bool
-		return zero, record.ErrDialectMismatch
-	}
-	var result bool
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("actor", actor), sql.Named("id", id)}, &result)
-	if err != nil {
-		var zero bool
-		return zero, err
-	}
-	return result, nil
+	return record.Query[bool]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *bool) []any { return []any{result} }}.One(ctx, db, sql.Named("actor", actor), sql.Named("id", id))
 }
 
 type emojiCodesRow struct {
@@ -2606,17 +2059,7 @@ type emojiCodesRow struct {
 
 func emojiCodes(ctx context.Context, db record.DB, names []string, visit func(emojiCodesRow) error) error {
 	const querySQL = "SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(:names));"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("names", sqlite.JSON(names))}, func(row record.Scanner) error {
-		var result emojiCodesRow
-		if err := row.Scan(&result.Name, &result.ID); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[emojiCodesRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *emojiCodesRow) []any { return []any{&result.Name, &result.ID} }}.Each(ctx, db, visit, sql.Named("names", record.JSON(names)))
 }
 
 type matchEmojisRow struct {
@@ -2626,104 +2069,42 @@ type matchEmojisRow struct {
 
 func matchEmojis(ctx context.Context, db record.DB, term string, visit func(matchEmojisRow) error) error {
 	const querySQL = "SELECT id,name FROM custom_emojis WHERE instr(name,:term)>0\nORDER BY instr(name,:term)=1 DESC,name LIMIT 20;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("term", term)}, func(row record.Scanner) error {
-		var result matchEmojisRow
-		if err := row.Scan(&result.ID, &result.Name); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[matchEmojisRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *matchEmojisRow) []any { return []any{&result.ID, &result.Name} }}.Each(ctx, db, visit, sql.Named("term", term))
 }
 
 func writeIndex(ctx context.Context, db record.DB, id int64, body string) error {
 	const querySQL = "INSERT OR REPLACE INTO message_search_index(rowid,body) VALUES(:id,:body);"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("id", id), sql.Named("body", body))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("id", id), sql.Named("body", body))
 }
 
 func indexPage(ctx context.Context, db record.DB, ids []int64, bodies []string) error {
 	const querySQL = "INSERT OR REPLACE INTO message_search_index(rowid,body)\nSELECT json_extract(:ids,'$['||bodies.key||']'), bodies.value FROM json_each(:bodies) bodies;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("ids", sqlite.JSON(ids)), sql.Named("bodies", sqlite.JSON(bodies)))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("ids", record.JSON(ids)), sql.Named("bodies", record.JSON(bodies)))
 }
 
 func readInvolvement(ctx context.Context, db record.DB, user int64, room int64) (Involvement, error) {
 	const querySQL = "SELECT r.id AS room_id,m.involvement AS mode,r.type='Rooms::Direct' AS direct\nFROM rooms r JOIN memberships m ON m.room_id=r.id\nJOIN users viewer ON viewer.id=m.user_id\nWHERE viewer.id=:user AND viewer.status='active' AND r.id=:room;"
-	if db.Dialect() != arel.SQLite {
-		var zero Involvement
-		return zero, record.ErrDialectMismatch
-	}
-	var result Involvement
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("user", user), sql.Named("room", room)}, &result.RoomID, &result.Mode, &result.Direct)
-	if err != nil {
-		var zero Involvement
-		return zero, err
-	}
-	return result, nil
+	return record.Query[Involvement]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *Involvement) []any { return []any{&result.RoomID, &result.Mode, &result.Direct} }}.One(ctx, db, sql.Named("user", user), sql.Named("room", room))
 }
 
 func markReadersUnread(ctx context.Context, db record.DB, created int64, room int64, seconds int64, creator int64, direct bool, visit func(int64) error) error {
 	const querySQL = "UPDATE memberships SET unread_at=:created\nWHERE room_id=:room AND involvement<>'invisible'\nAND user_id<>:creator AND (unread_at IS NULL OR :direct)\nAND NOT EXISTS (SELECT 1 FROM room_presences v\n WHERE v.room_id=:room AND v.user_id=memberships.user_id\n AND v.present_until>=:created AND v.expires_at>:seconds)\nRETURNING user_id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds), sql.Named("creator", creator), sql.Named("direct", direct)}, func(row record.Scanner) error {
-		var result int64
-		if err := row.Scan(&result); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.Each(ctx, db, visit, sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds), sql.Named("creator", creator), sql.Named("direct", direct))
 }
 
 func liveReaders(ctx context.Context, db record.DB, created int64, room int64, seconds int64, visit func(int64) error) error {
 	const querySQL = "SELECT user_id FROM memberships WHERE room_id=:room AND involvement<>'invisible'\nAND EXISTS (SELECT 1 FROM room_presences v\n WHERE v.room_id=:room AND v.user_id=memberships.user_id\n AND v.present_until>=:created AND v.expires_at>:seconds);"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds)}, func(row record.Scanner) error {
-		var result int64
-		if err := row.Scan(&result); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.Each(ctx, db, visit, sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds))
 }
 
 func directWebhooks(ctx context.Context, db record.DB, message int64, room int64, creator int64) ([]int64, error) {
 	const querySQL = "INSERT INTO webhook_deliveries(message_id,room_id,bot_id)\nSELECT :message,a.room_id,b.user_id FROM memberships a JOIN bot_credentials b ON b.user_id=a.user_id\nJOIN users u ON u.id=b.user_id\nWHERE a.room_id=:room AND b.webhook_url<>'' AND b.user_id<>:creator AND u.status='active' AND u.role='bot'\nRETURNING id;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("message", message), sql.Named("room", room), sql.Named("creator", creator)}, func(row record.Scanner) (int64, error) {
-		var result int64
-		err := row.Scan(&result)
-		return result, err
-	})
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.Many(ctx, db, sql.Named("message", message), sql.Named("room", room), sql.Named("creator", creator))
 }
 
 func mentionedWebhooks(ctx context.Context, db record.DB, message int64, room int64, creator int64, refs []string) ([]int64, error) {
 	const querySQL = "INSERT INTO webhook_deliveries(message_id,room_id,bot_id)\nSELECT :message,a.room_id,b.user_id FROM memberships a JOIN bot_credentials b ON b.user_id=a.user_id\nJOIN users u ON u.id=b.user_id\nWHERE a.room_id=:room AND b.webhook_url<>'' AND b.user_id<>:creator AND u.status='active' AND u.role='bot'\nAND a.user_id IN (SELECT value FROM json_each(:refs)) RETURNING id;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("message", message), sql.Named("room", room), sql.Named("creator", creator), sql.Named("refs", sqlite.JSON(refs))}, func(row record.Scanner) (int64, error) {
-		var result int64
-		err := row.Scan(&result)
-		return result, err
-	})
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.Many(ctx, db, sql.Named("message", message), sql.Named("room", room), sql.Named("creator", creator), sql.Named("refs", record.JSON(refs)))
 }
 
 type webhookMessageRow struct {
@@ -2741,17 +2122,9 @@ type webhookMessageRow struct {
 
 func webhookMessage(ctx context.Context, db record.DB, delivery int64) (webhookMessageRow, error) {
 	const querySQL = "SELECT b.user_id,b.token,b.webhook_url,u.id AS author_id,u.name,r.id AS room_id,\n CASE WHEN r.type<>'Rooms::Direct' THEN r.name END AS room_name,m.id AS message_id,m.body,coalesce(f.filename,'') AS filename\nFROM webhook_deliveries d JOIN bot_credentials b ON b.user_id=d.bot_id\nJOIN users bot ON bot.id=b.user_id AND bot.role='bot' AND bot.status='active'\nJOIN messages m ON m.id=d.message_id AND m.room_id=d.room_id\nJOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.creator_id\nLEFT JOIN message_files f ON f.message_id=m.id WHERE d.id=:delivery;"
-	if db.Dialect() != arel.SQLite {
-		var zero webhookMessageRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result webhookMessageRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("delivery", delivery)}, &result.UserID, &result.Token, &result.WebhookURL, &result.AuthorID, &result.Name, &result.RoomID, &result.RoomName, &result.MessageID, &result.Body, &result.Filename)
-	if err != nil {
-		var zero webhookMessageRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[webhookMessageRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *webhookMessageRow) []any {
+		return []any{&result.UserID, &result.Token, &result.WebhookURL, &result.AuthorID, &result.Name, &result.RoomID, &result.RoomName, &result.MessageID, &result.Body, &result.Filename}
+	}}.One(ctx, db, sql.Named("delivery", delivery))
 }
 
 type pushMessageRow struct {
@@ -2767,132 +2140,66 @@ type pushMessageRow struct {
 
 func pushMessage(ctx context.Context, db record.DB, message int64) (pushMessageRow, error) {
 	const querySQL = "SELECT m.body,m.created_at,m.room_id,m.creator_id,u.name AS author,r.name AS room,r.type AS kind,coalesce(f.filename,'') AS filename\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id\nJOIN users u ON u.id=m.creator_id JOIN rooms r ON r.id=m.room_id WHERE m.id=:message;"
-	if db.Dialect() != arel.SQLite {
-		var zero pushMessageRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result pushMessageRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("message", message)}, &result.Body, &result.CreatedAt, &result.RoomID, &result.CreatorID, &result.Author, &result.Room, &result.Kind, &result.Filename)
-	if err != nil {
-		var zero pushMessageRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[pushMessageRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *pushMessageRow) []any {
+		return []any{&result.Body, &result.CreatedAt, &result.RoomID, &result.CreatorID, &result.Author, &result.Room, &result.Kind, &result.Filename}
+	}}.One(ctx, db, sql.Named("message", message))
 }
 
 func roomDevices(ctx context.Context, db record.DB, room int64, user int64, device int64, creator int64, mentions []string, now int64, seconds int64, size int) ([]pushDevice, error) {
 	const querySQL = "SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,\n (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL) AS badge\nFROM active_push_devices p JOIN memberships m ON m.user_id=p.user_id AND m.room_id=:room\nWHERE (m.user_id,p.id)>(:user,:device) AND p.user_id<>:creator\nAND (m.involvement='everything' OR (m.involvement='mentions' AND p.user_id IN (SELECT value FROM json_each(:mentions))))\nAND NOT EXISTS (SELECT 1 FROM room_presences v\n WHERE v.room_id=m.room_id AND v.user_id=m.user_id AND v.present_until>=:now AND v.expires_at>:seconds)\nORDER BY m.user_id,p.id LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("user", user), sql.Named("device", device), sql.Named("creator", creator), sql.Named("mentions", sqlite.JSON(mentions)), sql.Named("now", now), sql.Named("seconds", seconds), sql.Named("size", size)}, func(row record.Scanner) (pushDevice, error) {
-		var result pushDevice
-		err := row.Scan(&result.ID, &result.UserID, &result.Endpoint, &result.P256dhKey, &result.AuthKey, &result.UpdatedAt, &result.Badge)
-		return result, err
-	})
+	return record.Query[pushDevice]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *pushDevice) []any {
+		return []any{&result.ID, &result.UserID, &result.Endpoint, &result.P256dhKey, &result.AuthKey, &result.UpdatedAt, &result.Badge}
+	}}.Many(ctx, db, sql.Named("room", room), sql.Named("user", user), sql.Named("device", device), sql.Named("creator", creator), sql.Named("mentions", record.JSON(mentions)), sql.Named("now", now), sql.Named("seconds", seconds), sql.Named("size", size))
 }
 
 func testDevices(ctx context.Context, db record.DB, device int64, user int64) ([]pushDevice, error) {
 	const querySQL = "SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,\n (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL) AS badge\nFROM active_push_devices p WHERE p.id=:device AND p.user_id=:user;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("device", device), sql.Named("user", user)}, func(row record.Scanner) (pushDevice, error) {
-		var result pushDevice
-		err := row.Scan(&result.ID, &result.UserID, &result.Endpoint, &result.P256dhKey, &result.AuthKey, &result.UpdatedAt, &result.Badge)
-		return result, err
-	})
+	return record.Query[pushDevice]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *pushDevice) []any {
+		return []any{&result.ID, &result.UserID, &result.Endpoint, &result.P256dhKey, &result.AuthKey, &result.UpdatedAt, &result.Badge}
+	}}.Many(ctx, db, sql.Named("device", device), sql.Named("user", user))
 }
 
 func existingDirect(ctx context.Context, db record.DB, users []int64, viewer int64, archived bool) (Room, error) {
 	const querySQL = "WITH wanted AS (SELECT DISTINCT value FROM json_each(:users)),\neligible AS (SELECT id FROM users WHERE id IN (SELECT value FROM wanted) AND (:archived OR status='active'))\nSELECT r.* FROM rooms r JOIN memberships m ON m.room_id=r.id\nWHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=:viewer)\nGROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)\nAND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM eligible))=count(*) ORDER BY r.id LIMIT 1;"
-	if db.Dialect() != arel.SQLite {
-		var zero Room
-		return zero, record.ErrDialectMismatch
-	}
-	var result Room
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("users", sqlite.JSON(users)), sql.Named("viewer", viewer), sql.Named("archived", archived)}, &result.ID, &result.Name, &result.Type, &result.CreatorID, &result.UpdatedAt, &result.MessagesCount)
-	if err != nil {
-		var zero Room
-		return zero, err
-	}
-	snapshotRoom(&result)
-	return result, nil
+	return record.Query[Room]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *Room) []any {
+		return []any{&result.ID, &result.Name, &result.Type, &result.CreatorID, &result.UpdatedAt, &result.MessagesCount}
+	}, Snapshot: snapshotRoom}.One(ctx, db, sql.Named("users", record.JSON(users)), sql.Named("viewer", viewer), sql.Named("archived", archived))
 }
 
 func revokeMembers(ctx context.Context, db record.DB, room int64, keep []int64) ([]int64, error) {
 	const querySQL = "DELETE FROM memberships WHERE room_id=:room\nAND user_id NOT IN (SELECT value FROM json_each(:keep)) RETURNING user_id;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("keep", sqlite.JSON(keep))}, func(row record.Scanner) (int64, error) {
-		var result int64
-		err := row.Scan(&result)
-		return result, err
-	})
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.Many(ctx, db, sql.Named("room", room), sql.Named("keep", record.JSON(keep)))
 }
 
 func grantOpen(ctx context.Context, db record.DB, room int64) error {
 	const querySQL = "INSERT INTO memberships(room_id,user_id,involvement)\nSELECT :room,id,'mentions' FROM chat_directory WHERE true\nON CONFLICT(room_id,user_id) DO NOTHING;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("room", room))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("room", room))
 }
 
 func grantSelected(ctx context.Context, db record.DB, room int64, mode string, members []int64, archived bool) error {
 	const querySQL = "INSERT INTO memberships(room_id,user_id,involvement)\nSELECT :room,id,:mode FROM users\nWHERE id IN (SELECT value FROM json_each(:members)) AND (:archived OR status='active')\nON CONFLICT(room_id,user_id) DO NOTHING;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL, sql.Named("room", room), sql.Named("mode", mode), sql.Named("members", sqlite.JSON(members)), sql.Named("archived", archived))
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db, sql.Named("room", room), sql.Named("mode", mode), sql.Named("members", record.JSON(members)), sql.Named("archived", archived))
 }
 
 func directParticipants(ctx context.Context, db record.DB, room int64, visit func(participant) error) error {
 	const querySQL = "SELECT u.id,u.name,a.version,CASE WHEN u.status='active' THEN u.bio END AS bio,true AS selected\nFROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN avatars a ON a.user_id=u.id\nWHERE m.room_id=:room ORDER BY u.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("room", room)}, func(row record.Scanner) error {
-		var result participant
-		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[participant]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *participant) []any {
+		return []any{&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected}
+	}}.Each(ctx, db, visit, sql.Named("room", room))
 }
 
 func selectablePeople(ctx context.Context, db record.DB, viewer int64, direct bool, visit func(participant) error) error {
 	const querySQL = "SELECT id,name,avatar_version AS version,bio,false AS selected FROM chat_directory\nWHERE NOT :direct OR id<>:viewer ORDER BY lower(name),id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("direct", direct)}, func(row record.Scanner) error {
-		var result participant
-		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[participant]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *participant) []any {
+		return []any{&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected}
+	}}.Each(ctx, db, visit, sql.Named("viewer", viewer), sql.Named("direct", direct))
 }
 
 func closedRoomPeople(ctx context.Context, db record.DB, room int64, visit func(participant) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version AS version,u.bio,m.user_id IS NOT NULL AS selected\nFROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=:room\nORDER BY selected DESC,lower(u.name),u.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("room", room)}, func(row record.Scanner) error {
-		var result participant
-		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[participant]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *participant) []any {
+		return []any{&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected}
+	}}.Each(ctx, db, visit, sql.Named("room", room))
 }
 
 type sidebarParticipantsRow struct {
@@ -2905,17 +2212,9 @@ type sidebarParticipantsRow struct {
 
 func sidebarParticipants(ctx context.Context, db record.DB, viewer int64, visit func(sidebarParticipantsRow) error) error {
 	const querySQL = "WITH participants AS (\n SELECT mine.room_id,other.user_id FROM memberships mine\n JOIN rooms r ON r.id=mine.room_id AND r.type='Rooms::Direct'\n JOIN memberships other ON other.room_id=mine.room_id\n WHERE mine.user_id=:viewer\n), suggestions AS (\n SELECT id FROM users WHERE status='active' AND id<>:viewer AND id NOT IN (SELECT user_id FROM participants)\n ORDER BY id LIMIT max(0,19-(SELECT count(DISTINCT user_id) FROM participants))\n), people AS (\n SELECT room_id,user_id FROM participants WHERE user_id<>:viewer OR room_id NOT IN\n   (SELECT room_id FROM participants WHERE user_id<>:viewer)\n UNION ALL SELECT NULL,id FROM suggestions\n UNION ALL SELECT NULL,:viewer\n)\nSELECT p.room_id,u.id,u.name,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\n FROM users u JOIN users viewer ON viewer.id=:viewer AND viewer.status='active'\n JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer)}, func(row record.Scanner) error {
-		var result sidebarParticipantsRow
-		if err := row.Scan(&result.RoomID, &result.ID, &result.Name, &result.Secret, &result.Version); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[sidebarParticipantsRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *sidebarParticipantsRow) []any {
+		return []any{&result.RoomID, &result.ID, &result.Name, &result.Secret, &result.Version}
+	}}.Each(ctx, db, visit, sql.Named("viewer", viewer))
 }
 
 type roomDirectoryRow struct {
@@ -2928,17 +2227,9 @@ type roomDirectoryRow struct {
 
 func roomDirectory(ctx context.Context, db record.DB, viewer int64, recent bool, visit func(roomDirectoryRow) error) error {
 	const querySQL = "SELECT r.id,\n CASE WHEN r.type='Rooms::Direct' THEN coalesce(\n   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)\n    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following\n          FROM memberships other JOIN users u ON other.user_id=u.id\n          WHERE other.room_id=r.id AND other.user_id<>viewer.id\n          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)\n ELSE r.name END AS name,r.type AS kind,m.involvement AS mode,m.unread_at IS NOT NULL AS unread\n\n FROM rooms r JOIN memberships m ON m.room_id=r.id\n JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=:viewer AND viewer.status='active'\nORDER BY :recent AND r.type='Rooms::Direct' DESC,\n CASE WHEN :recent AND r.type='Rooms::Direct' THEN r.updated_at END DESC,lower(r.name),r.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("recent", recent)}, func(row record.Scanner) error {
-		var result roomDirectoryRow
-		if err := row.Scan(&result.ID, &result.Name, &result.Kind, &result.Mode, &result.Unread); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[roomDirectoryRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *roomDirectoryRow) []any {
+		return []any{&result.ID, &result.Name, &result.Kind, &result.Mode, &result.Unread}
+	}}.Each(ctx, db, visit, sql.Named("viewer", viewer), sql.Named("recent", recent))
 }
 
 type roomHeaderRow struct {
@@ -2953,17 +2244,9 @@ type roomHeaderRow struct {
 
 func roomHeader(ctx context.Context, db record.DB, viewer int64, room int64) (roomHeaderRow, error) {
 	const querySQL = "SELECT\n CASE WHEN r.type='Rooms::Direct' THEN coalesce(\n   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)\n    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following\n          FROM memberships other JOIN users u ON other.user_id=u.id\n          WHERE other.room_id=r.id AND other.user_id<>viewer.id\n          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)\n ELSE r.name END AS name,r.type AS kind,m.involvement,\n EXISTS(SELECT 1 FROM custom_emojis) AS has_emoji,\n (SELECT voice_notes_enabled FROM accounts WHERE id=1) AS voice_notes_enabled,\n viewer.role='administrator' OR r.creator_id=viewer.id AS can_administer,\n viewer.role='bot' AS bot\n\n FROM rooms r JOIN memberships m ON m.room_id=r.id\n JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=:viewer AND viewer.status='active' AND r.id=:room;"
-	if db.Dialect() != arel.SQLite {
-		var zero roomHeaderRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result roomHeaderRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room)}, &result.Name, &result.Kind, &result.Involvement, &result.HasEmoji, &result.VoiceNotesEnabled, &result.CanAdminister, &result.Bot)
-	if err != nil {
-		var zero roomHeaderRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[roomHeaderRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *roomHeaderRow) []any {
+		return []any{&result.Name, &result.Kind, &result.Involvement, &result.HasEmoji, &result.VoiceNotesEnabled, &result.CanAdminister, &result.Bot}
+	}}.One(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room))
 }
 
 type postingMemberRow struct {
@@ -2976,17 +2259,9 @@ type postingMemberRow struct {
 
 func postingMember(ctx context.Context, db record.DB, room int64, user int64) (postingMemberRow, error) {
 	const querySQL = "SELECT u.name,u.bio,r.type='Rooms::Direct' AS direct,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM memberships m JOIN users u ON u.id=m.user_id JOIN rooms r ON r.id=m.room_id\nWHERE m.room_id=:room AND m.user_id=:user AND u.status='active';"
-	if db.Dialect() != arel.SQLite {
-		var zero postingMemberRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result postingMemberRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("room", room), sql.Named("user", user)}, &result.Name, &result.Bio, &result.Direct, &result.Secret, &result.Version)
-	if err != nil {
-		var zero postingMemberRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[postingMemberRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postingMemberRow) []any {
+		return []any{&result.Name, &result.Bio, &result.Direct, &result.Secret, &result.Version}
+	}}.One(ctx, db, sql.Named("room", room), sql.Named("user", user))
 }
 
 type boostMemberRow struct {
@@ -2999,17 +2274,9 @@ type boostMemberRow struct {
 
 func boostMember(ctx context.Context, db record.DB, message int64, viewer int64) (boostMemberRow, error) {
 	const querySQL = "SELECT m.room_id,u.name,u.bio,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM messages m JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id\nWHERE m.id=:message AND u.id=:viewer AND u.status='active';"
-	if db.Dialect() != arel.SQLite {
-		var zero boostMemberRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result boostMemberRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("message", message), sql.Named("viewer", viewer)}, &result.RoomID, &result.Name, &result.Bio, &result.Secret, &result.Version)
-	if err != nil {
-		var zero boostMemberRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[boostMemberRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *boostMemberRow) []any {
+		return []any{&result.RoomID, &result.Name, &result.Bio, &result.Secret, &result.Version}
+	}}.One(ctx, db, sql.Named("message", message), sql.Named("viewer", viewer))
 }
 
 type pageBoostsRow struct {
@@ -3025,17 +2292,9 @@ type pageBoostsRow struct {
 
 func pageBoosts(ctx context.Context, db record.DB, viewer int64, messages []int64, visit func(pageBoostsRow) error) error {
 	const querySQL = "SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM boosts b JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=b.booster_id WHERE a.user_id=:viewer AND b.message_id IN (SELECT value FROM json_each(:messages))\nORDER BY b.message_id,b.created_at,b.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("messages", sqlite.JSON(messages))}, func(row record.Scanner) error {
-		var result pageBoostsRow
-		if err := row.Scan(&result.ID, &result.MessageID, &result.BoosterID, &result.Name, &result.Bio, &result.Content, &result.Secret, &result.Version); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[pageBoostsRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *pageBoostsRow) []any {
+		return []any{&result.ID, &result.MessageID, &result.BoosterID, &result.Name, &result.Bio, &result.Content, &result.Secret, &result.Version}
+	}}.Each(ctx, db, visit, sql.Named("viewer", viewer), sql.Named("messages", record.JSON(messages)))
 }
 
 type attachmentLabelsRow struct {
@@ -3050,186 +2309,90 @@ type attachmentLabelsRow struct {
 
 func attachmentLabels(ctx context.Context, db record.DB, wanted string, visit func(attachmentLabelsRow) error) error {
 	const querySQL = "WITH wanted(room,id) AS (\n SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(:wanted) r CROSS JOIN json_each(r.value) ref\n )\n SELECT w.room,w.id,u.name,0 AS size,u.id AS user_id,u.avatar_version,u.bio FROM wanted w\n CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id\n JOIN chat_directory u ON u.id=m.user_id\n UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL,'' FROM wanted w\n CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'\n UNION ALL SELECT w.room,w.id,f.filename,f.byte_size,NULL,NULL,''\n FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)\n JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*';"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("wanted", wanted)}, func(row record.Scanner) error {
-		var result attachmentLabelsRow
-		if err := row.Scan(&result.Room, &result.ID, &result.Name, &result.Size, &result.UserID, &result.AvatarVersion, &result.Bio); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[attachmentLabelsRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *attachmentLabelsRow) []any {
+		return []any{&result.Room, &result.ID, &result.Name, &result.Size, &result.UserID, &result.AvatarVersion, &result.Bio}
+	}}.Each(ctx, db, visit, sql.Named("wanted", wanted))
 }
 
 func directoryCandidates(ctx context.Context, db record.DB, viewer int64, visit func(candidate) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version FROM chat_directory u\nJOIN chat_directory viewer ON viewer.id=:viewer\nORDER BY lower(u.name),u.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer)}, func(row record.Scanner) error {
-		var result candidate
-		if err := row.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[candidate]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *candidate) []any { return []any{&result.ID, &result.Name, &result.AvatarVersion} }}.Each(ctx, db, visit, sql.Named("viewer", viewer))
 }
 
 func roomCandidates(ctx context.Context, db record.DB, viewer int64, room int64, visit func(candidate) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version FROM chat_directory u\nJOIN chat_directory viewer ON viewer.id=:viewer\nJOIN memberships m ON u.id=m.user_id\nJOIN memberships access ON access.room_id=m.room_id AND access.user_id=viewer.id\nWHERE m.room_id=:room\nORDER BY lower(u.name),u.id;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	return record.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room)}, func(row record.Scanner) error {
-		var result candidate
-		if err := row.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
-			return err
-		}
-
-		return visit(result)
-	})
+	return record.Query[candidate]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *candidate) []any { return []any{&result.ID, &result.Name, &result.AvatarVersion} }}.Each(ctx, db, visit, sql.Named("viewer", viewer), sql.Named("room", room))
 }
 
 func checkMessageCursor(ctx context.Context, db record.DB, viewer int64, room int64, cursor int64) (int64, error) {
 	const querySQL = "SELECT m.id FROM messages m\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND m.id=:cursor;"
-	if db.Dialect() != arel.SQLite {
-		var zero int64
-		return zero, record.ErrDialectMismatch
-	}
-	var result int64
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor)}, &result)
-	if err != nil {
-		var zero int64
-		return zero, err
-	}
-	return result, nil
+	return record.Query[int64]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *int64) []any { return []any{result} }}.One(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor))
 }
 
 func latestPosts(ctx context.Context, db record.DB, viewer int64, room int64, size int) ([]postRow, error) {
 	const querySQL = "SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room\nORDER BY m.created_at DESC,m.id DESC LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("size", size)}, func(row record.Scanner) (postRow, error) {
-		var result postRow
-		err := row.Scan(&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-		return result, err
-	})
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("size", size))
 }
 
 func beforePosts(ctx context.Context, db record.DB, viewer int64, room int64, cursor int64, size int) ([]postRow, error) {
 	const querySQL = "SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND (m.created_at,m.id) < (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)\nORDER BY m.created_at DESC,m.id DESC LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size)}, func(row record.Scanner) (postRow, error) {
-		var result postRow
-		err := row.Scan(&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-		return result, err
-	})
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size))
 }
 
 func afterPosts(ctx context.Context, db record.DB, viewer int64, room int64, cursor int64, size int) ([]postRow, error) {
 	const querySQL = "SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND (m.created_at,m.id) > (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)\nORDER BY m.created_at,m.id LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size)}, func(row record.Scanner) (postRow, error) {
-		var result postRow
-		err := row.Scan(&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-		return result, err
-	})
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size))
 }
 
 func latestBotPosts(ctx context.Context, db record.DB, viewer int64, room int64, size int) ([]botPostRow, error) {
 	const querySQL = "SELECT m.id,m.created_at,m.body,coalesce(f.filename,'') AS filename,u.id AS creator_id,u.name,u.role,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room\nORDER BY m.created_at DESC,m.id DESC LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("size", size)}, func(row record.Scanner) (botPostRow, error) {
-		var result botPostRow
-		err := row.Scan(&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version)
-		return result, err
-	})
+	return record.Query[botPostRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *botPostRow) []any {
+		return []any{&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("size", size))
 }
 
 func beforeBotPosts(ctx context.Context, db record.DB, viewer int64, room int64, cursor int64, size int) ([]botPostRow, error) {
 	const querySQL = "SELECT m.id,m.created_at,m.body,coalesce(f.filename,'') AS filename,u.id AS creator_id,u.name,u.role,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND (m.created_at,m.id) < (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)\nORDER BY m.created_at DESC,m.id DESC LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size)}, func(row record.Scanner) (botPostRow, error) {
-		var result botPostRow
-		err := row.Scan(&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version)
-		return result, err
-	})
+	return record.Query[botPostRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *botPostRow) []any {
+		return []any{&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size))
 }
 
 func afterBotPosts(ctx context.Context, db record.DB, viewer int64, room int64, cursor int64, size int) ([]botPostRow, error) {
 	const querySQL = "SELECT m.id,m.created_at,m.body,coalesce(f.filename,'') AS filename,u.id AS creator_id,u.name,u.role,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND (m.created_at,m.id) > (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)\nORDER BY m.created_at,m.id LIMIT :size;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size)}, func(row record.Scanner) (botPostRow, error) {
-		var result botPostRow
-		err := row.Scan(&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version)
-		return result, err
-	})
+	return record.Query[botPostRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *botPostRow) []any {
+		return []any{&result.ID, &result.CreatedAt, &result.Body, &result.Filename, &result.CreatorID, &result.Name, &result.Role, &result.Secret, &result.Version}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("cursor", cursor), sql.Named("size", size))
 }
 
 func aroundPosts(ctx context.Context, db record.DB, viewer int64, room int64, shown []int64, size int) ([]postRow, error) {
 	const querySQL = "WITH anchor AS (\n SELECT m.created_at,m.id FROM json_each(:shown) shown CROSS JOIN messages m\n WHERE m.id=shown.value AND m.room_id=:room ORDER BY shown.key LIMIT 1\n) SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji\nFROM messages m NOT INDEXED LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND m.id IN (\n SELECT id FROM (SELECT id FROM messages WHERE room_id=:room\n AND (created_at,id)<(SELECT created_at,id FROM anchor)\n ORDER BY created_at DESC,id DESC LIMIT :size)\n UNION ALL\n SELECT id FROM (SELECT id FROM messages WHERE room_id=:room\n AND (created_at,id)>=(SELECT created_at,id FROM anchor)\n ORDER BY created_at,id LIMIT (:size+1))\n) ORDER BY m.created_at,m.id;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("shown", sqlite.JSON(shown)), sql.Named("size", size)}, func(row record.Scanner) (postRow, error) {
-		var result postRow
-		err := row.Scan(&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-		return result, err
-	})
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("shown", record.JSON(shown)), sql.Named("size", size))
 }
 
 func editAllowed(ctx context.Context, db record.DB, viewer int64, room int64, message int64, admin bool) (bool, error) {
 	const querySQL = "SELECT m.creator_id=viewer.id OR (:admin AND viewer.role='administrator') AS allowed FROM messages m\n JOIN memberships a ON a.room_id=m.room_id\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND m.id=:message AND viewer.id=:viewer;"
-	if db.Dialect() != arel.SQLite {
-		var zero bool
-		return zero, record.ErrDialectMismatch
-	}
-	var result bool
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("message", message), sql.Named("admin", admin)}, &result)
-	if err != nil {
-		var zero bool
-		return zero, err
-	}
-	return result, nil
+	return record.Query[bool]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *bool) []any { return []any{result} }}.One(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("message", message), sql.Named("admin", admin))
 }
 
 func messageCard(ctx context.Context, db record.DB, viewer int64, room int64, message int64, admin bool) (postRow, error) {
 	const querySQL = "SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,m.creator_id=viewer.id OR (:admin AND viewer.role='administrator') AS allowed,EXISTS(SELECT 1 FROM custom_emojis) AS has_emoji\nFROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id\n JOIN memberships a ON a.room_id=m.room_id\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n WHERE m.room_id=:room AND m.id=:message AND viewer.id=:viewer;"
-	if db.Dialect() != arel.SQLite {
-		var zero postRow
-		return zero, record.ErrDialectMismatch
-	}
-	var result postRow
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("message", message), sql.Named("admin", admin)}, &result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-	if err != nil {
-		var zero postRow
-		return zero, err
-	}
-	return result, nil
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.One(ctx, db, sql.Named("viewer", viewer), sql.Named("room", room), sql.Named("message", message), sql.Named("admin", admin))
 }
 
 func searchCards(ctx context.Context, db record.DB, viewer int64, match string) ([]postRow, error) {
 	const querySQL = "SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,\n coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,\n coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,\n coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version,\n CASE WHEN r.type='Rooms::Direct' THEN coalesce(\n   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)\n    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following\n          FROM memberships other JOIN users u ON other.user_id=u.id\n          WHERE other.room_id=r.id\n          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)\n ELSE r.name END AS room_name,false AS allowed,false AS has_emoji\n FROM message_search_index idx CROSS JOIN messages m ON m.id=idx.rowid\n CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer\n JOIN rooms r ON r.id=m.room_id\n JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'\n JOIN users u ON u.id=m.creator_id\n LEFT JOIN message_files f ON f.message_id=m.id\n WHERE idx.body MATCH :match\n ORDER BY idx.rowid DESC LIMIT 100;"
-	if db.Dialect() != arel.SQLite {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("match", match)}, func(row record.Scanner) (postRow, error) {
-		var result postRow
-		err := row.Scan(&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji)
-		return result, err
-	})
+	return record.Query[postRow]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *postRow) []any {
+		return []any{&result.ID, &result.RoomID, &result.Body, &result.ClientID, &result.Author, &result.AuthorBio, &result.CreatorID, &result.Filename, &result.MediaType, &result.HasPreview, &result.PreviewWidth, &result.PreviewHeight, &result.HasPlayback, &result.Duration, &result.FileID, &result.CreatedAt, &result.Secret, &result.Version, &result.RoomName, &result.Allowed, &result.HasEmoji}
+	}}.Many(ctx, db, sql.Named("viewer", viewer), sql.Named("match", match))
 }

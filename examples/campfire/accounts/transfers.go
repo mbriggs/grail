@@ -7,7 +7,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -30,8 +30,8 @@ func transferLinks(secret []byte) (*signed.Encryptor[transfer], error) {
 
 // TransferToken lets a person sign in on another device, or an active
 // administrator help them recover access. Check both users in one snapshot.
-func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string, error) {
-	credentials, err := transferCredentials(ctx, sqlite.Wrap(db), actor, target)
+func TransferToken(ctx context.Context, db record.DB, actor, target int64) (string, error) {
+	credentials, err := transferCredentials(ctx, db, actor, target)
 	if err != nil {
 		return "", err
 	}
@@ -42,9 +42,8 @@ func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string
 	return links.EncryptURL(transfer{UserID: target, Revision: TokenDigest(credentials.PasswordDigest)}, time.Now().Add(transferLifetime))
 }
 
-func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (string, error) {
-	records := sqlite.Wrap(db)
-	key, err := SigningSecret(ctx, records)
+func AcceptTransfer(ctx context.Context, db record.DB, token, previous string) (string, error) {
+	key, err := SigningSecret(ctx, db)
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
@@ -59,7 +58,7 @@ func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (st
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	user, err := activePeople().Where(Users.ID.Eq(link.UserID)).First(ctx, records)
+	user, err := activePeople().Where(Users.ID.Eq(link.UserID)).First(ctx, db)
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
@@ -72,8 +71,8 @@ func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (st
 	return redeem(ctx, db, links, *user, token, previous)
 }
 
-func redeem(ctx context.Context, db *sql.DB, links *signed.Encryptor[transfer], user User, token, previous string) (string, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+func redeem(ctx context.Context, db record.DB, links *signed.Encryptor[transfer], user User, token, previous string) (string, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (string, error) {
 		session, err := issueSession(ctx, tx, user, previous)
 		if err != nil {
 			return "", err

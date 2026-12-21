@@ -66,7 +66,7 @@ Where combines predicates with AND. The compiler checks the row type and value t
 
 Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Take omits that implicit order. Sole returns ErrTooManyRows if the current page has a second row. See [Match a label to one product](../examples/guides/web/content/queries.md#one) for an example where Limit hides a duplicate.
 
-Last and Count respect the current page. Use `record.RelationOf(recent)` for Nth, FirstN and LastN. Use `sql, args, err := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+Last and Count respect the current page. Use `recent.Nth(ctx, db, 2)` to read the third row, or FirstN and LastN for several rows. Use `sql, args, err := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
 For a [composite primary key](../examples/guides/web/content/composite-keys.md), pass each key column to Find, Update and Destroy in primary key order. Use the table’s Key method to group each row’s values for FindMany. An unordered relation returns the rows in the order you requested.
 
@@ -85,14 +85,14 @@ Use InBatches for a filtered relation per page on PostgreSQL or SQLite. It selec
 
 ## Associations and eager loading
 
-Set `"associations": true` on the records package in `grail.json`, then run `grail db:generate` after adding a foreign key. Use `record.RelationOf` on the collection to preload a graph. For the store above, `posts.person_id REFERENCES people(id)` generates `Posts.Person` and `People.Posts`. Load a page of people and their published posts in two queries.
+Set `"associations": true` on the records package in `grail.json`, then run `grail db:generate` after adding a foreign key. Call `Preload` on the collection to load related rows. For the store above, `posts.person_id REFERENCES people(id)` generates `Posts.Person` and `People.Posts`. Load a page of people and their published posts in two queries.
 
 ```go
 published := People.Posts.
     Where(Posts.Published.Eq(true)).
     Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
 
-people, err := record.RelationOf(People.Order(People.ID.Asc()).Limit(25)).
+people, err := People.Order(People.ID.Asc()).Limit(25).
     Preload(published).All(ctx, db)
 if err != nil {
     return err
@@ -112,13 +112,13 @@ latest, err := People.Posts.For(person).Order(Posts.ID.Desc()).First(ctx, db)
 err = record.Preload(ctx, db, posts, Posts.Person)
 
 // Load both directions explicitly, one query per level for this page.
-people, err := record.RelationOf(People.Limit(25)).Preload(People.Posts.Preload(Posts.Person)).All(ctx, db)
+people, err := People.Limit(25).Preload(People.Posts.Preload(Posts.Person)).All(ctx, db)
 ```
 
 For a direct collection, Grail also fills each child's singular back-reference. With the page above, `people[i].Posts[j].Person == &people[i]` for a unique owner. First, Take, Last, Nth and Sole return pointers to preserve that identity. Check the error before dereferencing a result.
 
 ```go
-person, err := record.RelationOf(People.Where(People.ID.Eq(id))).Preload(People.Posts).First(ctx, db)
+person, err := People.Where(People.ID.Eq(id)).Preload(People.Posts).First(ctx, db)
 if err != nil {
     return err
 }
@@ -179,7 +179,7 @@ active := People.TeamsThroughMemberships.
     WhereThrough(Memberships.Active.Eq(true)).
     Distinct().Order(Teams.ID.Desc())
 
-people, err := record.RelationOf(People.Order(People.ID.Asc()).Limit(25)).
+people, err := People.Order(People.ID.Asc()).Limit(25).
     Preload(active).All(ctx, db)
 ```
 

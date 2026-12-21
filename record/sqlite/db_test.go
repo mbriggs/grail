@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -15,12 +16,24 @@ import (
 func TestOpenRecordPool(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.sqlite3")
 	must(t, os.WriteFile(path, nil, 0600))
-	pool, err := sqlite.Open(path)
+	startup, cancel := context.WithCancel(t.Context())
+	pool, err := sqlite.Open(startup, path, sqlite.BackgroundCheckpoints)
+	cancel()
 	must(t, err)
 	defer testcases.Close(t, pool)
 	ctx := t.Context()
+	nativePool, err := sqlite.UnwrapPool(pool)
+	must(t, err)
+	var auto int
+	must(t, nativePool.QueryRowContext(ctx, "PRAGMA wal_autocheckpoint").Scan(&auto))
+	if auto != 0 {
+		t.Fatalf("application pool has automatic checkpoints: %d", auto)
+	}
 	var released record.Tx
 	must(t, pool.Transaction(ctx, func(tx record.Tx) error {
+		if _, err := sqlite.UnwrapPool(tx); err == nil {
+			t.Error("transaction escaped into pool")
+		}
 		native, err := sqlite.Unwrap(tx)
 		if err != nil {
 			return err

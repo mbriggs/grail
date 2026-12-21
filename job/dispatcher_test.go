@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -54,7 +52,7 @@ func TestDispatcherGlobalOrder(t *testing.T) {
 	check(t, err)
 	defer testdb.Rollback(t, tx)
 	d := Dispatcher{BatchSize: 2}
-	ready := func(conn queryRow) []int {
+	ready := func(conn pg.DB) []int {
 		var got []int
 		check(t, conn.QueryRow(ctx, "SELECT array_agg(payload::int ORDER BY id) FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&got))
 		return got
@@ -124,7 +122,7 @@ func TestDispatcherServices(t *testing.T) {
 		}
 	})
 	done := make(chan error, 1)
-	go func() { done <- (Supervisor{}).Run(observed, db, d.Process("one"), other.Process("two")) }()
+	go func() { done <- (Supervisor{}).Run(observed, pg.Wrap(db), d.Process("one"), other.Process("two")) }()
 	rows := waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool {
 		return len(rows) == 2 && admitted.Load() == jobs && blocks.Load() > 0 && batches.Load() > 0
 	})
@@ -163,7 +161,7 @@ func TestDispatcherMaintenance(t *testing.T) {
 			cancel()
 		}
 	})
-	check(t, (Dispatcher{Interval: time.Hour, DisableBatchMaintenance: true}).Run(ctx, db))
+	check(t, (Dispatcher{Interval: time.Hour, DisableBatchMaintenance: true}).Run(ctx, pg.Wrap(db)))
 	if !released {
 		t.Fatal("expired slot was not transferred")
 	}
@@ -194,7 +192,7 @@ func TestDispatcherFailure(t *testing.T) {
 				cancel()
 			}
 		}}
-	check(t, d.Run(ctx, db))
+	check(t, d.Run(ctx, pg.Wrap(db)))
 	if calls != 2 {
 		t.Fatal(calls)
 	}
@@ -205,13 +203,13 @@ func TestDispatcherDowngrade(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	s := Supervisor{Timeout: time.Minute}
-	r, err := s.register(ctx, db, Dispatcher{}.Process("all"), "test", "host")
+	r, err := s.register(ctx, pg.Wrap(db), Dispatcher{}.Process("all"), "test", "host")
 	check(t, err)
 	refuseUninstall(t, db)
 	_, err = db.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
 	check(t, err)
 	upgradeCycle(t, db, nil)
-	_, err = s.register(ctx, db, Scheduler{}.Process("schedule"), "test", "host")
+	_, err = s.register(ctx, pg.Wrap(db), Scheduler{}.Process("schedule"), "test", "host")
 	check(t, err)
 	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	if err != nil || len(rows) != 1 || rows[0].Dispatcher != nil {
@@ -273,7 +271,7 @@ func TestDispatcherStalledBatch(t *testing.T) {
 			t.Error("disabled maintenance ran")
 		}
 	})
-	check(t, (Dispatcher{DisableConcurrencyMaintenance: true, Interval: time.Hour}).Run(observed, db))
+	check(t, (Dispatcher{DisableConcurrencyMaintenance: true, Interval: time.Hour}).Run(observed, pg.Wrap(db)))
 	status, err := jobadmin.Batch(t.Context(), pg.Wrap(db), id)
 	check(t, err)
 	if !completed || status.FinishedAt == nil || status.CallbackError != "" {
@@ -306,7 +304,7 @@ func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
 	})
 	d := Dispatcher{Interval: time.Millisecond, DisableConcurrencyMaintenance: true}
 	done := make(chan error, 1)
-	go func() { done <- d.Run(observed, db) }()
+	go func() { done <- d.Run(observed, pg.Wrap(db)) }()
 	defer func() {
 		cancel()
 		check(t, <-done)
@@ -359,7 +357,7 @@ INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
 				})
 			}
 			d := Dispatcher{BatchSize: 2, DisableConcurrencyMaintenance: true, OnError: func(err error) { t.Error(err) }}
-			d.sweep(ctx, db, d.settings())
+			d.sweep(ctx, pg.Wrap(db), d.settings())
 			var attempts, failed, ready int
 			check(t, db.QueryRow(ctx, `SELECT (SELECT last_value FROM attempts),
  (SELECT count(*) FROM grail_jobs.batches WHERE callback_error='23514'),
@@ -379,10 +377,10 @@ INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
 				if e.Kind == SweepStalledBatches {
 					stop()
 				}
-			}), db, d.settings())
+			}), pg.Wrap(db), d.settings())
 			for _, want := range []int{1, 2} {
 				if want == 2 {
-					d.sweep(ctx, db, d.settings())
+					d.sweep(ctx, pg.Wrap(db), d.settings())
 				}
 				check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='broken'").Scan(&ready))
 				if ready != want {

@@ -47,7 +47,7 @@ end
 		}
 	}
 	ctx := t.Context()
-	_, err := pgdb.TransactionTx(ctx, db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (int64, error) {
+	_, err := pgdb.Transaction(ctx, db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (int64, error) {
 		tag, err := tx.Exec(ctx, "UPDATE products SET name='Juice' WHERE id=1")
 		return tag.RowsAffected(), err
 	})

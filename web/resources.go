@@ -13,16 +13,16 @@ import (
 )
 
 // WithID passes a positive {id} path parameter to an action after its
-// Before filters have run. Missing or invalid IDs return the same error
-// as ID without calling the action. The result can also feed Page.
+// Before filters have run. Missing or invalid IDs return sql.ErrNoRows
+// without calling the action. The result can also feed Page.
 func WithID[P controller, D any](action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
-	return withPathID("id", action)
+	return WithPathID("id", action)
 }
 
-// withPathID passes a named positive path ID to an action after filters run.
-func withPathID[P controller, D any](name string, action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
+// WithPathID passes a named positive path ID to an action after filters run.
+func WithPathID[P controller, D any](name string, action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
 	if name == "" || action == nil {
-		panic("web: withPathID requires a path name and action")
+		panic("web: WithPathID requires a path name and action")
 	}
 	return func(c P, ctx context.Context) (D, error) {
 		id, err := PathID(c.currentRequest(), name)

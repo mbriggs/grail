@@ -14,13 +14,14 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRelayProtocols(t *testing.T) {
 	testcases.RunEngines(t, postgresProtocols, func(t *testing.T) {
 		checkRelayProtocols(t, func(t *testing.T) (http.Handler, receiptCounts) {
 			db := sqliteMailbox(t)
-			return SQLiteRelay{DB: db, Password: "test", MaxBytes: 512}, func(receipts, jobs *int) error {
+			return Relay{DB: sqlite.Wrap(db), Password: "test", MaxBytes: 512}, func(receipts, jobs *int) error {
 				return db.QueryRowContext(t.Context(), "SELECT (SELECT count(*) FROM grail_mailbox_inbound_emails),count(*) FROM grail_jobs_pending").Scan(receipts, jobs)
 			}
 		})

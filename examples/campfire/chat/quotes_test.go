@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -30,6 +31,7 @@ func fileToken(t *testing.T, db *sql.DB, id string) string {
 func TestQuotedFileIdentity(t *testing.T) {
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	exec := func(query string) {
@@ -46,7 +48,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}
 	var file string
 	image := Draft{File: upload("image.png", data)}
-	if _, publishErr := image.Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+	if _, publishErr := image.Publish(ctx, store, 1, 1, func(p Post) ([]byte, error) {
 		file = p.FileID
 		return []byte("image"), nil
 	}); publishErr != nil || len(file) != 32 {
@@ -73,11 +75,11 @@ func TestQuotedFileIdentity(t *testing.T) {
 		input string
 		room  int64
 	}{{room: 2, input: body}, {room: 1, input: strings.Replace(body, token, token+"x", 1)}} {
-		if _, publishErr := (Draft{Body: tc.input}).Publish(ctx, db, tc.room, 1, render); !errors.Is(publishErr, ErrBody) {
+		if _, publishErr := (Draft{Body: tc.input}).Publish(ctx, store, tc.room, 1, render); !errors.Is(publishErr, ErrBody) {
 			t.Fatal(tc.room, publishErr)
 		}
 	}
-	live, err := (Draft{Body: body}).Publish(ctx, db, 1, 1, render)
+	live, err := (Draft{Body: body}).Publish(ctx, store, 1, 1, render)
 	if err != nil || strings.Contains(string(live), "attachment?") || !strings.Contains(string(live), "image.png") || strings.Contains(string(live), "forged") || strings.Contains(string(live), token) {
 		t.Fatal(string(live), err)
 	}
@@ -104,10 +106,10 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}
 	// A new upload gets a new identity even when only the filename differs.
 	replacement := Draft{File: upload("eclipse.png", data)}
-	if _, updateErr := ref.Update(ctx, db, replacement, render); updateErr != nil {
+	if _, updateErr := ref.Update(ctx, store, replacement, render); updateErr != nil {
 		t.Fatal(updateErr)
 	}
-	current, err := ref.Find(ctx, db)
+	current, err := ref.Find(ctx, records)
 	if err != nil || current.Post.FileID == file || !current.Post.HasPreview {
 		t.Fatal("replacement", current.Post.FileID, err)
 	}
@@ -115,7 +117,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal("replacement preview", err)
 	}
 	for query, want := range map[string]int{"renamed": 0, "eclipse": 1} {
-		hits, err := SearchMessages(ctx, db, 1, query, "")
+		hits, err := SearchMessages(ctx, records, 1, query, "")
 		if err != nil || len(hits) != want {
 			t.Fatalf("search %q: got %d hits, want %d: %v", query, len(hits), want, err)
 		}
@@ -126,7 +128,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if _, _, err := ref.Attachment(file).File(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale download", err)
 	}
-	if _, err := reply.Update(ctx, db, Draft{Body: body}, render); !errors.Is(err, ErrBody) {
+	if _, err := reply.Update(ctx, store, Draft{Body: body}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale editor", err)
 	}
 	for _, query := range []string{"", "DELETE FROM messages WHERE id=1"} {

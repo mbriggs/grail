@@ -91,7 +91,7 @@ var sums = map[string][2]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "IsNew", "IsPersisted", "Save", "Create", "Find", "Update", "Destroy",
+	case "Table", "TouchFields", "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "IsNew", "IsPersisted", "Save", "Create", "Find", "Update", "Destroy",
 		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
@@ -107,11 +107,21 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 	if err := g.declare(name, t.Schema+"."+t.Name); err != nil {
 		return err
 	}
-	// Promoted method values capture only this zero-size receiver, even on
-	// tables with large association descriptors.
-	fmt.Fprintf(&g.body, "type ops%s struct{}\n", model)
 	var fields, values strings.Builder
-	fmt.Fprintf(&fields, "ops%s\n", model)
+	if tracks(t) {
+		fmt.Fprintf(&g.body, "type ops%s struct{record.Table[%s]}\n", model, model)
+		fmt.Fprintf(&fields, "ops%s\n", model)
+		fmt.Fprintf(&values, "ops%s:ops%s{Table:store%s},\n", model, model, model)
+	} else {
+		fmt.Fprintf(&fields, "record.Collection[%s]\n", model)
+		fmt.Fprintf(&values, "Collection:store%s.Collection,\n", model)
+		if writableTable(t) {
+			g.keylessWrites()
+			fmt.Fprintf(&g.body, "type ops%s struct{keylessWrites[%s]}\n", model, model)
+			fmt.Fprintf(&fields, "ops%s\n", model)
+			fmt.Fprintf(&values, "ops%s:ops%s{keylessWrites:store%s},\n", model, model, model)
+		}
+	}
 	used := map[string]bool{}
 	tag := "*" + model
 	for _, c := range t.Columns {
@@ -288,17 +298,22 @@ func binaryEquality(t schema.Table) map[string]string {
 	return send
 }
 
-func (g *generator) unkeyedWrites(model string) {
-	store := "store" + model
-
-	for _, op := range []string{"Insert", "Upsert"} {
-		g.imports["github.com/mbriggs/grail/arel"] = true
-		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[*%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
-		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db record.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, model, op, model, model, store, op)
-	}
-	for _, op := range []string{"FindOrCreate", "CreateOrFind"} {
-		fmt.Fprintf(&g.body, "func (ops%s) %s(ctx context.Context,db record.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", model, op, model, model, store, op)
-	}
+// Keyless tables expose collection and bulk methods without promoting the
+// low-level key-taking forms of Find, Update, Destroy or Touch.
+func (g *generator) keylessWrites() {
+	g.helpers["keylessWrites"] = `
+type keylessWrites[T any] interface{
+ Create(context.Context, record.DB, ...record.Assignment[T]) (T,error)
+ BuildInsert([]record.Row[T],record.InsertOptions[T])(arel.Mutation[*T],error)
+ BuildUpsert([]record.Row[T],record.UpsertOptions[T])(arel.Mutation[*T],error)
+ InsertAll(context.Context,record.DB,[]record.Row[T],record.InsertOptions[T])([]T,error)
+ UpsertAll(context.Context,record.DB,[]record.Row[T],record.UpsertOptions[T])([]T,error)
+ FindOrCreate(context.Context,record.DB,record.Lookup[T])(T,bool,error)
+ CreateOrFind(context.Context,record.DB,record.Lookup[T])(T,bool,error)
+ UpdateCountersWhere(context.Context,record.DB,arel.Scope[*T],...record.CounterUpdate[T])([]T,error)
+ TouchWhere(context.Context,record.DB,arel.Scope[*T],...record.TouchOptions[T])([]T,error)
+}
+`
 }
 
 func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy) error {
@@ -318,23 +333,12 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 		keys = append(keys, g.canonicalKey(c, arg))
 		keyArgs = append(keyArgs, g.keyArg(c, arg))
 	}
-	if len(keys) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))
-	}
-	scope := "arel.Scope[*" + model + "]"
+	fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))
 	if len(policy.counters) > 0 {
-		if len(keys) > 0 {
-			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db record.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
-		}
-		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db record.DB,scope %s,updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, scope, model, model, store)
-	}
-	if len(policy.touchable) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db record.DB,scope %s,opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, scope, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db record.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
 	}
 	g.rowWrites(model, params, keys, policy, snapshot.String())
-	if tracks(t) {
-		g.save(t, model, policy)
-	}
+	g.save(t, model, policy)
 	return nil
 }
 
@@ -342,34 +346,31 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 	store := "store" + model
 
 	versionType, touchable := policy.versionType, policy.touchable
-	for _, op := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
+	for _, op := range []string{"Find", "Update", "Destroy", "Touch"} {
 		if op == "Touch" && len(touchable) == 0 {
 			continue
 		}
-		if op != "Create" && len(keys) == 0 {
-			continue
-		}
+
 		fn := op
 		signature := "ctx context.Context, db record.DB"
 		call := "ctx,db"
-		if op != "Create" {
-			signature += ", " + strings.Join(params, ", ")
-			ids := strings.Join(keys, ", ")
-			if versionType != "" && op != "Find" {
-				signature += ", expectedVersion " + versionType
-				ids += ", expectedVersion"
-			}
-			if op == "Update" || op == "Touch" {
-				ids = "[]any{" + ids + "}"
-			}
-			call += ", " + ids
+
+		signature += ", " + strings.Join(params, ", ")
+		ids := strings.Join(keys, ", ")
+		if versionType != "" && op != "Find" {
+			signature += ", expectedVersion " + versionType
+			ids += ", expectedVersion"
 		}
+		if op == "Update" || op == "Touch" {
+			ids = "[]any{" + ids + "}"
+		}
+		call += ", " + ids
 		if op == "Touch" {
 			signature += ", opts ...record.TouchOptions[" + model + "]"
 			call += ", opts..."
 			op = "TouchFields"
 		}
-		if op == "Create" || op == "Update" {
+		if op == "Update" {
 			signature += ", fields ...record.Assignment[" + model + "]"
 			call += ", fields..."
 		}
@@ -401,12 +402,12 @@ func RelationName(table string) string {
 
 // Select equality from the stored scalar, including the element of an
 // array. Aggregate return types do not participate in change tracking.
-func (g *generator) comparisonPackage(c schema.Column) string {
+func (g *generator) comparisonOption(c schema.Column) string {
 	if !strings.HasPrefix(g.backend.column(c).scalar, "pgtype.") {
-		return "record"
+		return ""
 	}
 	g.imports["github.com/mbriggs/grail/record/pg"] = true
-	return "pg"
+	return ",pg.Equal"
 }
 
 // Diff and Save must agree on what a column stores. DATE and timestamp
@@ -436,7 +437,7 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 			op = "CompareNullable"
 		}
 		field := GoName(c.Name)
-		fmt.Fprintf(&g.body, "%s.%s(&d,%s,before.%s,after.%s)\n", g.comparisonPackage(c), op, g.comparisonField(relation, c), field, field)
+		fmt.Fprintf(&g.body, "record.%s(&d,%s,before.%s,after.%s%s)\n", op, g.comparisonField(relation, c), field, field, g.comparisonOption(c))
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
 }

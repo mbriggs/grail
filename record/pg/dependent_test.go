@@ -41,9 +41,9 @@ var collectionCases = []struct {
 	{"association", "line2", "line1 deleted1 line2", []int64{1, 2}},
 }
 
-func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) record.TransactionCallbacks, method, stop string, events *[]string) error {
+func (e orderEditor) destroy(ctx context.Context, db record.DB, callbacks func(record.DB) record.TransactionCallbacks, method, stop string, events *[]string) error {
 	log := func(event string) { *events = append(*events, event) }
-	remove := func(tx D, id int64) error {
+	remove := func(tx record.DB, id int64) error {
 		event := fmt.Sprintf("line%d", id)
 		log(event)
 		if event == stop {
@@ -55,7 +55,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 		log(fmt.Sprintf("deleted%d", id))
 		return callbacks(tx).AfterCommit(func() { log(fmt.Sprintf("committed%d", id)) })
 	}
-	load := func(db D) ([]editLine, error) {
+	load := func(db record.DB) ([]editLine, error) {
 		lines, err := e.load(ctx, db, 1)
 		slices.SortFunc(lines, func(a, b editLine) int { return cmp.Compare(a.ID, b.ID) })
 		return lines, err
@@ -68,7 +68,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 			return err
 		}
 		for _, line := range lines {
-			err := e.begin(ctx, func(tx D) error { return remove(tx, line.ID) })
+			err := e.begin(ctx, func(tx record.DB) error { return remove(tx, line.ID) })
 			// A veto joined with a rollback failure must still stop the loop.
 			if err != nil && !errtree.Exact(err, destroyVeto(stop)) {
 				return err
@@ -76,7 +76,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 		}
 		return nil
 	}
-	return e.begin(ctx, func(tx D) error {
+	return e.begin(ctx, func(tx record.DB) error {
 		lines, err := load(tx)
 		if err != nil {
 			return err
@@ -101,7 +101,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 	})
 }
 
-func destroyHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(string), callbacks func(D) record.TransactionCallbacks, unchanged func(int64)) {
+func destroyHistories(t *testing.T, e orderEditor, db record.DB, exec func(string), callbacks func(record.DB) record.TransactionCallbacks, unchanged func(int64)) {
 	for _, tc := range collectionCases {
 		t.Run("destroy/"+tc.method, func(t *testing.T) {
 			exec(resetOrders)

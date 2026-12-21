@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -9,20 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
 func exhausted(t *testing.T, db *pgxpool.Pool) int64 {
 	t.Helper()
 	ctx := t.Context()
-	if fresh, err := Receive(ctx, db, []byte("To: user@example.org\r\n\r\nhello")); err != nil || !fresh {
+	if fresh, err := Receive(ctx, pg.Wrap(db), []byte("To: user@example.org\r\n\r\nhello")); err != nil || !fresh {
 		t.Fatal(fresh, err)
 	}
 	r := Router{Attempts: 1}
-	worked, err := r.ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return errors.New("offline") })
+	worked, err := r.ProcessOne(ctx, pg.Wrap(db), func(context.Context, record.Tx, *mail.Message) error { return errors.New("offline") })
 	if err != nil || !worked {
 		t.Fatal(worked, err)
 	}
@@ -40,13 +38,13 @@ func TestRetryRollback(t *testing.T) {
 	if _, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_retry CHECK(false)"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Retry(ctx, db, id); ok || !pg.Constraint(err, pg.CheckViolation, "reject_retry") {
+	if ok, err := Retry(ctx, pg.Wrap(db), id); ok || !pg.Constraint(err, pg.CheckViolation, "reject_retry") {
 		t.Fatal(ok, err)
 	}
 	if _, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_retry"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Retry(ctx, db, id); err != nil || !ok {
+	if ok, err := Retry(ctx, pg.Wrap(db), id); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 }
@@ -62,9 +60,9 @@ func TestReceiptRetryContention(t *testing.T) {
 				id := exhausted(t, db)
 				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 				defer cancel()
-				retry := func(db pg.DB) (bool, error) { return Retry(ctx, db, id) }
+				retry := func(db pg.DB) (bool, error) { return Retry(ctx, pg.Wrap(db), id) }
 				purge := func(db pg.DB) (bool, error) {
-					return pg.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
+					return record.Transaction(ctx, pg.Wrap(db), func(tx record.Tx) (bool, error) {
 						n, err := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC))
 						return n == 1, err
 					})
@@ -118,14 +116,14 @@ func TestReceiptRetryContention(t *testing.T) {
 				if err != nil || pending != want || total != want {
 					t.Fatal(pending, total, err)
 				}
-				if ok, retryErr := Retry(ctx, db, id); retryErr != nil || ok {
+				if ok, retryErr := Retry(ctx, pg.Wrap(db), id); retryErr != nil || ok {
 					t.Fatal(ok, retryErr)
 				}
-				worked, err := (Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil })
+				worked, err := (Router{}).ProcessOne(ctx, pg.Wrap(db), func(context.Context, record.Tx, *mail.Message) error { return nil })
 				if err != nil || worked != (want == 1) {
 					t.Fatal(worked, err)
 				}
-				if ok, err := Retry(ctx, db, id); err != nil || ok {
+				if ok, err := Retry(ctx, pg.Wrap(db), id); err != nil || ok {
 					t.Fatal(ok, err)
 				}
 			})

@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
@@ -28,7 +27,7 @@ func TestReportErrors(t *testing.T) {
 	mux.HandleFunc("GET /invite/{token}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("token") {
 		case "missing":
-			Failure(w, r, pgx.ErrNoRows)
+			Failure(w, r, sql.ErrNoRows)
 		case "sqlite":
 			Failure(w, r, fmt.Errorf("find: %w", sql.ErrNoRows))
 		case "panic":
@@ -138,7 +137,7 @@ func TestRouteID(t *testing.T) {
 			t.Fatal(raw, id, err)
 		}
 	}
-	for _, cause := range []error{sql.ErrNoRows, pgx.ErrNoRows} {
+	for _, cause := range []error{sql.ErrNoRows, fmt.Errorf("query: %w", sql.ErrNoRows)} {
 		err := fmt.Errorf("lookup: %w", cause)
 		if !errors.Is(err, sql.ErrNoRows) {
 			t.Errorf("%T no longer wraps sql.ErrNoRows", cause)
@@ -157,7 +156,7 @@ func TestFailureAfterRollback(t *testing.T) {
 		err    error
 		status int
 	}{
-		{pgx.ErrNoRows, 404},
+		{fmt.Errorf("query: %w", sql.ErrNoRows), 404},
 		{errInvalidJSON, 400},
 		{errUnsupportedMediaType, 415},
 		{&http.MaxBytesError{Limit: 1}, 413},
@@ -505,6 +504,52 @@ func TestWrappedFilterReports(t *testing.T) {
 		e := reports[i]
 		if e.Err.Error() != want || e.Fields["around"] != "yes" || e.Fields["before"] != "yes" {
 			t.Fatal(want, e.Fields)
+		}
+	}
+}
+
+func TestAppReportEnvironment(t *testing.T) {
+	var logs strings.Builder
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	api, public := http.NewServeMux(), http.NewServeMux()
+	failure := func(w http.ResponseWriter, r *http.Request) {
+		Failure(w, r, errors.New("private failure"))
+	}
+	api.HandleFunc("POST /api/{id}", failure)
+	public.HandleFunc("POST /public/{id}", failure)
+	for _, mode := range []string{"development", "production"} {
+		env := map[string]string{"GRAIL_ENV": mode, "GRAIL_ALLOWED_HOSTS": "shop.example", "GRAIL_TRUSTED_PROXIES": "10.0.0.0/8"}
+		ctx := t.Context()
+		if mode == "development" {
+			env["GRAIL_DEBUG_ERRORS"] = "1"
+		} else {
+			// The production app must also clear inherited development diagnostics.
+			local := map[string]string{"GRAIL_ENV": "development", "GRAIL_DEBUG_ERRORS": "1"}
+			ctx = report.WithEnvironment(ctx, func(k string) string { return local[k] })
+		}
+		handler, err := (App{Env: func(k string) string { return env[k] }, API: api, Public: public}).Handler(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clear(env)
+		for _, prefix := range []string{"/public", "/api"} {
+			logs.Reset()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(ctx, "POST", "https://shop.example"+prefix+"/secret", nil)
+			ReportErrors(handler).ServeHTTP(w, req)
+			id := w.Header().Get("X-Request-ID")
+			output := logs.String()
+			if w.Code != 500 || strings.Contains(w.Body.String(), "private") {
+				t.Errorf("%s response: %d %s", mode, w.Code, w.Body)
+			}
+			if strings.Contains(output, "secret") || strings.Contains(output, "private failure") != (mode == "development") {
+				t.Errorf("%s diagnostics: %s", mode, output)
+			}
+			if id == "" || !strings.Contains(output, id) || !strings.Contains(output, prefix+"/{id}") {
+				t.Errorf("missing request details: %s", output)
+			}
 		}
 	}
 }

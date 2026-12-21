@@ -3,7 +3,6 @@ package boot
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"os"
 	"time"
@@ -15,15 +14,15 @@ import (
 )
 
 // Database checks the application schema at startup. The caller closes the pool.
-func Database(ctx context.Context) (*sql.DB, error) {
+func Database(ctx context.Context) (*sqlite.Pool, error) {
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	dbPath, err := migrate.CheckedSQLitePath(startup, os.Getenv("GRAIL_SQLITE_PATH"), database.Migrations)
+	dbPath, err := migrate.CheckedSQLitePath(startup, os.Getenv("GRAIL_SQLITE_PATH"), os.Getenv("GRAIL_ENV"), database.Migrations)
 	if err != nil {
 		return nil, err
 	}
-	db, err := sqlite.OpenWithBackgroundCheckpoints(startup, dbPath)
+	db, err := sqlite.Open(startup, dbPath, sqlite.BackgroundCheckpoints)
 	if err != nil {
 		return nil, err
 	}

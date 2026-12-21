@@ -31,7 +31,7 @@ func TestSetupRace(t *testing.T) {
 	for i, name := range names {
 		wg.Go(func() {
 			<-start
-			token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456", Avatar: []byte(name)})
+			token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456", Avatar: []byte(name)})
 			if err != nil {
 				t.Error(err)
 			}
@@ -63,18 +63,19 @@ func TestSetupRace(t *testing.T) {
 
 func TestSetupRollback(t *testing.T) {
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {
 		t.Fatal(err)
 	}
 	input := accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456", Avatar: []byte("avatar")}
-	if token, err := accounts.SetUp(t.Context(), db, input); token != "" || err == nil {
+	if token, err := accounts.SetUp(t.Context(), records, input); token != "" || err == nil {
 		t.Fatal("expected failure without token")
 	}
 	checkSetup(t, db, 0)
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
-	if token, err := accounts.SetUp(t.Context(), db, input); token == "" || err != nil {
+	if token, err := accounts.SetUp(t.Context(), records, input); token == "" || err != nil {
 		t.Fatal(err)
 	}
 	checkSetup(t, db, 1)

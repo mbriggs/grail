@@ -21,3 +21,7 @@ func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Requ
 	}
 	return dispatch(w, r, P(&c), bindFiltered(chain, "Show", action))
 }
+
+func ControllerLayout[C any](lookup func(string) error) (string, error) {
+	return controllerLayout[C](lookup)
+}

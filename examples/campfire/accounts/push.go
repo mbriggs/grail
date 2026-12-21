@@ -2,14 +2,12 @@ package accounts
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/netip"
 	"time"
 
 	"github.com/mbriggs/grail/publichttp"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -24,7 +22,7 @@ func PushProviders(lookup LookupIP) webpush.Providers {
 	}
 }
 
-func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string, lookup LookupIP) error {
+func (s PushSubscription) Register(ctx context.Context, db record.DB, token string, lookup LookupIP) error {
 	if s.P256dhKey == "" || s.AuthKey == "" || len(s.Endpoint) > 4096 || len(s.P256dhKey) > 512 || len(s.AuthKey) > 512 {
 		return ErrPushEndpoint
 	}
@@ -33,7 +31,7 @@ func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string
 	}
 	// DNS can take seconds. Only reserve the writer after it finishes, then
 	// recheck the session and deduplicate concurrent registrations atomically.
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		user, err := Resume(ctx, tx, token)
 		if err != nil {
 			return err
@@ -52,8 +50,8 @@ func Device(user, id int64) record.Collection[PushSubscription] {
 }
 
 // Expire ignores stale provider replies after a device re-registers.
-func (s PushSubscription) Expire(ctx context.Context, db *sql.DB) error {
-	_, err := Device(s.UserID, s.ID).Where(PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, sqlite.Wrap(db))
+func (s PushSubscription) Expire(ctx context.Context, db record.DB) error {
+	_, err := Device(s.UserID, s.ID).Where(PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, db)
 	return err
 }
 

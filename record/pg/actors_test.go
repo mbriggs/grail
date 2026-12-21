@@ -10,7 +10,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
-	engine "github.com/mbriggs/grail/record/internal/core"
+
 	pgdb "github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
@@ -32,7 +32,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	})
 }
 
-func contendShipment[D, E any](t *testing.T, db D, table engine.Store[shipment, D, E]) {
+func contendShipment(t *testing.T, db record.DB, table record.Table[shipment]) {
 	t.Helper()
 	var winners atomic.Int32
 	actors := sim.Actors{

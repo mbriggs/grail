@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -11,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestLiveRailsWriteOptions(t *testing.T) {
@@ -42,9 +41,9 @@ func TestWriteOptions(t *testing.T) {
 func runWriteOptions(t *testing.T, want string) {
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		p := cache.Postgres{DB: db}
+		p := cache.Store{DB: pg.Wrap(db)}
 		checkSkippedPublication(t, p.WithVersion("old"))
-		s, err := cache.NewSharded(map[string]cache.Postgres{"one": p})
+		s, err := cache.NewSharded(map[string]cache.Store{"one": p})
 		check(t, err)
 		exerciseWriteOptions(t, s, p.Local(), want, func(key string) int64 {
 			var at time.Time
@@ -58,14 +57,14 @@ func runWriteOptions(t *testing.T, want string) {
 	t.Run("sqlite", func(t *testing.T) {
 		p, other := sqliteStores(t)
 		checkSkippedPublication(t, p.WithVersion("old"))
-		s, err := cache.NewSharded(map[string]cache.SQLite{"one": p})
+		s, err := cache.NewSharded(map[string]cache.Store{"one": p})
 		check(t, err)
 		exerciseWriteOptions(t, s, other.Local(), want, func(key string) int64 {
 			var at int64
-			check(t, other.DB.QueryRowContext(t.Context(), "SELECT expires_at FROM grail_cache_entries WHERE key=?", []byte("\x00"+key)).Scan(&at))
+			check(t, cachePool(t, other).QueryRowContext(t.Context(), "SELECT expires_at FROM grail_cache_entries WHERE key=?", []byte("\x00"+key)).Scan(&at))
 			return at
 		}, func() {
-			_, err := other.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET refresh_until=0 WHERE refresh_token IS NOT NULL")
+			_, err := other.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET refresh_until=0 WHERE refresh_token IS NOT NULL")
 			check(t, err)
 		})
 	})

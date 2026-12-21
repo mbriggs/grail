@@ -1,32 +1,17 @@
 package pg
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/mbriggs/grail/record"
-	engine "github.com/mbriggs/grail/record/internal/core"
 )
 
-func Compare[T, V any](d *record.Diff[T], field record.Writable[T, V], before, after V) {
-	engine.Compare(sameNative, d, field, before, after)
-}
-
-func CompareNullable[T, V any](d *record.Diff[T], field record.Nullable[T, V], before, after *V) {
-	engine.CompareNullable(sameNative, d, field, before, after)
-}
-
-func AppendChange[T, V any](fields *record.Row[T], field record.Writable[T, V], before, after V, required bool) {
-	engine.AppendChange(sameNative, fields, field, before, after, required)
-}
-
-func AppendNullableChange[T, V any](fields *record.Row[T], field record.Nullable[T, V], before, after *V) {
-	engine.AppendNullableChange(sameNative, fields, field, before, after)
-}
-
-func sameNative(a, b any) bool {
+// Equal implements PostgreSQL value equality for pgtype fields and arrays.
+// Generated models pass it explicitly to record change tracking.
+func Equal(a, b any) bool {
 	switch a.(type) {
 	case pgtype.Bits, []pgtype.Bits:
 		return sameColumn(a, b, sameBits)
@@ -37,10 +22,10 @@ func sameNative(a, b any) bool {
 		return sameRangeColumn(a, b, sameDecimal)
 	case pgtype.Range[pgtype.Date], []pgtype.Range[pgtype.Date],
 		multiRange[pgtype.Date], []multiRange[pgtype.Date]:
-		return sameRangeColumn(a, b, temporalBound[pgtype.Date](engine.SameDay))
+		return sameRangeColumn(a, b, temporalBound[pgtype.Date](sameDay))
 	case pgtype.Range[pgtype.Timestamp], []pgtype.Range[pgtype.Timestamp],
 		multiRange[pgtype.Timestamp], []multiRange[pgtype.Timestamp]:
-		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](engine.SameWallTime))
+		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](sameWallTime))
 	case pgtype.Range[pgtype.Timestamptz], []pgtype.Range[pgtype.Timestamptz],
 		multiRange[pgtype.Timestamptz], []multiRange[pgtype.Timestamptz]:
 		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamptz](time.Time.Equal))
@@ -61,11 +46,11 @@ func sameGeometry(a, b any) bool {
 		})
 	case pgtype.Line, []pgtype.Line:
 		return sameColumn(a, b, func(x, y pgtype.Line) bool {
-			return x.Valid == y.Valid && (!x.Valid || engine.SameFloat(x.A, y.A) && engine.SameFloat(x.B, y.B) && engine.SameFloat(x.C, y.C))
+			return x.Valid == y.Valid && (!x.Valid || sameFloat(x.A, y.A) && sameFloat(x.B, y.B) && sameFloat(x.C, y.C))
 		})
 	case pgtype.Circle, []pgtype.Circle:
 		return sameColumn(a, b, func(x, y pgtype.Circle) bool {
-			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P) && engine.SameFloat(x.R, y.R))
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P) && sameFloat(x.R, y.R))
 		})
 	case pgtype.Box, []pgtype.Box:
 		return sameColumn(a, b, func(x, y pgtype.Box) bool {
@@ -77,11 +62,11 @@ func sameGeometry(a, b any) bool {
 		})
 	case pgtype.Path, []pgtype.Path:
 		return sameColumn(a, b, func(x, y pgtype.Path) bool {
-			return x.Valid == y.Valid && (!x.Valid || x.Closed == y.Closed && engine.SameSlice(x.P, y.P, sameVector))
+			return x.Valid == y.Valid && (!x.Valid || x.Closed == y.Closed && sameSlice(x.P, y.P, sameVector))
 		})
 	case pgtype.Polygon, []pgtype.Polygon:
 		return sameColumn(a, b, func(x, y pgtype.Polygon) bool {
-			return x.Valid == y.Valid && (!x.Valid || engine.SameSlice(x.P, y.P, sameVector))
+			return x.Valid == y.Valid && (!x.Valid || sameSlice(x.P, y.P, sameVector))
 		})
 	default:
 		return reflect.DeepEqual(a, b)
@@ -107,15 +92,30 @@ func sameBits(a, b pgtype.Bits) bool {
 }
 
 func sameVector(x, y pgtype.Vec2) bool {
-	return engine.SameFloat(x.X, y.X) && engine.SameFloat(x.Y, y.Y)
+	return sameFloat(x.X, y.X) && sameFloat(x.Y, y.Y)
 }
 
 // A dynamic column can change representation between reads.
 func sameColumn[E any](a, b any, equal func(E, E) bool) bool {
 	if x, ok := a.([]E); ok {
-		return engine.SameSlice(x, b, equal)
+		return sameSlice(x, b, equal)
 	}
 	x, ok := a.(E)
 	y, other := b.(E)
 	return ok && other && equal(x, y)
+}
+
+func sameDay(a, b time.Time) bool {
+	year, month, day := a.Date()
+	y, m, d := b.Date()
+	return year == y && month == m && day == d
+}
+
+func sameWallTime(a, b time.Time) bool {
+	return sameDay(a, b) && a.Hour() == b.Hour() && a.Minute() == b.Minute() && a.Second() == b.Second() && a.Nanosecond() == b.Nanosecond()
+}
+func sameFloat(a, b float64) bool { return cmp.Compare(a, b) == 0 }
+func sameSlice[E any](a []E, other any, equal func(E, E) bool) bool {
+	b, ok := other.([]E)
+	return ok && (a == nil) == (b == nil) && slices.EqualFunc(a, b, equal)
 }

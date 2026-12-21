@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
-
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
 )
 
@@ -17,8 +17,8 @@ func TestReceiptParity(t *testing.T) {
 	testcases.RunEngines(t, postgresReceipt, func(t *testing.T) {
 		db := sqliteMailbox(t)
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
-		receiptParity(t, func(ctx context.Context, raw []byte) (bool, error) { return ReceiveSQLite(ctx, worker, raw) },
-			func(ctx context.Context, raw []byte) (bool, error) { return ReceiveSQLite(ctx, db, raw) },
+		receiptParity(t, func(ctx context.Context, raw []byte) (bool, error) { return Receive(ctx, sqlite.Wrap(worker), raw) },
+			func(ctx context.Context, raw []byte) (bool, error) { return Receive(ctx, sqlite.Wrap(db), raw) },
 			func(receipts, jobs, linked *int) error {
 				return db.QueryRowContext(t.Context(), `SELECT count(DISTINCT r.id),count(j.id),count(DISTINCT r.id) FILTER(WHERE r.id IS NOT NULL AND j.queue=?)
                 FROM grail_mailbox_inbound_emails r FULL JOIN grail_jobs_pending j ON CAST(j.payload AS TEXT)=CAST(r.id AS TEXT)`, string(route)).Scan(receipts, jobs, linked)

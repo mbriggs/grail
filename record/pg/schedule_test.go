@@ -15,12 +15,12 @@ import (
 // Two editors retain independent versions. A refresh changes only the
 // selected editor. Aborting an outer transaction must undo a released savepoint.
 func TestEditorSchedule(t *testing.T) {
-	withTallies(t, editorSchedule[record.DB], editorSchedule[record.DB])
+	withTallies(t, editorSchedule, editorSchedule)
 }
 
 type editorOp struct{ actor, command int }
 
-func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
+func editorSchedule(t *testing.T, s record.StoreFor[tally], db record.DB, begin func(record.DB, func(record.DB) error) error) {
 	seeds, err := sim.Seeds()
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 	hits := arel.Column[*tally, int64]("hits")
 	replay := func(trace []editorOp) (string, error) {
 		invariant := ""
-		err := begin(db, func(tx D) error {
+		err := begin(db, func(tx record.DB) error {
 			want := tally{ID: 1, Version: 1}
 			seen := [2]int64{1, 1}
 			for i, op := range trace {
@@ -39,7 +39,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 					seen[op.actor] = want.Version
 				default:
 					delta := int64(op.actor + 1)
-					writeErr := begin(tx, func(sp D) error {
+					writeErr := begin(tx, func(sp record.DB) error {
 						_, updateErr := s.Update(ctx, sp, []any{1, version}, hits.Set(want.Hits+delta))
 						if updateErr == nil && op.command == 1 {
 							return errAbortScope

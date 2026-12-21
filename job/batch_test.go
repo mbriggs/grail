@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -39,7 +37,7 @@ func TestBatchLifecycle(t *testing.T) {
 		}
 	}
 	status(3, 0)
-	worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
+	worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }))
 	check(t, err)
 	if !worked {
 		t.Fatal("missing job")
@@ -55,13 +53,13 @@ func TestBatchLifecycle(t *testing.T) {
 	if !errors.Is(err, ErrBatchFinished) {
 		t.Fatal(err)
 	}
-	n, err = jobadmin.ClearBatches(ctx, db, time.Now().Add(time.Hour), 1)
+	n, err = jobadmin.ClearBatches(ctx, pg.Wrap(db), time.Now().Add(time.Hour), 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	for _, cb := range []Queue[BatchResult]{"success", "finish", "failure"} {
-		worked, err := pollOne(ctx, db, cb.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, b BatchResult) error {
+		worked, err := pollOne(ctx, db, cb.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, b BatchResult) error {
 			if b.ID != id || b.Total != 3 || b.Completed != 3 || b.Failed != 0 || b.Description != "daily" || string(b.Metadata) != "{\"report\": 42}" || b.FinishedAt.IsZero() {
 				t.Fatal(b, string(b.Metadata))
 			}
@@ -86,7 +84,7 @@ func TestBatchFailedAndManualRetry(t *testing.T) {
 	cause := errors.New("lost")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "retry", Match: func(err error) bool { return true }, Attempts: 2, Wait: Fixed(0, 0)}}}
 	for i := range 2 {
-		worked, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
+		worked, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(context.Context, record.Tx, int64, int) error { return cause }))
 		if !worked || !errors.Is(workOneTxErr, cause) {
 			t.Fatal(worked, workOneTxErr)
 		}
@@ -96,21 +94,21 @@ func TestBatchFailedAndManualRetry(t *testing.T) {
 			t.Fatal(b)
 		}
 	}
-	_, err = q.clearReady(ctx, db)
+	_, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	failures, err := q.Failures(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
 	if len(failures) != 1 {
 		t.Fatal(failures)
 	}
-	n, err := q.Retry(ctx, db, failures[0].ID)
+	n, err := q.Retry(ctx, pg.Wrap(db), failures[0].ID)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
-	_, err = q.clearReady(ctx, db)
+	_, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
-	n, err = jobadmin.ClearBatches(ctx, db, time.Now().Add(time.Hour), 5)
+	n, err = jobadmin.ClearBatches(ctx, pg.Wrap(db), time.Now().Add(time.Hour), 5)
 	check(t, err)
 	if n != 0 {
 		t.Fatal(n)
@@ -209,7 +207,7 @@ func TestBatchConcurrentWriters(t *testing.T) {
 	for range 8 {
 		go func() {
 			for {
-				worked, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
+				worked, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }))
 				if workOneTxErr != nil || !worked {
 					results <- workOneTxErr
 					return
@@ -253,7 +251,7 @@ func TestBatchAdmissionDiscards(t *testing.T) {
 	if b.Total != 4 || b.Pending != 1 || b.Completed != 3 {
 		t.Fatal(b)
 	}
-	_, err = q.clearReady(ctx, db)
+	_, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	b, err = jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
@@ -282,7 +280,7 @@ func TestBatchMaintenanceRotates(t *testing.T) {
 			events = append(events, e.Count)
 		}
 	})
-	poll := BatchMaintenance(pg.Wrap(db))
+	poll := (Dispatcher{}).BatchMaintenance(pg.Wrap(db))
 	delivery := func(ctx context.Context) (bool, error) {
 		events = append(events, 0)
 		if len(events) == 2 {
@@ -308,7 +306,7 @@ func TestBatchMaintenanceRotates(t *testing.T) {
 		t.Fatalf("failed=%d ready=%d", failed, ready)
 	}
 	// A new poller has its own timer and sees the later batch.
-	check(t, Worker{Queues: []Poll{BatchMaintenance(pg.Wrap(db))}}.Drain(ctx))
+	check(t, Worker{Queues: []Poll{(Dispatcher{}).BatchMaintenance(pg.Wrap(db))}}.Drain(ctx))
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='finish'").Scan(&ready))
 	if ready != 2 {
 		t.Fatalf("next sweep: %d ready", ready)
@@ -326,7 +324,7 @@ func TestBatchMaintenanceAfterAcknowledgement(t *testing.T) {
 		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
 	})
 	check(t, err)
-	worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
+	worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }))
 	check(t, err)
 	if !worked {
 		t.Fatal("missing member")
@@ -338,7 +336,7 @@ func TestBatchMaintenanceAfterAcknowledgement(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT no_finish")
 	check(t, err)
-	check(t, Worker{Queues: []Poll{BatchMaintenance(pg.Wrap(db))}}.Drain(ctx))
+	check(t, Worker{Queues: []Poll{(Dispatcher{}).BatchMaintenance(pg.Wrap(db))}}.Drain(ctx))
 	b, err = jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if b.Completed != 1 || b.FinishedAt == nil || b.CallbackError != "" {
@@ -370,7 +368,7 @@ func TestBatchFinalClaimRacesAddition(t *testing.T) {
 	started := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		_, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error {
+		_, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error {
 			close(started)
 			return nil
 		}))
@@ -395,7 +393,7 @@ func TestBatchFinalClaimRacesAddition(t *testing.T) {
 	if stats.Ready != 0 {
 		t.Fatal(stats)
 	}
-	_, err = q.clearReady(ctx, db)
+	_, err = q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	stats, err = Queue[any]("success").Stats(ctx, pg.Wrap(db))
 	check(t, err)
@@ -434,7 +432,7 @@ func TestBatchSerialization(t *testing.T) {
 	const done Queue[BatchResult] = "done\ufffd"
 	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: done}}, nil)
 	check(t, err)
-	worked, err := pollOne(ctx, db, done.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, b BatchResult) error {
+	worked, err := pollOne(ctx, db, done.HandleTx(func(_ context.Context, _ record.Tx, _ int64, b BatchResult) error {
 		if b.ID != id {
 			t.Errorf("received batch %d, want %d", b.ID, id)
 		}
@@ -463,7 +461,7 @@ func TestBatchMemberSerialization(t *testing.T) {
 	if b.Pending != 1 || b.Total != 1 {
 		t.Fatal(b)
 	}
-	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, name string) error {
 		if name != "tea" {
 			t.Errorf("delivered %q", name)
 		}

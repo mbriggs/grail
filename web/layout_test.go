@@ -10,7 +10,6 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/view"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -36,7 +35,7 @@ func layoutName(t *testing.T, mask int, override string) string {
 	case "-":
 		page = page.WithoutLayout()
 	case "print":
-		page = page.WithLayout("layouts/print")
+		page = page.WithLayout("print")
 	}
 	var c APIItemsController
 	views, err := web.LoadViews(files, page)
@@ -67,7 +66,7 @@ func TestLayoutPriority(t *testing.T) {
 
 func TestSharedLayoutParent(t *testing.T) {
 	type shared struct{ *CatalogController }
-	if _, err := view.ControllerLayout[shared, web.Controller](nil); err == nil {
+	if _, err := web.ControllerLayout[shared](nil); err == nil {
 		t.Fatal("accepted shared request state during binding")
 	}
 }
@@ -77,13 +76,13 @@ func TestAmbiguousLayout(t *testing.T) {
 		web.Controller
 		CatalogController
 	}
-	if _, err := view.ControllerLayout[ambiguousController, web.Controller](nil); err == nil {
+	if _, err := web.ControllerLayout[ambiguousController](nil); err == nil {
 		t.Fatal("layout selected by field order")
 	}
 }
 
 func TestLayoutFallback(t *testing.T) {
-	l, err := view.ControllerLayout[settingsController, web.Controller](func(name string) error {
+	l, err := web.ControllerLayout[settingsController](func(name string) error {
 		if name == "layouts/application" {
 			return nil
 		}

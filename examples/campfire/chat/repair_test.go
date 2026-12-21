@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -15,6 +16,7 @@ import (
 func TestRepairStillImage(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
@@ -25,17 +27,17 @@ echo '{"streams":[{}]}'
 	src := []byte("\x00\x00\x00\x10ftypheic\x00\x00\x00\x00")
 	d := Draft{File: upload("photo.bin", src)}
 	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
-	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := d.Publish(ctx, events.Store{DB: records}, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	poll, registerErr := PrepareMedia(db, render)
+	poll, registerErr := PrepareMedia(records, render)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
 	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatalf("failed codec should finish the job: %v, %v", ok, err)
 	}
-	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 0 || skipped != 1 {
+	if n, skipped, err := RepairPreviews(ctx, records); err != nil || n != 0 || skipped != 1 {
 		t.Fatal(n, skipped, err)
 	}
 	want := testdata.AvatarPNG(t)
@@ -43,11 +45,11 @@ echo '{"streams":[{}]}'
 		t.Fatal(err)
 	}
 	testcases.WriteExecutable(t, dir, "ffmpeg", "#!/bin/sh\n/bin/cat \"${0%/*}/preview\"")
-	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 1 || skipped != 0 {
+	if n, skipped, err := RepairPreviews(ctx, records); err != nil || n != 1 || skipped != 0 {
 		t.Fatal(n, skipped, err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	if got, err := ref.Attachment("").Preview(ctx, sqlite.Wrap(db)); err != nil || !bytes.Equal(got, want) {
+	if got, err := ref.Attachment("").Preview(ctx, records); err != nil || !bytes.Equal(got, want) {
 		t.Fatal("missing repaired still", err)
 	}
 }
@@ -56,11 +58,12 @@ func TestRepairPreviews(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	raw := testdata.AvatarPNG(t)
 	draft := Draft{File: upload("original.png", raw)}
 	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
-	if _, err := draft.Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := draft.Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
@@ -86,12 +89,12 @@ func TestRepairPreviews(t *testing.T) {
  UPDATE message_files SET byte_size=9000000 WHERE message_id=4;
  CREATE TRIGGER interrupt BEFORE UPDATE OF preview ON message_files WHEN NEW.message_id=6
  BEGIN SELECT RAISE(ABORT,'interrupted'); END`)
-	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db); repairPreviewsErr == nil || repaired != 1 || skipped != 2 {
+	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, records); repairPreviewsErr == nil || repaired != 1 || skipped != 2 {
 		t.Fatalf("interruption: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 	}
 	exec("DROP TRIGGER interrupt")
 	for _, expected := range []int64{99, 0} {
-		repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db)
+		repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, records)
 		if repairPreviewsErr != nil || repaired != expected || skipped != 2 {
 			t.Fatalf("resume: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 		}
@@ -110,20 +113,20 @@ func TestRepairPreviews(t *testing.T) {
 	// An existing poster needs only its PNG header, even without the source.
 	exec(`UPDATE message_files SET preview_width=0,preview_height=0,media_type='video/mp4' WHERE message_id=104;
  DELETE FROM message_file_parts WHERE message_id=104`)
-	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db); repairPreviewsErr != nil || repaired != 1 || skipped != 2 {
+	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, records); repairPreviewsErr != nil || repaired != 1 || skipped != 2 {
 		t.Fatalf("measure: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 	}
-	detail, err := ref.Find(ctx, db)
+	detail, err := ref.Find(ctx, records)
 	if err != nil || detail.Post.PreviewWidth != 8 || detail.Post.PreviewHeight != 8 || !detail.Post.Video() {
 		t.Fatal("poster size", detail, err)
 	}
-	if n, err := old.publishPreview(ctx, db, []byte("late")); err != nil || n != 0 {
+	if n, err := old.publishPreview(ctx, records, []byte("late")); err != nil || n != 0 {
 		t.Fatal("overwrote existing preview", n, err)
 	}
-	if _, err := ref.Update(ctx, db, Draft{File: upload("replacement.txt", []byte("replacement"))}, render); err != nil {
+	if _, err := ref.Update(ctx, store, Draft{File: upload("replacement.txt", []byte("replacement"))}, render); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := old.publishPreview(ctx, db, want); err != nil || n != 0 {
+	if n, err := old.publishPreview(ctx, records, want); err != nil || n != 0 {
 		t.Fatal("published on replacement", n, err)
 	}
 }

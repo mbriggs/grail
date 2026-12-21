@@ -18,7 +18,7 @@ func TestProductIndexCounts(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(pg.Wrap(probe))
+	handler := web.Routes(probe)
 	index := func(search string, units, empty int, rows ...string) {
 		t.Helper()
 		probe.calls = 0
@@ -61,9 +61,9 @@ func TestProductIndexCounts(t *testing.T) {
 }
 
 func BenchmarkProductIndex(b *testing.B) {
-	db := testdb.Postgres(b, os.DirFS("db/migrate"))
+	db := pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(pg.Wrap(probe))
+	handler := web.Routes(probe)
 	_, err := db.Exec(b.Context(), `INSERT INTO products(name,created_at,updated_at)
  SELECT 'Item '||i,now(),now() FROM generate_series(1,100) i`)
 	if err != nil {
@@ -95,13 +95,13 @@ func BenchmarkProductIndex(b *testing.B) {
 }
 
 func BenchmarkProductShow(b *testing.B) {
-	db := testdb.Postgres(b, os.DirFS("db/migrate"))
+	db := pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
 	if _, err := db.Exec(b.Context(), `INSERT INTO products(name,inventory_count,created_at,updated_at)
  VALUES ('Tea & coffee',0,now(),now())`); err != nil {
 		b.Fatal(err)
 	}
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(pg.Wrap(probe))
+	handler := web.Routes(probe)
 	b.ReportAllocs()
 	var w *httptest.ResponseRecorder
 	for b.Loop() {

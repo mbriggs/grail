@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -14,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -32,7 +30,7 @@ type bounceResult struct {
 
 // A verified application route has selected ticket 74. Neither the address
 // nor any new records from the rejected attempt belong in the job.
-func closedTicket(ctx context.Context, tx pgx.Tx, m *mail.Message) error {
+func closedTicket(ctx context.Context, tx record.Tx, m *mail.Message) error {
 	if _, err := tx.Exec(ctx, "INSERT INTO rejected VALUES(74)"); err != nil {
 		return err
 	}
@@ -54,33 +52,33 @@ func deskBounce(t *testing.T) bounceResult {
 	check(err)
 	process := func(raw []byte) {
 		t.Helper()
-		fresh, receiveErr := Receive(ctx, db, raw)
+		fresh, receiveErr := Receive(ctx, pg.Wrap(db), raw)
 		check(receiveErr)
 		if !fresh {
 			t.Fatal("expected new receipt")
 		}
-		worked, receiveErr := (Router{}).ProcessOne(ctx, db, closedTicket)
+		worked, receiveErr := (Router{}).ProcessOne(ctx, pg.Wrap(db), closedTicket)
 		check(receiveErr)
 		if !worked {
 			t.Fatal("missing route")
 		}
-		if fresh, opErr := Receive(ctx, db, raw); opErr != nil || fresh {
+		if fresh, opErr := Receive(ctx, pg.Wrap(db), raw); opErr != nil || fresh {
 			t.Fatal("duplicate receipt", fresh, opErr)
 		}
 	}
 	process([]byte(question))
 	var result bounceResult
 	check(db.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails").Scan(&result.Status))
-	send := func(ctx context.Context, tx pgx.Tx, id, ticket int64) error {
+	send := func(ctx context.Context, tx record.Tx, id, ticket int64) error {
 		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, Subject: "Your email was not delivered", Body: "Ticket closed", AutoReply: true, ID: fmt.Sprintf("rejected-%d@example.org", id)}
 		var owner string
-		if scanErr := tx.QueryRow(ctx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", ticket).Scan(&owner); scanErr != nil {
+		if scanErr := record.ScanRow(ctx, tx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", []any{ticket}, &owner); scanErr != nil {
 			return scanErr
 		}
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
 	}
-	poll, pollErr := notices.HandleTx(send).Poll(db)
+	poll, pollErr := notices.HandleTx(send).Poll(pg.Wrap(db))
 	if pollErr != nil {
 		t.Fatal(pollErr)
 	}
@@ -89,7 +87,7 @@ func deskBounce(t *testing.T) bounceResult {
 	if !worked {
 		t.Fatal("missing notification")
 	}
-	messages, err := deliveries.All(ctx, db)
+	messages, err := deliveries.All(ctx, pg.Wrap(db))
 	check(err)
 	if len(messages) != 1 || !messages[0].AutoReply {
 		t.Fatal(messages)
@@ -144,17 +142,17 @@ func TestBounceRecovery(t *testing.T) {
 	_, err := db.Exec(ctx, `CREATE TABLE rejected(id bigint);
  ALTER TABLE grail_jobs.pending ADD CONSTRAINT refuse_reply CHECK (queue <> 'desk.rejection')`)
 	check(err)
-	_, err = Receive(ctx, db, []byte(question))
+	_, err = Receive(ctx, pg.Wrap(db), []byte(question))
 	check(err)
 	r := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
 	mixed := errors.New("cleanup failed")
-	_, err = r.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, m *mail.Message) error {
+	_, err = r.ProcessOne(ctx, pg.Wrap(db), func(ctx context.Context, tx record.Tx, m *mail.Message) error {
 		return errors.Join(closedTicket(ctx, tx, m), mixed)
 	})
 	if !errors.Is(err, mixed) || !errors.Is(err, ErrBounce) {
 		t.Fatal(err)
 	}
-	_, err = r.ProcessOne(ctx, db, closedTicket)
+	_, err = r.ProcessOne(ctx, pg.Wrap(db), closedTicket)
 	if !errors.Is(err, ErrBounce) || !pg.Constraint(err, pg.CheckViolation, "refuse_reply") {
 		t.Fatal(err)
 	}
@@ -173,15 +171,15 @@ func TestBounceRecovery(t *testing.T) {
 	if len(failures) != 1 {
 		t.Fatal(failures)
 	}
-	if fresh, receiveErr := Receive(ctx, db, []byte(question)); receiveErr != nil || fresh {
+	if fresh, receiveErr := Receive(ctx, pg.Wrap(db), []byte(question)); receiveErr != nil || fresh {
 		t.Fatal(fresh, receiveErr)
 	}
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT refuse_reply")
 	check(err)
-	if n, err := route.Retry(ctx, db, failures[0].ID); err != nil || n != 1 {
+	if n, err := route.Retry(ctx, pg.Wrap(db), failures[0].ID); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if worked, err := r.ProcessOne(ctx, db, closedTicket); err != nil || !worked {
+	if worked, err := r.ProcessOne(ctx, pg.Wrap(db), closedTicket); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
 	assert("bounced", 1)

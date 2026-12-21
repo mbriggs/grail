@@ -72,7 +72,7 @@ func (c *SessionsController) Create(ctx context.Context) (web.Response, error) {
 
 func (c *SessionsController) Destroy(ctx context.Context) (web.Response, error) {
 	endpoint, _ := web.ParamText(c.Request, "push_subscription_endpoint")
-	if err := accounts.SignOut(ctx, c.DB, controllers.SessionCookie.Token(c.Request), endpoint); err != nil {
+	if err := accounts.SignOut(ctx, c.Store, controllers.SessionCookie.Token(c.Request), endpoint); err != nil {
 		return nil, err
 	}
 	return c.Transition("", "/")

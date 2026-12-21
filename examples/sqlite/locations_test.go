@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
@@ -101,12 +102,12 @@ func TestSparseLocations(t *testing.T) {
 		c.post(v, 400)
 	}
 	const aisle = "<A>&\u2028\u2029"
-	if _, err := db.ExecContext(ctx, "UPDATE placements SET aisle=? WHERE id=1", aisle); err != nil {
+	if _, err := db.Exec(ctx, "UPDATE placements SET aisle=? WHERE id=1", aisle); err != nil {
 		t.Fatal(err)
 	}
 	v := c.get()
 	// Warehouse order can change without touching this product.
-	if _, execErr := db.ExecContext(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); execErr != nil {
+	if _, execErr := db.Exec(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	movePlacement(v, 0, 700000000)
@@ -126,7 +127,7 @@ func TestSparseLocations(t *testing.T) {
 	c.post(v, 303)
 	c.post(v, 409)
 	var state string
-	err := db.QueryRowContext(ctx, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`).Scan(&state)
+	err := record.ScanRow(ctx, db, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`, nil, &state)
 	if err != nil || state != "caA:new,USB:1,CAA:2" {
 		t.Fatal(state, err)
 	}
@@ -190,7 +191,7 @@ func TestLocationEdits(t *testing.T) {
 	movePlacement(v, 1, 73)
 	v.Add(placementKey(2, "_destroy"), "1")
 	// The last write can fail after the stock, broadcast, label and two child writes.
-	_, err := db.ExecContext(ctx, `CREATE TRIGGER keep_placement BEFORE DELETE ON placements
+	_, err := db.Exec(ctx, `CREATE TRIGGER keep_placement BEFORE DELETE ON placements
  BEGIN SELECT RAISE(ABORT,'in use'); END`)
 	if err != nil {
 		t.Fatal(err)
@@ -200,16 +201,16 @@ func TestLocationEdits(t *testing.T) {
 		t.Helper()
 		var qty, rev, jobs, messages int
 		var actual string
-		err := db.QueryRowContext(ctx, `SELECT inventory_count,lock_version,
+		err := record.ScanRow(ctx, db, `SELECT inventory_count,lock_version,
  (SELECT group_concat(aisle,',' ORDER BY product_id,region COLLATE NOCASE,warehouse_code) FROM placements),
  (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages)
- FROM products WHERE id=1`).Scan(&qty, &rev, &actual, &jobs, &messages)
+ FROM products WHERE id=1`, nil, &qty, &rev, &actual, &jobs, &messages)
 		if err != nil || qty != stock || rev != version || actual != aisles || jobs != events || messages != events || len(changes) != events {
 			t.Fatal(qty, rev, actual, jobs, messages, changes, err)
 		}
 	}
 	assertState(4, 0, "4,1,2", 0)
-	if _, err := db.ExecContext(ctx, "DROP TRIGGER keep_placement"); err != nil {
+	if _, err := db.Exec(ctx, "DROP TRIGGER keep_placement"); err != nil {
 		t.Fatal(err)
 	}
 	webtest.AssertRedirect(t, c.Post("/products/01/locations", v, http.StatusSeeOther), locationPath)
@@ -245,7 +246,7 @@ func TestBrowserLocations(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	var n int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&n); err != nil || n != 1 {
+	if err := record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs_pending", nil, &n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }

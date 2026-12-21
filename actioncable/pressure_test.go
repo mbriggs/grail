@@ -55,7 +55,7 @@ func (room *replayRoom) server(t *testing.T) *actioncable.Server {
 			t.Fatal(err)
 		}
 	}
-	listener := cable.Stream{Source: log, BatchSize: 1}.Shared()
+	listener := &cable.Listener{Source: log, BatchSize: 1}
 	return &actioncable.Server{Heartbeat: time.Minute, Connect: func(r *http.Request) (actioncable.Connection, error) {
 		room.connected.Add(1)
 		slow := r.URL.Path == "/slow"

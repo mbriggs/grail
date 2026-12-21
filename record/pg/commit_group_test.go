@@ -36,19 +36,20 @@ func TestAllTransactionsCommit(t *testing.T) {
 	if err := record.AfterAllTransactionsCommit(count); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if err := record.AfterAllTransactionsCommit(count, sqlite.Callbacks(db)); err != nil || n != 2 {
+	pool := sqlite.Wrap(db).Callbacks()
+	if err := record.AfterAllTransactionsCommit(count, pool); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
-	if err := record.AfterAllTransactionsCommit(count, sqlite.Callbacks(db), record.TransactionCallbacks{}); !errors.Is(err, record.ErrUnmanagedTransaction) || n != 2 {
+	if err := record.AfterAllTransactionsCommit(count, pool, record.TransactionCallbacks{}); !errors.Is(err, record.ErrUnmanagedTransaction) || n != 2 {
 		t.Fatal(n, err)
 	}
 	abort := errors.New("abort")
 	for _, rollback := range []bool{true, false} {
 		var closed record.TransactionCallbacks
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-			outer := sqlite.Callbacks(tx)
+			outer := tx.Callbacks()
 			_, err := sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
-				closed = sqlite.Callbacks(child)
+				closed = child.Callbacks()
 				if err := record.AfterAllTransactionsCommit(count, outer, closed, outer); err != nil {
 					return 0, err
 				}
@@ -85,7 +86,7 @@ func TestAllConcurrentCommits(t *testing.T) {
 		db := commitDB(t)
 		go func() {
 			_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-				scopes <- sqlite.Callbacks(tx)
+				scopes <- tx.Callbacks()
 				select {
 				case <-finish:
 					return 1, nil
@@ -129,9 +130,9 @@ func TestAllMixedTransactions(t *testing.T) {
 	for _, fail := range []string{"postgres", "sqlite", "neither"} {
 		t.Run(fail, func(t *testing.T) {
 			called := 0
-			err := pgdb.TransactionFunc(ctx, pg, func(tx pgx.Tx) error {
+			err := nativeTransactionFunc(ctx, pg, func(tx pgx.Tx) error {
 				_, err := sqlite.Transaction(ctx, local, func(child *sqlite.Tx) (int, error) {
-					err := record.AfterAllTransactionsCommit(func() { called++ }, pgdb.Callbacks(pg), pgdb.Callbacks(tx), sqlite.Callbacks(child))
+					err := record.AfterAllTransactionsCommit(func() { called++ }, pgdb.Wrap(pg).Callbacks(), pgdb.Wrap(tx).Callbacks(), child.Callbacks())
 					if err != nil {
 						return 0, err
 					}

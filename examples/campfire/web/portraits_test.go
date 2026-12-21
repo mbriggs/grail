@@ -13,9 +13,11 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -28,7 +30,8 @@ func TestBrowserPortraitUpdates(t *testing.T) {
 func TestPortrait(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret123456"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada Lovelace", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +39,7 @@ func TestPortrait(t *testing.T) {
  INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Bravo',1)`); execErr != nil {
 		t.Fatal(execErr)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +74,7 @@ func TestPortrait(t *testing.T) {
 	guest.Get(old, 302)
 	client.Get("/users/1/avatar", 404)
 	client.Get(strings.Replace(old, "/users/", "/users/x", 1), 404)
-	matches, err := (chat.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
+	matches, err := (chat.UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, records, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal(matches, err)
 	}
@@ -111,7 +114,7 @@ func TestPortrait(t *testing.T) {
 	}
 	update := func(edit accounts.ProfileEdit) {
 		t.Helper()
-		if _, updateProfileErr := accounts.UpdateProfile(ctx, db, 1, token, edit); updateProfileErr != nil {
+		if _, updateProfileErr := accounts.UpdateProfile(ctx, events.Store{DB: records}, 1, token, edit); updateProfileErr != nil {
 			t.Fatal(updateProfileErr)
 		}
 	}

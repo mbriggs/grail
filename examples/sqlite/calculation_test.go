@@ -14,7 +14,7 @@ func TestInventoryCalculations(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := record.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
+	q := p.Order(p.ID.Desc()).Preload(p.Category)
 	if n, err := q.Limit(0).Count(ctx, nil); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
@@ -118,7 +118,7 @@ func TestInventoryCardinality(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := record.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
+	q := p.Order(p.ID.Desc()).Preload(p.Category)
 	for _, tc := range []struct {
 		page  record.Relation[inv.Product]
 		count int
@@ -154,7 +154,7 @@ func TestInventoryCardinality(t *testing.T) {
 			t.Fatal("nested", exists, n, err)
 		}
 	}
-	byCategory := record.RelationOf(p).GroupBy(arel.NumberOf(p.CategoryID))
+	byCategory := p.GroupBy(arel.NumberOf(p.CategoryID))
 	if n, err := byCategory.Count(ctx, db); err != nil || n != 2 {
 		t.Fatal("including NULL category", n, err)
 	}
@@ -162,7 +162,7 @@ func TestInventoryCardinality(t *testing.T) {
 		t.Fatal("repeated category", one, err)
 	}
 	// Three groups of one product, but only one distinct group size.
-	byName := record.RelationOf(p).GroupBy(arel.ColumnOf(p.Name)).Distinct()
+	byName := p.GroupBy(arel.ColumnOf(p.Name)).Distinct()
 	sizes := byName.Query().Project(arel.Count[*inv.Product]())
 	if n, err := record.Pick(ctx, db, sqlcore.LimitedCount(sizes, 4)); err != nil || n != 1 {
 		t.Fatal("distinct group sizes", n, err)

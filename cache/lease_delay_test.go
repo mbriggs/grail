@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -12,8 +10,10 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/rails"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Hold the only connection between generating a value and publishing it.
@@ -42,7 +42,7 @@ func TestSQLiteDelayedWrites(t *testing.T) {
 		group.Go(func() {
 			defer close(held)
 			_, err := store.Fetch(ctx, "fetch", cache.FetchOptions{TTL: ttl}, func(ctx context.Context) ([]byte, error) {
-				conn, err := store.DB.Conn(ctx)
+				conn, err := cachePool(t, store).Conn(ctx)
 				held <- conn
 				return []byte("fresh"), err
 			})
@@ -71,13 +71,13 @@ func TestSQLiteDelayedWrites(t *testing.T) {
 			}
 		})
 		group.Go(func() {
-			entry := cache.ImportEntry{Payload: []byte("old"), ExpiresAt: time.Now().Add(ttl)}
-			if ok, err := cache.Typed(store, cache.Bytes{}).Import(ctx, "import", entry, nil); ok || err != nil {
+			entry := rails.Entry{Payload: []byte("old"), ExpiresAt: time.Now().Add(ttl)}
+			if ok, err := rails.Import(ctx, cache.Typed(store, cache.Bytes{}), "import", entry, nil); ok || err != nil {
 				t.Errorf("imported expired value: %t %v", ok, err)
 			}
 		})
 		synctest.Wait()
-		if n := store.DB.Stats().WaitCount; n != 6 {
+		if n := cachePool(t, store).Stats().WaitCount; n != 6 {
 			t.Fatalf("queued %d writers, want 6", n)
 		}
 		time.Sleep(ttl)
@@ -105,7 +105,7 @@ func TestSQLiteDelayedReads(t *testing.T) {
 		ctx := t.Context()
 		check(t, store.Set(ctx, "k", []byte("old"), time.Minute))
 		check(t, store.WriteCounter(ctx, "k", 7, time.Minute))
-		conn, err := store.DB.Conn(ctx)
+		conn, err := cachePool(t, store).Conn(ctx)
 		check(t, err)
 		release := sync.OnceFunc(func() { check(t, conn.Close()) })
 		defer release()
@@ -151,7 +151,7 @@ func TestSQLiteDelayedReads(t *testing.T) {
 			}
 		})
 		synctest.Wait()
-		if n := store.DB.Stats().WaitCount; n != 7 {
+		if n := cachePool(t, store).Stats().WaitCount; n != 7 {
 			t.Fatalf("queued %d readers, want 7", n)
 		}
 		time.Sleep(time.Minute)
@@ -166,7 +166,7 @@ func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
 		store, reader := sqliteStores(t)
 		ctx := t.Context()
 		check(t, reader.WithVersion("old").Set(ctx, "key", []byte("old"), time.Minute))
-		conn, err := store.DB.Conn(ctx)
+		conn, err := cachePool(t, store).Conn(ctx)
 		check(t, err)
 		release := sync.OnceFunc(func() { check(t, conn.Close()) })
 		defer release()
@@ -178,7 +178,7 @@ func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
 			wrote, failure = store.WithVersion("new").SetIfAbsent(ctx, "key", []byte("new"), time.Minute)
 		}()
 		synctest.Wait()
-		if store.DB.Stats().WaitCount == 0 {
+		if cachePool(t, store).Stats().WaitCount == 0 {
 			t.Fatal("write did not wait for the pool")
 		}
 		time.Sleep(2 * time.Minute)
@@ -215,9 +215,9 @@ func TestPostgresDelayedEntry(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.Rollback(t, tx)
-			check(t, (cache.Postgres{DB: tx, Namespace: op}).Set(ctx, "key", []byte("old"), time.Hour))
+			check(t, (cache.Store{DB: pg.Wrap(tx), Namespace: op}).Set(ctx, "key", []byte("old"), time.Hour))
 			pid := conn.Conn().PgConn().PID()
-			store := cache.Postgres{DB: conn, Namespace: op}.WithVersion("new")
+			store := cache.Store{DB: pg.Wrap(conn), Namespace: op}.WithVersion("new")
 			const ttl = time.Minute
 			var failure error
 			var waited bool
@@ -271,7 +271,7 @@ func TestSQLiteDelayedLease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, other := sqliteStores(t)
 		ctx := t.Context()
-		conn, err := store.DB.Conn(ctx)
+		conn, err := cachePool(t, store).Conn(ctx)
 		check(t, err)
 		release := sync.OnceFunc(func() { check(t, conn.Close()) })
 		defer release()
@@ -294,7 +294,7 @@ func TestSQLiteDelayedLease(t *testing.T) {
 			done <- err
 		}()
 		synctest.Wait()
-		if store.DB.Stats().WaitCount == 0 {
+		if cachePool(t, store).Stats().WaitCount == 0 {
 			t.Fatal("claim did not wait for the pool")
 		}
 		time.Sleep(2 * time.Minute)
@@ -319,9 +319,9 @@ func TestPostgresDelayedLease(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.Rollback(t, tx)
-			check(t, (cache.Postgres{DB: tx, Namespace: outcome}).Set(ctx, "key", nil, 0))
+			check(t, (cache.Store{DB: pg.Wrap(tx), Namespace: outcome}).Set(ctx, "key", nil, 0))
 			const lease = 50 * time.Millisecond
-			waiter := cache.Postgres{DB: conn, Namespace: outcome}
+			waiter := cache.Store{DB: pg.Wrap(conn), Namespace: outcome}
 			var until time.Time
 			pid := conn.Conn().PgConn().PID()
 			done := make(chan struct{})
@@ -361,8 +361,8 @@ func TestDelayedLeaseReplacement(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db := &observedQueries{DB: pool}
-	store := cache.Postgres{DB: db}
-	other := cache.Postgres{DB: pool}
+	store := cache.Store{DB: pg.Wrap(db)}
+	other := cache.Store{DB: pg.Wrap(pool)}
 	const lease = time.Millisecond
 	db.afterQuery = func() { // initial miss
 		db.afterQuery = func() { // claim committed, caller has not received it
@@ -391,7 +391,7 @@ func TestSQLiteBatchWriterWait(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			holder, store := sqliteStores(t)
-			tx, err := holder.DB.BeginTx(ctx, nil)
+			tx, err := cachePool(t, holder).BeginTx(ctx, nil)
 			check(t, err)
 			defer testcases.Rollback(t, tx)
 			_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
@@ -405,7 +405,7 @@ func TestSQLiteBatchWriterWait(t *testing.T) {
 					done <- store.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, ttl)
 				}
 			}()
-			for store.DB.Stats().InUse == 0 {
+			for cachePool(t, store).Stats().InUse == 0 {
 				select {
 				case err := <-done:
 					t.Fatalf("batch finished before unlock: %v", err)
@@ -422,7 +422,7 @@ func TestSQLiteBatchWriterWait(t *testing.T) {
 			check(t, <-done)
 			var count int
 			var first, last int64
-			check(t, holder.DB.QueryRowContext(ctx, "SELECT count(*),min(expires_at),max(expires_at) FROM grail_cache_entries").Scan(&count, &first, &last))
+			check(t, cachePool(t, holder).QueryRowContext(ctx, "SELECT count(*),min(expires_at),max(expires_at) FROM grail_cache_entries").Scan(&count, &first, &last))
 			if count != 2 || first != last || first-release < ttl.Microseconds() {
 				t.Fatalf("%d rows, remaining TTL at unlock %d..%d µs, want one deadline at least %s away", count, first-release, last-release, ttl)
 			}

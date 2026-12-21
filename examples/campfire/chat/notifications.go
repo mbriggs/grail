@@ -28,7 +28,7 @@ type pushJob struct {
 
 const pushes sqlitejob.Queue[pushJob] = "rooms.push"
 
-func (m Message) enqueuePush(ctx context.Context, tx *sqlite.Tx) error {
+func (m Message) enqueuePush(ctx context.Context, tx record.Tx) error {
 	if any, err := accounts.HasDevices(ctx, tx); err != nil || !any {
 		return err
 	}
@@ -123,11 +123,11 @@ func (m Message) destinations(ctx context.Context, db record.DB, after pushCurso
 
 type pushDelivery func(context.Context, accounts.PushSubscription, []byte) error
 
-func PushMessages(db *sql.DB, deliver pushDelivery) (job.Poll, error) {
+func PushMessages(db record.DB, deliver pushDelivery) (job.Poll, error) {
 	return pushes.Handle(func(ctx context.Context, _ int64, j pushJob) error {
 		var after pushCursor
 		for {
-			batch, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (pushBatch, error) { return j.notifications(ctx, sqlite.Wrap(db), after) })
+			batch, err := sqlite.Snapshot(ctx, db, func(db record.DB) (pushBatch, error) { return j.notifications(ctx, db, after) })
 			if err != nil {
 				return err
 			}
@@ -149,7 +149,7 @@ func PushMessages(db *sql.DB, deliver pushDelivery) (job.Poll, error) {
 // Each device runs outside the queue worker's panic handler. Report its
 // failure independently so a retry won't duplicate successful deliveries.
 // Only worker cancellation should release the job for another attempt.
-func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d pushDevice, n notification) (err error) {
+func (deliver pushDelivery) attempt(ctx context.Context, db record.DB, d pushDevice, n notification) (err error) {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
@@ -170,7 +170,7 @@ func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d pushDevic
 	return nil
 }
 
-func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d pushDevice, n notification) error {
+func (deliver pushDelivery) send(ctx context.Context, db record.DB, d pushDevice, n notification) error {
 	n.Options.Data.Badge = d.Badge
 	payload, err := json.Marshal(n)
 	if err != nil {
@@ -185,8 +185,8 @@ func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d pushDevice, 
 
 // TestNotification restricts both enqueue and delivery to the signed-in
 // user's device. Deleting it before the worker runs cancels the test.
-func TestNotification(ctx context.Context, db *sql.DB, user, device int64) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func TestNotification(ctx context.Context, db record.DB, user, device int64) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		if _, err := accounts.Device(user, device).Take(ctx, tx); err != nil {
 			return err
 		}

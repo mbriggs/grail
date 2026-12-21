@@ -63,17 +63,17 @@ func sqliteRelation[T any](schema, name string, cols []string, dest func(*T) []a
 	return record.RelationOf(sqliteTable(record.Definition[T]{Schema: schema, Name: name, Columns: cols, Dest: dest}).Collection)
 }
 
-func pgStore[T any](schema, name string, keys, writes, stamps []string) record.StoreFor[T, record.DB] {
+func pgStore[T any](schema, name string, keys, writes, stamps []string) record.StoreFor[T] {
 	return fixtureStore(testDefinition[T](schema, name), keys, writes, stamps)
 }
 
-func sqliteStore[T any](schema, name string, keys, writes, stamps []string) record.StoreFor[T, record.DB] {
+func sqliteStore[T any](schema, name string, keys, writes, stamps []string) record.StoreFor[T] {
 	d := testDefinition[T](schema, name)
 	d.Dialect = arel.SQLite
 	return fixtureStore(d, keys, writes, stamps)
 }
 
-func fixtureStore[T any](d record.Definition[T], keys, writes, stamps []string) record.StoreFor[T, record.DB] {
+func fixtureStore[T any](d record.Definition[T], keys, writes, stamps []string) record.StoreFor[T] {
 	d.Keys = keys
 	d.Writable = writes
 	d.Timestamps = stamps

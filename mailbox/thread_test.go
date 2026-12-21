@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -11,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -34,7 +32,7 @@ func TestTicketThread(t *testing.T) {
 	check(err)
 	raw := []byte("From: unknown@example.org\r\nTo: tickets@example.org\r\nReply-To: stranger@example.org\r\n" +
 		"Message-ID: <incoming@example.org>\r\nReferences: <ticket-99@example.org>\r\n <question@example.org>\r\n\r\nPlease help")
-	fresh, err := Receive(ctx, db, raw)
+	fresh, err := Receive(ctx, pg.Wrap(db), raw)
 	check(err)
 	if !fresh {
 		t.Fatal("expected new receipt")
@@ -48,7 +46,7 @@ func TestTicketThread(t *testing.T) {
 	router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
 	interrupt := errors.New("interrupted")
 	fail := interrupt
-	handle := func(ctx context.Context, tx pgx.Tx, in *mail.Message) error {
+	handle := func(ctx context.Context, tx record.Tx, in *mail.Message) error {
 		receipt, ok := Current(ctx)
 		if !ok {
 			t.Fatal("missing receipt")
@@ -64,12 +62,12 @@ func TestTicketThread(t *testing.T) {
 		if withParentErr != nil {
 			return ErrBounce
 		}
-		if enqueueErr := replies.Enqueue(ctx, pg.WrapTx(tx), response{Ticket: 74, Parent: m.InReplyTo, Ancestors: m.References}); enqueueErr != nil {
+		if enqueueErr := replies.Enqueue(ctx, tx, response{Ticket: 74, Parent: m.InReplyTo, Ancestors: m.References}); enqueueErr != nil {
 			return enqueueErr
 		}
 		return fail
 	}
-	if worked, processOneErr := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(processOneErr, interrupt) {
+	if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), handle); !worked || !errors.Is(processOneErr, interrupt) {
 		t.Fatal(worked, processOneErr)
 	}
 	var n int
@@ -82,7 +80,7 @@ func TestTicketThread(t *testing.T) {
 		t.Fatal("archive survived rollback")
 	}
 	fail = nil
-	if worked, processOneErr := router.ProcessOne(ctx, db, handle); processOneErr != nil || !worked {
+	if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), handle); processOneErr != nil || !worked {
 		t.Fatal(worked, processOneErr)
 	}
 	check(db.QueryRow(ctx, "SELECT count(*) FROM ticket_parts WHERE ticket=74 AND data='Please help'").Scan(&n))
@@ -95,30 +93,30 @@ func TestTicketThread(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "UPDATE tickets SET owner='owner@example.org' WHERE id=74")
 	check(err)
-	send := func(ctx context.Context, tx pgx.Tx, id int64, r response) error {
+	send := func(ctx context.Context, tx record.Tx, id int64, r response) error {
 		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, ID: "answer@example.org", Subject: "Ticket update", Body: "Fixed", InReplyTo: r.Parent, References: r.Ancestors}
 		var owner string
-		if scanErr := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&owner); scanErr != nil {
+		if scanErr := record.ScanRow(ctx, tx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", []any{r.Ticket}, &owner); scanErr != nil {
 			return scanErr
 		}
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
 	}
-	poll, pollErr := replies.HandleTx(send).Poll(db)
+	poll, pollErr := replies.HandleTx(send).Poll(pg.Wrap(db))
 	if pollErr != nil {
 		t.Fatal(pollErr)
 	}
 	if worked, workOneTxErr := poll(ctx); workOneTxErr != nil || !worked {
 		t.Fatal(worked, workOneTxErr)
 	}
-	poll2, pollErr := replies.HandleTx(send).Poll(db)
+	poll2, pollErr := replies.HandleTx(send).Poll(pg.Wrap(db))
 	if pollErr != nil {
 		t.Fatal(pollErr)
 	}
 	if worked, workOneTxErr := poll2(ctx); workOneTxErr != nil || worked {
 		t.Fatal("extra reply", worked, workOneTxErr)
 	}
-	got, err := deliveries.All(ctx, db)
+	got, err := deliveries.All(ctx, pg.Wrap(db))
 	check(err)
 	if len(got) != 1 {
 		t.Fatal(len(got))

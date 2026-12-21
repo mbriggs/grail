@@ -50,5 +50,5 @@ func (o dbOptions) backupSQLite(ctx context.Context, args []string) (result erro
 		return err
 	}
 	defer closeResource(db, &result)
-	return sqlite.Backup(ctx, db, o.path(args[0]))
+	return sqlite.Backup(ctx, sqlite.Wrap(db), o.path(args[0]))
 }

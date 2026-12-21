@@ -71,7 +71,7 @@ func (c *PeopleController) Update(ctx context.Context, id int64) (web.Response, 
 }
 
 func (c *PeopleController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	return c.moderated(paths.EditAccount, accounts.Deactivate(ctx, c.DB, c.UserID, id))
+	return c.moderated(paths.EditAccount, accounts.Deactivate(ctx, c.Store, c.UserID, id))
 }
 
 func (c *PeopleController) BanPath(id int64) string { return c.UserPath(id) + "/" + banResource }

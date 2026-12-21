@@ -8,11 +8,11 @@ import (
 	"time"
 )
 
-func (p SQLite) readLocal(ctx context.Context, keys []string) (map[string]localEntry, error) {
+func (p Store) sqliteReadLocal(ctx context.Context, keys []string) (map[string]localEntry, error) {
 	entries := make(map[string]localEntry)
 	const query = `SELECT value,version,expires_at FROM grail_cache_entries
  WHERE namespace=? AND key=? AND expires_at>? AND value IS NOT NULL`
-	scan := func(key string, row *sql.Row) error {
+	scan := func(key string, row interface{ Scan(...any) error }) error {
 		var data []byte
 		var revision *[]byte
 		var until int64
@@ -35,7 +35,7 @@ func (p SQLite) readLocal(ctx context.Context, keys []string) (map[string]localE
 	}
 	if len(keys) == 1 {
 		key := keys[0]
-		err := scan(key, p.DB.QueryRowContext(ctx, query, p.Namespace, entryKey(key), sqliteNow{}))
+		err := scan(key, p.row(ctx, query, p.Namespace, entryKey(key), sqliteNow{}))
 		return entries, err
 	}
 	err := p.batch(ctx, &sql.TxOptions{ReadOnly: true}, query, func(stmt *sql.Stmt) error {

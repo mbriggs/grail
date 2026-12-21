@@ -1,11 +1,10 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
 	"testing"
 
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func postgresMigration(t *testing.T) {
@@ -18,7 +17,7 @@ func postgresMigration(t *testing.T) {
 		_, err := conn.Exec(t.Context(), stmt)
 		must(t, err)
 	}
-	migrationParity(t, migrate.Runner{URL: url, Environment: "test"}, lock, func(dst ...any) error {
+	migrationParity(t, migrate.Runner{Connect: migratepg.Connect, URL: url, Environment: "test"}, lock, func(dst ...any) error {
 		return conn.QueryRow(t.Context(), restartState).Scan(dst...)
 	})
 }

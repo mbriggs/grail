@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable
 
 import (
@@ -33,7 +31,7 @@ func (p *fanoutPool) Query(ctx context.Context, sql string, args ...any) (pgx.Ro
 func fanoutHistory(t testing.TB) (*fanoutPool, *Listener) {
 	t.Helper()
 	pool := &fanoutPool{Pool: testdb.Postgres(t, Migrations())}
-	log := Postgres{DB: pg.Wrap(pool)}
+	log := Log{DB: pg.Wrap(pool)}
 	batch := make([]Broadcast, 96)
 	for i := range batch {
 		data := make([]byte, 1024)
@@ -43,7 +41,7 @@ func fanoutHistory(t testing.TB) (*fanoutPool, *Listener) {
 	if err := log.BroadcastBatch(t.Context(), batch); err != nil {
 		t.Fatal(err)
 	}
-	return pool, (Stream{Source: log, BatchSize: 8}).Shared()
+	return pool, &Listener{Source: log, BatchSize: 8}
 }
 
 // Each reader consumes the same number of messages. Hold lagging readers

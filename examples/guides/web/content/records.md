@@ -123,4 +123,4 @@ For a rename screen, accept only the name and update only that column. For a ful
 
 Run the same file in the [PostgreSQL shop](/guides/migrations#postgresql). Set `GRAIL_APP_TEST_URL` to a direct connection on a dedicated test server. The test role needs `CREATEDB`.
 
-Open `internal/testapp/database.go` in each shop. The SQLite version opens a temporary file. The PostgreSQL version calls [testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres) to create a database for this test. Both let the code under test commit changes. For a request test that can roll back instead, see [test isolation](/guides/testing#isolation).
+Open `internal/testapp/database.go` in each shop. The SQLite version opens a temporary file. The PostgreSQL version calls [pgtest.Fresh](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Fresh) to create a database for this test. Both let the code under test commit changes. For a request test that can roll back instead, see [test isolation](/guides/testing#isolation).

@@ -44,7 +44,7 @@ func exercise(t *testing.T, db logStore) {
 		t.Fatal(n, err)
 	}
 	send(topic, []byte("old"), 1)
-	stream := cable.Stream{Source: db, PollInterval: 5 * time.Millisecond, BatchSize: 2}
+	stream := &cable.Listener{Source: db, PollInterval: 5 * time.Millisecond, BatchSize: 2}
 	sub, err := stream.Subscribe(ctx, topic)
 	check(t, err)
 	defer sub.Close()
@@ -109,10 +109,10 @@ func TestSQLiteLog(t *testing.T) {
 	defer testcases.Close(t, db)
 	tx, err := db.BeginTx(t.Context(), nil)
 	check(t, err)
-	_, err = (cable.SQLite{DB: sqlite.Wrap(tx)}).Broadcast(t.Context(), "café '🍵", nil)
+	_, err = (cable.Log{DB: sqlite.Wrap(tx)}).Broadcast(t.Context(), "café '🍵", nil)
 	check(t, err)
 	check(t, tx.Rollback())
-	exercise(t, cable.SQLite{DB: sqlite.Wrap(db)})
+	exercise(t, cable.Log{DB: sqlite.Wrap(db)})
 	check(t, db.Close())
 	check(t, r.Rollback(t.Context(), 1))
 }
@@ -130,7 +130,7 @@ func (b blockingReader) Read(ctx context.Context, _ string, _ int64, _ int) ([]c
 
 func TestCloseDuringRead(t *testing.T) {
 	b := blockingReader{started: make(chan struct{})}
-	sub, err := (cable.Stream{Source: b}).Resume("k", 0)
+	sub, err := (&cable.Listener{Source: b}).Resume("k", 0)
 	check(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
@@ -158,7 +158,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: sqlite.Wrap(db)}
 	const topic = "café '🍵\n\""
 	_, err = log.Broadcast(ctx, topic, []byte("old"))
 	check(t, err)
@@ -214,7 +214,7 @@ func TestSQLitePackedInputLimit(t *testing.T) {
 	for i := range batch {
 		batch[i] = cable.Broadcast{Topic: "large", Payload: payload}
 	}
-	log := cable.SQLite{}
+	log := cable.Log{DB: sqlite.Wrap(nil)}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := log.BroadcastBatch(ctx, batch); !errors.Is(err, context.Canceled) {
@@ -234,7 +234,7 @@ func TestSQLiteEmptyPayloads(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: sqlite.Wrap(db)}
 	for _, size := range []int{1024, 1025} {
 		batch := make([]cable.Broadcast, size)
 		for i := range batch {
@@ -272,7 +272,7 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 				b.Fatal(err)
 			}
 			defer testcases.Rollback(b, tx)
-			log := cable.SQLite{DB: sqlite.Wrap(tx)}
+			log := cable.Log{DB: sqlite.Wrap(tx)}
 			b.ReportAllocs()
 			for b.Loop() {
 				if err := log.BroadcastBatch(ctx, batch); err != nil {
@@ -341,13 +341,13 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: sqlite.Wrap(db)}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	t.Run("idle with active writer", func(t *testing.T) {
 		tx, beginTxErr := db.BeginTx(ctx, nil)
 		check(t, beginTxErr)
 		defer testcases.Rollback(t, tx)
-		_, broadcastErr := (cable.SQLite{DB: sqlite.Wrap(tx)}).Broadcast(ctx, "fresh", nil)
+		_, broadcastErr := (cable.Log{DB: sqlite.Wrap(tx)}).Broadcast(ctx, "fresh", nil)
 		check(t, broadcastErr)
 		if n, trimOlderThanErr := log.TrimOlderThan(ctx, 24*time.Hour, 500); trimOlderThanErr != nil || n != 0 {
 			t.Fatalf("idle sweep removed %d rows: %v", n, trimOlderThanErr)
@@ -359,7 +359,7 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	check(t, log.BroadcastBatch(ctx, expiryBatch[:2]))
 	_, err = db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=CASE WHEN topic='expiry' THEN 1699999999.999 ELSE 1700000000 END")
 	check(t, err)
-	trimTicks(t, time.Millisecond, cable.SQLite{DB: sqlite.Wrap(frozenSQLite{db})}.TrimOlderThan)
+	trimTicks(t, time.Millisecond, cable.Log{DB: sqlite.Wrap(frozenSQLite{db})}.TrimOlderThan)
 	_, err = db.ExecContext(ctx, "DELETE FROM grail_cable_messages")
 	check(t, err)
 	trimAge(t, log, func() error {
@@ -432,7 +432,7 @@ func TestSQLiteBatchTimestamp(t *testing.T) {
 			for i := range batch {
 				batch[i].Topic = strconv.Itoa(i % 3)
 			}
-			log := cable.SQLite{DB: sqlite.Wrap(db)}
+			log := cable.Log{DB: sqlite.Wrap(db)}
 			check(t, log.BroadcastBatch(ctx, batch))
 			var count, topics, stamps int
 			check(t, db.QueryRowContext(ctx, "SELECT count(*),count(DISTINCT topic),count(DISTINCT created_at) FROM grail_cable_messages").Scan(&count, &topics, &stamps))

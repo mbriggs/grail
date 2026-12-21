@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -29,12 +30,12 @@ func observedClear(ctx context.Context, tx *sqlite.Tx, work func() (int64, error
 		return 0, err
 	}
 	if len(promotions) > 0 {
-		err = sqlite.AfterCommit(tx, func() { publishPromotions(ctx, promotions) })
+		err = tx.AfterCommit(func() { publishPromotions(ctx, promotions) })
 	}
 	return n, err
 }
 
-func clearSummary(ctx context.Context, db sqlite.Execer, queue string, start time.Time, n *int64, err *error) {
+func clearSummary(ctx context.Context, db writer, queue string, start time.Time, n *int64, err *error) {
 	e := job.Event{Kind: job.ClearReady, Execution: job.Execution{Queue: queue}, Duration: time.Since(start), Affected: *n, Err: *err}
 	switch db.(type) {
 	case *sql.Tx, *sqlite.Tx:
@@ -45,7 +46,11 @@ func clearSummary(ctx context.Context, db sqlite.Execer, queue string, start tim
 
 // ClearReadyInBatches deletes at most size ready jobs per transaction.
 // It returns the number committed before any failure.
-func (q Queue[T]) ClearReadyInBatches(ctx context.Context, db *sql.DB, size int) (total int64, err error) {
+func (q Queue[T]) ClearReadyInBatches(ctx context.Context, handle record.DB, size int) (total int64, err error) {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return 0, poolErr
+	}
 	if q == "" || size < 1 || size > math.MaxInt32 {
 		return 0, errors.New("sqlitejob: expected a queue and positive batch size")
 	}

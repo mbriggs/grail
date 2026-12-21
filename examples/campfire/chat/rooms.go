@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -67,9 +66,9 @@ func (h Timeline) Direct() bool { return h.Type == Direct }
 
 // Timeline reads the room and its initial message page in one snapshot.
 // Release the reader before signing the stream and rendering the page.
-func (h History) Timeline(ctx context.Context, db *sql.DB) (Timeline, error) {
-	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
-		return h.timeline(ctx, sqlite.Wrap(reader))
+func (h History) Timeline(ctx context.Context, db record.DB) (Timeline, error) {
+	return sqlite.Snapshot(ctx, db, func(reader record.DB) (Timeline, error) {
+		return h.timeline(ctx, reader)
 	})
 }
 

@@ -30,7 +30,7 @@ var requestResetPage = web.Page("authentication/link", (*PasswordResetsControlle
 
 func (c PasswordResetsController) actions() web.Actions {
 	c.Heading = "Reset your password"
-	c.LoadViews(requestResetPage, web.WithLayout(resetPage, "layouts/application"))
+	c.LoadViews(requestResetPage, resetPage.WithLayout("application"))
 	return web.BindActions(c, web.Methods[*PasswordResetsController]{
 		New:    requestResetPage.Run,
 		Create: (*PasswordResetsController).Create,
@@ -89,7 +89,7 @@ func (c *PasswordResetsController) edit(ctx context.Context, message string, sta
 	}
 	c.Heading = "Choose a new password"
 	form := resetForm{Action: c.Request.URL.EscapedPath(), Email: email, Error: message}
-	return web.RenderView(c, resetPage, form, status), c.loadBrand(ctx)
+	return web.Render(c, resetPage, form, status), c.loadBrand(ctx)
 }
 
 func (c *PasswordResetsController) linkFailure(err error) (web.Response, error) {
@@ -104,7 +104,7 @@ func (c *PasswordResetsController) Update(ctx context.Context) (web.Response, er
 	if err != nil {
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
-	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue(tokenParam), password)
+	session, err := c.MailLinks.Reset(ctx, c.Store, c.Request.PathValue(tokenParam), password)
 	if errors.Is(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}

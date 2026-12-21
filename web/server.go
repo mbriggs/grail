@@ -8,13 +8,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
 
-// Serve listens on server.Addr. An empty address uses GRAIL_ADDR,
-// defaulting to 127.0.0.1:3000. Cancellation stops accepting requests,
+// Serve listens on server.Addr. An empty address defaults to
+// 127.0.0.1:3000. Cancellation stops accepting requests,
 // allows ten seconds for active handlers to finish, then closes connections.
 // Default header, read/write, and idle timeouts are five, thirty, and sixty
 // seconds. Negative values explicitly disable the respective timeout.
@@ -31,7 +30,7 @@ func Serve(ctx context.Context, server *http.Server, shutdown ...func(context.Co
 }
 
 func listenAddress(addr string) string {
-	return cmp.Or(addr, os.Getenv("GRAIL_ADDR"), "127.0.0.1:3000")
+	return cmp.Or(addr, "127.0.0.1:3000")
 }
 
 func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown ...func(context.Context) error) error {
@@ -80,14 +79,19 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	return err
 }
 
-// WithHealth serves GET and HEAD on /up and /up.json before next.
+// withHealth serves GET and HEAD on /up and /up.json before next.
 // Wrap the proxy handler when local probes omit forwarded headers.
-func WithHealth(next http.Handler) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /up", health)
-	mux.HandleFunc("GET /up.json", health)
-	mux.Handle("/", next)
-	return mux
+func withHealth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			switch r.URL.EscapedPath() {
+			case "/up", "/up.json":
+				health(w, r)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // health reports process liveness without querying external dependencies.

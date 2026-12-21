@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserDevelopmentViews(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	script, err := filepath.Abs("testdata/development.mjs")
@@ -25,7 +26,6 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(t.TempDir())
-	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
 	files := catalogFiles("")
 	files["catalog/show.html.grail"].Data = []byte(`<h1>{{ data.Title }}</h1>
 {% for item in data.Items %}<article>{% render "card", item %}</article>{% end %}`)
@@ -40,7 +40,7 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 		return listing{"A <B>", make([]string, 40)}, nil
 	})
 	var c catalogController
-	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, index)
+	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, "web/views", index)
 	server := httptest.NewServer(web.Action(c, index.Run))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -54,32 +54,31 @@ func TestApplicationViews(t *testing.T) {
 	t.Run("repair first template", repairFirstTemplate)
 	t.Run("binding errors still fail at startup", func(t *testing.T) {
 		t.Chdir(t.TempDir())
-		t.Setenv("GRAIL_RELOAD_VIEWS", "1")
 		defer func() {
 			err, ok := recover().(error)
 			if !ok || !strings.Contains(err.Error(), "duplicate binding") {
 				t.Fatalf("expected duplicate binding before missing file, got %v", err)
 			}
 		}()
-		web.MustLoadApplicationViews(fstest.MapFS{}, itemCard, itemCard)
+		web.MustLoadApplicationViews(fstest.MapFS{}, "web/views", itemCard, itemCard)
 	})
 	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("web/views/catalog", 0700); err != nil {
+	if err := os.MkdirAll("draft/catalog", 0700); err != nil {
 		t.Fatal(err)
 	}
-	path := "web/views/" + string(itemCard)
+	path := "draft/" + string(itemCard)
 	if err := os.WriteFile(path, []byte("disk"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	files := fstest.MapFS{"views/" + string(itemCard): {Data: []byte("embedded")}}
-	for _, tc := range []struct{ flag, want string }{{"", "embedded"}, {"0", "embedded"}, {"1", "disk"}} {
-		t.Setenv("GRAIL_RELOAD_VIEWS", tc.flag)
-		set := web.MustLoadApplicationViews(files, itemCard)
+	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
+	for _, tc := range []struct{ dir, want string }{{"", "embedded"}, {"draft", "disk"}} {
+		set := web.MustLoadApplicationViews(files, tc.dir, itemCard)
 		got, err := itemCard.Render(set.Snapshot(), catalogHelper{}, "")
 		if err != nil || string(got) != tc.want {
-			t.Fatalf("reload %q: got %q, %v", tc.flag, got, err)
+			t.Fatalf("reload %q: got %q, %v", tc.dir, got, err)
 		}
-		if tc.flag == "1" {
+		if tc.dir != "" {
 			if err := os.WriteFile(path, []byte("{{ data.Missing }}"), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -89,18 +88,17 @@ func TestApplicationViews(t *testing.T) {
 			}
 		}
 	}
-	t.Setenv("GRAIL_RELOAD_VIEWS", "")
+
 	defer func() {
 		if recover() == nil {
 			t.Fatal("missing embedded template loaded from disk")
 		}
 	}()
-	web.MustLoadApplicationViews(fstest.MapFS{}, itemCard)
+	web.MustLoadApplicationViews(fstest.MapFS{}, "", itemCard)
 }
 
 func repairFirstTemplate(t *testing.T) {
 	t.Chdir(t.TempDir())
-	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
 	var logs bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -124,7 +122,7 @@ func repairFirstTemplate(t *testing.T) {
 		t.Fatal("explicit development load accepted broken source")
 	}
 	var c catalogController
-	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, save)
+	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, "web/views", save)
 	run := web.Action(c, save.Run)
 	post := func() *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

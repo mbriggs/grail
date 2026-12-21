@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -32,7 +33,7 @@ type Rule[T any] struct {
 	Priority *int32
 	// Handle consumes a discard or an exhausted retry. The decoded value
 	// is nil if decoding failed. A failed callback parks the job.
-	Handle   func(context.Context, *sqlite.Tx, *T, job.Stop) error
+	Handle   func(context.Context, record.Tx, *T, job.Stop) error
 	Name     string
 	Queue    Queue[T]
 	Attempts int
@@ -45,7 +46,7 @@ func (r Rule[T]) policy() jobrun.Rule {
 		HasHandler: r.Handle != nil, Attempts: r.Attempts, Wait: r.Wait, Priority: r.Priority}
 }
 
-func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
+func (r Runner[T]) bind(transactional bool, fn func(context.Context, record.Tx, int64, T) error) Handler {
 	if !jobrun.ValidQueue(string(r.Queue)) || r.Attempts < 0 || r.Wait < 0 {
 		return Handler{err: fmt.Errorf("job: invalid queue or retry settings for %q", r.Queue)}
 	}
@@ -73,7 +74,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 				return r.stop(ctx, tx, c, d, decoded)
 			}
 		}
-		run := func(ctx context.Context, tx *sqlite.Tx, id int64, payload []byte) error {
+		run := func(ctx context.Context, tx record.Tx, id int64, payload []byte) error {
 			var value T
 			if err := jobrun.Decode(payload, &value); err != nil {
 				return err
@@ -84,7 +85,9 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 			return r.perform(ctx, tx, id, &value, fn)
 		}
 		if transactional {
-			return attempt.handleTx(run)
+			return attempt.handleTx(func(work context.Context, tx *sqlite.Tx, id int64, payload []byte) error {
+				return run(work, tx, id, payload)
+			})
 		}
 		return attempt.handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
 	}

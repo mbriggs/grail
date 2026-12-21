@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -25,7 +26,7 @@ func TestAccountVersion(t *testing.T) {
 	} {
 		t.Setenv("APP_VERSION", tc.version)
 		t.Setenv("GIT_REVISION", tc.revision)
-		app, err := web.Routes(db)
+		app, err := web.Routes(sqlite.Wrap(db))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +46,7 @@ func TestAccountVersion(t *testing.T) {
 func TestAccountSettingsFrame(t *testing.T) {
 	db, admin, member := twoReaders(t)
 	pool, count := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,14 +81,15 @@ func TestAccountSettingsFrame(t *testing.T) {
 
 func TestAccountSwitches(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	admin := signedIn(t, app, token)
 	read := func() accounts.AccountDetails {
 		t.Helper()
-		details, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
+		details, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), records)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +125,7 @@ func TestAccountSwitches(t *testing.T) {
 
 func TestRequestReport(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -45,13 +45,16 @@ linters:
             - "!${base-path}/job/sqlite/*.go"
             - "!${base-path}/internal/jobrun/*.go"
             - "!${base-path}/cache/*.go"
+            - "!${base-path}/cache/memory/*.go"
             - "!${base-path}/cable/*.go"
             - "!${base-path}/actioncable/*.go"
             - "!${base-path}/signed/*.go"
             - "!${base-path}/internal/keyring/*.go"
             - "!${base-path}/storage/*.go"
             - "!${base-path}/migrate/*.go"
+            - "!${base-path}/arel/*.go"
             - "!${base-path}/internal/sqlcore/*.go"
+            - "!${base-path}/internal/sqlcore/ast/*.go"
             - "!${base-path}/internal/errtree/*.go"
           deny:
             - pkg: github.com/mbriggs/grail/internal/assert$
@@ -62,7 +65,7 @@ linters:
             - pkg: github.com/mbriggs/grail/record/sqlite
               desc: Keep the SQLite record adapter in job/sqlite
         sqlite:
-          files: ["**/record/*.go", "**/record/internal/**/*.go", "**/internal/sqlcore/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
+          files: ["**/record/*.go", "**/record/internal/**/*.go", "**/arel/*.go", "**/internal/sqlcore/*.go", "**/internal/sqlcore/ast/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
           deny:
             - pkg: github.com/jackc/pgx
               desc: SQLite adapters must remain independent of pgx

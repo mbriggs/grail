@@ -18,6 +18,8 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -28,24 +30,24 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func sqliteStores(t *testing.T) (cache.SQLite, cache.SQLite) {
+func sqliteStores(t *testing.T) (cache.Store, cache.Store) {
 	t.Helper()
 	return sqlitePair(t, "_pragma=busy_timeout(5000)")
 }
 
-func sqlitePair(t *testing.T, options string) (cache.SQLite, cache.SQLite) {
+func sqlitePair(t *testing.T, options string) (cache.Store, cache.Store) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cache.sqlite")
 	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cache.SQLiteMigrations()}}
 	check(t, r.Migrate(t.Context()))
 	t.Cleanup(func() { check(t, r.Rollback(context.Background(), 1)) })
-	open := func() cache.SQLite {
+	open := func() cache.Store {
 		db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&"+options)
 		check(t, err)
 		t.Cleanup(func() { check(t, db.Close()) })
 		db.SetMaxOpenConns(1)
 		check(t, db.PingContext(t.Context()))
-		return cache.SQLite{DB: db}
+		return cache.Store{DB: sqlite.Wrap(db)}
 	}
 	return open(), open()
 }
@@ -55,7 +57,7 @@ func TestSQLiteBatchReadDuringWrite(t *testing.T) {
 	ctx := t.Context()
 	writer, reader := sqlitePair(t, "_txlock=immediate&_pragma=busy_timeout(0)")
 	check(t, writer.WithVersion("v1").SetMulti(ctx, map[string][]byte{"a": []byte("one"), "b": []byte("two")}, 0))
-	tx, err := writer.DB.BeginTx(ctx, nil)
+	tx, err := cachePool(t, writer).BeginTx(ctx, nil)
 	check(t, err)
 	defer testcases.Rollback(t, tx)
 	_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
@@ -101,7 +103,7 @@ func TestSQLiteBatches(t *testing.T) {
 	if n != 1100 || err != nil {
 		t.Fatal(n, err)
 	}
-	_, err = a.DB.ExecContext(ctx, `CREATE TRIGGER reject_second BEFORE INSERT ON grail_cache_entries
+	_, err = a.DB.Exec(ctx, `CREATE TRIGGER reject_second BEFORE INSERT ON grail_cache_entries
  WHEN EXISTS(SELECT 1 FROM grail_cache_entries) BEGIN SELECT RAISE(ABORT,'second'); END`)
 	check(t, err)
 	if setMultiErr := a.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, 0); setMultiErr == nil {
@@ -110,7 +112,7 @@ func TestSQLiteBatches(t *testing.T) {
 	if n, clearErr := b.Clear(ctx); clearErr != nil || n != 0 {
 		t.Fatal(n, clearErr)
 	}
-	_, err = a.DB.ExecContext(ctx, "DROP TRIGGER reject_second")
+	_, err = a.DB.Exec(ctx, "DROP TRIGGER reject_second")
 	check(t, err)
 	check(t, a.WithVersion("").Set(ctx, "empty", nil, 0))
 	if ok, existsErr := b.WithVersion("other").Exists(ctx, "empty"); ok || existsErr != nil {
@@ -137,7 +139,7 @@ func TestSQLiteConcurrent(t *testing.T) {
 	var calls, winners atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 32 {
-		c := []cache.SQLite{a, b}[i%2]
+		c := []cache.Store{a, b}[i%2]
 		wg.Go(func() {
 			v, err := c.Fetch(ctx, "k", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
 				calls.Add(1)
@@ -173,11 +175,11 @@ func TestSQLiteConcurrent(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	var until int64
-	check(t, a.DB.QueryRowContext(t.Context(), "SELECT expires_at FROM grail_cache_counters").Scan(&until))
+	check(t, cachePool(t, a).QueryRowContext(t.Context(), "SELECT expires_at FROM grail_cache_counters").Scan(&until))
 	if until < time.Now().Add(30*time.Minute).UnixMicro() {
 		t.Fatal("window changed")
 	}
-	_, err := b.DB.ExecContext(t.Context(), "UPDATE grail_cache_counters SET expires_at=0")
+	_, err := b.DB.Exec(t.Context(), "UPDATE grail_cache_counters SET expires_at=0")
 	check(t, err)
 	if n, err := a.Decrement(ctx, "k", time.Hour); err != nil || n != -1 {
 		t.Fatal(n, err)
@@ -195,7 +197,7 @@ func TestSQLiteRefresh(t *testing.T) {
 	defer cancel()
 	old, newer := a.WithVersion("v1"), b.WithVersion("v2")
 	check(t, old.Set(ctx, "k", []byte("old"), 0))
-	_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+	_, err := a.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
 	check(t, err)
 	opts := cache.FetchOptions{StaleFor: time.Minute}
 	fail := errors.New("unexpected load")
@@ -212,7 +214,7 @@ func TestSQLiteRefresh(t *testing.T) {
 		if n, pruneErr := a.Prune(ctx, cache.Limits{}, 10); pruneErr != nil || n != 0 {
 			t.Fatal(n, pruneErr)
 		}
-		_, execErr := a.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET refresh_until=0")
+		_, execErr := a.DB.Exec(ctx, "UPDATE grail_cache_entries SET refresh_until=0")
 		check(t, execErr)
 		_, fetchErr := old.Fetch(ctx, "k", opts, func(context.Context) ([]byte, error) { return []byte("winner"), nil })
 		check(t, fetchErr)
@@ -241,7 +243,7 @@ func TestSQLiteRefresh(t *testing.T) {
 		t.Fatal(hits, calls, err)
 	}
 	// Empty blobs remain hits even when read through the waiter path.
-	_, err = a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+	_, err = a.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
 	check(t, err)
 	_, err = a.Fetch(ctx, "k", opts, func(ctx context.Context) ([]byte, error) {
 		stale, fetchErr := b.Fetch(ctx, "k", opts, noLoad)
@@ -282,7 +284,7 @@ func TestSQLiteEviction(t *testing.T) {
 	if ok, err := a.Exists(ctx, "c"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET created_at=0")
+	_, err := a.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET created_at=0")
 	check(t, err)
 	if n, err := a.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 10); err != nil || n != 1 {
 		t.Fatal(n, err)
@@ -326,4 +328,47 @@ func TestMaintainSQLite(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func cachePool(t testing.TB, store cache.Store) *sql.DB {
+	t.Helper()
+	pool, err := sqlite.UnwrapPool(store.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func TestStoreTransaction(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := sqliteStores(t)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rollback := errors.New("discard this transaction")
+	err := store.DB.Transaction(ctx, func(tx record.Tx) error {
+		scoped := cache.Store{DB: tx}
+		if err := scoped.SetMulti(ctx, map[string][]byte{"a": []byte("new"), "b": nil}, 0); err != nil {
+			return err
+		}
+		hits, err := scoped.GetMulti(ctx, "a", "b")
+		if err != nil || len(hits) != 2 || string(hits["a"]) != "new" {
+			t.Fatal(hits, err)
+		}
+		_, err = scoped.Fetch(ctx, "missing", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+			t.Fatal("ran a refresh loader inside a transaction")
+			return nil, nil
+		})
+		if err == nil {
+			t.Fatal("refresh accepted a transaction")
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	if ok, err := store.Exists(ctx, "a"); err != nil || ok {
+		t.Fatal(ok, err)
+	}
 }

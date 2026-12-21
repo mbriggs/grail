@@ -421,19 +421,20 @@ outbox to relay mail or as proof of delivery to a recipient.
 ## Local SQLite capture
 
 Run `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
-In a SQLite worker, use the transaction and job ID supplied by the queue.
+In a SQLite worker, wrap the application pool with `db := sqlite.Wrap(pool)`.
+Use the transaction and job ID supplied by the queue.
 
 ```go
-poll, err := notices.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, msg mailer.Message) error {
-    return deliveries.CaptureSQLite(ctx, tx, id, msg)
+poll, err := notices.HandleTx(func(ctx context.Context, tx record.Tx, id int64, msg mailer.Message) error {
+    return deliveries.Capture(ctx, tx, id, msg)
 }).Poll(db)
 if err != nil {
     return err
 }
 ```
 
-Use `deliveries.AllSQLite(ctx, db)` for complete messages or
-`deliveries.WriteMailboxSQLite(ctx, db, out)` for a text preview without Bcc
+Use `deliveries.All(ctx, db)` for complete messages or
+`deliveries.WriteMailbox(ctx, db, out)` for a text preview without Bcc
 or attachment data. Both list by job ID even when a higher priority job
 finished first. Capture commits with job completion. A failed attempt
 leaves no delivery and a duplicate ID keeps the first committed message.

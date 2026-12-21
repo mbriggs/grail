@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -13,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func randomKey() []byte {
@@ -50,8 +49,8 @@ func TestInvalidKeyring(t *testing.T) {
 func TestPostgresEncryption(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
-	raw := cache.Postgres{DB: db, Namespace: "one"}
-	other := cache.Postgres{DB: db, Namespace: "two"}
+	raw := cache.Store{DB: pg.Wrap(db), Namespace: "one"}
+	other := cache.Store{DB: pg.Wrap(db), Namespace: "two"}
 	exerciseEncryption(t, raw.Local(), other.Local(), cache.Typed(raw, cache.Text[string]{}))
 }
 
@@ -61,11 +60,11 @@ func TestSQLiteEncryption(t *testing.T) {
 	b, _ := sqliteStores(t)
 	a.Namespace = "one"
 	b.Namespace = "one"
-	sharded, err := cache.NewSharded(map[string]cache.SQLite{"left": a, "right": b})
+	sharded, err := cache.NewSharded(map[string]cache.Store{"left": a, "right": b})
 	check(t, err)
 	a.Namespace = "two"
 	b.Namespace = "two"
-	other, err := cache.NewSharded(map[string]cache.SQLite{"left": a, "right": b})
+	other, err := cache.NewSharded(map[string]cache.Store{"left": a, "right": b})
 	check(t, err)
 	exerciseEncryption(t, sharded.Local(), other.Local(), cache.Typed(sharded, cache.Text[string]{}))
 }

@@ -182,7 +182,7 @@ func TestPlainTextNeverBecomesHTML(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	var out strings.Builder
-	if err := snapshot.Execute(&out, name, helper{}, data); err == nil || out.Len() != 0 {
+	if err := view.ExecuteHTML(snapshot, &out, view.Entry[helper, string](name), helper{}, data, true); err == nil || out.Len() != 0 {
 		t.Fatal(out.String(), err)
 	}
 }

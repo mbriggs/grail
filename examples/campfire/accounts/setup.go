@@ -7,7 +7,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 type Registration struct {
@@ -34,7 +34,7 @@ func (input Registration) credentials() (string, string, error) {
 	return address, string(digest), nil
 }
 
-func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, digest, role string) (User, error) {
+func (input Registration) create(ctx context.Context, tx record.Tx, address, digest, role string) (User, error) {
 	user, err := Users.Create(ctx, tx, Users.Name.Set(input.Name), Users.EmailAddress.SetPtr(optionalEmail(address)), Users.PasswordDigest.Set(digest), Users.Role.Set(role))
 	if err != nil {
 		return User{}, err
@@ -49,12 +49,12 @@ func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, di
 }
 
 // SetUp returns an empty token if another visitor completed setup first.
-func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) {
+func SetUp(ctx context.Context, db record.DB, input Registration) (string, error) {
 	address, digest, err := input.credentials()
 	if err != nil {
 		return "", err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (string, error) {
 		// Reserve the singleton before any other writes. A concurrent loser
 		// must never start a session for the winning administrator.
 		id, err := reserveAccount(ctx, tx)

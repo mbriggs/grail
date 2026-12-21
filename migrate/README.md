@@ -62,8 +62,18 @@ Use `--scope billing` to select a package, `--path` for a system path list of mi
 
 ## Go API
 
+Pass an existing application handle to `migrate.Check(ctx, db, database.Migrations)`
+to check the embedded migrations without applying any. Use `pg.Open(pool)` from
+`record/pg` or `sqlite.Wrap(pool)` from `record/sqlite`. For SQLite startup before
+opening a writer, `migrate.CheckedSQLitePath(ctx, path, environment, database.Migrations)`
+resolves an empty path to the environment's database and checks it read-only.
+
+PostgreSQL changes require a dedicated session for advisory locks.
+Import `github.com/mbriggs/grail/migrate/pg` as `migratepg` and supply its connector.
+
 ```go
 r := migrate.Runner{
+    Connect:     migratepg.Connect,
     URL:         os.Getenv("DATABASE_URL"),
     Sources:     []fs.FS{os.DirFS("db/migrate")},
     Environment: "development",

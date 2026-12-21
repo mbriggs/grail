@@ -110,12 +110,12 @@ func TestPostgresHistories(t *testing.T) {
 	}
 	begin := func(tx pgx.Tx, run func(pgx.Tx) error) error {
 		if tx == nil {
-			return pgdb.TransactionFunc(ctx, db, run)
+			return nativeTransactionFunc(ctx, db, run)
 		}
-		return pgdb.TransactionFunc(ctx, tx, run)
+		return nativeTransactionFunc(ctx, tx, run)
 	}
 	exec := func(tx pgx.Tx, s string) error {
-		var c pgdb.Execer = db
+		var c pgdb.DB = db
 		if tx != nil {
 			c = tx
 		}
@@ -125,7 +125,7 @@ func TestPostgresHistories(t *testing.T) {
 	read := func() (int, error) { var n int; err := db.QueryRow(ctx, readHistory).Scan(&n); return n, err }
 	for _, fault := range []bool{false, true} {
 		runCase(fmt.Sprintf("statement_error=%t", fault), func(t *testing.T) {
-			checkHistories(t, nil, begin, exec, func(tx pgx.Tx) record.TransactionCallbacks { return pgdb.Callbacks(tx) }, read, fault)
+			checkHistories(t, nil, begin, exec, func(tx pgx.Tx) record.TransactionCallbacks { return pgdb.Wrap(tx).Callbacks() }, read, fault)
 		})
 	}
 }
@@ -150,14 +150,15 @@ func TestSQLiteHistories(t *testing.T) {
 		_, err := sqlite.Transaction(ctx, tx, work)
 		return err
 	}
+	pool := sqlite.Wrap(db)
 	exec := func(tx *sqlite.Tx, s string) error {
-		var c sqlite.Execer = db
+		c := pool
 		if tx != nil {
 			c = tx
 		}
-		_, err := c.ExecContext(ctx, s)
+		_, err := c.Exec(ctx, s)
 		return err
 	}
 	read := func() (int, error) { var n int; err := db.QueryRowContext(ctx, readHistory).Scan(&n); return n, err }
-	checkHistories(t, nil, begin, exec, func(tx *sqlite.Tx) record.TransactionCallbacks { return sqlite.Callbacks(tx) }, read, false)
+	checkHistories(t, nil, begin, exec, (*sqlite.Tx).Callbacks, read, false)
 }

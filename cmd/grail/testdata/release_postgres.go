@@ -16,15 +16,16 @@ import (
 
 func TestUpgrade(t *testing.T) {
 	ctx := t.Context()
-	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close(ctx)
+	defer conn.Close(ctx)
+	db := pg.Wrap(conn)
 	const receipts job.Queue[string] = "shop.receipts"
 	const q job.Queue[string] = "shop.print"
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
-		if err := pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
+		if err := db.Transaction(ctx, func(tx record.Tx) error {
 			if _, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set("Coffee"), domain.Products.InventoryCount.Set(4)); err != nil {
 				return err
 			}
@@ -35,7 +36,7 @@ func TestUpgrade(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		poll, pollErr := receipts.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, name string) error {
+		poll, pollErr := receipts.HandleTx(func(ctx context.Context, tx record.Tx, id int64, name string) error {
 			return deliveries.Capture(ctx, tx, id, receipt(name))
 		}).Poll(db)
 		if pollErr != nil {
@@ -50,11 +51,11 @@ func TestUpgrade(t *testing.T) {
 	captured, err := deliveries.All(ctx, db)
 	checkReceipt(t, captured, err)
 	var saved int
-	if err := db.QueryRow(ctx, "SELECT inventory_count FROM products WHERE name='Coffee'").Scan(&saved); err != nil || saved != 4 {
+	if err := conn.QueryRow(ctx, "SELECT inventory_count FROM products WHERE name='Coffee'").Scan(&saved); err != nil || saved != 4 {
 		t.Fatal(saved, err)
 	}
-	deliver := func(ctx context.Context, tx pgx.Tx, _ int64, name string) error {
-		_, err := domain.Products.Create(ctx, pg.Wrap(tx), domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
+	deliver := func(ctx context.Context, tx record.Tx, _ int64, name string) error {
+		_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
 		return err
 	}
 	for _, want := range []bool{true, false} {
@@ -67,7 +68,7 @@ func TestUpgrade(t *testing.T) {
 		}
 	}
 	var n int
-	if err := db.QueryRow(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil || n != 1 {
+	if err := conn.QueryRow(ctx, "SELECT count(*) FROM products WHERE name='Tea'").Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }

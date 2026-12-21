@@ -99,8 +99,14 @@ generic types need an explicit prefix.
 Supported types are string, bool, int, int16, int32, int64, finite float64, a calendar date
 (`time.Time` in YYYY-MM-DD form) and pointers to those types. Only a
 boolean accepts the ordered hidden and checked pair. An empty form field
-clears a nullable number, date or boolean. For a nullable string it supplies
-a pointer to the empty string. Omit the field to preserve its old value.
+clears a nullable number, date, boolean or string. Omit the field to preserve
+its old value. In JSON, an empty string and null remain distinct.
+
+Use `Edit.WithBlankStrings()` for patch inputs that need to distinguish
+omitted text from a submitted blank. When applied to a zero-valued input,
+an omitted `*string` stays nil and a submitted blank becomes a pointer to
+`""`. This applies to plain HTML text fields, including multipart forms.
+Formatted controls and JSON are unchanged.
 
 For a timestamp, declare a `time.Time` or `*time.Time` field with
 `form:"starts_at" control:"timestamp"` in a tagged request. A browser

@@ -1,25 +1,22 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 )
 
 // Handler binds one queue to its decoder, execution mode and retry rules.
 type Handler struct {
 	err      error
-	tx       func(context.Context, *attemptResult, pgx.Tx, claim) error
-	external func(context.Context, *pgxpool.Pool, claim) error
+	tx       func(context.Context, *attemptResult, record.Tx, claim) error
+	external func(context.Context, record.DB, claim) error
 	name     string
 	batch    int
 }
@@ -30,11 +27,11 @@ func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 }
 
 // HandleTx registers short database work committed with its acknowledgement.
-func (q Queue[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Handler {
+func (q Queue[T]) HandleTx(fn func(context.Context, record.Tx, int64, T) error) Handler {
 	return Runner[T]{Queue: q}.HandleTx(fn)
 }
 
-func missingDatabase(db any) bool {
+func nilHandle(db any) bool {
 	v := reflect.ValueOf(db)
 	return !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil())
 }
@@ -43,12 +40,12 @@ func missingDatabase(db any) bool {
 // several handlers should compete for a single priority-ordered claim.
 // Transactional handlers accept a connection, pool or transaction. External
 // handlers need a pool so they can release the connection while running.
-func (h Handler) Poll(db pg.DB) (Poll, error) {
+func (h Handler) Poll(db record.DB) (Poll, error) {
 	if h.err != nil {
 		return nil, h.err
 	}
-	if missingDatabase(db) {
-		return nil, errors.New("job: missing worker database")
+	if checkErr := checkPostgres(db); checkErr != nil {
+		return nil, checkErr
 	}
 	if h.tx != nil {
 		return func(ctx context.Context) (bool, error) { return h.pollTx(ctx, db) }, nil
@@ -56,11 +53,10 @@ func (h Handler) Poll(db pg.DB) (Poll, error) {
 	if h.external == nil {
 		return nil, fmt.Errorf("job: invalid handler for %q", h.name)
 	}
-	pool, ok := db.(*pgxpool.Pool)
-	if !ok {
+	if checkPool(db) != nil {
 		return nil, errors.New("job: external handler requires a pool")
 	}
-	return func(ctx context.Context) (bool, error) { return h.pollExternal(ctx, pool) }, nil
+	return func(ctx context.Context) (bool, error) { return h.pollExternal(ctx, db) }, nil
 }
 
 func (r Runner[T]) handler() Handler {
@@ -72,10 +68,10 @@ func (r Runner[T]) handler() Handler {
 }
 
 // HandleTx registers short database work that commits with its acknowledgement.
-func (r Runner[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Handler {
+func (r Runner[T]) HandleTx(fn func(context.Context, record.Tx, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
-		h.tx = func(ctx context.Context, a *attemptResult, tx pgx.Tx, c claim) error {
+		h.tx = func(ctx context.Context, a *attemptResult, tx record.Tx, c claim) error {
 			return r.executeTx(ctx, a, tx, c, fn)
 		}
 	}
@@ -86,7 +82,7 @@ func (r Runner[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Ha
 func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
-		h.external = func(ctx context.Context, pool *pgxpool.Pool, c claim) error { return r.execute(ctx, pool, c, fn) }
+		h.external = func(ctx context.Context, pool record.DB, c claim) error { return r.execute(ctx, pool, c, fn) }
 	}
 	return h
 }
@@ -126,13 +122,13 @@ func selectQueues(patterns []string, handlers []Handler) (selection, error) {
 // An empty list or "*" selects global priority across registered queues.
 // Otherwise queue order wins. Trailing stars expand in lexical order.
 // Every pattern must match at least one registered queue.
-func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, error) {
+func Select(pool record.DB, patterns []string, handlers ...Handler) (Poll, error) {
 	s, err := selectQueues(patterns, handlers)
 	if err != nil {
 		return nil, err
 	}
-	if pool == nil {
-		return nil, errors.New("job: missing worker pool")
+	if err := checkPool(pool); err != nil {
+		return nil, err
 	}
 	return func(ctx context.Context) (bool, error) {
 		report := observeClaim(ctx)
@@ -147,9 +143,9 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 			var name string
 			var h Handler
 
-			err := observePromotions(ctx, pool, func(tx pgx.Tx) error {
+			err := observePromotions(ctx, pool, func(tx record.Tx) error {
 				err := c.poll(ctx, tx, "grail_jobs.poll_selected($1,$2,$3,$4,$5)", []any{s.names, s.sizes, s.global, c.token, lease}, &name)
-				if errors.Is(err, pgx.ErrNoRows) {
+				if errors.Is(err, sql.ErrNoRows) {
 					return nil
 				}
 				if err != nil {

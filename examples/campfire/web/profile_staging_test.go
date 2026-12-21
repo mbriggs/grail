@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -38,7 +39,8 @@ func (*profileProbe) Filters() web.Filters[*profileProbe] {
 
 func TestProfileStaging(t *testing.T) {
 	db := testapp.Database(t)
-	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,14 +48,14 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := web.WithLayout(users.ProfileView, "layouts/application")
+	show := users.ProfileView.WithLayout("application")
 	var staged int
 	probe := profileProbe{staged: &staged}
 	probe.Assets, err = staticAssets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.DB, probe.Alerts, probe.Views = db, alerts, web.MustLoadApplicationViews(files, show)
+	probe.DB, probe.Alerts, probe.Views = records, alerts, web.MustLoadApplicationViews(files, "", show)
 	actions := web.BindActions(probe, web.Methods[*profileProbe]{Show: func(c *profileProbe, ctx context.Context) (web.Response, error) {
 		return c.Show(ctx)
 	}})

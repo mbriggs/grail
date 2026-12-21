@@ -91,6 +91,7 @@ func TestRedirectStatus(t *testing.T) {
 	}
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserRedirect(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	handler, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

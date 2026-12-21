@@ -9,6 +9,7 @@ import (
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	driver "modernc.org/sqlite"
@@ -20,7 +21,7 @@ import (
 func TestSQLiteConstraintAttribution(t *testing.T) {
 	ctx, db := catalog(t)
 	p := inv.Products
-	_, err := db.ExecContext(ctx, `
+	_, err := db.Exec(ctx, `
  CREATE TABLE audit(name TEXT NOT NULL CHECK (trim(name) <> ''));
  CREATE TRIGGER record_product AFTER INSERT ON products WHEN NEW.name = 'Valid'
  BEGIN
@@ -88,8 +89,8 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 	p := inv.Products
 	var committed, rolledBack [2]int
 	var released int
-	row, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (inv.Product, error) {
-		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
+	row, err := record.Transaction(ctx, db.DB, func(tx record.Tx) (inv.Product, error) {
+		if _, err := tx.Exec(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
 			return inv.Product{}, err
 		}
 		var last inv.Product
@@ -98,11 +99,11 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 			if missing&(1<<i) != 0 {
 				id = int64(10 + i)
 			}
-			product, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (inv.Product, error) {
-				if err := sqlite.AfterCommit(sp, func() { committed[i]++ }); err != nil {
+			product, err := record.Transaction(ctx, tx, func(sp record.Tx) (inv.Product, error) {
+				if err := sp.AfterCommit(func() { committed[i]++ }); err != nil {
 					return inv.Product{}, err
 				}
-				if err := sqlite.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+				if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
 					return inv.Product{}, err
 				}
 				return inv.Products.Create(ctx, sp, p.Name.Set(fmt.Sprintf("import-%d", i)), p.InventoryCount.Set(0), p.CategoryID.Set(id))
@@ -115,7 +116,7 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 		}
 		for i := range 2 {
 			if repair&(1<<i) != 0 {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO categories(id,name) VALUES (?,?)", 10+i, fmt.Sprintf("category-%d", i)); err != nil {
+				if _, err := tx.Exec(ctx, "INSERT INTO categories(id,name) VALUES (?,?)", 10+i, fmt.Sprintf("category-%d", i)); err != nil {
 					return inv.Product{}, err
 				}
 			}
@@ -163,7 +164,7 @@ func TestSQLiteNestedConstraint(t *testing.T) {
 		t.Fatal(absent)
 	}
 	fk := reject("Gift", 10, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY)
-	_, err := db.ExecContext(ctx, `
+	_, err := db.Exec(ctx, `
  UPDATE categories SET name='Coffee' WHERE name='Tea';
  INSERT INTO categories(id,name) VALUES (10,'Parent');
  CREATE TRIGGER add_related AFTER INSERT ON categories WHEN NEW.name IN ('Tea','Gift','Missing')
@@ -191,12 +192,12 @@ func TestSQLiteNestedConstraint(t *testing.T) {
 
 func TestSQLiteContendedConstraint(t *testing.T) {
 	ctx, db := catalog(t)
-	db.SetMaxOpenConns(2)
+	db.pool.SetMaxOpenConns(2)
 	c := inv.Categories
 	results := make(chan error, 2)
 	start := make(chan struct{})
 	for range 2 {
-		conn, err := db.Conn(ctx)
+		conn, err := db.pool.Conn(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,16 +223,16 @@ func TestSQLiteContendedConstraint(t *testing.T) {
 	}
 	// A nested INSERT OR ROLLBACK ends the transaction before the managed
 	// rollback. Even a familiar first cause must not hide the second error.
-	_, err := db.ExecContext(ctx, `
+	_, err := db.Exec(ctx, `
  CREATE TRIGGER audit_category AFTER INSERT ON categories WHEN NEW.name='Order'
  BEGIN INSERT OR ROLLBACK INTO categories(name) VALUES('Coffee'); END;`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (inv.Category, error) {
+	row, err := record.Transaction(ctx, db.DB, func(tx record.Tx) (inv.Category, error) {
 		return c.Create(ctx, tx, c.Name.Set("Order"))
 	})
-	failure, failed := errors.AsType[*sqlite.RollbackError](err)
+	failure, failed := errors.AsType[*record.RollbackError](err)
 	if !failed {
 		t.Fatal(err)
 	}

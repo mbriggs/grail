@@ -54,7 +54,7 @@ func checkDeferred(t *testing.T, want string) {
 				_, err := sqlite.Transaction(ctx, tx, run(f))
 				return err
 			},
-			scope: func(tx *sqlite.Tx) record.TransactionCallbacks { return sqlite.Callbacks(tx) },
+			scope: (*sqlite.Tx).Callbacks,
 			bulk: func(ctx context.Context, tx *sqlite.Tx, entries []job.Entry[int]) error {
 				return Queue[int]("labels").EnqueueBatch(ctx, tx, entries)
 			},
@@ -64,7 +64,7 @@ func checkDeferred(t *testing.T, want string) {
 				return rows
 			},
 			send: func(e job.Entry[int], hook func(int32) error) error {
-				p := Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ *sqlite.Tx, v *job.Entry[int], next job.Next) error {
+				p := Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ record.Tx, v *job.Entry[int], next job.Next) error {
 					if err := hook(v.Options.Priority); err != nil {
 						return err
 					}

@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -26,19 +25,19 @@ func SearchQuery(raw string) string {
 	}, raw)
 }
 
-func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename string) error {
+func indexMessage(ctx context.Context, tx record.Tx, id int64, text, filename string) error {
 	return writeIndex(ctx, tx, id, plainTextBody(text, filename))
 }
 
-func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host string) ([]Post, error) {
+func SearchMessages(ctx context.Context, db record.DB, viewer int64, query, host string) ([]Post, error) {
 	words := strings.Fields(SearchQuery(query))
 	if len(words) == 0 {
 		return nil, nil
 	}
 	// Quote every word so AND, OR, NOT and NEAR remain literal terms.
 	match := "\"" + strings.Join(words, "\" \"") + "\""
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		return searchPosts(ctx, sqlite.Wrap(db), viewer, match, host)
+	return sqlite.Snapshot(ctx, db, func(db record.DB) ([]Post, error) {
+		return searchPosts(ctx, db, viewer, match, host)
 	})
 }
 
@@ -54,10 +53,10 @@ func searchPosts(ctx context.Context, db record.DB, viewer int64, match, host st
 
 // ReindexMessages rebuilds from stored markup in bounded write transactions.
 // Newer writes update the same index themselves, so an interrupted run can restart.
-func ReindexMessages(ctx context.Context, db *sql.DB) error {
+func ReindexMessages(ctx context.Context, db record.DB) error {
 	var after int64
 	for {
-		next, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int64, error) {
+		next, err := record.Transaction(ctx, db, func(tx record.Tx) (int64, error) {
 			return reindexPage(ctx, tx, after)
 		})
 		if err != nil || next == 0 {
@@ -67,7 +66,7 @@ func ReindexMessages(ctx context.Context, db *sql.DB) error {
 	}
 }
 
-func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error) {
+func reindexPage(ctx context.Context, tx record.Tx, after int64) (int64, error) {
 	const size = 100
 	page, err := ReindexPage(ctx, tx, after, size)
 	if err != nil || len(page) == 0 {

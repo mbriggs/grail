@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -12,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type leaseStore interface {
@@ -32,7 +31,7 @@ func TestPostgresRenewalFailure(t *testing.T) {
  FOR EACH ROW WHEN (OLD.refresh_token=NEW.refresh_token) EXECUTE FUNCTION reject_renewal()`)
 	check(t, err)
 	db := &observedQueries{DB: pool}
-	store := cache.Postgres{DB: db}
+	store := cache.Store{DB: pg.Wrap(db)}
 	checkRenewal(t, store, func(fetch func() error) error {
 		db.afterQuery = func() { time.Sleep(10 * time.Millisecond) }
 		return fetch()
@@ -48,11 +47,11 @@ func TestSQLiteRenewalFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, other := sqliteStores(t)
 		ctx := t.Context()
-		_, err := store.DB.ExecContext(ctx, `CREATE TRIGGER reject_renewal BEFORE UPDATE OF refresh_until ON grail_cache_entries
+		_, err := store.DB.Exec(ctx, `CREATE TRIGGER reject_renewal BEFORE UPDATE OF refresh_until ON grail_cache_entries
  WHEN OLD.refresh_token=NEW.refresh_token BEGIN SELECT RAISE(ABORT,'renewal rejected'); END`)
 		check(t, err)
 		checkRenewal(t, store, func(fetch func() error) error {
-			conn, err := store.DB.Conn(ctx)
+			conn, err := cachePool(t, store).Conn(ctx)
 			check(t, err)
 			done := make(chan error, 1)
 			go func() { done <- fetch() }()
@@ -62,7 +61,7 @@ func TestSQLiteRenewalFailure(t *testing.T) {
 			return <-done
 		}, func() int {
 			var n int
-			check(t, other.DB.QueryRowContext(ctx, "SELECT count(*) FROM grail_cache_entries WHERE refresh_token IS NOT NULL").Scan(&n))
+			check(t, cachePool(t, other).QueryRowContext(ctx, "SELECT count(*) FROM grail_cache_entries WHERE refresh_token IS NOT NULL").Scan(&n))
 			return n
 		})
 	})
@@ -112,7 +111,7 @@ func TestLateLeaseRelease(t *testing.T) {
 	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		checkLateRelease(t, cache.Postgres{DB: db}, func() {
+		checkLateRelease(t, cache.Store{DB: pg.Wrap(db)}, func() {
 			_, err := db.Exec(t.Context(), "UPDATE grail_cache.entries SET refresh_until=now() WHERE refresh_token IS NOT NULL")
 			check(t, err)
 		})
@@ -120,7 +119,7 @@ func TestLateLeaseRelease(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
 		store, other := sqliteStores(t)
 		checkLateRelease(t, store, func() {
-			_, err := other.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET refresh_until=0 WHERE refresh_token IS NOT NULL")
+			_, err := other.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET refresh_until=0 WHERE refresh_token IS NOT NULL")
 			check(t, err)
 		})
 	})

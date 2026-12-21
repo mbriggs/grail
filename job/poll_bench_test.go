@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -121,7 +119,7 @@ func TestJobStatementBudgets(t *testing.T) {
 	}
 	budget("observed member", 14)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 2) }))
-	n, err := Queue[any](q).clearReady(ctx, pool)
+	n, err := Queue[any](q).clearReady(ctx, pg.Wrap(pool))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)

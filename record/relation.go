@@ -8,14 +8,13 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/sqlcore"
-	engine "github.com/mbriggs/grail/record/internal/core"
 )
 
 // Relation executes a typed query with the model’s scan order and write policy.
 type Relation[T any] struct {
-	batches *engine.BatchSchema[T]
+	batches *BatchSchema[T]
 	dest    func(*T) []any
-	loading engine.Loading[T, DB]
+	loading loading[T]
 	columns []arel.Term[*T]
 	query   arel.Select[*T]
 	dialect arel.Dialect
@@ -114,7 +113,7 @@ func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 		return nil, ErrDialectMismatch
 	}
 	if sqlcore.IsNone(q.query) || sqlcore.LimitZero(q.query) {
-		return []T{}, engine.EmptyError(q.query, q.dialect, nil)
+		return []T{}, emptyError(q.query, q.dialect, nil)
 	}
 	return q.collect(ctx, db, q.query, nil)
 }
@@ -219,16 +218,14 @@ func (q Relation[T]) Many(ctx context.Context, db DB) (bool, error) {
 	return err == nil && n > 1, err
 }
 
-func newStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) StoreFor[T, DB] {
+func newStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) StoreFor[T] {
 	clock := sqlcore.CurrentTimestamp[*T, time.Time]()
 	if q.dialect == arel.PostgreSQL {
 		clock = sqlcore.ClockTimestamp[*T]()
 	}
-	store := engine.NewStoreFor(schema, table, keys, writable, timestamps, q.one, clock)
-	if q.dialect == arel.PostgreSQL {
-		store = store.WithConflictLock(func(db DB) bool { _, ok := db.(Tx); return ok })
-	}
-	return store.WithDialect(q.dialect).WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
+	store := newStoreFor(schema, table, keys, writable, timestamps, q.one, clock)
+	store.dialect = q.dialect
+	return store.WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
 		return q.collect(ctx, db, m.Returning(q.columns...), nil)
 	})
 }
@@ -242,7 +239,7 @@ func (q Relation[T]) UpdateAll(ctx context.Context, db DB, fields ...Assignment[
 		return 0, ErrDialectMismatch
 	}
 	if sqlcore.IsNone(q.query) {
-		return 0, engine.EmptyUpdate(q.query, q.dialect, fields)
+		return 0, emptyUpdate(q.query, q.dialect, fields)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {
@@ -261,7 +258,7 @@ func (q Relation[T]) DeleteAll(ctx context.Context, db DB) (int64, error) {
 		return 0, ErrDialectMismatch
 	}
 	if sqlcore.IsNone(q.query) {
-		return 0, engine.EmptyError(q.query, q.dialect, nil)
+		return 0, emptyError(q.query, q.dialect, nil)
 	}
 	scope, err := q.batches.WriteScope(q.query)
 	if err != nil {

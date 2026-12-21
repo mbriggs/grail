@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
@@ -24,7 +25,7 @@ import (
 func TestModerationRecovery(t *testing.T) {
 	ctx := t.Context()
 	if path := os.Getenv("GRAIL_CAMPFIRE_REMOVAL_CHILD"); path != "" {
-		db, err := sqlite.OpenPool(ctx, path)
+		db, err := sqlite.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,13 +47,14 @@ func TestModerationRecovery(t *testing.T) {
 	}
 
 	db, _, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	path := testdb.SQLitePath(t, db)
 	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT n,1+n%2,2,'spam',n,n FROM seq`); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.SetBan(ctx, db, 1, 2, true); err != nil {
+	if err := accounts.SetBan(ctx, events.Store{DB: records}, 1, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	crash := func(at job.EventKind) {
@@ -82,7 +84,7 @@ func TestModerationRecovery(t *testing.T) {
 	}
 	crash(job.Completed)
 	check(50, 1, 0)
-	poll, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	poll, registerErr := chat.BannedContent(records, web.LoadMessageStreams().Remove)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -97,7 +99,7 @@ func TestModerationRecovery(t *testing.T) {
 func checkRemovalEvents(t *testing.T, db *sql.DB, removed int) {
 	t.Helper()
 	for room := int64(1); room <= 2; room++ {
-		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(room), 0, 100)
+		events, err := (cable.Log{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(room), 0, 100)
 		if err != nil {
 			t.Fatal(err)
 		}

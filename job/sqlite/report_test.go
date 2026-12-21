@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -42,7 +43,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 		mustOK(t, q.Submit(ctx, sqlite.Wrap(db), tc))
 		var calls int
 		var id int64
-		handle := func(ctx context.Context, tx *sqlite.Tx, key int64, r report) error {
+		handle := func(ctx context.Context, tx record.Tx, key int64, r report) error {
 			calls++
 			if !reflect.DeepEqual(r, tc) {
 				t.Fatalf("case %d: changed arguments %+v", i, r)
@@ -54,7 +55,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 					}
 				}
 			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO reports
+			_, err := tx.Exec(ctx, `INSERT INTO reports
  SELECT ?1, group_concat(label, '' ORDER BY day), ?2 FROM sales
  WHERE (?3 IS NULL OR day >= ?3)
  AND (?4 IS NULL OR day < ?4 OR (NOT ?5 AND day = ?4))`,
@@ -83,12 +84,12 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 		}
 		var n int
 		mustOK(t, other.QueryRowContext(ctx, "SELECT count(*) FROM reports WHERE id=?", id).Scan(&n))
-		failures, err := q.Failures(ctx, other, 0, 2)
+		failures, err := q.Failures(ctx, sqlite.Wrap(other), 0, 2)
 		mustOK(t, err)
 		if n != 0 || len(failures) != 1 || failures[0].JobID != id {
 			t.Fatal(n, failures)
 		}
-		if ok, err := q.Retry(ctx, other, failures[0].FailureID); !ok || err != nil {
+		if ok, err := q.Retry(ctx, sqlite.Wrap(other), failures[0].FailureID); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 		if worked, err := q.HandleTx(handle).mustPoll(t, other)(ctx); !worked || err != nil || calls != 2 {
@@ -122,7 +123,7 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 			t.Fatal(worked, err)
 		}
 	}
-	failures, err := q.Failures(ctx, db, 0, 4)
+	failures, err := q.Failures(ctx, sqlite.Wrap(db), 0, 4)
 	mustOK(t, err)
 	if len(failures) != 3 {
 		t.Fatal(failures)

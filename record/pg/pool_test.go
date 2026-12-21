@@ -11,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
 func TestTransactionPool(t *testing.T) {
@@ -36,7 +35,7 @@ func TestTransactionPool(t *testing.T) {
 			t.Run(fmt.Sprint(actor), func(t *testing.T) {
 				t.Parallel()
 				for step := range 10 {
-					err := pgdb.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+					err := nativeTransactionFunc(ctx, db, func(tx pgx.Tx) error {
 						var value int
 						if err := tx.QueryRow(ctx, "SELECT $1::int + $2::int", actor, step).Scan(&value); err != nil {
 							return err

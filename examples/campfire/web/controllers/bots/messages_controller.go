@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -47,7 +48,7 @@ func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *MessagesController) Destroy(ctx context.Context) (web.Response, error) {
-	if err := c.target.Destroy(ctx, c.DB, web.Renderer(c, helpers.RemovePost)); err != nil {
+	if err := c.target.Destroy(ctx, c.Store, web.Renderer(c, helpers.RemovePost)); err != nil {
 		return failure(err)
 	}
 	return web.Head(204), nil
@@ -87,7 +88,7 @@ func (c *MessagesController) upload(ctx context.Context, save controllers.SaveDr
 }
 
 func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	id, err := c.target.Create(ctx, c.DB, draft, web.Renderer(c, helpers.AppendPost))
+	id, err := c.target.Create(ctx, c.Store, draft, web.Renderer(c, helpers.AppendPost))
 	if err != nil {
 		return failure(err)
 	}
@@ -96,7 +97,7 @@ func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web
 }
 
 func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	post, err := c.target.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
+	post, err := c.target.Update(ctx, c.Store, draft, web.Renderer(c, helpers.ReplacePost))
 	if err != nil {
 		return failure(err)
 	}
@@ -128,8 +129,7 @@ func (c *MessagesController) message(p chat.BotPost) apiMessage {
 
 func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
 	// Pin credentials, membership, count and posts to the same snapshot.
-	return sqlite.Snapshot(ctx, c.DB, func(db sqlite.DB) (web.Response, error) {
-		records := sqlite.Wrap(db)
+	return sqlite.Snapshot(ctx, c.DB, func(records record.DB) (web.Response, error) {
 		if halt, err := c.authorize(ctx, records); err != nil || halt != nil {
 			return halt, err
 		}

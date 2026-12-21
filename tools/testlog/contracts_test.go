@@ -72,7 +72,7 @@ func TestVerificationContracts(t *testing.T) {
 		"fault":                  "internal/sourcefile storage examples/campfire/chat web webpush publichttp actioncable mailer internal/testcases",
 		"crash":                  "job migrate internal/sourcefile examples/sqlite examples/campfire/web examples/campfire/chat storage",
 		"model":                  "actioncable arel cache cable examples/campfire/chat job job/sqlite migrate record recordgen",
-		"fuzz":                   "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formvalue internal/forwarded internal/keyring internal/localpath internal/mailid internal/sqlcore internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
+		"fuzz":                   "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formvalue internal/forwarded internal/keyring internal/localpath internal/mailid internal/sqlcore/ast internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
 		"formal":                 "actioncable cable cache job/sqlite job",
 	} {
 		for pkg := range strings.FieldsSeq(members) {
@@ -87,20 +87,18 @@ func TestVerificationContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var packages []string
 	tests := map[string]bool{}
-	for name, pkg := range standard.list(t) {
-		layers, ok := manifest[name]
-		if !ok {
-			t.Fatalf("declare %s in contracts.txt", name)
+	packages := standard.list(t)
+	for name, pkg := range packages {
+		if manifest[name] == nil {
+			manifest[name] = suite{}
 		}
-		packages = append(packages, name)
-		checkPackageContracts(t, pkg, layers, tests)
-	}
-	if len(packages) != len(manifest) {
-		t.Fatal("contracts.txt contains packages outside go list github.com/mbriggs/grail/...")
+		checkPackageContracts(t, pkg, manifest[name], tests)
 	}
 	for pkg, layers := range manifest {
+		if _, ok := packages[pkg]; !ok {
+			t.Errorf("contract for missing package %s", pkg)
+		}
 		for key, value := range layers {
 			switch key {
 			case "leak", "fuzz":

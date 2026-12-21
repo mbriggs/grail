@@ -224,3 +224,8 @@ func decompress(payload []byte, c Compressor, limit int) ([]byte, error) {
 	}
 	return payload, nil
 }
+
+// Decompress decodes a single zlib stream up to limit bytes. Trailing data is invalid.
+func (z Zlib) Decompress(data []byte, limit int) ([]byte, error) {
+	return decompress(data, z, limit)
+}

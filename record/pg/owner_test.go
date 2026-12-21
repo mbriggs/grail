@@ -40,7 +40,7 @@ func TestOwnedMessage(t *testing.T) {
 		q := pgRelation[ownedMessage]("", "messages")
 		edge := record.NewAssociation("room.messages", q, fk, key, attach).WithParentKeys(keys)
 		store := pgStore[ownedMessage]("", "messages", keys, fields, nil).WithLockVersion()
-		exerciseOwner[record.DB](t, pgdb.Wrap(db), store, edge.For(&roomOwner{1}), func(ctx context.Context) {
+		exerciseOwner(t, pgdb.Wrap(db), store, edge.For(&roomOwner{1}), func(ctx context.Context) {
 			if _, err := db.Exec(ctx, "UPDATE messages SET room_id=2"); err != nil {
 				t.Fatal(err)
 			}
@@ -58,7 +58,7 @@ func TestOwnedMessage(t *testing.T) {
 		q := sqliteRelation("", "messages", []string{"id", "room_id", "body", "lock_version"}, func(m *ownedMessage) []any { return []any{&m.ID, &m.RoomID, &m.Body, &m.LockVersion} })
 		edge := record.NewAssociation("room.messages", q, fk, key, attach).WithParent("rooms", keys)
 		store := sqliteStore[ownedMessage]("", "messages", keys, fields, nil).WithLockVersion()
-		exerciseOwner[record.DB](t, sqlite.Wrap(db), store, edge.For(&roomOwner{1}), func(ctx context.Context) {
+		exerciseOwner(t, sqlite.Wrap(db), store, edge.For(&roomOwner{1}), func(ctx context.Context) {
 			if _, err := db.ExecContext(ctx, "UPDATE messages SET room_id=2"); err != nil {
 				t.Fatal(err)
 			}
@@ -66,7 +66,7 @@ func TestOwnedMessage(t *testing.T) {
 	})
 }
 
-func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage, D], scope arel.Scope[*ownedMessage], move func(context.Context)) {
+func exerciseOwner(t *testing.T, db record.DB, store record.StoreFor[ownedMessage], scope arel.Scope[*ownedMessage], move func(context.Context)) {
 	ctx := t.Context()
 	id, room := arel.Column[*ownedMessage, int64]("id"), arel.Column[*ownedMessage, int64]("room_id")
 	body := arel.Column[*ownedMessage, string]("body")

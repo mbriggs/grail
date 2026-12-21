@@ -50,15 +50,16 @@ func TestServiceFailureOrder(t *testing.T) {
 
 func TestParkedDiagnostics(t *testing.T) {
 	db, _ := openQueue(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	const q Queue[int] = "print"
-	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 1))
+	mustOK(t, q.Submit(ctx, records, 1))
 	r := Runner[int]{Queue: q, Attempts: 1}
 	worked, err := r.Handle(func(context.Context, int64, int) error { panic("printer") }).mustPoll(t, db)(ctx)
 	if !worked || err == nil || !strings.Contains(err.Error(), "TestParkedDiagnostics") {
 		t.Errorf("panic missing stack: %v", err)
 	}
-	fs, err := q.Failures(ctx, db, 0, 1)
+	fs, err := q.Failures(ctx, records, 0, 1)
 	if err != nil || len(fs) != 1 {
 		t.Fatal(fs, err)
 	}
@@ -67,11 +68,11 @@ func TestParkedDiagnostics(t *testing.T) {
 	}
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET last_error=NULL WHERE id=?", fs[0].JobID)
 	mustOK(t, err)
-	got, err := q.Failures(ctx, db, 0, 1)
+	got, err := q.Failures(ctx, records, 0, 1)
 	if err != nil || len(got) != 1 || got[0].LastError != "" || got[0].FailureID != fs[0].FailureID {
 		t.Fatal(got, err)
 	}
-	ok, err := q.Retry(ctx, db, got[0].FailureID)
+	ok, err := q.Retry(ctx, records, got[0].FailureID)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}

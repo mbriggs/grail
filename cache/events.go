@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/mbriggs/grail/cache/internal/counter"
 	"github.com/mbriggs/grail/internal/assert"
 )
 
@@ -45,11 +46,24 @@ type Event struct {
 
 // Observer runs synchronously and may be called concurrently. Keep it fast.
 type Observer func(context.Context, Event)
-type observerKey struct{}
+
+type listener struct{ observe Observer }
 
 // WithObserver replaces the observer for cache calls using ctx. Nil disables it.
 func WithObserver(ctx context.Context, observe Observer) context.Context {
-	return context.WithValue(ctx, observerKey{}, observe)
+	if observe == nil {
+		return context.WithValue(ctx, counter.Key{}, nil)
+	}
+	return context.WithValue(ctx, counter.Key{}, listener{observe})
+}
+
+func (l listener) Counter(ctx context.Context, kind string, start time.Time, changed bool, err error) {
+	op := operation{Event: Event{Kind: EventKind(kind), Count: 1}, start: start, ctx: ctx, observe: l.observe}
+	if op.Kind == Read {
+		op.read(&changed, &err)
+	} else {
+		op.changed(&changed, &err)
+	}
 }
 
 func LogEvents(logger *slog.Logger) Observer {
@@ -79,12 +93,13 @@ type operation struct {
 // The outer call owns the event. Its private context suppresses nested
 // calls such as a batch split across shards. Loaders get the original ctx.
 func begin(ctx context.Context, kind EventKind, count int) (context.Context, *operation) {
-	observe, _ := ctx.Value(observerKey{}).(Observer)
+	current, _ := ctx.Value(counter.Key{}).(listener)
+	observe := current.observe
 	if observe == nil {
 		return ctx, nil
 	}
 	op := &operation{Event: Event{Kind: kind, Count: count}, start: time.Now(), ctx: ctx, observe: observe}
-	return context.WithValue(ctx, observerKey{}, op), op
+	return context.WithValue(ctx, counter.Key{}, op), op
 }
 
 func (op *operation) end(err error) {
@@ -146,13 +161,6 @@ func batchRead[T any](op *operation, rows *map[string]T, err *error) {
 			op.LocalHits++
 		}
 	}
-}
-
-func counterKind(amount int64) EventKind {
-	if amount < 0 {
-		return Decrement
-	}
-	return Increment
 }
 
 func fetchPhase(ctx context.Context, kind, during EventKind, count int) (context.Context, *operation) {

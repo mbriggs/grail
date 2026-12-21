@@ -18,8 +18,9 @@ import (
 func TestResetWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	db := testapp.Database(t)
-	user, err := Users.Create(ctx, adapter.Wrap(db), Users.EmailAddress.Set("blocked@example.org"), Users.PasswordDigest.Set("original"))
+	pool := testapp.Database(t)
+	db := adapter.Wrap(pool)
+	user, err := Users.Create(ctx, db, Users.EmailAddress.Set("blocked@example.org"), Users.PasswordDigest.Set("original"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestResetWait(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, adapter.Wrap(db), Users.EmailAddress.Set(address))
+		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, db, Users.EmailAddress.Set(address))
 		if err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
@@ -112,7 +113,7 @@ func TestResetWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- p.replace(ctx, writer, user, token, "replacement") }()
+	go func() { done <- p.replace(ctx, adapter.Wrap(writer), user, token, "replacement") }()
 	for !waiting() {
 		select {
 		case err := <-done:
@@ -132,7 +133,7 @@ func TestResetWait(t *testing.T) {
 	if err := <-done; !errors.Is(err, signed.ErrInvalid) {
 		t.Fatal("late reset", err)
 	}
-	current, err := Users.Find(ctx, adapter.Wrap(db), user.ID)
+	current, err := Users.Find(ctx, db, user.ID)
 	if err != nil || current.PasswordDigest != user.PasswordDigest {
 		t.Fatal("late password committed", err)
 	}

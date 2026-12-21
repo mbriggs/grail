@@ -24,15 +24,16 @@ import (
 func TestBotMessages(t *testing.T) {
 	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	db, admin, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Find(ctx, sqlite.Wrap(db), 3)
+	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestBotMessages(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	posts, err := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db)
+	posts, err := (chat.History{Room: 1, Viewer: 1}).Page(ctx, records)
 	if err != nil || len(posts) != 5 {
 		t.Fatal(len(posts), err)
 	}
@@ -149,19 +150,19 @@ func TestBotRotationDuringPost(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
+		if err := accounts.ResetBotKey(ctx, records, 1, 3); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -180,7 +181,7 @@ func TestBotEditPresentation(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
@@ -194,7 +195,7 @@ func TestBotEditPresentation(t *testing.T) {
 		t.Fatal(execErr)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ func TestBotEdits(t *testing.T) {
 	ctx := t.Context()
 	db, admin, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
@@ -258,7 +259,7 @@ func TestBotEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +338,7 @@ func TestBotEdits(t *testing.T) {
 	if b, readAllErr := io.ReadAll(r); readAllErr != nil || string(b) != "new.txt" {
 		t.Fatal(string(b), readAllErr)
 	}
-	if rows, searchMessagesErr := chat.SearchMessages(ctx, db, 1, "Deployed", ""); searchMessagesErr != nil || len(rows) != 1 || rows[0].ID != 1 {
+	if rows, searchMessagesErr := chat.SearchMessages(ctx, records, 1, "Deployed", ""); searchMessagesErr != nil || len(rows) != 1 || rows[0].ID != 1 {
 		t.Fatal(rows, searchMessagesErr)
 	}
 	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END"); execErr != nil {
@@ -348,11 +349,11 @@ func TestBotEdits(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER offline"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if p, findErr := ref.Find(ctx, db); findErr != nil || p.Post.Body.Text != "Deployed 🚀!" || p.Post.Filename != "new.txt" {
+	if p, findErr := ref.Find(ctx, records); findErr != nil || p.Post.Body.Text != "Deployed 🚀!" || p.Post.Filename != "new.txt" {
 		t.Fatal("failed broadcast committed", findErr)
 	}
 	body := &onRead{strings.NewReader("stale"), func() {
-		if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+		if resetBotKeyErr := accounts.ResetBotKey(ctx, records, 1, 3); resetBotKeyErr != nil {
 			t.Fatal(resetBotKeyErr)
 		}
 	}}
@@ -369,10 +370,10 @@ func TestBotEdits(t *testing.T) {
 	path = "/rooms/1/" + bot.Key() + "/messages"
 	client.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", path+"/1", nil), 204)
 	send("DELETE", api+"/1", "", 404)
-	if posts, pageErr := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db); pageErr != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
+	if posts, pageErr := (chat.History{Room: 1, Viewer: 1}).Page(ctx, records); pageErr != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
 		t.Fatal(posts, pageErr)
 	}
-	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 10)
+	events, err := (cable.Log{DB: records}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 || !bytes.Contains(events[1].Payload, []byte("Deployed")) || !bytes.Contains(events[3].Payload, []byte("new.txt")) || !bytes.Contains(events[4].Payload, []byte(`action="remove"`)) {
 		t.Fatalf("unexpected retained changes (%d): %v", len(events), err)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -16,6 +17,7 @@ func TestLinkPreview(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	const href = "https://news.example/post"
 	card, err := PreviewLink(ctx, records, "chat.example", opengraph.Preview{Title: "Read <this>", Description: "Details", URL: href, Image: "https://chat.example/secret"})
 	if err != nil || card.Image != "" {
@@ -32,10 +34,10 @@ func TestLinkPreview(t *testing.T) {
 	}
 	source := `<p><a href="` + href + `">` + href + `</a></p>` + tag
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
-	if _, publishErr := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, db, 1, 1, render); !errors.Is(publishErr, ErrBody) {
+	if _, publishErr := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, store, 1, 1, render); !errors.Is(publishErr, ErrBody) {
 		t.Fatal(publishErr)
 	}
-	live, err := (Draft{Body: source, ClientMessageID: "link"}).Publish(ctx, db, 1, 1, render)
+	live, err := (Draft{Body: source, ClientMessageID: "link"}).Publish(ctx, store, 1, 1, render)
 	if err != nil || string(live) != string(card.Content) || !strings.Contains(string(live), "Read &lt;this&gt;") {
 		t.Fatal(string(live), err)
 	}
@@ -44,7 +46,7 @@ func TestLinkPreview(t *testing.T) {
 	if err != nil || detail.Post.Body.Text != href || !strings.Contains(detail.Editor, card.SGID) || strings.Contains(detail.Editor, "impostor") {
 		t.Fatal(detail, err)
 	}
-	edited, err := ref.Update(ctx, db, Draft{Body: "Comment " + detail.Editor}, render)
+	edited, err := ref.Update(ctx, store, Draft{Body: "Comment " + detail.Editor}, render)
 	if err != nil || !strings.Contains(string(edited), "Comment") || !strings.Contains(string(edited), href+"</a>") || !strings.Contains(string(edited), string(card.Content)) {
 		t.Fatal(string(edited), err)
 	}
@@ -53,6 +55,8 @@ func TestLinkPreview(t *testing.T) {
 func TestUnsignedPreviews(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	const link = "https://news.example/article"
 	const before = `<p><a href="https://news.example/article">https://news.example/article</a></p>`
 	const kind = opengraph.ContentType
@@ -65,7 +69,7 @@ func TestUnsignedPreviews(t *testing.T) {
 		`<figure data-trix-attachment='{"contentType":"` + kind + `","filename":"Post &amp; news","href":"` + link + `","url":"https://chat.example/secret"}' data-trix-attributes='{"caption":"A &lt;b&gt;caption&lt;/b&gt;"}'></figure>`,
 	} {
 		input := before + tag
-		if _, err := (Draft{Host: "chat.example", Body: input, ClientMessageID: "rejected"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
+		if _, err := (Draft{Host: "chat.example", Body: input, ClientMessageID: "rejected"}).Publish(ctx, store, 1, 1, render); !errors.Is(err, ErrBody) {
 			t.Fatal(i, "accepted unsigned submission", err)
 		}
 		result, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,1)`, input, fmt.Sprintf("archive-%d", i))
@@ -77,7 +81,7 @@ func TestUnsignedPreviews(t *testing.T) {
 			t.Fatal(err)
 		}
 		ref := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: id, Host: "chat.example:3000"}
-		page, err := (History{Viewer: 1, Room: 1, Host: ref.Host}).Page(ctx, db)
+		page, err := (History{Viewer: 1, Room: 1, Host: ref.Host}).Page(ctx, records)
 		if err != nil || len(page) != i+1 {
 			t.Fatal(i, len(page), err)
 		}
@@ -89,7 +93,7 @@ func TestUnsignedPreviews(t *testing.T) {
 		if err != nil || strings.Contains(detail.Editor, "preview.") {
 			t.Fatal("unexpected signed preview", i, detail.Editor, err)
 		}
-		if _, updateErr := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(updateErr, ErrBody) {
+		if _, updateErr := ref.Update(ctx, store, Draft{Body: input}, render); !errors.Is(updateErr, ErrBody) {
 			t.Fatal(i, "accepted unsigned edit", updateErr)
 		}
 	}

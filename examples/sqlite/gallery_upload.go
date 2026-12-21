@@ -10,12 +10,12 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
@@ -34,7 +34,8 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 		return nil, err
 	}
 	if g.Bucket != nil {
-		if g.Bucket.DB != g.DB || g.Bucket.Transport == nil || g.Bucket.Presign == nil {
+		// Reservations and product edits must share one comparable handle.
+		if !reflect.ValueOf(g.DB).Comparable() || g.Bucket.DB != g.DB || g.Bucket.Transport == nil || g.Bucket.Presign == nil {
 			return nil, errInvalidPhoto
 		}
 		e.bucket = g.Bucket
@@ -63,7 +64,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			http.NotFound(w, r)
 			return
 		}
-		if err := galleryRevision(r.Context(), sqlite.Wrap(e.DB), id, edit.Version); err != nil {
+		if err := galleryRevision(r.Context(), e.DB, id, edit.Version); err != nil {
 			if errors.Is(err, record.ErrStale) {
 				http.NotFound(w, r)
 			} else {
@@ -72,7 +73,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			return
 		}
 		if edit.Remote != nil {
-			data, err := inventory.UploadPreview(r.Context(), sqlite.Wrap(e.DB), edit.Key)
+			data, err := inventory.UploadPreview(r.Context(), e.DB, edit.Key)
 			if err != nil {
 				web.Failure(w, r, err)
 				return
@@ -99,7 +100,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 
 // Replace temporary, editor-bound grants with permanent attachment
 // references inside the same writer transaction as the version check.
-func (g Gallery) claim(ctx context.Context, tx *sqlite.Tx, id, version int64, doc richtext.Gallery) (richtext.Gallery, error) {
+func (g Gallery) claim(ctx context.Context, tx record.Tx, id, version int64, doc richtext.Gallery) (richtext.Gallery, error) {
 	claimed := map[string]string{}
 	for _, token := range doc.Tokens() {
 		grant, ok := strings.CutPrefix(token, "upload:")
@@ -120,7 +121,7 @@ func (g Gallery) claim(ctx context.Context, tx *sqlite.Tx, id, version int64, do
 	return doc.ReplaceTokens(claimed)
 }
 
-func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version int64, grant string) (string, error) {
+func (g Gallery) attachUpload(ctx context.Context, tx record.Tx, id, version int64, grant string) (string, error) {
 	if g.pending == nil || g.editor == "" {
 		return "", errGallery
 	}
@@ -133,7 +134,7 @@ func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version in
 	}
 	return g.createUpload(ctx, tx, id, edit)
 }
-func (g Gallery) createUpload(ctx context.Context, tx *sqlite.Tx, id int64, edit photoEdit) (string, error) {
+func (g Gallery) createUpload(ctx context.Context, tx record.Tx, id int64, edit photoEdit) (string, error) {
 	f := inventory.GalleryPhotos
 	preview := f.Preview.Null()
 	if edit.Remote != nil {

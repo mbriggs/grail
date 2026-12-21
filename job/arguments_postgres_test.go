@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -111,7 +111,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 	temporary := errors.New("database unavailable")
 	var sequence []string
 	runner := Runner[personRef]{Queue: q,
-		Resolve: func(ctx context.Context, tx pgx.Tx, r *personRef) error {
+		Resolve: func(ctx context.Context, tx record.Tx, r *personRef) error {
 			sequence = append(sequence, "resolve")
 			_, execErr := tx.Exec(ctx, "INSERT INTO attempts VALUES(1)")
 			if execErr != nil {
@@ -121,20 +121,18 @@ func TestJobReferenceAttempts(t *testing.T) {
 				if len(sequence) == 1 {
 					return person{}, temporary
 				}
-				rows, queryErr := tx.Query(ctx, "SELECT name FROM people WHERE id=$1", id)
-				if queryErr != nil {
-					return person{}, queryErr
-				}
-				return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[person])
+				var p person
+				scanErr := record.ScanRow(ctx, tx, "SELECT name FROM people WHERE id=$1", []any{id}, &p.Name)
+				return p, scanErr
 			})
 		},
-		AroundPerform: func(ctx context.Context, tx pgx.Tx, r *personRef, next Next) error {
+		AroundPerform: func(ctx context.Context, tx record.Tx, r *personRef, next Next) error {
 			sequence = append(sequence, "hook:"+r.Record.Name)
 			return next(ctx)
 		},
 		Rules: []Rule[personRef]{{Discard: true, Match: func(err error) bool { return errors.Is(err, ErrRecordNotFound) }}},
 	}
-	handle := func(ctx context.Context, tx pgx.Tx, id int64, r personRef) error {
+	handle := func(ctx context.Context, tx record.Tx, id int64, r personRef) error {
 		sequence = append(sequence, "handle:"+r.Record.Name)
 		return nil
 	}
@@ -161,9 +159,9 @@ func TestJobReferenceAttempts(t *testing.T) {
 	_, err = db.Exec(ctx, `DELETE FROM people; INSERT INTO grail_jobs.pending(queue,payload) VALUES('people','1')`)
 	check(t, err)
 	var stopped Stop
-	runner.OnStop = func(_ context.Context, _ pgx.Tx, s Stop) error { stopped = s; return nil }
+	runner.OnStop = func(_ context.Context, _ record.Tx, s Stop) error { stopped = s; return nil }
 	worked, err = pollOne(ctx, db, runner.HandleTx(handle))
-	if !worked || err != nil || !stopped.Discarded || !errors.Is(stopped.Cause, ErrDeserialization) || !errors.Is(stopped.Cause, pgx.ErrNoRows) {
+	if !worked || err != nil || !stopped.Discarded || !errors.Is(stopped.Cause, ErrDeserialization) || !errors.Is(stopped.Cause, sql.ErrNoRows) {
 		t.Fatal(worked, err, stopped)
 	}
 	if !slices.Equal(sequence, []string{"resolve", "resolve", "hook:fresh", "handle:fresh", "resolve"}) {
@@ -217,7 +215,7 @@ func TestReferenceExternalBatch(t *testing.T) {
 		return queue.Enqueue(ctx, pg.WrapTx(tx), []personRef{Ref[person](int64(2)), Ref[person](int64(1)), Ref[person](int64(2))})
 	}))
 	var calls int
-	r := Runner[[]personRef]{Queue: queue, Resolve: func(ctx context.Context, tx pgx.Tx, refs *[]personRef) error {
+	r := Runner[[]personRef]{Queue: queue, Resolve: func(ctx context.Context, tx record.Tx, refs *[]personRef) error {
 		if tx != nil {
 			t.Fatal("external lookup inside transaction")
 		}
@@ -240,7 +238,7 @@ func TestReferenceExternalBatch(t *testing.T) {
 			return found, rows.Err()
 		})
 	}}
-	poll, err := Select(db, nil, r.Handle(func(ctx context.Context, id int64, refs []personRef) error {
+	poll, err := Select(pg.Wrap(db), nil, r.Handle(func(ctx context.Context, id int64, refs []personRef) error {
 		if refs[0].Record.Name != "Max" || refs[1].Record.Name != "Ada" || refs[0].Record != refs[2].Record {
 			t.Fatal(refs)
 		}
@@ -265,7 +263,7 @@ func TestJobJSONBNUL(t *testing.T) {
 		// Refusing the argument must leave the caller's transaction usable.
 		return queue.Enqueue(ctx, pg.WrapTx(tx), "a\\u0000b")
 	}))
-	worked, err := pollOne(ctx, db, queue.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
+	worked, err := pollOne(ctx, db, queue.HandleTx(func(_ context.Context, _ record.Tx, _ int64, name string) error {
 		if name != "a\\u0000b" {
 			t.Errorf("literal escape changed to %q", name)
 		}
@@ -283,9 +281,9 @@ func TestCursorJSONBNUL(t *testing.T) {
 	const queue Queue[int] = "pages"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return queue.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	runner := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{}}
-	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "copy"}, "", func(c *Cursor[string]) error {
-			if err := queue.Enqueue(ctx, pg.WrapTx(tx), 2); err != nil {
+			if err := queue.Enqueue(ctx, tx, 2); err != nil {
 				return err
 			}
 			return c.Pause("bad\x00key")

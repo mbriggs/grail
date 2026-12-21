@@ -7,54 +7,96 @@ import (
 
 const framePolicy = "frame-ancestors 'none'; "
 
-// App assembles the browser request stack around an ordinary mux. Mount
-// non-browser endpoints such as signed webhooks separately. An empty Hosts
-// list leaves host restrictions to the deployment's front end. An explicit
-// port restricts that entry to the given port. List subdomains explicitly.
+// App assembles the request stack around a browser handler.
 type App struct {
+	// Env supplies deployment settings at startup. Use os.Getenv in main.
+	// Nil trusts no proxies and leaves host restrictions to the front end.
+	Env func(string) string
+	// Public patterns take precedence over all browser and API routes.
+	// API patterns match only if no browser pattern matches the original
+	// request. Both muxes bypass form protection and must independently
+	// authenticate sensitive endpoints.
+	Public, API *http.ServeMux
 	// NotFound and InternalServerError are trusted static HTML. Empty strings
 	// keep the plain text defaults.
 	NotFound, InternalServerError string
 	// Uploads limits concurrent uploads inside browser form protection.
-	Uploads        *UploadLimit
-	Scripts        *ScriptPolicy
-	TrustedProxies string
-	Hosts          []string
-	Forms          FormProtection
+	Uploads *UploadLimit
+	Scripts *ScriptPolicy
+	Forms   FormProtection
+	// Health serves GET and HEAD /up and /up.json before host and proxy checks.
+	Health bool
 	// DisableCSP omits the app policy when the deployment supplies its own.
 	DisableCSP bool
 }
 
 // Handler validates deployment settings at startup. Request IDs are assigned
 // before rejection. Only accepted hosts reach proxy and form processing.
+// If API is set, pass a *http.ServeMux or the result of Routes.Handler.
+// Pass nil to serve only Public or API routes.
 func (a App) Handler(mux http.Handler) (http.Handler, error) {
-	return a.handler(mux, nil, nil)
+	getenv := a.environment()
+	next, err := a.routes(mux)
+	if err != nil {
+		return nil, err
+	}
+	next, err = deployment(next, getenv)
+	if err != nil {
+		return nil, err
+	}
+	if a.Health {
+		next = withHealth(next)
+	}
+	return RequestIDs(a.securityHeaders(reportErrors(next, getenv))), nil
 }
 
-func (a App) handler(mux http.Handler, api *http.ServeMux, groups []RouteGroup) (http.Handler, error) {
-	if mux == nil {
-		return nil, fmt.Errorf("web: missing app handler")
-	}
-	for _, host := range a.Hosts {
-		if !validAuthority(host) {
-			return nil, fmt.Errorf("web: invalid host %q", host)
+// Snapshot the settings once so request logging follows the policy
+// validated at startup, even if the process environment changes later.
+func (a App) environment() func(string) string {
+	var settings map[string]string
+	if a.Env != nil {
+		settings = make(map[string]string)
+		for _, key := range []string{"GRAIL_ENV", "GRAIL_DEBUG_ERRORS", "GRAIL_RELOAD_VIEWS", "GRAIL_TRUSTED_PROXIES", "GRAIL_ALLOWED_HOSTS"} {
+			settings[key] = a.Env(key)
 		}
+	}
+	return func(key string) string { return settings[key] }
+}
+
+func (a App) routes(mux http.Handler) (http.Handler, error) {
+	if mux == nil {
+		if a.Public == nil && a.API == nil {
+			return nil, fmt.Errorf("web: missing app handler")
+		}
+		mux = http.NewServeMux()
+	}
+	var groups []RouteGroup
+	if a.API != nil {
+		switch m := mux.(type) {
+		case *http.ServeMux:
+			groups = []RouteGroup{NewRoutes(m)}
+		case orderedRoutes:
+			groups = m.groups
+		default:
+			return nil, fmt.Errorf("web: API requires a browser *http.ServeMux or Routes.Handler")
+		}
+		mux = orderedRoutes{api: a.API, groups: groups}
 	}
 	next, err := a.browserHandler(mux)
 	if err != nil {
 		return nil, err
 	}
-	if api != nil {
-		next = routeAPI(api, groups, next)
+	if a.API != nil {
+		next = routeOutsideForms(a.API, groups, next)
 	}
-	next, err = TrustProxies(next, a.TrustedProxies)
-	if err != nil {
-		return nil, err
+	if a.Public != nil {
+		next = routeOutsideForms(a.Public, nil, next)
 	}
-	if len(a.Hosts) > 0 {
-		next = hostAuthorization(a.Hosts...)(next)
-	}
-	return RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return next, nil
+}
+
+func (a App) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -62,7 +104,7 @@ func (a App) handler(mux http.Handler, api *http.ServeMux, groups []RouteGroup) 
 			w.Header().Set("Content-Security-Policy", framePolicy+"object-src 'none'; base-uri 'self'")
 		}
 		next.ServeHTTP(w, r)
-	})), nil
+	})
 }
 
 // browserHandler assembles the layers that independently authenticated API

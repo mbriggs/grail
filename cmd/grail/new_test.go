@@ -46,7 +46,7 @@ func TestCompactSkeleton(t *testing.T) {
 		})
 	}
 	// Each destination must be writable before the staging tree can be published.
-	for _, path := range []string{"grail.json", "web", "internal/testapp/database.go", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore", ".golangci.yml"} {
+	for _, path := range []string{"grail.json", "web", "web/resources.go", "internal/testapp/database.go", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore", ".golangci.yml"} {
 		t.Run("blocked/"+path, func(t *testing.T) {
 			root := sourceRoot(t, t.TempDir())
 			if path == "web" {
@@ -184,20 +184,29 @@ func TestNewApp(t *testing.T) {
 			}
 			checkGuest()
 			// Extend the existing resource before later generators edit this file.
-			edit("web/routes.go", "web.NewRoutes(mux).Resources(pathProducts", "products := web.NewRoutes(mux).Resources(pathProducts")
-			edit("web/routes.go", "// grail:resources", `
+			edit("web/resources.go", "web.NewRoutes(mux).Resources(pathProducts", "products := web.NewRoutes(mux).Resources(pathProducts")
+			edit("web/resources.go", "// grail:resources", `
  products.Resources("reviews","review",web.Actions{Show:func(w http.ResponseWriter,r *http.Request){
     w.Write([]byte(r.PathValue("id")+"/"+r.PathValue("review")))
  }})
  products.Member("GET","stock",func(w http.ResponseWriter,r *http.Request){
     w.Write([]byte(r.PathValue("id")))
  })
- mux.HandleFunc("GET /webhook",func(w http.ResponseWriter,r *http.Request){
+ // grail:resources`)
+			// Scaffold and authentication generators must leave the application's
+			// routing and middleware choices untouched, including formatting.
+			edit("web/routes.go", "return web.App{", `public:=http.NewServeMux()
+ public.HandleFunc("POST /webhook",func(w http.ResponseWriter,r *http.Request){
     if r.Header.Get("Authorization")!="Bearer shop-hook"{ w.WriteHeader(401);return }
     w.WriteHeader(204)
  })
- mux.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
- // grail:resources`)
+ api:=http.NewServeMux()
+ api.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
+ return web.App{Public:public,API:api,`)
+			userRoutes, readRoutesErr := shop.ReadFile("web/routes.go")
+			if readRoutesErr != nil {
+				t.Fatal(readRoutesErr)
+			}
 			edit("web/products_test.go", "import (", `import (
  "os"
  "strings"`)
@@ -284,9 +293,12 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(path,200),"2024-03-01T03:40:30.`+fraction+`Z")
  values.Set("appointment[expires_at]","2024-03-01T03:40:30.`+fraction+`")
  client.Get(path+"/edit",200)`)
-			for _, file := range []string{"web/reviews_test.go", "web/products_test.go"} {
-				edit(file, `"net/url"`, `adapter "`+adapter+`"
+			edit("web/reviews_test.go", `"net/url"`, `adapter "`+adapter+`"
  "net/url"`)
+			if backend == "sqlite" {
+				for _, file := range []string{"web/reviews_test.go", "web/products_test.go"} {
+					exposeSQLitePool(edit, file)
+				}
 			}
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
@@ -355,21 +367,21 @@ func TestNewApp(t *testing.T) {
  if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
-				edit("web/products_test.go", `handler, err := web.ServerHandler(db, "")`, `
- if err := db.PingContext(ctx); err != nil { t.Fatal(err) }
- db.SetMaxIdleConns(0)
- db.SetMaxIdleConns(1)
+				edit("web/products_test.go", `handler, err := web.Routes(db)`, `
+ if err := pool.PingContext(ctx); err != nil { t.Fatal(err) }
+ pool.SetMaxIdleConns(0)
+ pool.SetMaxIdleConns(1)
  var mode string
  var foreignKeys, busy int
- err := db.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
+ err := pool.QueryRowContext(ctx,"SELECT * FROM pragma_journal_mode, pragma_foreign_keys, pragma_busy_timeout").Scan(&mode, &foreignKeys, &busy)
  if err != nil || mode != "wal" || foreignKeys != 1 || busy != 5000 { t.Fatal(mode, foreignKeys, busy, err) }
- handler, err := web.ServerHandler(db, "")`)
+ handler, err := web.Routes(db)`)
 			}
 			checkProductEdits(t, app, backend, edit)
 			webName := "web"
 			if backend == "sqlite" {
 				webName = "httpweb"
-				const path = "web/routes.go"
+				const path = "web/resources.go"
 				src, err := shop.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
@@ -395,6 +407,9 @@ func TestNewApp(t *testing.T) {
 				}
 			}
 			inApp("g", "scaffold", "Order", "number:string")
+			if after, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(after, userRoutes) {
+				t.Fatalf("modified application routes: %v", err)
+			}
 			copySource("order_states", "../domain/order_states_test.go")
 			copySource("preferences", "../domain/preferences.go")
 			copySource("preferences_test", "../domain/preferences_test.go")
@@ -450,13 +465,13 @@ func TestNewApp(t *testing.T) {
 			installExample(t, guide, "Store the original and preview {#store}", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
 			limits := guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "go")
-			edit("web/routes.go", "import (", `import (
+			edit("web/resources.go", "import (", `import (
 	"example.com/shop/photos"
 	"example.com/shop/web/controllers/users"`)
-			edit("web/routes.go", webName+".FormProtection{SessionCookie: controllers.SessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
+			edit("web/resources.go", webName+".FormProtection{SessionCookie: controllers.SessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
 			installExample(t, guide, "Check the account {#controller}", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
 			route := guideBlock(t, guide, "Register the actions and form {#routes}", "go")
-			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
+			edit("web/resources.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
 			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "grail"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
@@ -474,9 +489,16 @@ func TestNewApp(t *testing.T) {
 
 			// Force a failed lookup with a non-empty session. A database
 			// failure must never look like a guest login redirect.
-			stop := "db.Close()"
+			stop := "pool.Close()"
 			if backend == "postgres" {
-				stop = "db.Rollback(ctx)"
+				edit("web/sessions_test.go", `"net/http"`, `"net/http"
+ "github.com/mbriggs/grail/record/pg"`)
+				stop = "tx.Rollback(ctx)"
+				edit("web/sessions_test.go", "handler, err := web.Routes(db)", `tx,err:=pg.Unwrap(db.(record.Tx))
+ if err!=nil { t.Fatal(err) }
+ handler, err := web.Routes(db)`)
+			} else {
+				exposeSQLitePool(edit, "web/sessions_test.go")
 			}
 			edit("web/sessions_test.go", `client.Post("/session", values, 429)`, `client.Post("/session", values, 429)
  if err:=`+stop+`;err!=nil{t.Fatal(err)}
@@ -554,7 +576,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
  if !ok || native.SQLState()!="55P03"{t.Errorf("expected product lock, got %v",err)}`
 	if backend == "sqlite" {
 		edit("web/reviews_test.go", `"net/url"`, `"database/sql"; "net/url"; "github.com/mbriggs/grail/testdb"`)
-		open = `file:=testdb.SQLitePath(t,db)
+		open = `file:=testdb.SQLitePath(t,pool)
  uri:=url.URL{Scheme:"file",Path:file,RawQuery:"mode=rw&_txlock=immediate&_pragma=foreign_keys(1)"}
  other,err:=sql.Open("sqlite",uri.String())
  if err!=nil{t.Fatal(err)}
@@ -631,7 +653,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  fields["draft"]=""
  postFiles(t,client,token,base,fields,[]string{"draft"},422)
  delete(fields,"draft")
- if found,err:=domain.Reviews.Exists(ctx,adapter.Wrap(db));err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
+ if found,err:=domain.Reviews.Exists(ctx,db);err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
  imported:=postFiles(t,client,token,base,fields,[]string{"draft"},303).Header().Get("Location")
  if !strings.Contains(client.Get(imported,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
  post(imported,url.Values{"_method":{"DELETE"}},303)
@@ -656,11 +678,11 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  client.Get(path,404)
  // competing deletion
  const missing = 9223372036854775807
- _,invalid:=(reviewinput.Input{ProductID:missing,Body:"Missing"}).Save(ctx,adapter.Wrap(db),0)
+ _,invalid:=(reviewinput.Input{ProductID:missing,Body:"Missing"}).Save(ctx,db,0)
  issues,validErr:=errors.AsType[model.Errors[domain.Review]](invalid)
  if !validErr || !issues.Has(domain.Reviews.ProductID){t.Fatal("missing product was not a validation failure",invalid)}
  // Bypass input validation. The database still enforces the relationship.
- _,failure:=domain.Reviews.Create(ctx,adapter.Wrap(db),domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
+ _,failure:=domain.Reviews.Create(ctx,db,domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
  `+constraint)
 	checkReviewLocks(backend, edit)
 }
@@ -686,10 +708,11 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	const file = "web/products_test.go"
 	if backend == "sqlite" {
 		edit(file, `"net/url"`, `"net/url"
- "errors"`)
+ "errors"
+ "github.com/mbriggs/grail/record"`)
 		edit(file, "client := webtest.New", `
  cancel:=errors.New("discard import")
- err=adapter.TransactionFunc(ctx,db,func(tx *adapter.Tx)error{
+ err=db.Transaction(ctx,func(tx record.Tx)error{
    in:=productinput.Input{Name:"Sample"}
    product,err:=in.Save(ctx,tx,0)
    if err!=nil{return err}
@@ -698,7 +721,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
    return cancel
  })
  if !errors.Is(err,cancel){t.Fatal("nested product save",err)}
- if found,err:=domain.Products.Where(domain.Products.Name.Eq("Updated sample")).Exists(ctx,adapter.Wrap(db));err!=nil || found{t.Fatal("rollback",found,err)}
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Updated sample")).Exists(ctx,db);err!=nil || found{t.Fatal("rollback",found,err)}
  client := webtest.New`)
 	}
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
@@ -717,14 +740,14 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
  })
  client := webtest.New`)
 	edit(file, `values.Set("product[name]", "42")`, `
- if _, err := (productinput.Input{Name:"Cup", InventoryCount:-1}).Save(ctx,adapter.Wrap(db),0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
+ if _, err := (productinput.Input{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
     t.Fatal("direct validation",err)
  }
  values.Set("product[private_note]", "submitted")
  post(path,values,303)
  values.Set("product[name]", "42")`)
 	edit(file, `post(path, url.Values{"_method": {"DELETE"}}, 303)`, `
- product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,adapter.Wrap(db))
+ product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
  postFiles(t,client,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
  accept="application/json"
@@ -733,7 +756,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
  client.Get(path+"/edit",406)
  client.Get(base+"/new",406)
  post(base,url.Values{"product[name]":{"Unwanted"},"product[inventory_count]":{"1"}},406)
- if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,adapter.Wrap(db));err!=nil||found{t.Fatal(found,err)}
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,db);err!=nil||found{t.Fatal(found,err)}
  accept="text/html;q=0, */*"
  post(path,url.Values{"_method":{"PATCH"},"product[name]":{"Changed"},"product[inventory_count]":{"1"}},406)
  post(path,url.Values{"_method":{"DELETE"}},406)
@@ -779,7 +802,7 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
 	}
 	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
 	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
- row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,adapter.Wrap(db))
+ row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
  renderer:=controllers.ApplicationController{Files:os.DirFS(".")}
  html,err:=renderer.StockCard(*row)
@@ -804,20 +827,20 @@ func checkOrderFields(t *testing.T, app, backend string, edit func(string, strin
 
 func checkEmailIdentity(backend string, edit func(string, string, string)) {
 	if backend == "sqlite" {
-		edit("web/email_test.go", "// query pending jobs", `query,pending:=db.QueryRowContext,"grail_jobs_pending"`)
-		edit("web/email_test.go", "// acquire writers", `db.SetMaxOpenConns(2)
-a,err:=db.Conn(ctx)
+		edit("web/email_test.go", "// query pending jobs", `query,pending:=pool.QueryRowContext,"grail_jobs_pending"`)
+		edit("web/email_test.go", "// acquire writers", `pool.SetMaxOpenConns(2)
+a,err:=pool.Conn(ctx)
  if err!=nil{t.Fatal(err)}
  defer a.Close()
- b,err:=db.Conn(ctx)
+ b,err:=pool.Conn(ctx)
  if err!=nil{t.Fatal(err)}
  defer b.Close()`)
 	} else {
-		edit("web/email_test.go", "// query pending jobs", `query,pending:=db.QueryRow,"grail_jobs.pending"`)
-		edit("web/email_test.go", "// acquire writers", `a,err:=db.Acquire(ctx)
+		edit("web/email_test.go", "// query pending jobs", `query,pending:=pool.QueryRow,"grail_jobs.pending"`)
+		edit("web/email_test.go", "// acquire writers", `a,err:=pool.Acquire(ctx)
  if err!=nil{t.Fatal(err)}
  defer a.Release()
- b,err:=db.Acquire(ctx)
+ b,err:=pool.Acquire(ctx)
  if err!=nil{t.Fatal(err)}
  defer b.Release()`)
 	}
@@ -827,10 +850,10 @@ a,err:=db.Conn(ctx)
 // must acquire the writer before its first statement.
 func checkResetWait(backend string, edit func(string, string, string)) {
 	hold := `
- writer,err:=db.Acquire(ctx)
+ writer,err:=pool.Acquire(ctx)
  if err!=nil{t.Fatal(err)}
  defer writer.Release()
- tx,err:=db.Begin(ctx)
+ tx,err:=pool.Begin(ctx)
  if err!=nil{t.Fatal(err)}
  release:=func()error{return tx.Rollback(ctx)}
  defer release()
@@ -843,18 +866,18 @@ func checkResetWait(backend string, edit func(string, string, string)) {
  }`
 	if backend == "sqlite" {
 		hold = `
- db.SetMaxOpenConns(2)
- writer:=db
- tx,err:=db.BeginTx(ctx,nil)
+ pool.SetMaxOpenConns(2)
+ writer:=pool
+ tx,err:=pool.BeginTx(ctx,nil)
  if err!=nil{t.Fatal(err)}
  release:=tx.Rollback
  defer release()
- waiting:=func()bool{return db.Stats().InUse==2}`
+ waiting:=func()bool{return pool.Stats().InUse==2}`
 		edit("web/passwords_test.go", "// release retry", `var retryID int64
- if err:=db.QueryRowContext(ctx,"UPDATE grail_jobs_pending SET available_at=1 WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
+ if err:=pool.QueryRowContext(ctx,"UPDATE grail_jobs_pending SET available_at=1 WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
 	} else {
 		edit("web/passwords_test.go", "// release retry", `var retryID int64
- if err:=db.QueryRow(ctx,"UPDATE grail_jobs.pending SET available_at=now() WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
+ if err:=pool.QueryRow(ctx,"UPDATE grail_jobs.pending SET available_at=now() WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
 	}
 	edit("domain/reset_lock_test.go", "// hold writer", hold)
 }
@@ -874,7 +897,7 @@ func (c *ProductsController) Export(context.Context)(web.Response,error){
 type ProductsController struct`)
 	edit("web/controllers/products/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
  Custom:map[string]func(*ProductsController,context.Context)(web.Response,error){"Export":(*ProductsController).Export},`)
-	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))`, `
+	edit("web/resources.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))`, `
  catalog:=products.Actions(application(db), pathProducts)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
@@ -891,4 +914,13 @@ type ProductsController struct`)
  client.Get("/products/export",204)
  client.Get("/export",204)
  client.Get(base, 200)`)
+}
+
+// Keep the underlying SQLite pool available to tests that exercise connection state.
+func exposeSQLitePool(edit func(string, string, string), path string) {
+	edit(path, "import (", `import (
+ "example.com/shop/internal/boot"
+ "example.com/shop/internal/testapp"`)
+	edit(path, "db := requestDB(t)", `pool:=testapp.Database(t)
+ db:=boot.Wrap(pool)`)
 }

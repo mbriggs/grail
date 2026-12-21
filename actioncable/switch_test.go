@@ -75,7 +75,7 @@ func streamChanges(t *testing.T, root string) {
 }
 
 func switchTrace(t *testing.T, root string, log retainedLog) {
-	listener := cable.Stream{Source: log, PollInterval: 5 * time.Millisecond}.Shared()
+	listener := &cable.Listener{Source: log, PollInterval: 5 * time.Millisecond}
 	c := open(t, replyServer(map[string]actioncable.Action{"watch": watchAction(listener), "pause": pause}))
 	c.expect("welcome", "")
 	for _, id := range []string{roomA, roomB} {

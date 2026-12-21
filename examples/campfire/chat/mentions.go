@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
@@ -104,15 +103,14 @@ func directoryFilter(term string) (func(string) bool, error) {
 	return re.MatchString, nil
 }
 
-func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
-	records := sqlite.Wrap(db)
+func (s UserSearch) Suggestions(ctx context.Context, db record.DB, viewer int64) (SuggestionPage, error) {
 	fold := cases.Fold()
 	query := fold.String(pickerTerm(s.Query))
 	matches, err := directoryFilter(query)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
-	keys, err := attachmentSigners(ctx, records)
+	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
@@ -148,9 +146,9 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		return nil
 	}
 	if s.RoomID == 0 {
-		err = directoryCandidates(ctx, records, viewer, add)
+		err = directoryCandidates(ctx, db, viewer, add)
 	} else {
-		err = roomCandidates(ctx, records, viewer, s.RoomID, add)
+		err = roomCandidates(ctx, db, viewer, s.RoomID, add)
 	}
 	//nolint:errorlint // Stop only on the exact visitor sentinel, preserving joined database errors.
 	if err != nil && err != full {
@@ -177,14 +175,13 @@ func (e EmojiSuggestion) Attachment() template.HTML {
 	return emojiAttachment(strconv.FormatInt(e.ID, 10), e.Shortcode())
 }
 
-func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSuggestion, error) {
-	records := sqlite.Wrap(db)
-	keys, err := attachmentSigners(ctx, records)
+func EmojiSuggestions(ctx context.Context, db record.DB, query string) ([]EmojiSuggestion, error) {
+	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	matches := []EmojiSuggestion{}
-	err = matchEmojis(ctx, records, strings.ToLower(pickerTerm(query)), func(row matchEmojisRow) error {
+	err = matchEmojis(ctx, db, strings.ToLower(pickerTerm(query)), func(row matchEmojisRow) error {
 		token, signErr := keys.emoji.Sign(strconv.FormatInt(row.ID, 10), time.Time{})
 		if signErr != nil {
 			return signErr
@@ -498,7 +495,7 @@ type preparedBody struct {
 }
 
 // Resolve and authorize submitted references inside the message transaction.
-func (d Draft) prepareBody(ctx context.Context, tx *sqlite.Tx, room int64, filename, host string) (preparedBody, error) {
+func (d Draft) prepareBody(ctx context.Context, tx record.Tx, room int64, filename, host string) (preparedBody, error) {
 	if d.Body == "" && filename != "" {
 		return preparedBody{}, nil
 	}

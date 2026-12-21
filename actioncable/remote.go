@@ -30,8 +30,8 @@ func (id RemoteID) topic() (string, error) {
 	return "action_cable/" + hex.EncodeToString(sum[:]), nil
 }
 
-// Subscribe follows future commands for id. Return the result in
-// Connection.Remote to transfer ownership to the server.
+// Subscribe follows future commands for id outside a socket. Close the
+// subscription when finished. Socket callbacks only set Connection.Remote.
 func (id RemoteID) Subscribe(ctx context.Context, listener *cable.Listener) (*cable.Subscription, error) {
 	topic, err := id.topic()
 	if err != nil {

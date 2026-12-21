@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"embed"
 	"encoding/json/v2"
 	"errors"
@@ -16,14 +15,13 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 // Locations edits stock, pack sizes and warehouse aisles. Mount behind
 // staff authorization for the product and all warehouses in this shop.
-func (s Stock) Locations(db *sql.DB) http.Handler {
+func (s Stock) Locations(db record.DB) http.Handler {
 	handle := func(w http.ResponseWriter, r *http.Request) { s.locations(db, w, r) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /products/{id}/locations", handle)
@@ -78,7 +76,7 @@ type newPlacement struct {
 	Aisle string `form:"aisle" label:"Aisle"`
 }
 
-func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
+func (s Stock) locations(db record.DB, w http.ResponseWriter, r *http.Request) {
 	id, err := web.PathID(r, "id")
 	if err != nil {
 		web.Failure(w, r, err)
@@ -94,7 +92,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
 		}
-		err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		err = db.Transaction(ctx, func(tx record.Tx) error {
 			product, loadErr := page.load(ctx, tx, id)
 			if loadErr != nil {
 				return loadErr
@@ -128,7 +126,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var product inventory.Product
-		product, err = page.load(ctx, sqlite.Wrap(db), id)
+		product, err = page.load(ctx, db, id)
 		if err == nil {
 			err = page.bind(product, nil)
 		}
@@ -156,7 +154,7 @@ func (page *locationPage) load(ctx context.Context, db record.DB, id int64) (inv
 		return p, err
 	}
 	page.Name, page.Version = p.Name, p.LockVersion
-	p.Packs, err = record.RelationOf(inventory.Packs).Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
+	p.Packs, err = inventory.Packs.Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
 		Preload(inventory.Packs.Barcodes.Order(inventory.Barcodes.ID.Asc())).All(ctx, db)
 	if err != nil {
 		return p, err
@@ -300,7 +298,7 @@ func (row *locationRow) bind(values url.Values) bool {
 	return row.Form.Valid(issues)
 }
 
-func (s Stock) saveLocations(ctx context.Context, tx *sqlite.Tx, product inventory.Product, page locationPage) error {
+func (s Stock) saveLocations(ctx context.Context, tx record.Tx, product inventory.Product, page locationPage) error {
 	stockChanged := product.InventoryCount != page.count
 	if stockChanged {
 		if _, err := s.update(ctx, tx, product, page.count); err != nil {

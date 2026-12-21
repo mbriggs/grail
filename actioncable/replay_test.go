@@ -38,7 +38,7 @@ func replay(t *testing.T, bundle string, log retainedLog) {
 			t.Fatal(err)
 		}
 	}
-	listener := cable.Stream{Source: log, BatchSize: 1}.Shared()
+	listener := &cable.Listener{Source: log, BatchSize: 1}
 	subscribe := func(_ context.Context, params json.RawMessage) (actioncable.Channel, error) {
 		var id struct {
 			Topic string

@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -21,7 +22,7 @@ const snapshotPragmas = 3
 func TestRoomQueries(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	pool, queries := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestRoomQueries(t *testing.T) {
 func TestTimelineAccess(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	pool, take := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +141,12 @@ func TestTimelineAccess(t *testing.T) {
 
 func TestMessageHistory(t *testing.T) {
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +253,7 @@ func TestMessageHistory(t *testing.T) {
 
 func TestCachedShortcode(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,8 @@ func TestCachedShortcode(t *testing.T) {
 
 func TestMessageCards(t *testing.T) {
 	db, first, second := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +311,7 @@ func TestMessageCards(t *testing.T) {
 	INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,2,'Hi',1)`)
 	cardKey := func(viewer int64) string {
 		t.Helper()
-		posts, err := (chat.History{Room: 1, Viewer: viewer}).Page(t.Context(), db)
+		posts, err := (chat.History{Room: 1, Viewer: viewer}).Page(t.Context(), records)
 		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
 			t.Fatal("missing shared card", err)
 		}
@@ -384,8 +387,9 @@ func TestMessageCards(t *testing.T) {
 func TestMessageSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,8 +402,7 @@ func TestMessageSnapshot(t *testing.T) {
 	if page := client.Get(path, 200).Body.String(); !strings.Contains(page, "Earlier") {
 		t.Fatal("missing original card")
 	}
-	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (chat.Message, error) {
-		snapshot := sqlite.Wrap(reader)
+	old, err := sqlite.Snapshot(ctx, records, func(snapshot record.DB) (chat.Message, error) {
 		first, findErr := chat.Messages.Find(ctx, snapshot, 1)
 		if findErr != nil {
 			return chat.Message{}, findErr
@@ -420,7 +423,7 @@ func TestMessageSnapshot(t *testing.T) {
 	if !ok || chat.Messages.Diff(&original, &old).Any() {
 		t.Fatal("lost persisted revision")
 	}
-	fresh, err := chat.Messages.Find(ctx, sqlite.Wrap(db), 1)
+	fresh, err := chat.Messages.Find(ctx, records, 1)
 	if err != nil || fresh.Body != "Later" || fresh.CreatedAt != posted {
 		t.Fatal("fresh read", fresh.Body, fresh.CreatedAt, err)
 	}
@@ -438,7 +441,7 @@ func TestRoomPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool, take := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,18 +75,18 @@ Domain packages never import HTTP handlers.
 
 | Packages | Responsibility and boundary | Database support today |
 |---|---|---|
-| `cmd/grail`, `migrate`, `schema`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
+| `cmd/grail`, `migrate`, `migrate/pg`, `schema`, `schema/pg`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
 | `arel`, `record`, `record/pg`, `record/sqlite` | Compose SQL, share write policies and execute through the selected adapter | PostgreSQL and SQLite |
 | `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
 | `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
 | `job`, `job/admin`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
-| `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
+| `cache`, `cache/memory`, `cache/rails` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `web/browser` | Check UI compatibility and display client information | Self-reported user agents |
-| `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
+| `cable`, `cable/pg`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
 | `mailer/deliveries`, `mailer/preview` | Capture mail inside a job transaction or display synthetic previews | PostgreSQL and SQLite for capture |
 | `publichttp`, `webpush` | Check public destinations and send push notifications | No database required |
 | `storage/media` | Inspect and transcode uploads with external media tools | No database required |
-| `testdb`, `web/webtest` | Isolate application databases and exercise HTTP handlers | PostgreSQL and SQLite for database tests |
+| `testdb`, `testdb/pg`, `web/webtest` | Isolate application databases and exercise HTTP handlers | PostgreSQL and SQLite for database tests |
 
 Shared operations must pass on both engines. Native types, locking and SQL
 extensions vary. SQLite models use `record` and `record/sqlite`.
@@ -98,8 +98,8 @@ release. The workspace lets CI check every module together.
 
 ### Resources and controllers
 
-Keep the [route tree](web/README.md#resource-routes) in one editable
-`web/routes.go` by default. Group routes by capability and handlers by
+Keep application routes in `web/routes.go`. The generator adds
+[resource routes](web/README.md#resource-routes) to `web/resources.go`. Group routes by capability and handlers by
 shared request preparation. [Controller filters](docs/archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
 own inherited preparation and action exceptions. Installing
 [authentication](docs/archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)

@@ -10,7 +10,7 @@ and integration tests.
 
 ## What callers see
 
-Across these packages the default build went from 752 to 538 package-level
+Across these packages the default build went from 752 to 523 package-level
 names, including the new adapters and subpackages. The baseline is 30728f7c.
 Count exported types, aliases, functions, variables and **each** constant
 from non-test Go files selected by the build. Exclude methods and fields.
@@ -20,86 +20,92 @@ the new import.
 
 | Package | Names before | Names now | Direct consumers now | Direct Grail imports now |
 | --- | ---: | ---: | ---: | ---: |
-| arel | 150 | 77 | 14 | 1 |
-| record | 86 | 73 | 19 | 4 |
+| arel | 150 | 77 | 19 | 1 |
+| record | 86 | 80 | 30 | 6 |
 | record/core | 37 | 0 | 0 | 0 |
-| record/pg | 0 | 28 | 9 | 5 |
-| record/sqlite | 66 | 21 | 18 | 7 |
-| job | 153 | 112 | 10 | 10 |
-| job/sqlite | 37 | 23 | 5 | 10 |
-| job/admin | 0 | 26 | 1 | 7 |
-| web | 139 | 95 | 22 | 10 |
+| record/pg | 0 | 15 | 4 | 4 |
+| record/sqlite | 66 | 15 | 10 | 7 |
+| job | 153 | 117 | 10 | 9 |
+| job/sqlite | 37 | 25 | 5 | 10 |
+| job/admin | 0 | 14 | 1 | 4 |
+| web | 139 | 95 | 21 | 11 |
 | web/browser | 0 | 3 | 2 | 0 |
-| cache | 63 | 63 | 4 | 5 |
-| cache/memory | 1 | 0 | 0 | 0 |
-| testdb | 20 | 17 | 1 | 6 |
+| cache | 63 | 57 | 3 | 9 |
+| cache/memory | 1 | 4 | 2 | 2 |
+| cache/rails | 0 | 3 | 0 | 1 |
+| testdb | 20 | 10 | 1 | 5 |
+| testdb/pg | 0 | 8 | 0 | 3 |
 
 Direct consumers count importing packages across the module and examples.
 Tests and template strings are excluded, which particularly affects
 `testdb`. Recheck edges with these commands from the repository root.
 
 ```sh
-go list -json=ImportPath,Imports,Deps ./... ./examples/{campfire,guides,sqlite,store}/...
-go list -tags grail_sqlite -json=ImportPath,Imports,Deps ./... ./examples/{campfire,guides,sqlite}/...
+go list -json=ImportPath,Imports,Deps github.com/mbriggs/grail/...
+go list -deps ./examples/campfire ./examples/sqlite
+go list -deps ./examples/store
 ```
 
 ## Selected direct imports
 
-Arrows point to dependencies. Dashed edges disappear under `grail_sqlite`.
+Arrows point to dependencies. Applications import their database adapter
+at startup. A service that needs PostgreSQL notifications imports
+`cable/pg` separately.
 
 ```mermaid
 flowchart TD
   cli["cmd/grail"] --> admin["job/admin"]
   admin --> run["internal/jobrun"]
-  admin --> sqlite["record/sqlite"]
-  admin -.-> pg["record/pg"]
+  admin --> record
   sqjobs["job/sqlite"] --> job
-  sqjobs --> sqlite
+  sqjobs --> sqlite["record/sqlite"]
   sqjobs --> run
   job --> run
-  job -.-> pg
-  run -.-> pg
   job --> record
   cable --> record
-  pg --> record
+  pg["record/pg"] --> record
   sqlite --> record
-  pg --> engine["record/internal/core"]
-  sqlite --> engine
-  record --> engine
+  pg --> hooks["record/internal/txhooks"]
+  sqlite --> hooks
+  record --> hooks
   record --> arel
-  engine --> arel
-  engine --> sql["internal/sqlcore"]
-  record --> sql
-  arel --> sql
+  record --> sql["internal/sqlcore"]
+  sql --> arel
+  sql --> ast["internal/sqlcore/ast"]
+  arel --> ast
+  mailbox --> job
+  mailbox --> sqjobs
+  web --> view["internal/view"]
+  mailer --> view
+  cache --> record
+  cache --> sqlite
+  rails["cache/rails"] --> cache
 ```
 
-## Where to keep simplifying
+## What the graph cannot show
 
-1. **Keep database policy behind the transaction.** The adapters still
-   expose native conversions and operations such as SQLite backup.
-   Generated code can need PostgreSQL value types or SQLite JSON support.
-   Review adapter imports in generated models when adding a field type.
-   A regular find or update should need only the shared handle. Keep
-   native access at the call site that actually needs it.
-2. **Separate queue operations from inspection.** Only the CLI imports
-   `job/admin` in production. Keep maintenance that participates in a live
-   worker's observation and scheduling on the dispatcher. The next useful
-   split is the PostgreSQL path through `job` and `internal/jobrun`.
-   In the default build `job/sqlite` reaches 241 dependencies including
-   pgx. With the SQLite tag it reaches 150 and excludes pgx. Keep the tag
-   until both paths pass the same dependency checks.
-3. **Review methods through the caller's type.** Arel aliases expose
-   methods declared in `internal/sqlcore`. Counting declarations in
-   `arel` alone misses those methods. Check completion on a generated
-   column and a select, especially when adding engine functionality.
-   Keep complex reporting in named SQL queries when only one app needs it.
-4. **Prefer a complete operation over more helpers.** A controller can
-   bind a record form and redirect with the default status. Browser policy
-   has two direct consumers and can evolve independently. Cache still has
-   151 exported method declarations on exported receivers. Compare a real
-   cache fill and invalidation across backends before adding more wrappers.
+1. **Transaction ownership matters.** A pool can start an independent
+   write. A transaction can only create a savepoint. For example, mailbox
+   must own the outer commit before acknowledging a receipt. Maintain
+   rollback and nested callback tests whenever an adapter changes.
+2. **Check the shipped binary.** A test can use a different database from
+   its application. The Store module resolves SQLite for tests of shared
+   packages. Its server imports only the PostgreSQL driver. Inspect the
+   final module list with `go version -m` alongside the Go import graph.
+3. **Look up methods as a caller would.** Try `go doc ./arel Select` and
+   `go doc ./record Collection`. Arel owns the typed builders, and record
+   owns the query and write methods on generated tables. The compiler
+   and query state live in `internal/sqlcore/ast`. Only record needs the
+   additional operations in `internal/sqlcore`.
+4. **Compare complete workflows.** Check the steps from a queue declaration
+   to a running worker and from a generated form to a committed write.
+   Keep queue inspection in `job/admin`. Keep Rails decoding and
+   process-local eviction independent of database cache clients.
+5. **Measure tooling dependencies separately.** Rendering Grail templates
+   parses Go expressions, so web and mailer still need the syntax parser.
+   The CLI supplies SQL lint checks. Neither renderer needs the Go type
+   checker.
 
-The transitive checks in [TestDriverDependencies](../../tools/testlog/driver_test.go)
-guard both directions of adapter isolation and keep administrative code out
-of workers. Pair them with generated-app builds and rollback tests. A smaller
-name count alone cannot detect a driver leak or an early commit.
+The [dependency tests](../../tools/testlog/driver_test.go) guard adapter
+isolation in the default build. The generated shop tests check the linked
+modules in the server and worker binaries for both databases.

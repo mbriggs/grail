@@ -343,13 +343,21 @@ func TestCommandModes(t *testing.T) {
 
 func checkBrowserReferences(t *testing.T) {
 	cross := requirements{repeat: 1, required: map[testKey]bool{}}
-	cross.requireBrowsers()
-	if len(cross.required) < 18 || len(cross.required) != len(Browsers()) {
-		t.Fatalf("references.txt needs at least 18 distinct tests, got %d", len(cross.required))
+	if err := cross.requireReferences(true, true); err != nil {
+		t.Fatal(err)
+	}
+	names, err := Browsers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cross.required) < 18 || len(cross.required) != len(names) {
+		t.Fatalf("the source inventory needs at least 18 distinct tests, got %d", len(cross.required))
 	}
 	for _, browser := range []bool{false, true} {
 		req := requirements{repeat: 1, required: make(map[testKey]bool)}
-		req.requireReferences(browser)
+		if err := req.requireReferences(browser, false); err != nil {
+			t.Fatal(err)
+		}
 		if browser {
 			for key := range req.required {
 				pkg := strings.TrimPrefix(key.Package, modulePrefix)
@@ -386,7 +394,7 @@ func checkBrowserReferences(t *testing.T) {
 			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_PLAYWRIGHT"},
 			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_RAILS_ROOT"},
 			{testKey{modulePrefix + "cmd/grail", "TestNewApp"}, "GRAIL_PLAYWRIGHT"},
-			{testKey{modulePrefix + "examples/guides/web", "TestBrowserTutorial"}, "GRAIL_PLAYWRIGHT"},
+			{testKey{modulePrefix + "tools/verify", "TestBrowserTutorial"}, "GRAIL_PLAYWRIGHT"},
 		} {
 			if req.references[use] != browser {
 				t.Fatalf("browser=%t, wrong requirement for %v", browser, use)

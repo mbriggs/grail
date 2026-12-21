@@ -135,7 +135,7 @@ func TestScaffoldRetry(t *testing.T) {
 	if err := os.Symlink("missing", blocker); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.ReadFile(app.path("web/routes.go"))
+	before, err := os.ReadFile(app.path("web/resources.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestScaffoldRetry(t *testing.T) {
 	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "vendors") {
 		t.Fatalf("expected template directory failure, got %v", err)
 	}
-	if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != string(before) {
+	if after, err := os.ReadFile(app.path("web/resources.go")); err != nil || string(after) != string(before) {
 		t.Fatalf("changed existing routes on failure: %v", err)
 	}
 	if target, err := os.Readlink(blocker); err != nil || target != "missing" {
@@ -327,12 +327,12 @@ import (
  "example.com/shop/internal/stock"
  "github.com/mbriggs/grail/model"
  "github.com/mbriggs/grail/record/pg"
- "github.com/mbriggs/grail/testdb"
+ "github.com/mbriggs/grail/testdb/pg"
 )
 
 func TestOwnership(t *testing.T) {
  ctx:=t.Context()
- tx:=pg.WrapTx(testdb.PostgresTx(t,os.Getenv("GRAIL_APP_TEST_URL")))
+ tx:=pg.WrapTx(pgtest.Tx(t,os.Getenv("GRAIL_APP_TEST_URL")))
  owner,err:=(person.Input{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
  p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))
@@ -376,12 +376,23 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 			if err := os.Mkdir(app.path("web"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			routes, err := (resource{SQLite: tc.sqliteApp}).render("routes")
+			appResource := resource{Module: "example.com/shop", SQLite: tc.sqliteApp}
+			boot, err := appResource.render("database")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.MkdirAll(app.path("internal/boot"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(app.path("internal/boot/database.go"), boot, 0600); err != nil {
+				t.Fatal(err)
+			}
+			routes, err := appResource.render("resources")
 			if err != nil {
 				t.Fatal(err)
 			}
 			before := strings.Replace(string(routes), "// grail:resources", tc.marker, 1)
-			if writeFileErr := os.WriteFile(app.path("web/routes.go"), []byte(before), 0600); writeFileErr != nil {
+			if writeFileErr := os.WriteFile(app.path("web/resources.go"), []byte(before), 0600); writeFileErr != nil {
 				t.Fatal(writeFileErr)
 			}
 			if tc.sqliteGenerator {
@@ -391,7 +402,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("want %s error, got %v", tc.want, err)
 			}
-			if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != before {
+			if after, err := os.ReadFile(app.path("web/resources.go")); err != nil || string(after) != before {
 				t.Fatal("routes changed", err)
 			}
 			for _, path := range []string{"db", "domain", "web/controllers/vendors/vendors_controller.go", "web/views"} {

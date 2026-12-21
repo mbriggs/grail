@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/imports"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func (h history) run(ctx context.Context) error {
 	photos := make(importPhotos)
 	for index, source := range h.plan.Rooms {
 		var id int64
-		err := h.change(ctx, func(tx *sqlite.Tx) error {
+		err := h.change(ctx, func(tx record.Tx) error {
 			var err error
 			id, err = h.room(ctx, tx, source)
 			return err
@@ -28,7 +28,7 @@ func (h history) run(ctx context.Context) error {
 		}); err != nil {
 			return err
 		}
-		if err := sqlite.TransactionFunc(ctx, h.db, func(tx *sqlite.Tx) error {
+		if err := h.db.Transaction(ctx, func(tx record.Tx) error {
 			if h.claim != nil {
 				if err := h.claim.publish(ctx, tx, ImportRuns.RoomsImported.Set(int64(index+1))); err != nil {
 					return err
@@ -43,7 +43,7 @@ func (h history) run(ctx context.Context) error {
 	return h.avatars(ctx, photos)
 }
 
-func (h history) room(ctx context.Context, tx *sqlite.Tx, source imports.Room) (int64, error) {
+func (h history) room(ctx context.Context, tx record.Tx, source imports.Room) (int64, error) {
 	key := h.plan.Source + "/room/" + source.ID
 	origin, err := ImportOrigins.Find(ctx, tx, key)
 	if err == nil {
@@ -60,7 +60,7 @@ func (h history) room(ctx context.Context, tx *sqlite.Tx, source imports.Room) (
 	return id, err
 }
 
-func (h history) destination(ctx context.Context, tx *sqlite.Tx, r imports.Room) (int64, error) {
+func (h history) destination(ctx context.Context, tx record.Tx, r imports.Room) (int64, error) {
 	if r.Parent != "" {
 		parent, err := ImportOrigins.Find(ctx, tx, "discord/room/"+r.Parent)
 		if err == nil {
@@ -88,7 +88,7 @@ func (h history) destination(ctx context.Context, tx *sqlite.Tx, r imports.Room)
 	}
 	return change.importRoom(ctx, tx, creator, r.General)
 }
-func (change RoomChange) importRoom(ctx context.Context, tx *sqlite.Tx, creator int64, general bool) (int64, error) {
+func (change RoomChange) importRoom(ctx context.Context, tx record.Tx, creator int64, general bool) (int64, error) {
 	if change.Type == Open && general {
 		original, err := Rooms.First(ctx, tx)
 		if err != nil {
@@ -111,7 +111,7 @@ func (change RoomChange) importRoom(ctx context.Context, tx *sqlite.Tx, creator 
 	return room.ID, change.grantMembers(ctx, tx, room.ID)
 }
 
-func (h history) slackRoom(ctx context.Context, tx *sqlite.Tx, r imports.Room, change *RoomChange) error {
+func (h history) slackRoom(ctx context.Context, tx record.Tx, r imports.Room, change *RoomChange) error {
 	switch r.Kind {
 	case "channels":
 		change.Type = Open

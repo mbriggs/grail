@@ -75,12 +75,12 @@ Rerun `TestProducts`. Look at the three assertions after the 422.
 
 Look at `db := requestDB(t)` near the top of `TestProducts`. The first
 scaffold creates this helper in `web/application_test.go`. Call it once
-per test in `package web_test`. Pass the same handle to the handler and
+per test in `package web_test`. Pass the same `record.DB` to the handler and
 to any domain calls that set up or check the data.
 
 - **SQLite** creates a temporary file and applies the shop’s migrations.
   You can commit changes and read them from a second connection.
-- **PostgreSQL** uses [testdb.PostgresTx](https://pkg.go.dev/github.com/mbriggs/grail/testdb#PostgresTx)
+- **PostgreSQL** uses [pgtest.Tx](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Tx)
   to start a transaction in the [test database](/guides/migrations#postgresql).
   The test rolls it back at cleanup. Sequences still advance, so read
   the ID from the saved product. Without `GRAIL_APP_TEST_URL`, `requestDB(t)` returns
@@ -89,18 +89,19 @@ to any domain calls that set up or check the data.
 
 A worker with its own PostgreSQL connection can’t see uncommitted
 rows. For a [test that runs a worker](/guides/recovery), import
-`example.com/shop/internal/testapp` and use `db := testapp.Database(t)`.
-For [generated records](/guides/records#draft), use `testapp.Records(t)`
-to wrap the same kind of pool as a `record.DB`. Each call gives you the shop’s schema in a private database
-and removes that database at cleanup.
+`example.com/shop/internal/testapp` and use `db := testapp.Records(t)`.
+Pass that same `record.DB` to the worker, request handler and
+[generated records](/guides/records#draft). For tests that need a native pool,
+use `testapp.Database(t)`. Each call to either test helper creates a private
+database and removes it at cleanup.
 
-On SQLite, `requestDB(t)` calls `testapp.Database(t)`. The first test to use it
+On SQLite, `requestDB(t)` calls `testapp.Records(t)`. The first test to use it
 runs the embedded migrations. Every test gets a fresh copy. If you need
 to [test the migrations themselves](https://pkg.go.dev/github.com/mbriggs/grail/testdb#SQLite),
 call `testdb.SQLite(t, database.Migrations)` directly.
 
 On PostgreSQL, `testapp.Database(t)`
-calls [testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres)
+calls [pgtest.Fresh](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Fresh)
 and requires a direct `GRAIL_APP_TEST_URL` with permission to create
 databases. Use a dedicated test server. If the URL is missing, the
 private database test fails immediately.

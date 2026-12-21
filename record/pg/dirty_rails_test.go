@@ -63,13 +63,13 @@ puts JSON.generate([same, r.changed])
 	}
 	names := func(r reading) []string {
 		var d record.Diff[reading]
-		pgdb.Compare(&d, arel.Column[*reading, float32]("single"), old.Single, r.Single)
-		pgdb.Compare(&d, arel.Column[*reading, float64]("value"), old.Value, r.Value)
-		pgdb.Compare(&d, arel.Column[*reading, []float64]("samples"), old.Samples, r.Samples)
-		pgdb.Compare(&d, arel.Column[*reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt)
-		pgdb.Compare(&d, record.DateField(arel.Column[*reading, time.Time]("day")), old.Day, r.Day)
-		pgdb.Compare(&d, arel.Column[*reading, pgtype.Numeric]("price"), old.Price, r.Price)
-		pgdb.Compare(&d, arel.Column[*reading, []pgtype.Numeric]("amounts"), old.Amounts, r.Amounts)
+		record.Compare(&d, arel.Column[*reading, float32]("single"), old.Single, r.Single, pgdb.Equal)
+		record.Compare(&d, arel.Column[*reading, float64]("value"), old.Value, r.Value, pgdb.Equal)
+		record.Compare(&d, arel.Column[*reading, []float64]("samples"), old.Samples, r.Samples, pgdb.Equal)
+		record.Compare(&d, arel.Column[*reading, []time.Time]("taken_at"), old.TakenAt, r.TakenAt, pgdb.Equal)
+		record.Compare(&d, record.DateField(arel.Column[*reading, time.Time]("day")), old.Day, r.Day, pgdb.Equal)
+		record.Compare(&d, arel.Column[*reading, pgtype.Numeric]("price"), old.Price, r.Price, pgdb.Equal)
+		record.Compare(&d, arel.Column[*reading, []pgtype.Numeric]("amounts"), old.Amounts, r.Amounts, pgdb.Equal)
 		return d.Names()
 	}
 	r := reading{ID: 1, Single: float32(math.NaN()), Value: math.NaN(), Samples: []float64{math.NaN(), 2},
@@ -156,8 +156,8 @@ puts JSON.generate(item.changes)
 	}
 	diff := func() record.Diff[item] {
 		var d record.Diff[item]
-		pgdb.CompareNullable(&d, name, original.name, current.name)
-		pgdb.Compare(&d, stock, original.stock, current.stock)
+		record.CompareNullable(&d, name, original.name, current.name, pgdb.Equal)
+		record.Compare(&d, stock, original.stock, current.stock, pgdb.Equal)
 		return d
 	}
 	current.name = nil
@@ -230,9 +230,9 @@ puts JSON.generate([before, changed, p.reload.changed])
 	}
 	diff := func(a, b profile) []string {
 		var d record.Diff[profile]
-		pgdb.Compare(&d, arel.Column[*profile, pgtype.Hstore]("settings"), a.Settings, b.Settings)
-		pgdb.CompareNullable(&d, arel.Column[*profile, pgtype.Hstore]("tags"), a.Tags, b.Tags)
-		pgdb.Compare(&d, arel.Column[*profile, []pgtype.Hstore]("payload"), a.Payload, b.Payload)
+		record.Compare(&d, arel.Column[*profile, pgtype.Hstore]("settings"), a.Settings, b.Settings, pgdb.Equal)
+		record.CompareNullable(&d, arel.Column[*profile, pgtype.Hstore]("tags"), a.Tags, b.Tags, pgdb.Equal)
+		record.Compare(&d, arel.Column[*profile, []pgtype.Hstore]("payload"), a.Payload, b.Payload, pgdb.Equal)
 		return append([]string{}, d.Names()...)
 	}
 	fr, line, status := "fr", "one\ntwo", "NULL"
@@ -285,7 +285,7 @@ puts JSON.generate(out)
 		t.Fatal(err, len(rails))
 	}
 	var mac record.Diff[workstation]
-	pgdb.Compare(&mac, hardware, lower, upper)
+	record.Compare(&mac, hardware, lower, upper, pgdb.Equal)
 	if mac.Any() || rails[0] {
 		t.Fatal("MAC address case marked dirty")
 	}
@@ -294,7 +294,7 @@ puts JSON.generate(out)
 		for old := 0; old <= addr.BitLen(); old++ {
 			for width := 0; width <= addr.BitLen(); width++ {
 				var change record.Diff[workstation]
-				pgdb.Compare(&change, network, netip.PrefixFrom(addr, old), netip.PrefixFrom(addr, width))
+				record.Compare(&change, network, netip.PrefixFrom(addr, old), netip.PrefixFrom(addr, width), pgdb.Equal)
 				if change.Any() != (old != width) || change.Any() != rails[i] {
 					t.Fatalf("%s /%d to /%d: Rails changed=%v, Grail changed=%v", addr, old, width, rails[i], change.Any())
 				}
@@ -342,7 +342,7 @@ end)
 	for i, before := range values {
 		for j, after := range values {
 			var d record.Diff[switches]
-			pgdb.CompareNullable(&d, field, before, after)
+			record.CompareNullable(&d, field, before, after, pgdb.Equal)
 			if d.Any() != (i != j) || rails[i*64+j] != d.Any() {
 				t.Fatalf("%d to %d: Grail %t Rails %t", i, j, d.Any(), rails[i*64+j])
 			}
@@ -354,7 +354,7 @@ end)
 			t.Fatal(err)
 		}
 		var d record.Diff[switches]
-		pgdb.Compare(&d, field, v, got)
+		record.Compare(&d, field, v, got, pgdb.Equal)
 		if d.Any() {
 			t.Errorf("round trip changed %#v to %#v", v, got)
 		}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -96,9 +97,8 @@ func (p Ping) FirstName() string { return accounts.FirstName(p.Name) }
 
 // SidebarFor reads one snapshot so a new direct room cannot appear alongside
 // a suggestion for the same person.
-func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) {
-	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Sidebar, error) {
-		snapshot := sqlite.Wrap(reader)
+func SidebarFor(ctx context.Context, db record.DB, viewer int64) (Sidebar, error) {
+	return sqlite.Snapshot(ctx, db, func(snapshot record.DB) (Sidebar, error) {
 		rooms, err := Directory(ctx, snapshot, viewer)
 		if err != nil {
 			return Sidebar{}, err
@@ -206,7 +206,7 @@ func (change RoomChange) includeInactive() bool {
 	return change.Type == Direct && change.archivedDirect
 }
 
-func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
+func (change RoomChange) Save(ctx context.Context, store events.Store, user, id int64) (Room, error) {
 	switch {
 	case change.Type == Direct && id == 0:
 		change.Users = append(slices.Clone(change.Users), user)
@@ -218,14 +218,14 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 	case change.Type == Closed && len(change.Users) == 0:
 		return Room{}, ErrEmptyRoom
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Room, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) (Room, error) {
 		if change.Type == Direct {
 			existing, err := change.directFor(ctx, tx, user)
 			if !errors.Is(err, sql.ErrNoRows) {
 				return existing, err
 			}
 		}
-		return change.write(ctx, tx, user, id)
+		return change.write(ctx, store.In(tx), user, id)
 	})
 }
 
@@ -236,7 +236,8 @@ func (change RoomChange) directFor(ctx context.Context, db record.DB, user int64
 	return existingDirect(ctx, db, change.Users, user, change.includeInactive())
 }
 
-func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {
+func (change RoomChange) write(ctx context.Context, w events.Write, user, id int64) (Room, error) {
+	tx := w.Tx
 	var room Room
 	var previous RoomSettings
 	var err error
@@ -260,10 +261,11 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 	if err != nil {
 		return Room{}, err
 	}
-	return room, change.revise(ctx, tx, room.ID, previous.Type)
+	return room, change.revise(ctx, w, room.ID, previous.Type)
 }
 
-func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64, previous string) error {
+func (change RoomChange) revise(ctx context.Context, w events.Write, id int64, previous string) error {
+	tx := w.Tx
 	// Grant everyone access when the room becomes open, never on a rename.
 	if previous != Open || change.Type != Open {
 		if err := change.grantMembers(ctx, tx, id); err != nil {
@@ -295,10 +297,10 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64, pr
 			return ErrRoomInput
 		}
 	}
-	return refreshDirectories(ctx, tx, revoked, after)
+	return refreshDirectories(ctx, w.Log(), revoked, after)
 }
 
-func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []int64) error {
+func refreshDirectories(ctx context.Context, log cable.Log, revoked, current []int64) error {
 	batch := make([]cable.Broadcast, 0, len(current)+2*len(revoked))
 	for _, user := range current {
 		batch = append(batch, directoryRefresh(user))
@@ -310,12 +312,12 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []i
 		}
 		batch = append(batch, directoryRefresh(user), command)
 	}
-	return (cable.SQLite{DB: tx}).BroadcastBatch(ctx, batch)
+	return log.BroadcastBatch(ctx, batch)
 }
 
 func (r Room) Shared() bool { return r.Type == Open || r.Type == Closed }
 
-func (change RoomChange) grantMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
+func (change RoomChange) grantMembers(ctx context.Context, tx record.Tx, id int64) error {
 	if change.Type == Open {
 		return grantOpen(ctx, tx, id)
 	}

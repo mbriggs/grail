@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 // ResumePolicy enables sequential steps. Zero MaxResumptions is unlimited.

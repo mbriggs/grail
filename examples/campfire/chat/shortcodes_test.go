@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -16,8 +17,9 @@ import (
 func TestLiteralEmoji(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	add := func() {
@@ -29,12 +31,12 @@ func TestLiteralEmoji(t *testing.T) {
 	add()
 	const literal = `<code>:campfire:</code><pre>:campfire:</pre>`
 	const input = `<p>&lt;b&gt; &#58;campfire: :other:</p>` + literal
-	live, err := (Draft{Body: input, ClientMessageID: "literal"}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) { return []byte(p.Body.Linked()), nil })
+	live, err := (Draft{Body: input, ClientMessageID: "literal"}).Publish(ctx, events.Store{DB: records}, 1, 1, func(p Post) ([]byte, error) { return []byte(p.Body.Linked()), nil })
 	if err != nil || strings.Count(string(live), "<img") != 1 || !strings.Contains(string(live), `&lt;b&gt; <img class="custom-emoji" src="/account/custom_emojis/1"`) || !strings.Contains(string(live), " :other:</p>"+literal) {
 		t.Fatal(string(live), err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-	if removeEmojiErr := RemoveEmoji(ctx, db, 1, 1); removeEmojiErr != nil {
+	if removeEmojiErr := RemoveEmoji(ctx, records, 1, 1); removeEmojiErr != nil {
 		t.Fatal(removeEmojiErr)
 	}
 	detail, err := ref.displayAndEditor(ctx, db)
@@ -42,7 +44,7 @@ func TestLiteralEmoji(t *testing.T) {
 		t.Fatal(detail, err)
 	}
 	add()
-	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, records)
 	if err != nil || len(page) != 1 || !strings.Contains(string(page[0].Body.Linked()), `src="/account/custom_emojis/2"`) || !strings.Contains(page[0].Body.Text, "<b> :campfire: :other:") {
 		t.Fatal(page, err)
 	}
@@ -90,12 +92,12 @@ func TestEmojiCatalog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := (Draft{Body: ":wave: :hello:", ClientMessageID: "catalog"}).Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return nil, nil }); err != nil {
+	if _, err := (Draft{Body: ":wave: :hello:", ClientMessageID: "catalog"}).Publish(ctx, events.Store{DB: records}, 1, 1, func(Post) ([]byte, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
 		t.Helper()
-		page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+		page, err := (History{Viewer: 1, Room: 1}).Page(ctx, records)
 		if err != nil || len(page) != 1 || string(page[0].Body.HTML) != want {
 			t.Fatalf("want %q, got %v, %v", want, page, err)
 		}
@@ -115,7 +117,7 @@ func TestEmojiCatalog(t *testing.T) {
 	if err != nil || len(catalog) != 1 || !catalog[0].Removable {
 		t.Fatal(catalog, err)
 	}
-	if err := RemoveEmoji(ctx, db, 1, emoji.ID); err != nil {
+	if err := RemoveEmoji(ctx, records, 1, emoji.ID); err != nil {
 		t.Fatal(err)
 	}
 	check(":wave: :hello:")

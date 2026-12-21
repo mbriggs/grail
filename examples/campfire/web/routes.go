@@ -1,7 +1,6 @@
 package web
 
 import (
-	"database/sql"
 	"net/http"
 	"os"
 
@@ -36,19 +35,16 @@ func (r routes) handler(app controllers.ApplicationController, sockets http.Hand
 	direct.HandleFunc("GET /service-worker.js", serviceWorker)
 	direct.HandleFunc("GET /webmanifest.json", web.BindActions(controllers.ManifestController{DB: app.DB}, web.Methods[*controllers.ManifestController]{Show: (*controllers.ManifestController).Show}).Show)
 	direct.HandleFunc("GET /qr_code/{id}", qrCode)
-	direct.Handle("GET /cable", web.ReportErrors(sockets))
+	direct.Handle("GET /cable", sockets)
 
 	// Bot credentials apply only when no browser route matches.
-	api := web.NewRoutes(http.NewServeMux())
-	bots.Register(api, app.DB, r.fileLimit, r.uploads, app.Files)
+	api := http.NewServeMux()
+	bots.Register(web.NewRoutes(api), app.Store, r.fileLimit, r.uploads, app.Files, app.ViewDir)
 
 	root, anchor, forms := r.browser(app, direct)
-	dynamic, err := r.browserApp().Routes(api, root, anchor, forms)
-	if err != nil {
-		return nil, err
-	}
-	direct.Handle("/", dynamic)
-	return direct, nil
+	edge := r.browserApp()
+	edge.Public, edge.API = direct, api
+	return edge.Handler(root.Handler(anchor, forms))
 }
 
 func (r routes) browser(app controllers.ApplicationController, direct *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
@@ -99,21 +95,9 @@ func (r routes) browserApp() web.App {
 	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(r.fileLimit, chat.MaxMessageBody))
 	// The action checks the administrator before reading the archive.
 	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: chat.MaxImportBytes}
-	app := web.App{Forms: forms, Uploads: r.uploads, NotFound: notFound, InternalServerError: serverError, DisableCSP: os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true"}
+	app := web.App{Env: os.Getenv, Health: true, Forms: forms, Uploads: r.uploads, NotFound: notFound, InternalServerError: serverError, DisableCSP: os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true"}
 	if !app.DisableCSP {
 		app.Scripts = &web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 	}
 	return app
-}
-
-func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
-	routes, err := Routes(db)
-	if err != nil {
-		return nil, err
-	}
-	handler, err := web.TrustProxies(routes, trusted)
-	if err != nil {
-		return nil, err
-	}
-	return &Application{web.WithHealth(handler), routes.Sockets}, nil
 }

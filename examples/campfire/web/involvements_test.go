@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
@@ -23,10 +24,10 @@ func TestInvolvement(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,7 @@ func TestInvolvement(t *testing.T) {
 	}
 	head := func(id int64) int64 {
 		t.Helper()
-		n, headErr := (cable.SQLite{DB: sqlite.Wrap(db)}).Head(ctx, chat.DirectoryTopic(id))
+		n, headErr := (cable.Log{DB: records}).Head(ctx, chat.DirectoryTopic(id))
 		if headErr != nil {
 			t.Fatal(headErr)
 		}
@@ -131,11 +132,13 @@ func TestInvolvement(t *testing.T) {
 func TestInvolvementRace(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(2)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	topic := chat.DirectoryTopic(1)
 	before, err := log.Head(ctx, topic)
 	if err != nil {
@@ -144,7 +147,10 @@ func TestInvolvementRace(t *testing.T) {
 	start := make(chan struct{})
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { <-start; results <- chat.ChangeInvolvement(ctx, db, 1, 1, "invisible") }()
+		go func() {
+			<-start
+			results <- chat.ChangeInvolvement(ctx, store, 1, 1, "invisible")
+		}()
 	}
 	close(start)
 	for range 2 {
@@ -156,7 +162,7 @@ func TestInvolvementRace(t *testing.T) {
 		t.Fatal(before, after, headErr)
 	}
 	// A settings page may still be open after access was revoked.
-	settings, err := chat.RoomInvolvement(ctx, sqlite.Wrap(db), 1, 1)
+	settings, err := chat.RoomInvolvement(ctx, records, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +172,7 @@ func TestInvolvementRace(t *testing.T) {
 	if settings.Next() != "mentions" {
 		t.Fatal("mixed room and membership snapshots")
 	}
-	if err := chat.ChangeInvolvement(ctx, db, 1, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
+	if err := chat.ChangeInvolvement(ctx, store, 1, 1, settings.Next()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if after, err := log.Head(ctx, topic); err != nil || after != before+1 {
@@ -178,12 +184,14 @@ func TestBrowserProfileMemberships(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("VAPID_PUBLIC_KEY", "")
 	db, admin, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
-	direct, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	direct, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.ChangeInvolvement(ctx, db, 1, 2, "invisible"); err != nil {
+	if err := chat.ChangeInvolvement(ctx, store, 1, 2, "invisible"); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "memberships", admin)
@@ -194,7 +202,7 @@ func TestBrowserProfileMemberships(t *testing.T) {
 		{room: 1, user: 1, want: "invisible"}, {room: 2, user: 1, want: "mentions"}, {room: direct.ID, user: 1, want: "nothing"},
 		{room: 1, user: 2, want: "mentions"}, {room: 2, user: 2, want: "mentions"}, {room: direct.ID, user: 2, want: "everything"},
 	} {
-		got, err := chat.RoomInvolvement(ctx, sqlite.Wrap(db), tc.user, tc.room)
+		got, err := chat.RoomInvolvement(ctx, records, tc.user, tc.room)
 		if err != nil || got.Mode != tc.want {
 			t.Errorf("%+v: %+v, %v", tc, got, err)
 		}

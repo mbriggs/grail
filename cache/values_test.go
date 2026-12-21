@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -17,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type cachedCard struct {
@@ -27,7 +26,7 @@ type cachedCard struct {
 func TestPostgresValues(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
-	raw := cache.Postgres{DB: db}
+	raw := cache.Store{DB: pg.Wrap(db)}
 	exerciseValues(t, raw.Local(), cache.Typed(raw, cache.JSON[cachedCard]{}))
 }
 

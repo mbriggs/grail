@@ -53,23 +53,24 @@ func checkEnvironment(t *testing.T, ctx context.Context, want job.Environment) {
 
 func TestEnvironmentAttempts(t *testing.T) {
 	db, other := openQueue(t)
+	records := sqlite.Wrap(db)
 	const q Queue[int] = "reports"
 	const child Queue[int] = "children"
-	mustOK(t, q.Submit(scoped(t, eastern), sqlite.Wrap(db), 1))
-	mustOK(t, q.Submit(scoped(t, tokyo), sqlite.Wrap(db), 2))
-	mustOK(t, q.Submit(t.Context(), sqlite.Wrap(db), 3))
+	mustOK(t, q.Submit(scoped(t, eastern), records, 1))
+	mustOK(t, q.Submit(scoped(t, tokyo), records, 2))
+	mustOK(t, q.Submit(t.Context(), records, 3))
 	parent := job.Environment{Locale: "it", TimeZone: "Europe/Rome", RequestID: "worker"}
 	worker := report.WithFields(scoped(t, parent), report.Fields{"request_id": "worker"})
 	var ids []string
 	worker = report.WithSubscriber(worker, "log", func(ctx context.Context, e report.Event) { ids = append(ids, e.Fields["request_id"]) })
 	want := []job.Environment{eastern, tokyo, {}}
-	handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
+	handle := func(ctx context.Context, tx record.Tx, _ int64, v int) error {
 		checkEnvironment(t, ctx, want[v-1])
 		return child.Enqueue(ctx, tx, v)
 	}
 	cause := errors.New("retry")
 	stops := 0
-	r := Runner[int]{Queue: child, Attempts: 2, Wait: time.Hour, OnStop: func(ctx context.Context, _ *sqlite.Tx, _ job.Stop) error {
+	r := Runner[int]{Queue: child, Attempts: 2, Wait: time.Hour, OnStop: func(ctx context.Context, _ record.Tx, _ job.Stop) error {
 		stops++
 		checkEnvironment(t, ctx, want[stops-1])
 		return nil
@@ -78,7 +79,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 		checkEnvironment(t, ctx, want[v-1])
 		return cause
 	}
-	poll, err := Select(other, nil, Runner[int]{Queue: q}.HandleTx(handle), r.Handle(fail))
+	poll, err := Select(sqlite.Wrap(other), nil, Runner[int]{Queue: q}.HandleTx(handle), r.Handle(fail))
 	mustOK(t, err)
 	for range want {
 		if ok, err := poll(worker); !ok || err != nil {
@@ -101,17 +102,18 @@ func TestEnvironmentAttempts(t *testing.T) {
 
 func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	db, other := openQueue(t)
+	records := sqlite.Wrap(db)
 	const q Queue[int] = "reports"
 	const done Queue[job.BatchResult] = "done"
 	batch := BatchOptions{OnFinish: BatchCallback{Queue: done}}
-	_, err := StartBatch(scoped(t, eastern), sqlite.Wrap(db), batch, func(tx record.Tx, id job.BatchID) error {
+	_, err := StartBatch(scoped(t, eastern), records, batch, func(tx record.Tx, id job.BatchID) error {
 		return q.EnqueueWith(t.Context(), tx, 1, job.Options{Batch: id})
 	})
 	mustOK(t, err)
 	s := Scheduler{TimeZone: "Europe/Rome", Static: []Task{scheduleTask(t, "daily", "@daily", 2, job.Options{})}}
-	mustOK(t, s.Sync(scoped(t, eastern), db))
+	mustOK(t, s.Sync(scoped(t, eastern), records))
 	setDue(t, db, time.UnixMilli(0))
-	if n, tickErr := s.Tick(scoped(t, tokyo), db); tickErr != nil || n != 1 {
+	if n, tickErr := s.Tick(scoped(t, tokyo), records); tickErr != nil || n != 1 {
 		t.Fatal(n, tickErr)
 	}
 	worker := scoped(t, tokyo)
@@ -127,7 +129,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 			t.Fatal(worked, pollErr)
 		}
 	}
-	if n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(worker, other); sweepBatchesErr != nil || n != 1 {
+	if n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(worker, sqlite.Wrap(other)); sweepBatchesErr != nil || n != 1 {
 		t.Fatal(n, sweepBatchesErr)
 	}
 	worked, err := done.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
@@ -147,19 +149,19 @@ func TestInvalidEnvironment(t *testing.T) {
 	_, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET environment=CAST('{"timezone":"missing/zone","request_id":"wrong"}' AS BLOB)`)
 	mustOK(t, err)
 	stopped := false
-	r := Runner[int]{Queue: q, OnStop: func(ctx context.Context, _ *sqlite.Tx, s job.Stop) error {
+	r := Runner[int]{Queue: q, OnStop: func(ctx context.Context, _ record.Tx, s job.Stop) error {
 		checkEnvironment(t, ctx, job.Environment{})
 		stopped = true
 		return nil
 	}}
-	worked, err := r.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error {
+	worked, err := r.HandleTx(func(context.Context, record.Tx, int64, int) error {
 		t.Fatal("ran with invalid settings")
 		return nil
 	}).mustPoll(t, db)(ctx)
 	if !worked || !stopped || !errors.Is(err, job.ErrInvalidPayload) || !errors.Is(err, job.ErrDeserialization) {
 		t.Fatal(worked, stopped, err)
 	}
-	failures, err := q.Failures(ctx, db, 0, 1)
+	failures, err := q.Failures(ctx, sqlite.Wrap(db), 0, 1)
 	if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
 		t.Fatal(failures, err)
 	}
@@ -201,7 +203,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 		}
 	}
 	protected()
-	if n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, db); n != 1 || err != nil {
+	if n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, sqlite.Wrap(db)); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	protected()
@@ -267,17 +269,17 @@ func environmentTrace(t *testing.T) string {
 		mustOK(t, q.Submit(scoped(t, env), sqlite.Wrap(db), "parent"))
 	}
 	var trace strings.Builder
-	record := func(ctx context.Context, stage string) {
+	capture := func(ctx context.Context, stage string) {
 		env := job.CurrentEnvironment(ctx)
 		fmt.Fprintln(&trace, stage+"|"+env.Locale+"|"+env.TimeZone)
 	}
-	r := Runner[string]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, _ *sqlite.Tx, _ job.Stop) error {
-		record(ctx, "stop")
+	r := Runner[string]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, _ record.Tx, _ job.Stop) error {
+		capture(ctx, "stop")
 		return nil
 	}}
 	offline := errors.New("offline")
 	poll := r.Handle(func(ctx context.Context, _ int64, stage string) error {
-		record(ctx, stage)
+		capture(ctx, stage)
 		if stage == "child" {
 			return offline
 		}

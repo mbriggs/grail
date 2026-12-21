@@ -23,15 +23,13 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestReviewRetry(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
-	if err := Restocks.Submit(ctx, sqlite.Wrap(db), Restock{ProductID: 7}); err != nil {
+	db := testapp.Records(t)
+	if err := Restocks.Submit(ctx, db, Restock{ProductID: 7}); err != nil {
 		t.Fatal(err)
 	}
 	offline := errors.New("warehouse offline")
@@ -51,7 +49,7 @@ func TestReviewRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fail := func() admin.SQLiteFailureID {
+	fail := func() sqlitejob.FailureID {
 		t.Helper()
 		if worked, err := poll(ctx); !worked || !errors.Is(err, offline) {
 			t.Fatal(worked, err)
@@ -126,18 +124,17 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestRecoverDelivery(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	const queue job.Queue[string] = "stock.alert"
-	if err := queue.Submit(ctx, pg.Wrap(db), "Enamel mug"); err != nil {
+	if err := queue.Submit(ctx, db, "Enamel mug"); err != nil {
 		t.Fatal(err)
 	}
 	stopped := errors.New("warehouse stopped")
@@ -147,7 +144,7 @@ func TestRecoverDelivery(t *testing.T) {
 		}},
 	}}
 	online := false
-	capture := func(ctx context.Context, tx pgx.Tx, id int64, product string) error {
+	capture := func(ctx context.Context, tx record.Tx, id int64, product string) error {
 		err := deliveries.Capture(ctx, tx, id, mailer.Message{
 			To:      []mail.Address{{Address: "warehouse@example.org"}},
 			Subject: "Stock review", Body: product,
@@ -169,7 +166,7 @@ func TestRecoverDelivery(t *testing.T) {
 		t.Fatal("capture survived rollback", err)
 	}
 
-	failures, err := queue.Failures(ctx, pg.Wrap(db), 0, 10)
+	failures, err := queue.Failures(ctx, db, 0, 10)
 	if err != nil || len(failures) != 1 {
 		t.Fatal(failures, err)
 	}

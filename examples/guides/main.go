@@ -37,6 +37,6 @@ func run() error {
 	}
 	// Keep the shop's default port available while reading the tutorial.
 	addr := cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:4000")
-	server := http.Server{Addr: addr, Handler: web.WithHealth(handler), ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	return web.Serve(ctx, &server)
 }

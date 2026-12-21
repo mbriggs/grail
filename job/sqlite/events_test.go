@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -57,17 +58,17 @@ func TestAttemptEvents(t *testing.T) {
 				r.Attempts = 2
 			}
 			if tc.mode == "stop callback" {
-				r.OnStop = func(_ context.Context, tx *sqlite.Tx, _ job.Stop) error {
-					return sqlite.AfterCommit(tx, func() { panic("after commit") })
+				r.OnStop = func(_ context.Context, tx record.Tx, _ job.Stop) error {
+					return record.AfterCommit(tx, func() { panic("after commit") })
 				}
 			}
-			poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+			poll, err := Select(sqlite.Wrap(db), nil, r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 				switch tc.mode {
 				case "commit":
-					_, err := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
+					_, err := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
 					return err
 				case "callback":
-					return sqlite.AfterCommit(tx, func() { panic("after commit") })
+					return record.AfterCommit(tx, func() { panic("after commit") })
 				case "delete":
 					return nil
 				default:

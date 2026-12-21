@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -12,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -50,7 +47,7 @@ func TestClaimHistories(t *testing.T) {
  VALUES('history','7','{"locale":"revision-0"}')`)
 			check(t, err)
 			c := claim{token: "fresh"}
-			check(t, c.poll(ctx, tx, "replay_before_claim($1,$2)", []any{c.token, cycles}))
+			check(t, c.poll(ctx, pg.WrapTx(tx), "replay_before_claim($1,$2)", []any{c.token, cycles}))
 			var p struct{ Page int }
 			var env Environment
 			check(t, json.Unmarshal(c.progress, &p))
@@ -116,7 +113,7 @@ func TestLeaseHistories(t *testing.T) {
 func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace string) {
 	const queue = "history"
 	check(t, Queue[int](queue).Enqueue(ctx, pg.WrapTx(tx), 7))
-	current, err := takeTx(ctx, tx, queue, 0)
+	current, err := takeTx(ctx, pg.WrapTx(tx), queue, 0)
 	check(t, err)
 	attempt, page, resumes := 1, 0, 0
 	var past []claim
@@ -124,10 +121,10 @@ func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace strin
 		past = append(past, current)
 		switch step {
 		case 'P': // park and manually retry
-			check(t, current.apply(ctx, tx, resolution{action: park, cause: errors.New("park")}))
-			var id jobadmin.FailureID
+			check(t, current.apply(ctx, pg.WrapTx(tx), resolution{action: park, cause: errors.New("park")}))
+			var id FailureID
 			check(t, tx.QueryRow(ctx, "SELECT failure_id FROM grail_jobs.pending").Scan(&id))
-			n, retryErr := Queue[any](queue).Retry(ctx, tx, id)
+			n, retryErr := Queue[any](queue).Retry(ctx, pg.WrapTx(tx), id)
 			check(t, retryErr)
 			if n != 1 {
 				t.Fatal("retry missed failure")
@@ -136,15 +133,15 @@ func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace strin
 		case 'Y': // yield after a page
 			page++
 			resumes++
-			check(t, current.apply(ctx, tx, resolution{progress: []byte(fmt.Sprintf(`{"page":%d}`, page))}))
+			check(t, current.apply(ctx, pg.WrapTx(tx), resolution{progress: []byte(fmt.Sprintf(`{"page":%d}`, page))}))
 		case 'R': // automatic retry
-			check(t, current.apply(ctx, tx, resolution{action: reschedule, cause: errors.New("retry")}))
+			check(t, current.apply(ctx, pg.WrapTx(tx), resolution{action: reschedule, cause: errors.New("retry")}))
 		case 'E': // worker disappeared
 			_, err = tx.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp()")
 			check(t, err)
 		}
 		attempt++
-		current, err = takeTx(ctx, tx, queue, 0)
+		current, err = takeTx(ctx, pg.WrapTx(tx), queue, 0)
 		check(t, err)
 		var p struct{ Page int }
 		check(t, json.Unmarshal(current.progress, &p))
@@ -152,10 +149,10 @@ func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace strin
 			t.Fatalf("after %c: got attempt/page/resumes %d/%d/%d want %d/%d/%d", step, current.attempt, p.Page, current.counts[""], attempt, page, resumes)
 		}
 		for _, old := range past {
-			if err := old.apply(ctx, tx, resolution{progress: []byte(`{"page":999}`)}); !errors.Is(err, ErrClaimLost) {
+			if err := old.apply(ctx, pg.WrapTx(tx), resolution{progress: []byte(`{"page":999}`)}); !errors.Is(err, ErrClaimLost) {
 				t.Fatal("stale checkpoint", err)
 			}
 		}
 	}
-	check(t, current.apply(ctx, tx, resolution{}))
+	check(t, current.apply(ctx, pg.WrapTx(tx), resolution{}))
 }

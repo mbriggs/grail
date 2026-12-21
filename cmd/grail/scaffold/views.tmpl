@@ -2,10 +2,9 @@ package controllers
 
 import (
  "io/fs"
- "github.com/mbriggs/grail/record"
- <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%end%>
+ "os"
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
+ "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/web"
 )
 
@@ -16,13 +15,13 @@ type ApplicationController struct {
  Files fs.FS
  ApplicationHelper
  web.Paths
- DB <%template "authDB" .%>
+ DB record.DB
  UserID int64
  Heading string
 }
 
 func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
- c.Views = web.MustLoadApplicationViews(c.Files, entries...)
+ devDir:=""
+ if os.Getenv("GRAIL_RELOAD_VIEWS")=="1" {devDir="web/views"}
+ c.Views = web.MustLoadApplicationViews(c.Files, devDir, entries...)
 }
-
-func (c ApplicationController) Records() record.DB {return <%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(c.DB)}

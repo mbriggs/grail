@@ -11,24 +11,13 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
-
-// SQLite shares values and fixed-window counters in a SQLite file.
-// Use a pool configured with a busy timeout on each connection.
-type SQLite struct {
-	DB        *sql.DB
-	Namespace string
-	version   version
-}
-
-func (p SQLite) WithVersion(revision string) SQLite {
-	p.version = version{revision, true}
-	return p
-}
 
 // Bind revisions as strings and cast to BLOB in SQLite. This preserves
 // explicit empty revisions even with drivers that bind empty slices as NULL.
-func (p SQLite) revision() any {
+func (p Store) revision() any {
 	if p.version.present {
 		return p.version.value
 	}
@@ -45,11 +34,11 @@ func (sqliteNow) Value() (driver.Value, error) { return time.Now().UnixMicro(), 
 const sqliteHit = ` FROM grail_cache_entries WHERE namespace=?1 AND key=?2
  AND expires_at>?3 AND value IS NOT NULL AND (version IS NULL OR ?4 IS NULL OR version=CAST(?4 AS BLOB))`
 
-func (p SQLite) Get(ctx context.Context, key string) (value []byte, found bool, failure error) {
+func (p Store) sqliteGet(ctx context.Context, key string) (value []byte, found bool, failure error) {
 	ctx, op := begin(ctx, Read, 1)
 	defer op.read(&found, &failure)
 	var data []byte
-	err := p.DB.QueryRowContext(ctx, "SELECT value"+sqliteHit, p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&data)
+	err := p.row(ctx, "SELECT value"+sqliteHit, p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -62,11 +51,11 @@ func (p SQLite) Get(ctx context.Context, key string) (value []byte, found bool, 
 	return data, true, nil
 }
 
-func (p SQLite) Exists(ctx context.Context, key string) (found bool, failure error) {
+func (p Store) sqliteExists(ctx context.Context, key string) (found bool, failure error) {
 	ctx, op := begin(ctx, Exists, 1)
 	defer op.read(&found, &failure)
 	var hit bool
-	err := p.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+sqliteHit+")", p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&hit)
+	err := p.row(ctx, "SELECT EXISTS(SELECT 1"+sqliteHit+")", p.Namespace, entryKey(key), sqliteNow{}, p.revision()).Scan(&hit)
 	return hit, err
 }
 
@@ -79,13 +68,13 @@ const sqliteSet = `INSERT INTO grail_cache_entries(namespace,key,value,version,c
  ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value,version=excluded.version,
  expires_at=excluded.expires_at,refresh_token=NULL,refresh_until=NULL`
 
-func (p SQLite) Set(ctx context.Context, key string, value []byte, ttl time.Duration) (failure error) {
+func (p Store) sqliteSet(ctx context.Context, key string, value []byte, ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, Write, 1)
 	defer op.finish(&failure)
 	if err := validateTTL(ttl); err != nil {
 		return err
 	}
-	_, err := p.DB.ExecContext(ctx, sqliteSet, sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
+	_, err := p.DB.Exec(ctx, sqliteSet, sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
 	return err
 }
 
@@ -93,60 +82,56 @@ func (p SQLite) Set(ctx context.Context, key string, value []byte, ttl time.Dura
 // before sampling the application clock without changing any rows.
 const sqliteReserveWriter = "UPDATE grail_cache_entries SET value=value WHERE 0"
 
-func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl time.Duration) (found bool, failure error) {
+func (p Store) sqliteSetIfAbsent(ctx context.Context, key string, value []byte, ttl time.Duration) (found bool, failure error) {
 	ctx, op := begin(ctx, Write, 1)
 	defer op.changed(&found, &failure)
 	if err := validateTTL(ttl); err != nil {
 		return false, err
 	}
-	tx, err := p.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer sqlrow.Rollback(tx, &failure)
-	if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
-		return false, execErr
-	}
-	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	return n == 1, nil
-}
-
-func (p SQLite) affected(ctx context.Context, query string, args ...any) (int64, error) {
-	result, err := p.DB.ExecContext(ctx, query, args...)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	return record.Transaction(ctx, p.DB, func(tx record.Tx) (bool, error) {
+		if _, err := tx.Exec(ctx, sqliteReserveWriter); err != nil {
+			return false, err
+		}
+		n, err := tx.Exec(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
+		return n == 1, err
+	})
 }
 
 // Reuse one prepared statement per batch in a single snapshot. SQLite runs
 // in-process, so this avoids both a bind limit and variable-sized SQL.
 // Read-only batches must not reserve the writer on immediate-mode pools.
-func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, run func(*sql.Stmt) error) (failure error) {
-	tx, err := p.DB.BeginTx(ctx, opts)
+func (p Store) batch(ctx context.Context, opts *sql.TxOptions, query string, run func(*sql.Stmt) error) (failure error) {
+	if managed, ok := p.DB.(record.Tx); ok {
+		return managed.Transaction(ctx, func(tx record.Tx) error {
+			native, err := sqlite.Unwrap(tx)
+			if err != nil {
+				return err
+			}
+			return runBatch(ctx, native, query, run)
+		})
+	}
+	db, err := sqlite.UnwrapPool(p.DB)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
 	defer sqlrow.Rollback(tx, &failure)
+	if err := runBatch(ctx, tx, query, run); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func runBatch(ctx context.Context, tx *sql.Tx, query string, run func(*sql.Stmt) error) error {
 	if query == sqliteSet {
 		if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
 			return execErr
 		}
 	}
-	if err := runPrepared(ctx, tx, query, run); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return runPrepared(ctx, tx, query, run)
 }
 
 // Close the statement while a close failure can still abort the batch.
@@ -159,19 +144,7 @@ func runPrepared(ctx context.Context, tx *sql.Tx, query string, run func(*sql.St
 	return run(stmt)
 }
 
-func (p SQLite) SetMulti(ctx context.Context, values map[string][]byte, ttl time.Duration) (failure error) {
-	ctx, op := begin(ctx, WriteMulti, len(values))
-	defer op.finish(&failure)
-	return writeSQLite(ctx, p, values, ttl)
-}
-
-func (p SQLite) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) (failure error) {
-	ctx, op := begin(ctx, WriteMulti, len(values))
-	defer op.finish(&failure)
-	return writeSQLite(ctx, p, values, ttl)
-}
-
-func writeSQLite[V []byte | Versioned[[]byte]](ctx context.Context, p SQLite, values map[string]V, ttl time.Duration) error {
+func writeSQLite[V []byte | Versioned[[]byte]](ctx context.Context, p Store, values map[string]V, ttl time.Duration) error {
 	if err := validateTTL(ttl); err != nil || len(values) == 0 {
 		return err
 	}
@@ -194,15 +167,7 @@ func writeSQLite[V []byte | Versioned[[]byte]](ctx context.Context, p SQLite, va
 	})
 }
 
-func (p SQLite) GetMulti(ctx context.Context, keys ...string) (map[string][]byte, error) {
-	return p.read(ctx, keys, nil)
-}
-
-func (p SQLite) GetVersions(ctx context.Context, versions map[string]string) (map[string][]byte, error) {
-	return p.read(ctx, versionKeys(versions), versions)
-}
-
-func (p SQLite) read(ctx context.Context, keys []string, versions map[string]string) (entries map[string][]byte, failure error) {
+func (p Store) sqliteRead(ctx context.Context, keys []string, versions map[string]string) (entries map[string][]byte, failure error) {
 	ctx, op := begin(ctx, ReadMulti, len(keys))
 	defer batchRead(op, &entries, &failure)
 	hits := make(map[string][]byte)
@@ -240,14 +205,14 @@ func (p SQLite) read(ctx context.Context, keys []string, versions map[string]str
 
 const sqliteDelete = "DELETE FROM grail_cache_entries WHERE namespace=? AND key=?"
 
-func (p SQLite) Delete(ctx context.Context, key string) (found bool, failure error) {
+func (p Store) sqliteDelete(ctx context.Context, key string) (found bool, failure error) {
 	ctx, op := begin(ctx, Delete, 1)
 	defer op.changed(&found, &failure)
-	n, err := p.affected(ctx, sqliteDelete, p.Namespace, entryKey(key))
+	n, err := p.DB.Exec(ctx, sqliteDelete, p.Namespace, entryKey(key))
 	return n == 1, err
 }
 
-func (p SQLite) DeleteMulti(ctx context.Context, keys ...string) (affected int64, failure error) {
+func (p Store) sqliteDeleteMulti(ctx context.Context, keys ...string) (affected int64, failure error) {
 	ctx, op := begin(ctx, DeleteMulti, len(keys))
 	defer op.removed(&affected, &failure)
 	if len(keys) == 0 {
@@ -274,26 +239,26 @@ func (p SQLite) DeleteMulti(ctx context.Context, keys ...string) (affected int64
 	return total, nil
 }
 
-func (p SQLite) Clear(ctx context.Context) (affected int64, failure error) {
+func (p Store) sqliteClear(ctx context.Context) (affected int64, failure error) {
 	ctx, op := begin(ctx, Clear, 0)
 	defer op.removed(&affected, &failure)
-	return p.affected(ctx, "DELETE FROM grail_cache_entries WHERE namespace=?", p.Namespace)
+	return p.DB.Exec(ctx, "DELETE FROM grail_cache_entries WHERE namespace=?", p.Namespace)
 }
 
 // OpenSQLiteMemory returns an isolated store with the same codecs, leases, expiry,
-// counters and request views as a file-backed  Close store.DB when
+// counters and request views as a file-backed store. Call store.Close when
 // done. The database lives on its sole connection for the store's lifetime.
-func OpenSQLiteMemory(ctx context.Context) (SQLite, error) {
+func OpenSQLiteMemory(ctx context.Context) (Store, error) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
-		return SQLite{}, err
+		return Store{}, err
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if err := installMemory(ctx, db); err != nil {
-		return SQLite{}, errors.Join(err, db.Close())
+		return Store{}, errors.Join(err, db.Close())
 	}
-	return SQLite{DB: db}, nil
+	return OwnSQLite(db, ""), nil
 }
 
 func installMemory(ctx context.Context, db *sql.DB) error {
@@ -316,4 +281,10 @@ func installMemory(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// OwnSQLite transfers ownership of a SQLite pool to a Store. Close the
+// returned store once all requests using the pool have completed.
+func OwnSQLite(db *sql.DB, namespace string) Store {
+	return Store{DB: sqlite.Wrap(db), Namespace: namespace, owned: db}
 }

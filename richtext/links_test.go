@@ -108,11 +108,11 @@ func FuzzLinkPolicy(f *testing.F) {
 func TestAutoLink(t *testing.T) {
 	const anchor = `<a href="https://example.com">https://example.org</a>`
 	const attr = `<span title="a> me@example.org <em>b</em>">c</span>`
-	const input = anchor + attr + "<pre>\n\nSee https://example.org/a?b=1&amp;c=2, or write to o'brien@example.org.</pre>" +
+	const input = anchor + attr + "<p>\n\nSee https://example.org/a?b=1&amp;c=2, or write to o'brien@example.org.</p>" +
 		` (www.example.org/a(b)). &lt;img onerror=x&gt; https://user@example.org xhttps://bad.example`
 	p := LinkPolicy{Mailto: true}
 	got := p.AutoLink(input)
-	for _, want := range []string{anchor + attr + "<pre>\n\nSee ", `href="https://example.org/a?b=1&amp;c=2"`, `href="mailto:o%27brien@example.org"`, `>o&#39;brien@example.org</a>.</pre>`, `href="http://www.example.org/a(b)"`, `</a>). &lt;img onerror=x&gt;`} {
+	for _, want := range []string{anchor + attr + "<p>\n\nSee ", `href="https://example.org/a?b=1&amp;c=2"`, `href="mailto:o%27brien@example.org"`, `>o&#39;brien@example.org</a>.</p>`, `href="http://www.example.org/a(b)"`, `</a>). &lt;img onerror=x&gt;`} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
@@ -132,5 +132,15 @@ func TestAutoLink(t *testing.T) {
 	}
 	if got := (LinkPolicy{}).AutoLink("me@example.org"); got != "me@example.org" {
 		t.Fatal(got)
+	}
+}
+
+func TestAutoLinkSkipsCodeAndPre(t *testing.T) {
+	const literal = `<code>www.example.org</code><pre><strong>person@example.org</strong> https://example.org</pre>`
+	const prose = `<p>https://example.org</p>`
+	const linked = `<p><a href="https://example.org" target="_blank" rel="noopener noreferrer">https://example.org</a></p>`
+	p := LinkPolicy{Mailto: true}
+	if got := p.AutoLink(literal + prose); got != literal+linked {
+		t.Fatalf("AutoLink = %s", got)
 	}
 }

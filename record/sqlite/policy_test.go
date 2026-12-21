@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	modern "modernc.org/sqlite"
 )
@@ -43,7 +44,7 @@ func TestSnapshotResetFailureDiscardsReservation(t *testing.T) {
 	db := sql.OpenDB(policyConnector{&modern.Driver{}, failure})
 	defer func() { must(t, db.Close()) }()
 	db.SetMaxOpenConns(1)
-	_, err := sqlite.Snapshot(t.Context(), db, func(sqlite.DB) (int, error) { return 1, nil })
+	_, err := sqlite.Snapshot(t.Context(), sqlite.Wrap(db), func(record.DB) (int, error) { return 1, nil })
 	if !errors.Is(err, failure) {
 		t.Fatal(err)
 	}

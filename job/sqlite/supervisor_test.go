@@ -25,7 +25,7 @@ import (
 func waitWorkers(t *testing.T, ctx context.Context, db *sql.DB, match func([]jobadmin.ProcessStatus) bool) []jobadmin.ProcessStatus {
 	t.Helper()
 	for {
-		rows, err := jobadmin.SQLiteProcesses(ctx, db)
+		rows, err := jobadmin.Processes(ctx, sqlite.Wrap(db))
 		mustOK(t, err)
 		if match(rows) {
 			return rows
@@ -41,13 +41,14 @@ func waitWorkers(t *testing.T, ctx context.Context, db *sql.DB, match func([]job
 func TestSQLiteWorkerLifecycle(t *testing.T) {
 	t.Parallel()
 	db, reader := openQueue(t)
+	records := sqlite.Wrap(db)
 	// Configure WAL on both handles before starting concurrent activity.
 	mustOK(t, db.PingContext(t.Context()))
 	mustOK(t, reader.PingContext(t.Context()))
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	const q Queue[int] = "printer"
-	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 7))
+	mustOK(t, q.Submit(ctx, records, 7))
 	var claim, started atomic.Int64
 	parent, stop := context.WithCancel(job.WithObserver(ctx, func(_ context.Context, e job.Event) {
 		if e.Kind == job.Claim {
@@ -71,7 +72,7 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 	idle := job.Worker{Concurrency: 2, Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}
 	s := job.Supervisor{Heartbeat: 30 * time.Millisecond, Timeout: 5 * time.Second}
 	done := make(chan error, 1)
-	go func() { done <- s.RunSQLite(parent, db, worker.Process("labels"), idle.Process("other")) }()
+	go func() { done <- s.Run(parent, records, worker.Process("labels"), idle.Process("other")) }()
 	rows := waitWorkers(t, ctx, reader, func(rows []jobadmin.ProcessStatus) bool {
 		return len(rows) == 2 && rows[0].Active == 1 && started.Load() != 0
 	})
@@ -90,11 +91,11 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	rows, err := jobadmin.SQLiteProcesses(ctx, db)
+	rows, err := jobadmin.Processes(ctx, records)
 	if err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if stats, err := q.Stats(ctx, db); err != nil || stats != (jobadmin.Stats{}) {
+	if stats, err := q.Stats(ctx, records); err != nil || stats != (job.Stats{}) {
 		t.Fatal(stats, err)
 	}
 }
@@ -129,7 +130,7 @@ func checkWorkerReplacement(t *testing.T) {
 	}}
 	worker := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}
 	done := make(chan error, 1)
-	go func() { done <- s.RunSQLite(parent, db, worker.Process("one"), worker.Process("two")) }()
+	go func() { done <- s.Run(parent, sqlite.Wrap(db), worker.Process("one"), worker.Process("two")) }()
 	defer func() {
 		stop()
 		select {
@@ -140,7 +141,7 @@ func checkWorkerReplacement(t *testing.T) {
 		}
 	}()
 	synctest.Wait()
-	rows, err := jobadmin.SQLiteProcesses(ctx, reader)
+	rows, err := jobadmin.Processes(ctx, sqlite.Wrap(reader))
 	mustOK(t, err)
 	if len(rows) != 2 {
 		t.Fatalf("startup: %v", rows)
@@ -159,21 +160,21 @@ func checkWorkerReplacement(t *testing.T) {
 	}
 	time.Sleep(s.RestartDelay - time.Nanosecond)
 	synctest.Wait()
-	waiting, err := jobadmin.SQLiteProcesses(ctx, reader)
+	waiting, err := jobadmin.Processes(ctx, sqlite.Wrap(reader))
 	mustOK(t, err)
 	if len(waiting) != 2 || !waiting[0].Expired || waiting[1].Expired {
 		t.Fatalf("before restart delay elapsed: %v", waiting)
 	}
 	time.Sleep(time.Nanosecond)
 	synctest.Wait()
-	next, err := jobadmin.SQLiteProcesses(ctx, reader)
+	next, err := jobadmin.Processes(ctx, sqlite.Wrap(reader))
 	mustOK(t, err)
 	if len(next) != 3 || !next[0].Expired || next[1].ID != rows[1].ID || next[2].Supervisor != rows[0].Supervisor || next[2].Name != "one" {
 		t.Fatal(rows, next)
 	}
 	_, err = db.ExecContext(ctx, "DROP TRIGGER fail_cleanup")
 	mustOK(t, err)
-	if n, err := jobadmin.SQLitePruneProcesses(ctx, db, 1); err != nil || n != 1 {
+	if n, err := jobadmin.PruneProcesses(ctx, sqlite.Wrap(db), 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -183,7 +184,7 @@ func TestSQLiteGroupStartup(t *testing.T) {
 	defer cancel()
 	db, other := openQueue(t)
 	old := Scheduler{Static: []Task{scheduleTask(t, "old", "@daily", 1, job.Options{})}}
-	mustOK(t, old.Sync(ctx, db))
+	mustOK(t, old.Sync(ctx, sqlite.Wrap(db)))
 	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, job.Options{})}}
 	var starts atomic.Int32
 	s := job.Supervisor{}
@@ -202,14 +203,14 @@ func TestSQLiteGroupStartup(t *testing.T) {
 		{Scheduler{Interval: -1}.Process("bad")},
 		{Scheduler{Static: []Task{{}}}.Process("bad")},
 	} {
-		if err := s.RunSQLite(ctx, db, group...); err == nil || starts.Load() != 0 {
+		if err := s.Run(ctx, sqlite.Wrap(db), group...); err == nil || starts.Load() != 0 {
 			t.Fatal("started invalid group", err)
 		}
-		tasks, err := jobadmin.SQLiteRecurringTasks(ctx, other)
+		tasks, err := jobadmin.RecurringTasks(ctx, sqlite.Wrap(other))
 		if err != nil || len(tasks) != 1 || tasks[0].Key != "old" {
 			t.Fatal(tasks, err)
 		}
-		rows, err := jobadmin.SQLiteProcesses(ctx, other)
+		rows, err := jobadmin.Processes(ctx, sqlite.Wrap(other))
 		if err != nil || len(rows) != 0 {
 			t.Fatal(rows, err)
 		}
@@ -233,7 +234,7 @@ func TestSQLiteScheduledServices(t *testing.T) {
 	})
 	s := job.Supervisor{Heartbeat: 30 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: time.Millisecond}
 	done := make(chan error, 1)
-	go func() { done <- s.RunSQLite(parent, db, clock.Process("clock"), d.Process("dispatch")) }()
+	go func() { done <- s.Run(parent, sqlite.Wrap(db), clock.Process("clock"), d.Process("dispatch")) }()
 	await := func(want int64) {
 		t.Helper()
 		select {
@@ -248,7 +249,7 @@ func TestSQLiteScheduledServices(t *testing.T) {
 		}
 	}
 	await(0)
-	rows, err := jobadmin.SQLiteProcesses(ctx, other)
+	rows, err := jobadmin.Processes(ctx, sqlite.Wrap(other))
 	if err != nil || len(rows) != 2 || rows[0].Kind != "scheduler" || rows[0].Dispatcher != nil || rows[1].Dispatcher == nil {
 		t.Fatal(rows, err)
 	}
@@ -270,8 +271,8 @@ func TestSQLiteScheduledServices(t *testing.T) {
 	}
 	stop()
 	mustOK(t, <-done)
-	checkCounts(t, other, Queue[int]("audit"), jobadmin.Stats{Ready: 1})
-	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, other)
+	checkCounts(t, other, Queue[int]("audit"), job.Stats{Ready: 1})
+	tasks, err := jobadmin.RecurringTasks(ctx, sqlite.Wrap(other))
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "edited" {
 		t.Fatal(tasks, err)
 	}
@@ -301,14 +302,14 @@ func TestSQLiteSchedulerReplicas(t *testing.T) {
 	for _, pool := range []*sql.DB{db, other} {
 		_, err := pool.ExecContext(ctx, "PRAGMA busy_timeout=2000")
 		mustOK(t, err)
-		go func() { done <- (job.Supervisor{}).RunSQLite(parent, pool, clock.Process("clock")) }()
+		go func() { done <- (job.Supervisor{}).Run(parent, sqlite.Wrap(pool), clock.Process("clock")) }()
 		select {
 		case p := <-started:
-			tasks, err := jobadmin.SQLiteRecurringTasks(ctx, pool)
+			tasks, err := jobadmin.RecurringTasks(ctx, sqlite.Wrap(pool))
 			if err != nil || len(tasks) != 1 || tasks[0].Key != "daily" || p.ProcessName != "clock" {
 				t.Fatal(tasks, p, err)
 			}
-			rows, err := jobadmin.SQLiteProcesses(ctx, pool)
+			rows, err := jobadmin.Processes(ctx, sqlite.Wrap(pool))
 			if err != nil || len(rows) != len(groups)+1 || rows[len(rows)-1].ID != p.ProcessID {
 				t.Fatal(rows, p, err)
 			}
@@ -335,13 +336,14 @@ func TestSQLiteSchedulerReplicas(t *testing.T) {
 	for range 2 {
 		mustOK(t, <-done)
 	}
-	checkCounts(t, db, Queue[int]("reports"), jobadmin.Stats{Ready: 1})
+	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
 }
 
 func TestSQLiteServiceContention(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
+	records := sqlite.Wrap(db)
 	mustOK(t, other.PingContext(ctx))
 	parent, stop := context.WithCancel(ctx)
 	defer stop()
@@ -365,12 +367,12 @@ func TestSQLiteServiceContention(t *testing.T) {
 	busy := make(chan error, 1)
 	d := Dispatcher{Interval: time.Hour, DisableBatchMaintenance: true, OnError: func(err error) { busy <- err }}
 	const q Queue[int] = "labels"
-	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}))
-	checkCounts(t, db, q, jobadmin.Stats{Scheduled: 1})
+	mustOK(t, q.SubmitWith(ctx, records, 1, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}))
+	checkCounts(t, db, q, job.Stats{Scheduled: 1})
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")
 	mustOK(t, err)
 	done := make(chan error, 1)
-	go func() { done <- (job.Supervisor{}).RunSQLite(parent, db, d.Process("dispatch")) }()
+	go func() { done <- (job.Supervisor{}).Run(parent, records, d.Process("dispatch")) }()
 	select {
 	case <-start:
 	case doneErr := <-done:
@@ -404,16 +406,16 @@ func TestSQLiteServiceContention(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	mustOK(t, tx.Rollback())
-	rows, err := jobadmin.SQLiteProcesses(ctx, db)
+	rows, err := jobadmin.Processes(ctx, records)
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0")
 	mustOK(t, err)
-	if n, err := jobadmin.SQLitePruneProcesses(ctx, db, 1); err != nil || n != 1 {
+	if n, err := jobadmin.PruneProcesses(ctx, records, 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := d.DispatchNext(ctx, db); err != nil || n != 1 {
+	if n, err := d.DispatchNext(ctx, records); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -429,21 +431,21 @@ func TestSQLiteWorkerRegistration(t *testing.T) {
 	defer testcases.Close(t, db)
 	p := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { t.Error("worker started"); return false, nil }}}.Process("printer")
 	s := job.Supervisor{}
-	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil {
+	if runErr := s.Run(ctx, sqlite.Wrap(db), p); runErr == nil {
 		t.Fatal("missing schema")
 	}
 	mustOK(t, m.Migrate(ctx))
 	for _, group := range [][]job.Process{{p, p}, {}} {
-		if runSQLiteErr := s.RunSQLite(ctx, db, group...); runSQLiteErr == nil {
+		if runErr := s.Run(ctx, sqlite.Wrap(db), group...); runErr == nil {
 			t.Fatal("invalid group")
 		}
 	}
 	_, err = db.ExecContext(ctx, "CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_processes WHEN new.name='other' BEGIN SELECT RAISE(ABORT,'refused'); END")
 	mustOK(t, err)
-	if runSQLiteErr := s.RunSQLite(ctx, db, p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); runSQLiteErr == nil {
+	if runErr := s.Run(ctx, sqlite.Wrap(db), p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); runErr == nil {
 		t.Fatal("registration should fail")
 	}
-	if rows, sqLiteProcessesErr := jobadmin.SQLiteProcesses(ctx, db); sqLiteProcessesErr != nil || len(rows) != 0 {
+	if rows, sqLiteProcessesErr := jobadmin.Processes(ctx, sqlite.Wrap(db)); sqLiteProcessesErr != nil || len(rows) != 0 {
 		t.Fatal(rows, sqLiteProcessesErr)
 	}
 	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_processes(supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at) VALUES('s','a','worker','h',1,1,1,1,2),('s','b','worker','h',2,1,1,1,3)")
@@ -452,7 +454,7 @@ func TestSQLiteWorkerRegistration(t *testing.T) {
 		t.Fatal("lost registrations")
 	}
 	for range 2 {
-		if n, err := jobadmin.SQLitePruneProcesses(ctx, db, 1); n != 1 || err != nil {
+		if n, err := jobadmin.PruneProcesses(ctx, sqlite.Wrap(db), 1); n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
 	}
@@ -474,7 +476,7 @@ func TestSQLiteSupervisorCheck(t *testing.T) {
 	w := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { panic("checked poll") }}}.Process("labels")
 	s := job.Supervisor{}
 	clock := Scheduler{Static: []Task{task}, TimeZone: "America/Toronto"}.Process("clock")
-	mustOK(t, s.CheckSQLite(w, clock, Dispatcher{}.Process("dispatch")))
+	mustOK(t, s.Check(w, clock, Dispatcher{}.Process("dispatch")))
 
 	for _, child := range []job.Process{
 		Scheduler{Static: []Task{task, task}}.Process("clock"),
@@ -483,11 +485,11 @@ func TestSQLiteSupervisorCheck(t *testing.T) {
 		Scheduler{Static: []Task{task}, TimeZone: "Bad/Zone"}.Process("clock"),
 		Dispatcher{BatchSize: -1}.Process("dispatch"),
 	} {
-		problem := s.CheckSQLite(w, child)
+		problem := s.Check(w, child)
 		if problem == nil {
 			t.Fatal("check accepted invalid service", child)
 		}
-		if err := s.RunSQLite(ctx, db, w, child); err == nil || err.Error() != problem.Error() {
+		if err := s.Run(ctx, sqlite.Wrap(db), w, child); err == nil || err.Error() != problem.Error() {
 			t.Fatalf("check %v, startup %v", problem, err)
 		}
 	}

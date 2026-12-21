@@ -3,7 +3,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"io/fs"
 	"path/filepath"
@@ -16,11 +15,12 @@ import (
 //go:embed db/migrate/*.sql
 var migrations embed.FS
 
-func Open(ctx context.Context, path string) (*sql.DB, error) {
+// Open migrates the inventory file and returns a pool the caller must close.
+func Open(ctx context.Context, path string) (*sqlite.Pool, error) {
 	return openFile(ctx, path, migrations)
 }
 
-func openFile(ctx context.Context, path string, scripts fs.FS) (*sql.DB, error) {
+func openFile(ctx context.Context, path string, scripts fs.FS) (*sqlite.Pool, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -29,5 +29,5 @@ func openFile(ctx context.Context, path string, scripts fs.FS) (*sql.DB, error) 
 	if err := runner.Migrate(ctx); err != nil {
 		return nil, err
 	}
-	return sqlite.OpenPool(ctx, path)
+	return sqlite.Open(ctx, path)
 }

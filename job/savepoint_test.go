@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -12,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -44,8 +43,8 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	defer worker.Close()
 	const q Queue[int] = "work"
 	rejected := errors.New("application failure")
-	write := func(tx pgx.Tx) error {
-		check(t, Queue[int]("effect").Enqueue(t.Context(), pg.WrapTx(tx), 2))
+	write := func(tx record.Tx) error {
+		check(t, Queue[int]("effect").Enqueue(t.Context(), tx, 2))
 		f.Prefix = cmd + " savepoint "
 		if cmd == "rollback to" {
 			return rejected
@@ -55,7 +54,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	if stage == "batch" {
 		id, startErr := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 		check(t, startErr)
-		p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, _ *Entry[BatchResult], next Next) error {
+		p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx record.Tx, _ *Entry[BatchResult], next Next) error {
 			if nextErr := next(ctx); nextErr != nil {
 				return nextErr
 			}
@@ -74,12 +73,12 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
 		handlerErr := errors.New("stop this job")
 		if stage != "handler" {
-			r.OnStop = func(_ context.Context, tx pgx.Tx, _ Stop) error { return write(tx) }
+			r.OnStop = func(_ context.Context, tx record.Tx, _ Stop) error { return write(tx) }
 		}
 		if stage == "external" {
 			_, err = pollOne(ctx, worker, r.Handle(func(context.Context, int64, int) error { return handlerErr }))
 		} else {
-			_, err = pollOne(ctx, worker, r.HandleTx(func(_ context.Context, tx pgx.Tx, _ int64, _ int) error {
+			_, err = pollOne(ctx, worker, r.HandleTx(func(_ context.Context, tx record.Tx, _ int64, _ int) error {
 				if stage == "stop" {
 					return handlerErr
 				}
@@ -116,7 +115,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		}
 		cause := err
 		for !errors.Is(cause, rejected) {
-			var failure *pg.RollbackError
+			var failure *record.RollbackError
 			if !errors.As(cause, &failure) || failure.RollbackErr == nil || failure.OpErr == nil {
 				t.Fatalf("lost operation in %v", cause)
 			}
@@ -147,10 +146,10 @@ func TestJobCommitReply(t *testing.T) {
 			check(t, err)
 			defer testcases.CloseContext(t, conn)
 			var calls, commits, rollbacks int
-			handle := func(ctx context.Context, tx pgx.Tx, id int64, _ int) error {
+			handle := func(ctx context.Context, tx record.Tx, id int64, _ int) error {
 				calls++
-				check(t, pg.AfterCommit(tx, func() { commits++ }))
-				check(t, pg.AfterRollback(tx, func() { rollbacks++ }))
+				check(t, record.AfterCommit(tx, func() { commits++ }))
+				check(t, record.AfterRollback(tx, func() { rollbacks++ }))
 				_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
 				check(t, execErr)
 				if calls == 1 {

@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserTreeRepair(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	shown, edit := repairedList(t)
@@ -37,6 +38,7 @@ func TestBrowserTreeRepair(t *testing.T) {
 	}
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserMXSSCorpus(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	paths, err := filepath.Glob("testdata/mxss/*.html")

@@ -39,15 +39,15 @@ func TestDatabaseCommitOutcomes(t *testing.T) {
 	var outcomes []commitOutcome
 	for mask := range 4 {
 		var outcome commitOutcome
-		err := pgdb.TransactionFunc(ctx, primary, func(outer pgx.Tx) error {
+		err := nativeTransactionFunc(ctx, primary, func(outer pgx.Tx) error {
 			if _, err := outer.Exec(ctx, "INSERT INTO events VALUES ($1)", mask); err != nil {
 				return err
 			}
-			err := pgdb.TransactionFunc(ctx, audit, func(inner pgx.Tx) error {
+			err := nativeTransactionFunc(ctx, audit, func(inner pgx.Tx) error {
 				if _, err := inner.Exec(ctx, "INSERT INTO events VALUES ($1)", mask); err != nil {
 					return err
 				}
-				if err := record.AfterAllTransactionsCommit(func() { outcome.Notifications++ }, pgdb.Callbacks(outer), pgdb.Callbacks(inner)); err != nil {
+				if err := record.AfterAllTransactionsCommit(func() { outcome.Notifications++ }, pgdb.Wrap(outer).Callbacks(), pgdb.Wrap(inner).Callbacks()); err != nil {
 					return err
 				}
 				if mask&2 != 0 {

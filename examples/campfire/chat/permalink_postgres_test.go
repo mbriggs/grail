@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package chat
 
 import (
@@ -9,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/testdb/pg"
 )
 
 func TestRailsPermalink(t *testing.T) {
@@ -19,7 +17,7 @@ func TestRailsPermalink(t *testing.T) {
 		t.Skip("set GRAIL_TEST_URL for PostgreSQL integration tests")
 	}
 	ctx := t.Context()
-	pg := testdb.Postgres(t, url)
+	pg := pgtest.Fresh(t, url)
 	if _, err := pg.Exec(ctx, `
 CREATE TABLE users(id integer PRIMARY KEY);
 INSERT INTO users VALUES(1),(2);

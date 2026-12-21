@@ -19,8 +19,13 @@ import (
 
 func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
+	// Each launch may need a fresh build. Time spent on an earlier check
+	// must not consume the next process's startup deadline.
+	launchContext := func() context.Context {
+		ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+		t.Cleanup(cancel)
+		return ctx
+	}
 	env = append(env,
 		"SMTP_ADDRESS=", "RESET_KEY="+strings.Repeat("ab", 32), "RESET_OUTBOX="+t.TempDir(),
 		"RESET_ORIGIN=https://shop.example", "RESET_FROM=reset@shop.example",
@@ -32,7 +37,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			t.Fatalf("unknown shop binary %q", name)
 		}
 		// #nosec G204 -- Only the three binaries built into the private test directory above.
-		cmd := exec.CommandContext(ctx, filepath.Join(dir, name))
+		cmd := exec.CommandContext(launchContext(), filepath.Join(dir, name))
 		cmd.WaitDelay = 10 * time.Second
 		cmd.Dir = app
 		cmd.Env = append(env, override...) //nolint:gocritic // The test builds a separate variant of the input.
@@ -79,7 +84,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	bootFailure(t, typo, "usage: passwords")
 	runShopProcess(t, command("shop"), "listening addr=", func(log string) {
 		_, address, _ := strings.Cut(log, "listening addr=")
-		req, err := http.NewRequestWithContext(ctx, "GET", "http://"+strings.TrimSpace(address)+"/up.json", nil)
+		req, err := http.NewRequestWithContext(launchContext(), "GET", "http://"+strings.TrimSpace(address)+"/up.json", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +110,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		missing := command("passwords", production)
 		missing.Args = append(missing.Args, "check")
 		bootFailure(t, missing, "production.sqlite3")
-		prepare := testcases.GrailCommand(ctx, "db:prepare")
+		prepare := testcases.GrailCommand(launchContext(), "db:prepare")
 		prepare.Dir = app
 		prepare.Env = append(env, production) //nolint:gocritic // The test builds a separate variant of the input.
 		if out, err := prepare.CombinedOutput(); err != nil {
@@ -124,7 +129,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1", "GRAIL_ALLOWED_HOSTS=127.0.0.1,localhost", "GRAIL_TRUSTED_PROXIES="+trusted)
 		server.Args = append(server.Args, "server")
-		checkServerEdits(t, ctx, server, app, env == "development")
+		checkServerEdits(t, launchContext(), server, app, env == "development")
 	}
 	out := runShopProcess(t, command("passwords"), "source=application.active_job", nil)
 	if strings.Contains(out, "private-job-secret") {
@@ -144,7 +149,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	// The web app can boot without an outbox. Only the generated worker
 	// rejects this configuration, and its failure must stop the pair.
 	pair := command("grail", "RESET_OUTBOX=")
-	pair.Args = append(pair.Args, "server", "--worker", "./cmd/passwords")
+	pair.Args = append(pair.Args, "server", "--no-reload", "--worker", "./cmd/passwords")
 	bootFailure(t, pair, "set RESET_OUTBOX")
 	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "pending_at_boot", "SELECT 1;", "SELECT 1;"); err != nil {
 		t.Fatal(err)
@@ -154,7 +159,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		if name == "passwords" {
 			packagePath = "./cmd/passwords"
 		}
-		build := testcases.GoCommand(ctx, "build", "-o", filepath.Join(dir, name), packagePath)
+		build := testcases.GoCommand(launchContext(), "build", "-o", filepath.Join(dir, name), packagePath)
 		build.Dir, build.Env = app, env
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
@@ -257,7 +262,26 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 	defer write(original)
 	log := runShopProcess(t, server, "listening addr=", func(line string) {
 		_, address, _ := strings.Cut(line, "listening addr=")
-		target := "http://" + strings.TrimSpace(address) + "/session/new"
+		base := "http://" + strings.TrimSpace(address)
+		for _, path := range []string{"/up", "/up.json"} {
+			req, requestErr := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+			if requestErr != nil {
+				t.Fatal(requestErr)
+			}
+			// A direct probe bypasses the production proxy and host checks.
+			req.Host = "probe.internal"
+			response, probeErr := http.DefaultClient.Do(req)
+			if probeErr != nil {
+				t.Fatal(probeErr)
+			}
+			if closeErr := response.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+			if response.StatusCode != http.StatusOK {
+				t.Errorf("direct probe %s: %s", path, response.Status)
+			}
+		}
+		target := base + "/session/new"
 		check := func(version string) {
 			t.Helper()
 			req, err := http.NewRequestWithContext(ctx, "GET", target, nil)

@@ -41,9 +41,9 @@ func TestDiffValueClasses(t *testing.T) {
 			for _, a := range left {
 				for _, b := range right {
 					var d record.Diff[item]
-					pgdb.Compare(&d, field, a, b)
+					record.Compare(&d, field, a, b, pgdb.Equal)
 					var fields record.Row[item]
-					pgdb.AppendChange(&fields, field, a, b, false)
+					record.AppendChange(&fields, field, a, b, false, pgdb.Equal)
 					if (len(fields) > 0) != (i != j) {
 						t.Fatalf("save mismatch for classes %d/%d", i, j)
 					}
@@ -84,17 +84,17 @@ func TestDiffColumnValues(t *testing.T) {
 	var diff record.Diff[item]
 	now := time.Now()
 	utc := now.UTC()
-	pgdb.CompareNullable(&diff, arel.Column[*item, time.Time]("at"), &now, &utc)
+	record.CompareNullable(&diff, arel.Column[*item, time.Time]("at"), &now, &utc, pgdb.Equal)
 	data := arel.Column[*item, []byte]("data")
-	pgdb.Compare(&diff, data, []byte("a"), []byte("a"))
-	pgdb.Compare(&diff, arel.Column[*item, []byte]("empty"), nil, []byte{})
+	record.Compare(&diff, data, []byte("a"), []byte("a"), pgdb.Equal)
+	record.Compare(&diff, arel.Column[*item, []byte]("empty"), nil, []byte{}, pgdb.Equal)
 	value := arel.Column[*item, any]("value")
-	pgdb.Compare(&diff, value, any([]byte("a")), any([]byte("a")))
+	record.Compare(&diff, value, any([]byte("a")), any([]byte("a")), pgdb.Equal)
 	if diff.Changed(value) || diff.Names() == nil {
 		t.Fatal("dynamic blobs differ")
 	}
-	pgdb.Compare(&diff, value, any([]byte("a")), any("a"))
-	pgdb.Compare(&diff, arel.Column[*item, []int]("ids"), []int{1}, []int{1, 2})
+	record.Compare(&diff, value, any([]byte("a")), any("a"), pgdb.Equal)
+	record.Compare(&diff, arel.Column[*item, []int]("ids"), []int{1}, []int{1, 2}, pgdb.Equal)
 	if !slices.Equal(diff.Names(), []string{"empty", "value", "ids"}) || diff.Changed(data) {
 		t.Fatal(diff.Names())
 	}
@@ -111,9 +111,9 @@ func TestCompareNullable(t *testing.T) {
 		changed       bool
 	}{{nil, nil, false}, {nil, new(int), true}, {new(int), nil, true}, {new(int), new(int), false}} {
 		var d record.Diff[item]
-		pgdb.CompareNullable(&d, col, tc.before, tc.after)
+		record.CompareNullable(&d, col, tc.before, tc.after, pgdb.Equal)
 		var fields record.Row[item]
-		pgdb.AppendNullableChange(&fields, col, tc.before, tc.after)
+		record.AppendNullableChange(&fields, col, tc.before, tc.after, pgdb.Equal)
 		if (len(fields) > 0) != tc.changed || tc.changed && (fields[0].Value() == nil) != (tc.after == nil) {
 			t.Fatal(tc, fields)
 		}
@@ -135,10 +135,10 @@ func TestCalendarDateChanges(t *testing.T) {
 			for _, at := range []time.Time{base.In(zone), base.Add(12 * time.Hour).In(zone)} {
 				want := at.Format(time.DateOnly) != base.Format(time.DateOnly)
 				var delta record.Diff[item]
-				pgdb.Compare(&delta, day, base, at)
-				pgdb.Compare(&delta, days, []time.Time{base, base}, []time.Time{base, at})
+				record.Compare(&delta, day, base, at, pgdb.Equal)
+				record.Compare(&delta, days, []time.Time{base, base}, []time.Time{base, at}, pgdb.Equal)
 				var fields record.Row[item]
-				pgdb.AppendChange(&fields, day, base, at, false)
+				record.AppendChange(&fields, day, base, at, false, pgdb.Equal)
 				if delta.Changed(day) != want || delta.Changed(days) != want || (len(fields) > 0) != want {
 					t.Fatalf("%v to %v: %v, %d assignments, want changed=%v", base, at, delta.Names(), len(fields), want)
 				}
@@ -157,9 +157,9 @@ func TestWallTimeChanges(t *testing.T) {
 		for _, at := range []time.Time{base.In(zone), sameClock, sameClock.Add(time.Nanosecond), sameClock.Add(time.Second)} {
 			want := base.Format(layout) != at.Format(layout)
 			var delta record.Diff[item]
-			pgdb.Compare(&delta, field, base, at)
+			record.Compare(&delta, field, base, at, pgdb.Equal)
 			var fields record.Row[item]
-			pgdb.AppendChange(&fields, field, base, at, false)
+			record.AppendChange(&fields, field, base, at, false, pgdb.Equal)
 			if delta.Changed(field) != want || (len(fields) > 0) != want {
 				t.Fatalf("%v to %v: %v, %d assignments, want changed=%v", base, at, delta.Names(), len(fields), want)
 			}

@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
@@ -30,7 +31,12 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
-func socketFor(t testing.TB, app *web.Application, token string) actioncable.Connection {
+type testSocket struct {
+	Remote *cable.Subscription
+	actioncable.Connection
+}
+
+func socketFor(t testing.TB, app *web.Application, token string) testSocket {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://campfire.example/cable", nil)
 	req.AddCookie(requestCookie(string(controllers.SessionCookie), token))
@@ -38,8 +44,12 @@ func socketFor(t testing.TB, app *web.Application, token string) actioncable.Con
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(conn.Remote.Close)
-	return conn
+	remote, err := conn.Remote.Subscribe(t.Context(), app.Sockets.Listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remote.Close)
+	return testSocket{Connection: conn, Remote: remote}
 }
 
 func signedRoom(t testing.TB, page string) string {
@@ -58,7 +68,7 @@ func streamID(name string) json.RawMessage {
 
 func checkFirstBroadcast(t *testing.T, db *sql.DB, payload []byte) {
 	t.Helper()
-	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(1), 0, 2)
+	events, err := (cable.Log{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(1), 0, 2)
 	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
 		t.Fatalf("broadcast differs: %v", err)
 	}
@@ -70,7 +80,7 @@ func checkFirstBroadcast(t *testing.T, db *sql.DB, payload []byte) {
 func TestMessageDelivery(t *testing.T) {
 	db, token, member := roomMembers(t, "Grace")
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +175,7 @@ func TestMessageDelivery(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, events.Store{DB: records}, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, err := conn.Remote.Next(ctx); err != nil || string(msg.Payload) != `{"type":"disconnect","reconnect":true}` {
@@ -181,7 +191,8 @@ func TestMessageDelivery(t *testing.T) {
 
 func TestClientMessageIDs(t *testing.T) {
 	db, token, _ := roomMembers(t, "Grace")
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +213,7 @@ func TestClientMessageIDs(t *testing.T) {
 	for range 2 {
 		client.Post(path, fields, 303)
 	}
-	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(t.Context(), sqlite.Wrap(db))
+	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(t.Context(), records)
 	if err != nil || len(rows) != 4 {
 		t.Fatal(len(rows), err)
 	}
@@ -219,7 +230,7 @@ func TestMessageAdministration(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,14 +241,14 @@ func TestMessageAdministration(t *testing.T) {
 		}
 		return signedIn(t, app, token)
 	}
-	admin := client(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	admin := client(accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
 	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var appInvite accounts.MailLinks
 	join := func(name string) *webtest.Session {
-		return client(appInvite.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+		return client(appInvite.Join(ctx, records, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}
 	author, reader := join("grace"), join("pat")
 	const path = "/rooms/1/messages/1"
@@ -322,7 +333,7 @@ func TestMessageAdministration(t *testing.T) {
 	author.Get(path, 404)
 	write(admin, "DELETE", path, "", 303)
 	reader.Get(path, 404)
-	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 10)
+	events, err := (cable.Log{DB: records}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 {
 		t.Fatalf("events=%d, %v", len(events), err)
 	}
@@ -340,12 +351,12 @@ func TestMessageAdministration(t *testing.T) {
 func TestMessageRemovalStream(t *testing.T) {
 	db, admin, author := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	const path = "/rooms/1/messages"
 	writer := signedIn(t, app, author)
 	for _, actor := range []struct{ name, token string }{{"author", author}, {"admin", admin}} {
@@ -388,11 +399,12 @@ func TestSidebarIdentity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +416,7 @@ func TestSidebarIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	if broadcastBatchErr := log.BroadcastBatch(ctx, []cable.Broadcast{
 		{Topic: chat.DirectoryTopic(2), Payload: []byte("another user")},
 		{Topic: chat.DirectoryTopic(1), Payload: []byte("own")},
@@ -421,7 +433,7 @@ func TestSidebarIdentity(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, events.Store{DB: records}, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := subscribe(ctx, ident); !errors.Is(err, actioncable.ErrUnauthorized) {
@@ -431,13 +443,14 @@ func TestSidebarIdentity(t *testing.T) {
 
 func TestMentionPicker(t *testing.T) {
 	db := testapp.Database(t)
-	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	open := func() *webtest.Session {
 		t.Helper()
-		app, err := web.Routes(db)
+		app, err := web.Routes(records)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,11 +495,12 @@ func TestMentionPicker(t *testing.T) {
 
 func BenchmarkMentionPicker(b *testing.B) {
 	db := testapp.Database(b)
-	token, err := accounts.SetUp(b.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(b.Context(), records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		b.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -512,11 +526,12 @@ func TestTypingIdentity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,12 +577,12 @@ func TestTypingIdentity(t *testing.T) {
 	if !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("revoked reader: %v", err)
 	}
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
-	events, err := log.Read(ctx, chat.TypingTopic(1), 0, 2)
-	if err != nil || len(events) != 1 {
-		t.Fatalf("events %v, %v", events, err)
+	log := cable.Log{DB: records}
+	messages, err := log.Read(ctx, chat.TypingTopic(1), 0, 2)
+	if err != nil || len(messages) != 1 {
+		t.Fatalf("messages %v, %v", messages, err)
 	}
-	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
+	if err := accounts.SignOut(ctx, events.Store{DB: records}, token, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ch.Actions["start"](ctx, nil); !errors.Is(err, actioncable.ErrUnauthorized) {
@@ -578,7 +593,7 @@ func TestTypingIdentity(t *testing.T) {
 func TestPresenceIdentity(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -649,7 +664,7 @@ func TestPresenceIdentity(t *testing.T) {
 
 func TestSocketSession(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +675,7 @@ func TestSocketSession(t *testing.T) {
 		if value != "" {
 			req.AddCookie(requestCookie(string(controllers.SessionCookie), value))
 		}
-		if c, err := app.Sockets.Connect(req); !errors.Is(err, actioncable.ErrUnauthorized) || c.Check != nil || c.Remote != nil {
+		if c, err := app.Sockets.Connect(req); !errors.Is(err, actioncable.ErrUnauthorized) || c.Check != nil || c.Remote != "" {
 			t.Fatalf("rejected socket retained state or wrong error: %v", err)
 		}
 	}
@@ -690,18 +705,20 @@ func TestSocketSession(t *testing.T) {
 
 func TestPrivateRoomStreams(t *testing.T) {
 	db, member, outsider := twoReaders(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g')"); err != nil {
 		t.Fatal(err)
 	}
-	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{3}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, memberErr := chat.Member(ctx, sqlite.Wrap(db), 2, room.ID); memberErr != nil || ok {
+	if ok, memberErr := chat.Member(ctx, records, 2, room.ID); memberErr != nil || ok {
 		t.Fatalf("expected an outsider, member=%t err=%v", ok, memberErr)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,7 +731,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 	if _, err := conn.Channels["RoomMessagesChannel"](ctx, streamID(signedRoom(t, page.Body.String()))); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("outsider replayed member's signed name: %v", err)
 	}
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	head := func(user int64) int64 {
 		t.Helper()
 		n, err := log.Head(ctx, chat.DirectoryTopic(user))
@@ -727,7 +744,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 	render := web.LoadMessageStreams().Append
 	for _, body := range []string{"Private", "Follow-up"} {
 		before, other, author := head(1), head(2), head(3)
-		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 3, render); err != nil {
+		if _, err := (chat.Draft{Body: body}).Publish(ctx, store, room.ID, 3, render); err != nil {
 			t.Fatal(err)
 		}
 		events, err := log.Read(ctx, chat.DirectoryTopic(1), before, 2)
@@ -742,7 +759,8 @@ func TestPrivateRoomStreams(t *testing.T) {
 
 func TestMessageLinks(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -763,7 +781,7 @@ func TestMessageLinks(t *testing.T) {
 	if !strings.Contains(edit, body) {
 		t.Fatal(edit)
 	}
-	post, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 1)
+	post, err := chat.Messages.Find(t.Context(), records, 1)
 	if err != nil || post.Body != body {
 		t.Fatal(post.Body, err)
 	}
@@ -772,7 +790,8 @@ func TestMessageLinks(t *testing.T) {
 func TestMissingComposerRoom(t *testing.T) {
 	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -800,7 +819,7 @@ func TestMissingComposerRoom(t *testing.T) {
 			t.Errorf("wrong composer response for %s", tc.accept)
 		}
 	}
-	if any, err := chat.Messages.Exists(t.Context(), sqlite.Wrap(db)); err != nil || any {
+	if any, err := chat.Messages.Exists(t.Context(), records); err != nil || any {
 		t.Fatal(any, err)
 	}
 }
@@ -809,7 +828,7 @@ func TestMissingComposerRoom(t *testing.T) {
 // A user ID in an old payload cannot establish identity in this database.
 func TestUnverifiedMentions(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +851,7 @@ func TestUnverifiedMentions(t *testing.T) {
 
 func TestMessageEditFrame(t *testing.T) {
 	db, token, readerToken := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -940,7 +959,8 @@ func checkAttachmentEditor(t *testing.T, body string, frame bool) {
 
 func TestUnreadableMessage(t *testing.T) {
 	db, token, other := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -968,7 +988,7 @@ func TestUnreadableMessage(t *testing.T) {
 	if !strings.Contains(edit, "Replace") || !strings.Contains(edit, "Delete message") || strings.Contains(edit, "private caption") {
 		t.Fatal("missing repair controls or exposed source")
 	}
-	stored, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 2)
+	stored, err := chat.Messages.Find(t.Context(), records, 2)
 	if err != nil || stored.Body != bad {
 		t.Fatal("presentation changed the stored source", err)
 	}

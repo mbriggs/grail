@@ -13,14 +13,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 )
 
 // RestockMailer sends outside the database transaction. The example
-// defaults to DeliverRestock's local capture until a transport is wired.
+// defaults to local capture until a transport is wired.
 type RestockMailer struct {
 	Send         func(context.Context, []byte) error
 	Origin, From string
@@ -117,17 +116,17 @@ func (m RestockMailer) Sample(files fs.FS) (mailer.Message, error) {
 	return m.render(views, e, origin)
 }
 
-// DeliverOne rechecks the subscription on every attempt. A cancellation
-// after resolve cannot recall a message already handed to the transport.
-func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, error) {
+// RestockHandler captures mail locally unless a transport is configured.
+// A cancellation after resolve cannot recall mail handed to the transport.
+func (m RestockMailer) RestockHandler(db record.DB) job.Handler {
 	if m.Send == nil {
-		return false, errors.New("missing mail transport")
+		return captureRestock()
 	}
 	runner := job.Runner[restock]{Queue: restocks, Rules: []job.Rule[restock]{
 		{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
 		{Name: "provider", Report: true, Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, ErrMailUnavailable) }},
 	}}
-	poll, pollErr := runner.Handle(func(ctx context.Context, _ int64, event restock) error {
+	return runner.Handle(func(ctx context.Context, _ int64, event restock) error {
 		if err := event.resolve(ctx, db); err != nil {
 			return err
 		}
@@ -140,11 +139,7 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 			return err
 		}
 		return m.deliver(ctx, wire)
-	}).Poll(db)
-	if pollErr != nil {
-		return false, pollErr
-	}
-	return poll(ctx)
+	})
 }
 
 // Providers may echo the complete MIME message in a diagnostic. Only

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -67,12 +65,12 @@ func TestSelectedClaims(t *testing.T) {
 	}))
 	var got []any
 	handlers := []Handler{
-		Runner[int]{Queue: a}.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error { got = append(got, v); return nil }),
+		Runner[int]{Queue: a}.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error { got = append(got, v); return nil }),
 		Runner[string]{Queue: b}.Handle(func(ctx context.Context, id int64, v string) error { got = append(got, v); return pool.Ping(ctx) }),
 	}
-	all, err := Select(pool, nil, handlers...)
+	all, err := Select(pg.Wrap(pool), nil, handlers...)
 	check(t, err)
-	ordered, err := Select(pool, []string{"b*", "a"}, handlers...)
+	ordered, err := Select(pg.Wrap(pool), []string{"b*", "a"}, handlers...)
 	check(t, err)
 	run := func(p Poll, want any) {
 		t.Helper()
@@ -84,12 +82,12 @@ func TestSelectedClaims(t *testing.T) {
 	}
 	run(all, "urgent")
 	run(all, 1)
-	check(t, b.Pause(ctx, db))
+	check(t, b.Pause(ctx, pg.Wrap(db)))
 	run(all, 2)
 	if worked, orderedErr := ordered(ctx); worked || orderedErr != nil {
 		t.Fatal("ordered poll ignored pause", worked, orderedErr)
 	}
-	check(t, b.Resume(ctx, db))
+	check(t, b.Resume(ctx, pg.Wrap(db)))
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		return a.EnqueueWith(ctx, pg.WrapTx(tx), 3, Options{Priority: -50})
 	}))
@@ -118,7 +116,7 @@ func TestSelectedSkipLockedAndRollback(t *testing.T) {
 	}))
 	var poll Poll
 	var visited []int
-	handle := func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+	handle := func(ctx context.Context, tx record.Tx, id int64, v int) error {
 		visited = append(visited, v)
 		if v == 2 {
 			return nil
@@ -137,7 +135,7 @@ func TestSelectedSkipLockedAndRollback(t *testing.T) {
 	}
 	discard := Rule[int]{Discard: true, Match: func(err error) bool { return errors.Is(err, pgx.ErrNoRows) }}
 	var err error
-	poll, err = Select(db, []string{"*"}, Runner[int]{Queue: a, Rules: []Rule[int]{discard}}.HandleTx(handle), Runner[int]{Queue: b}.HandleTx(handle))
+	poll, err = Select(pg.Wrap(db), []string{"*"}, Runner[int]{Queue: a, Rules: []Rule[int]{discard}}.HandleTx(handle), Runner[int]{Queue: b}.HandleTx(handle))
 	check(t, err)
 	check(t, Worker{Queues: []Poll{poll}}.Drain(ctx))
 	if !slices.Equal(visited, []int{1, 2}) {
@@ -169,7 +167,7 @@ func TestSelectedDispatchProgress(t *testing.T) {
 		check(t, err)
 		var got int
 		handle := func(ctx context.Context, id int64, v int) error { got = v; return nil }
-		poll, err := Select(db, patterns, Runner[int]{Queue: q, DispatchBatchSize: 1}.Handle(handle), Runner[int]{Queue: "second"}.Handle(handle))
+		poll, err := Select(pg.Wrap(db), patterns, Runner[int]{Queue: q, DispatchBatchSize: 1}.Handle(handle), Runner[int]{Queue: "second"}.Handle(handle))
 		check(t, err)
 		worked, err := poll(ctx)
 		check(t, err)
@@ -184,12 +182,12 @@ func TestHandlerCommitBoundary(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "post_commit"
-	check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
+	check(t, pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
 	failure := errors.New("handler failed")
 	var events []string
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(err error) bool { return errors.Is(err, failure) }}},
-		OnStop: func(ctx context.Context, tx pgx.Tx, stop Stop) error {
-			return pg.AfterCommit(tx, func() {
+		OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error {
+			return record.AfterCommit(tx, func() {
 				stats, err := q.Stats(ctx, pg.Wrap(db))
 				check(t, err)
 				if stats.Failed != 1 {
@@ -198,9 +196,9 @@ func TestHandlerCommitBoundary(t *testing.T) {
 				events = append(events, "parked")
 			})
 		}}
-	poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
-		check(t, pg.AfterRollback(tx, func() { events = append(events, "undone") }))
-		check(t, pg.AfterCommit(tx, func() {
+	poll, err := Select(pg.Wrap(db), nil, r.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
+		check(t, record.AfterRollback(tx, func() { events = append(events, "undone") }))
+		check(t, record.AfterCommit(tx, func() {
 			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Ready != 1 || stats.Claimed != 0 {
@@ -234,21 +232,21 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			reg := &registration{id: 42}
 			ctx := context.WithValue(observed, registrationKey{}, reg)
 			q := Queue[int](mode)
-			check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
+			check(t, pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error { return q.Enqueue(ctx, tx, 1) }))
 			fail := errors.New("failed")
 			hook := func() { panic("callback") }
-			handler := func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+			handler := func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 				if mode == "rollback" {
-					check(t, pg.AfterRollback(tx, hook))
+					check(t, record.AfterRollback(tx, hook))
 					return fail
 				}
-				return pg.AfterCommit(tx, hook)
+				return record.AfterCommit(tx, hook)
 			}
 			poll := func(ctx context.Context) (bool, error) { return pollOne(ctx, db, q.HandleTx(handler)) }
 			want := Completed
 			if mode == "selected" {
 				var err error
-				poll, err = Select(db, nil, Runner[int]{Queue: q}.HandleTx(handler))
+				poll, err = Select(pg.Wrap(db), nil, Runner[int]{Queue: q}.HandleTx(handler))
 				check(t, err)
 			}
 			if mode == "rollback" {
@@ -257,7 +255,7 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			if mode == "external_stop" {
 				want = Failed
 				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}},
-					OnStop: func(ctx context.Context, tx pgx.Tx, stop Stop) error { return pg.AfterCommit(tx, hook) }}
+					OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error { return record.AfterCommit(tx, hook) }}
 				poll = func(ctx context.Context) (bool, error) {
 					return pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { return fail }))
 				}
@@ -290,11 +288,11 @@ func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
 	ctx, cancel := context.WithTimeout(observed, 5*time.Second)
 	defer cancel()
 	q := Queue[int]("display")
-	check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
-	h := Runner[int]{Queue: q}.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
-		return pg.AfterCommit(tx, func() { panic("display offline") })
+	check(t, pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	h := Runner[int]{Queue: q}.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
+		return record.AfterCommit(tx, func() { panic("display offline") })
 	})
-	poll, err := Select(db, nil, h)
+	poll, err := Select(pg.Wrap(db), nil, h)
 	check(t, err)
 	worker := Worker{Queues: []Poll{poll}}
 	if runErr := worker.Run(ctx); runErr == nil || !strings.Contains(runErr.Error(), "display offline") {
@@ -309,7 +307,7 @@ func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
 	if stats.Ready != 1 || stats.Claimed != 0 || stats.Failed != 0 {
 		t.Fatal(stats)
 	}
-	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
 		if v != 2 {
 			t.Fatal("replayed acknowledged work", v)
 		}
@@ -334,7 +332,7 @@ func TestQueueRegistration(t *testing.T) {
 		if scheduleErr := (Scheduler{Producers: []ScheduledProducer{missing.Scheduled()}}).Check(); scheduleErr == nil {
 			t.Fatal("explicit nil hook accepted for a recurring job")
 		}
-		if poll, pollErr := BatchCallbacks(db, ForCallbacks(missing)); poll != nil || pollErr == nil {
+		if poll, pollErr := BatchCallbacks(pg.Wrap(db), ForCallbacks(missing)); poll != nil || pollErr == nil {
 			t.Fatal("explicit nil hook accepted for a batch callback", pollErr)
 		}
 
@@ -347,10 +345,10 @@ func TestQueueRegistration(t *testing.T) {
 			t.Fatal("missing database", dbErr)
 		}
 		var emptyPool *pgxpool.Pool
-		if poll, dbErr := BatchCallbacks(emptyPool, ForCallbacks(producer)); poll != nil || dbErr == nil {
+		if poll, dbErr := BatchCallbacks(pg.Wrap(emptyPool), ForCallbacks(producer)); poll != nil || dbErr == nil {
 			t.Fatal("typed nil pool", dbErr)
 		}
-		callbacks, callbackErr := BatchCallbacks(db, ForCallbacks(producer))
+		callbacks, callbackErr := BatchCallbacks(pg.Wrap(db), ForCallbacks(producer))
 		check(t, callbackErr)
 		if worked, pollErr := callbacks(ctx); !worked || pollErr != nil {
 			t.Fatal("callback missing", worked, pollErr)
@@ -359,7 +357,7 @@ func TestQueueRegistration(t *testing.T) {
 		deliver, registrationErr := notices.Handle(func(_ context.Context, _ int64, value BatchResult) error {
 			result = value
 			return nil
-		}).Poll(db)
+		}).Poll(pg.Wrap(db))
 		check(t, registrationErr)
 		if worked, pollErr := deliver(ctx); !worked || pollErr != nil || result.ID != id {
 			t.Fatal("callback lost its original batch", worked, pollErr, result)
@@ -377,21 +375,21 @@ func TestQueueRegistration(t *testing.T) {
 		Runner[string]{Queue: notify, Resume: &ResumePolicy[string]{MaxResumptions: -1}}.Handle(send),
 		Runner[string]{Queue: notify, DispatchBatchSize: -1}.Handle(send),
 	} {
-		if poll, err := h.Poll(db); err == nil || poll != nil {
+		if poll, err := h.Poll(pg.Wrap(db)); err == nil || poll != nil {
 			t.Fatal("invalid registration", err)
 		}
 	}
 	if poll, err := notify.Handle(send).Poll(nil); err == nil || poll != nil {
 		t.Fatal("missing database", err)
 	}
-	notifyPoll, err := notify.Handle(send).Poll(db)
+	notifyPoll, err := notify.Handle(send).Poll(pg.Wrap(db))
 	check(t, err)
-	reserve, err := inventory.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, n int) error {
+	reserve, err := inventory.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, n int) error {
 		if n != 5 {
 			return errors.New("unexpected amount")
 		}
-		return notify.Enqueue(ctx, pg.WrapTx(tx), "reserved")
-	}).Poll(db)
+		return notify.Enqueue(ctx, tx, "reserved")
+	}).Poll(pg.Wrap(db))
 	check(t, err)
 	abort := errors.New("cancel")
 	err = pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
@@ -428,6 +426,9 @@ func TestQueueRegistration(t *testing.T) {
 }
 
 func pollOne(ctx context.Context, db pg.DB, h Handler) (bool, error) {
+	return pollRecord(ctx, pg.Wrap(db), h)
+}
+func pollRecord(ctx context.Context, db record.DB, h Handler) (bool, error) {
 	poll, err := h.Poll(db)
 	if err != nil {
 		return false, err
@@ -438,19 +439,19 @@ func pollOne(ctx context.Context, db pg.DB, h Handler) (bool, error) {
 func TestSingleHandlerRegistration(t *testing.T) {
 	const q Queue[int] = "reports"
 	send := q.Handle(func(context.Context, int64, int) error { return nil })
-	write := q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil })
+	write := q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil })
 	var conn *pgx.Conn
 	var pool *pgxpool.Pool
 	for _, db := range []pg.DB{nil, conn, pool} {
-		if poll, err := write.Poll(db); poll != nil || err == nil {
+		if poll, err := write.Poll(pg.Wrap(db)); poll != nil || err == nil {
 			t.Fatalf("accepted nil %T", db)
 		}
 	}
 	var live pgx.Conn
-	if poll, err := send.Poll(&live); poll != nil || err == nil {
+	if poll, err := send.Poll(pg.Wrap(&live)); poll != nil || err == nil {
 		t.Fatal("external handler accepted a connection")
 	}
-	if poll, err := write.Poll(&live); poll == nil || err != nil {
+	if poll, err := write.Poll(pg.Wrap(&live)); poll == nil || err != nil {
 		t.Fatal("transactional handler rejected a connection", err)
 	}
 }

@@ -20,7 +20,7 @@ type errorPagesKey struct{}
 // handlers, including validation failures, pass through unchanged.
 func (p errorPages) handler(next http.Handler) http.Handler {
 	if mux, ok := next.(*http.ServeMux); ok {
-		next = orderedRoutes([]RouteGroup{NewRoutes(mux)}, nil)
+		next = NewRoutes(mux).Handler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), errorPagesKey{}, &p)))

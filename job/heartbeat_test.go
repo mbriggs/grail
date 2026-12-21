@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -12,17 +11,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
-type renewFunc func(context.Context) (pgconn.CommandTag, error)
+type renewFunc func(context.Context) (int64, error)
 
-func (f renewFunc) Exec(ctx context.Context, _ string, _ ...any) (pgconn.CommandTag, error) {
+func (f renewFunc) Exec(ctx context.Context, _ string, _ ...any) (int64, error) {
 	return f(ctx)
 }
 
@@ -38,19 +37,19 @@ func TestHeartbeatHistories(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				deadline := time.Now().Add(lease)
 				n := 0
-				db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
+				db := renewFunc(func(ctx context.Context) (int64, error) {
 					if d, ok := ctx.Deadline(); !ok || d.After(deadline) || !time.Now().Before(deadline) {
 						t.Fatal("attempt outside lease", d, deadline)
 					}
 					n++
 					if n == 5 {
-						return pgconn.NewCommandTag("UPDATE 0"), nil
+						return 0, nil
 					}
 					if mask&(1<<(n-1)) != 0 {
-						return pgconn.CommandTag{}, errOutage
+						return 0, errOutage
 					}
 					deadline = time.Now().Add(lease)
-					return pgconn.NewCommandTag("UPDATE 1"), nil
+					return 1, nil
 				})
 				err := jobrun.Heartbeat(t.Context(), time.Now(), func() {}, func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
 				if n != 5 || !errors.Is(err, ErrClaimLost) {
@@ -66,7 +65,7 @@ func TestHeartbeatOutage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		calls := 0
-		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
+		db := renewFunc(func(ctx context.Context) (int64, error) {
 			calls++
 			if calls > 60 {
 				t.Fatal("unbounded retries")
@@ -74,7 +73,7 @@ func TestHeartbeatOutage(t *testing.T) {
 			if calls > 1 {
 				<-ctx.Done()
 			}
-			return pgconn.CommandTag{}, errOutage
+			return 0, errOutage
 		})
 		err := jobrun.Heartbeat(t.Context(), time.Now(), func() {}, func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
 		if time.Since(start) != lease || !errors.Is(err, ErrClaimLost) || !errors.Is(err, errOutage) {
@@ -100,7 +99,7 @@ func TestGraceReleasesClaim(t *testing.T) {
 		}))
 	}}}
 	check(t, w.Run(run))
-	next, err := take(ctx, db, string(q), 0)
+	next, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	if next.attempt != 1 {
 		t.Fatalf("interruption cost an attempt: %d", next.attempt)
@@ -113,12 +112,12 @@ func TestHeartbeatDuringUnwind(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		beats := 0
-		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
+		db := renewFunc(func(ctx context.Context) (int64, error) {
 			if ctx.Err() != nil {
 				t.Error("renewal inherited cancellation")
 			}
 			beats++
-			return pgconn.NewCommandTag("UPDATE 1"), nil
+			return 1, nil
 		})
 		err := (claim{polled: time.Now()}).guard(ctx, db, func(work context.Context) {
 			cancel()
@@ -137,7 +136,7 @@ func TestHeartbeatDelayedStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := claim{polled: time.Now()}
 		time.Sleep(lease)
-		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) { return pgconn.NewCommandTag("UPDATE 0"), nil })
+		db := renewFunc(func(ctx context.Context) (int64, error) { return 0, nil })
 		err := c.guard(t.Context(), db, func(context.Context) { t.Error("started after lease expiry") })
 		if !errors.Is(err, ErrClaimLost) {
 			t.Fatal(err)
@@ -192,7 +191,7 @@ func TestLeaseHandoff(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	check(t, db.QueryRow(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp() WHERE id=$1 RETURNING claim_token", old.id).Scan(&old.token))
-	if err := old.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
+	if err := old.renew(ctx, pg.Wrap(db)); !errors.Is(err, ErrClaimLost) {
 		t.Errorf("expired grant renewed: %v", err)
 		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, err)
@@ -205,7 +204,7 @@ func TestLeaseHandoff(t *testing.T) {
 		if err := <-done; !errors.Is(err, ErrClaimLost) {
 			return errors.Join(errors.New("stale completion did not report a lost claim"), err)
 		}
-		if err := old.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
+		if err := old.renew(ctx, pg.Wrap(db)); !errors.Is(err, ErrClaimLost) {
 			return errors.Join(errors.New("stale renewal did not report a lost claim"), err)
 		}
 		return nil
@@ -219,10 +218,10 @@ func TestHeartbeatLossDuringStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan struct{})
-		db := renewFunc(func(ctx context.Context) (pgconn.CommandTag, error) {
+		db := renewFunc(func(ctx context.Context) (int64, error) {
 			close(started)
 			<-ctx.Done()
-			return pgconn.NewCommandTag("UPDATE 0"), nil
+			return 0, nil
 		})
 		err := (claim{polled: time.Now()}).guard(t.Context(), db, func(context.Context) { <-started })
 		if !errors.Is(err, ErrClaimLost) {
@@ -240,8 +239,8 @@ func TestGraceTransactionalRollback(t *testing.T) {
 	run, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
-		return pollOne(work, db, q.HandleTx(func(inner context.Context, tx pgx.Tx, _ int64, _ int) error {
-			if err := q.Enqueue(inner, pg.WrapTx(tx), 2); err != nil {
+		return pollOne(work, db, q.HandleTx(func(inner context.Context, tx record.Tx, _ int64, _ int) error {
+			if err := q.Enqueue(inner, tx, 2); err != nil {
 				return err
 			}
 			cancel()
@@ -353,10 +352,10 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "locked"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
-	job, err := take(ctx, db, string(q), 1)
+	job, err := take(ctx, pg.Wrap(db), string(q), 1)
 	check(t, err)
 	s := Supervisor{Timeout: time.Minute}
-	r, err := s.register(ctx, db, Scheduler{}.Process("scheduler"), "test", "local")
+	r, err := s.register(ctx, pg.Wrap(db), Scheduler{}.Process("scheduler"), "test", "local")
 	check(t, err)
 	worker, err := db.Acquire(ctx)
 	check(t, err)
@@ -379,8 +378,8 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	workerPID, processPID := worker.Conn().PgConn().PID(), process.Conn().PgConn().PID()
 	var claimed, registered error
 	var wg sync.WaitGroup
-	wg.Go(func() { claimed = job.renew(ctx, worker) })
-	wg.Go(func() { registered = r.renew(ctx, process, s.Timeout) })
+	wg.Go(func() { claimed = job.renew(ctx, pg.Wrap(worker)) })
+	wg.Go(func() { registered = r.renew(ctx, pg.Wrap(process), s.Timeout) })
 	defer func() { cancel(); wg.Wait() }()
 	for {
 		var waiting, live bool
@@ -397,10 +396,10 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	_, err = lock.Exec(ctx, "SELECT pg_sleep_until($1)", deadline)
 	check(t, err)
 	// During the wait neither recovery path should block or take the row.
-	if n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, db, 1); pruneProcessesErr != nil || n != 0 {
+	if n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, pg.Wrap(db), 1); pruneProcessesErr != nil || n != 0 {
 		t.Fatalf("pruned a locked process: %d, %v", n, pruneProcessesErr)
 	}
-	if _, takeErr := take(ctx, db, string(q), 1); !errors.Is(takeErr, pgx.ErrNoRows) {
+	if _, takeErr := take(ctx, pg.Wrap(db), string(q), 1); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatalf("locked job poll returned %v", takeErr)
 	}
 	check(t, lock.Commit(ctx))
@@ -411,12 +410,12 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	if !errors.Is(registered, ErrRegistrationLost) {
 		t.Errorf("late registration renewal returned %v", registered)
 	}
-	n, err := jobadmin.PruneProcesses(ctx, db, 1)
+	n, err := jobadmin.PruneProcesses(ctx, pg.Wrap(db), 1)
 	check(t, err)
 	if n != 1 {
 		t.Errorf("expired registration not pruned")
 	}
-	next, err := take(ctx, db, string(q), 1)
+	next, err := take(ctx, pg.Wrap(db), string(q), 1)
 	check(t, err)
 	if next.id != job.id || next.token == job.token {
 		t.Fatal("expected a fresh token on the expired job")

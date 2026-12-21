@@ -1,18 +1,17 @@
 package sqlcore
 
 import (
-	"errors"
-	"math"
-	"slices"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore/ast"
 )
 
 // HasOrder reports whether this select has an explicit result order.
-func HasOrder[T any](q Select[T]) bool { return len(q.core.order) > 0 }
+func HasOrder[T any](q arel.Select[T]) bool { return len(ast.Read(q).Order) > 0 }
 
 // DefaultOrder leaves DISTINCT ON alone. An inferred column can conflict
 // with PostgreSQL's required ORDER BY prefix.
-func DefaultOrder[T any](q Select[T], order ...Order[T]) Select[T] {
-	if len(q.core.order) > 0 || len(q.core.distinctOn) > 0 {
+func DefaultOrder[T any](q arel.Select[T], order ...arel.Order[T]) arel.Select[T] {
+	if len(ast.Read(q).Order) > 0 || len(ast.Read(q).DistinctOn) > 0 {
 		return q
 	}
 	return q.Order(order...)
@@ -22,116 +21,40 @@ func DefaultOrder[T any](q Select[T], order ...Order[T]) Select[T] {
 // Keep pagination and DISTINCT ON inside the original page. Its outer order
 // can then be reversed without changing which rows belong to that page.
 // Supply the generated primary key order, including any index collations.
-func TailSource[T any](q Select[T], primary ...Order[T]) Select[T] {
+func TailSource[T any](q arel.Select[T], primary ...arel.Order[T]) arel.Select[T] {
 	explicit := HasOrder(q)
 	q = DefaultOrder(q, primary...)
-	c := q.core
-	if c.limit == nil && c.offset == nil && len(c.distinctOn) == 0 {
+	c := ast.Read(q)
+	if c.Limit == nil && c.Offset == nil && len(c.DistinctOn) == 0 {
 		return q
 	}
-	if len(primary) == 0 || !HasOrder(q) || c.emptyPage() || !c.validBounds() || c.lock != "" || c.from.function {
+	if len(primary) == 0 || !HasOrder(q) || c.EmptyPage() || !c.ValidBounds() || c.Lock != "" || c.From.Function {
 		return q
 	}
-	if explicit && !c.ordersByKey(unwrapOrders(primary)) {
+	if explicit && !c.OrdersByKey(ast.ReadAll(primary)) {
 		return q
 	}
-	page := Derived(q, "page")
-	page.core.order = c.order
-	return page
-}
-
-// Expressions can depend on joins, group state or volatile functions.
-// Sorting a page again can also reshuffle ties without a complete key.
-func (q selectCore) ordersByKey(key []orderCore) bool {
-	for _, o := range q.order {
-		if o.column == "" {
-			return false
-		}
-	}
-	for _, k := range key {
-		if !slices.ContainsFunc(q.order, func(o orderCore) bool { return o.column == k.column }) {
-			return false
-		}
-	}
-	return true
-}
-
-//go:noinline
-func (q selectCore) validBounds() bool {
-	return (q.limit == nil || *q.limit >= 0) && (q.offset == nil || *q.offset >= 0)
-}
-
-func (q selectCore) slice(index, count int) (selectCore, error) {
-	if index < 0 || count < 0 || !q.validBounds() {
-		return selectCore{}, errors.New("arel: negative slice bound")
-	}
-	if q.limit != nil {
-		count = min(count, max(0, *q.limit-index))
-	}
-	if index > 0 && count > 0 {
-		offset := 0
-		if q.offset != nil {
-			offset = *q.offset
-		}
-		if index > math.MaxInt-offset {
-			return selectCore{}, errors.New("arel: slice offset overflow")
-		}
-		off := index + offset
-		q.offset = &off
-	}
-	q.limit = &count
-	return q, nil
+	page := ast.Read(arel.Derived(q, "page"))
+	page.Order = c.Order
+	return ast.Wrap[arel.Select[T]](page)
 }
 
 // Slice selects up to count records within the current page at a zero-based
 // index. Offset and limit on the source still bound the result.
-func Slice[T any](q Select[T], index, count int) (Select[T], error) {
-	core, err := q.core.slice(index, count)
-	return Select[T]{core: core}, err
-}
-
-func (q selectCore) reverseOrder() (selectCore, error) {
-	if len(q.order) == 0 {
-		return selectCore{}, errors.New("arel: cannot reverse an unordered select")
-	}
-	q.order = slices.Clone(q.order)
-	for i := range q.order {
-		o := &q.order[i]
-		switch o.dir {
-		case " ASC":
-			o.dir = " DESC"
-		case " DESC":
-			o.dir = " ASC"
-		default:
-			return selectCore{}, errors.New("arel: invalid order")
-		}
-		switch o.nulls {
-		case " NULLS FIRST":
-			o.nulls = " NULLS LAST"
-		case " NULLS LAST":
-			o.nulls = " NULLS FIRST"
-		}
-	}
-	return q, nil
+func Slice[T any](q arel.Select[T], index, count int) (arel.Select[T], error) {
+	core, err := ast.Read(q).Slice(index, count)
+	return ast.Wrap[arel.Select[T]](core), err
 }
 
 // ReverseOrder flips each direction and its explicit NULL placement.
-func ReverseOrder[T any](q Select[T]) (Select[T], error) {
-	core, err := q.core.reverseOrder()
-	return Select[T]{core: core}, err
-}
-
-//go:noinline
-func (q selectCore) reversiblePage() (bool, error) {
-	if !q.validBounds() {
-		return false, errors.New("arel: negative page bound")
-	}
-	return q.limit == nil && q.offset == nil && len(q.distinctOn) == 0, nil
+func ReverseOrder[T any](q arel.Select[T]) (arel.Select[T], error) {
+	core, err := ast.Read(q).ReverseOrder()
+	return ast.Wrap[arel.Select[T]](core), err
 }
 
 // ReversiblePage indicates whether reversing ORDER BY preserves membership.
 // DISTINCT ON chooses a representative according to the original order.
-func ReversiblePage[T any](q Select[T]) (bool, error) { return q.core.reversiblePage() }
+func ReversiblePage[T any](q arel.Select[T]) (bool, error) { return ast.Read(q).ReversiblePage() }
 
 // Grouped reports whether grouping or HAVING can combine or reject rows.
-func Grouped[T any](q Select[T]) bool { return q.core.grouped() }
+func Grouped[T any](q arel.Select[T]) bool { return ast.Read(q).Grouped() }

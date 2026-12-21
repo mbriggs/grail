@@ -8,15 +8,18 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestSessionTransfer(t *testing.T) {
 	db, admin, member := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +35,7 @@ func TestSessionTransfer(t *testing.T) {
 	if !strings.Contains(page.Body.String(), origin+"/session/transfers/") || page.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing protected administrator recovery link")
 	}
-	token, err := accounts.TransferToken(t.Context(), db, 1, 2)
+	token, err := accounts.TransferToken(t.Context(), records, 1, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +94,7 @@ func TestSessionTransfer(t *testing.T) {
 		guest.Get(path, 302)
 		expectHome(guest)
 	}
-	if err := accounts.SetBan(t.Context(), db, 1, 2, true); err != nil {
+	if err := accounts.SetBan(t.Context(), events.Store{DB: records}, 1, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(client.Get("/users/2", 200).Body.String(), prefix) {
@@ -101,7 +104,7 @@ func TestSessionTransfer(t *testing.T) {
 
 func TestQRCode(t *testing.T) {
 	db, _, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,11 +133,12 @@ func TestBrowserTransfers(t *testing.T) {
 
 func TestTransferReports(t *testing.T) {
 	db, _, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.TransferToken(t.Context(), db, 1, 2)
+	token, err := accounts.TransferToken(t.Context(), records, 1, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

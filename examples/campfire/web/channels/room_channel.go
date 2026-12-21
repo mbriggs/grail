@@ -8,7 +8,6 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -35,9 +34,9 @@ func roomError(err error) error {
 	return err
 }
 
-func (c connection) action(run func(context.Context, *sql.DB) error) actioncable.Action {
+func (c connection) action(run func(context.Context) error) actioncable.Action {
 	return func(ctx context.Context, _ jsontext.Value) (any, error) {
-		return nil, roomError(run(ctx, c.db))
+		return nil, roomError(run(ctx))
 	}
 }
 
@@ -47,7 +46,7 @@ func (c connection) roomSession(room int64) *accounts.RoomSession {
 
 func (c connection) roomAccess(session *accounts.RoomSession) func(context.Context) error {
 	return func(ctx context.Context) error {
-		_, err := session.Member(ctx, sqlite.Wrap(c.db))
+		_, err := session.Member(ctx, c.DB)
 		return roomError(err)
 	}
 }

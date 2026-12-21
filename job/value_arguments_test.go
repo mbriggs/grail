@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -16,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -113,7 +112,7 @@ func TestStoredValueArguments(t *testing.T) {
 	}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), values) }))
 	for _, want := range cases {
-		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, r report) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, r report) error {
 			raw, err := r.Price.MarshalJSON()
 			check(t, err)
 			if string(raw) != want.Price || !reflect.DeepEqual(r.Days, want.Days) {
@@ -138,7 +137,7 @@ func TestInvalidStoredRangeParks(t *testing.T) {
  ('reports','{"begin":{"value":"2025-01-01T00:00:00Z","time_zone":"Local"},"end":null,"exclude_end":true}')`)
 	check(t, err)
 	for range 2 {
-		worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, testcases.Range[calendar.ZonedTime]) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, testcases.Range[calendar.ZonedTime]) error {
 			t.Error("invalid bounds reached the handler")
 			return nil
 		}))

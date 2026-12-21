@@ -24,25 +24,25 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(pgdb.AfterCommit(db, add("immediate")))
-	must(pgdb.AfterRollback(db, add("never")))
+	must(record.AfterCommit(pgdb.Wrap(db), add("immediate")))
+	must(record.AfterRollback(pgdb.Wrap(db), add("never")))
 	abort := errors.New("abort")
 	var closed pgx.Tx
-	result, err := pgdb.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
+	result, err := pgdb.Transaction(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
 		closed = tx
-		must(pgdb.Callbacks(tx).AfterCommit(add("outer")))
-		must(pgdb.AfterRollback(tx, add("never")))
-		_, err := pgdb.Transaction(ctx, tx, func(sp pgx.Tx) (int, error) {
-			must(pgdb.AfterCommit(sp, add("never")))
-			must(pgdb.AfterRollback(sp, add("undo")))
+		must(pgdb.Wrap(tx).Callbacks().AfterCommit(add("outer")))
+		must(record.AfterRollback(pgdb.Wrap(tx), add("never")))
+		_, err := nativeTransaction(ctx, tx, func(sp pgx.Tx) (int, error) {
+			must(record.AfterCommit(pgdb.Wrap(sp), add("never")))
+			must(record.AfterRollback(pgdb.Wrap(sp), add("undo")))
 			return 1, abort
 		})
 		if !errors.Is(err, abort) {
 			t.Fatal(err)
 		}
 		must(pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			must(pgdb.AfterRollback(sp, add("never")))
-			return pgdb.AfterCommit(sp, add("inner"))
+			must(record.AfterRollback(pgdb.Wrap(sp), add("never")))
+			return record.AfterCommit(pgdb.Wrap(sp), add("inner"))
 		}))
 		if !slices.Equal(calls, []string{"immediate", "undo"}) {
 			t.Fatal(calls)
@@ -54,17 +54,17 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	if result != 42 || !slices.Equal(calls, []string{"immediate", "undo", "outer", "inner", "last"}) {
 		t.Fatal(result, calls)
 	}
-	for _, register := range []func(pgdb.DB, func()) error{pgdb.AfterCommit, pgdb.AfterRollback} {
-		if !errors.Is(register(closed, add("never")), pgx.ErrTxClosed) {
+	for _, register := range []func(record.DB, func()) error{record.AfterCommit, record.AfterRollback} {
+		if !errors.Is(register(pgdb.Wrap(closed), add("never")), pgx.ErrTxClosed) {
 			t.Fatal("registered on closed handle")
 		}
 	}
 	calls = nil
-	result, err = pgdb.Transaction(ctx, db, func(tx pgx.Tx) (int, error) {
-		must(pgdb.AfterRollback(tx, add("outer")))
-		_, transactionErr := pgdb.Transaction(ctx, tx, func(sp pgx.Tx) (int, error) {
-			must(pgdb.AfterCommit(sp, add("never")))
-			return 1, pgdb.AfterRollback(sp, add("inner"))
+	result, err = nativeTransaction(ctx, db, func(tx pgx.Tx) (int, error) {
+		must(record.AfterRollback(pgdb.Wrap(tx), add("outer")))
+		_, transactionErr := nativeTransaction(ctx, tx, func(sp pgx.Tx) (int, error) {
+			must(record.AfterCommit(pgdb.Wrap(sp), add("never")))
+			return 1, record.AfterRollback(pgdb.Wrap(sp), add("inner"))
 		})
 		must(transactionErr)
 		return 2, abort
@@ -76,15 +76,15 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	must(err)
 	defer testdb.Rollback(t, native)
 	opaque := struct{ pgdb.DB }{native}
-	_, err = pgdb.Transaction(ctx, opaque, func(sp pgx.Tx) (int, error) { return 1, pgdb.AfterCommit(sp, add("never")) })
+	_, err = nativeTransaction(ctx, opaque, func(sp pgx.Tx) (int, error) { return 1, record.AfterCommit(pgdb.Wrap(sp), add("never")) })
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 2 {
 		t.Fatal(err, calls)
 	}
-	_, err = pgdb.Transaction(ctx, native.Conn(), func(tx pgx.Tx) (int, error) { t.Fatal("began inside unmanaged transaction"); return 0, nil })
+	_, err = nativeTransaction(ctx, native.Conn(), func(tx pgx.Tx) (int, error) { t.Fatal("began inside unmanaged transaction"); return 0, nil })
 	if !errors.Is(err, record.ErrUnmanagedTransaction) {
 		t.Fatal(err)
 	}
-	_, err = pgdb.Transaction(ctx, native, func(sp pgx.Tx) (int, error) { return 0, pgdb.AfterCommit(sp, add("never")) })
+	_, err = nativeTransaction(ctx, native, func(sp pgx.Tx) (int, error) { return 0, record.AfterCommit(pgdb.Wrap(sp), add("never")) })
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 2 {
 		t.Fatal(err, calls)
 	}
@@ -108,11 +108,11 @@ func TestPostgresTransactionFailure(t *testing.T) {
 					t.Fatal(p, rolled)
 				}
 			}()
-			result, err := pgdb.Transaction(ctx, db, func(tx pgx.Tx) (int, error) {
-				if err := pgdb.AfterCommit(tx, func() { t.Error("false commit") }); err != nil {
+			result, err := nativeTransaction(ctx, db, func(tx pgx.Tx) (int, error) {
+				if err := record.AfterCommit(pgdb.Wrap(tx), func() { t.Error("false commit") }); err != nil {
 					t.Fatal(err)
 				}
-				if err := pgdb.AfterRollback(tx, func() { rolled++ }); err != nil {
+				if err := record.AfterRollback(pgdb.Wrap(tx), func() { rolled++ }); err != nil {
 					t.Fatal(err)
 				}
 				switch mode {
@@ -149,12 +149,12 @@ func TestPostgresDBHandles(t *testing.T) {
 		t.Helper()
 		commits := 0
 		abort := errors.New("undo inner insert")
-		err := pgdb.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		err := nativeTransactionFunc(ctx, db, func(tx pgx.Tx) error {
 			var target pgdb.DB = tx
 			if _, err := target.Exec(ctx, "INSERT INTO items VALUES (1)"); err != nil {
 				return err
 			}
-			err := pgdb.TransactionFunc(ctx, target, func(inner pgx.Tx) error {
+			err := nativeTransactionFunc(ctx, target, func(inner pgx.Tx) error {
 				if _, err := inner.Exec(ctx, "INSERT INTO items VALUES (2)"); err != nil {
 					return err
 				}
@@ -163,7 +163,7 @@ func TestPostgresDBHandles(t *testing.T) {
 			if !errors.Is(err, abort) {
 				t.Fatalf("savepoint rollback: %v", err)
 			}
-			return pgdb.AfterCommit(target, func() { commits++ })
+			return record.AfterCommit(pgdb.Wrap(target), func() { commits++ })
 		})
 		if err != nil || commits != 1 {
 			t.Fatal(err, commits)
@@ -208,17 +208,17 @@ func TestCommitPanic(t *testing.T) {
 			t.Fatal(id, scanErr)
 		}
 	}()
-	err = pgdb.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+	err = nativeTransactionFunc(ctx, conn, func(tx pgx.Tx) error {
 		if _, execErr := tx.Exec(ctx, "CREATE TEMP TABLE committed AS SELECT 1 AS id"); execErr != nil {
 			return execErr
 		}
-		if afterRollbackErr := pgdb.AfterRollback(tx, func() { t.Error("rolled back after commit") }); afterRollbackErr != nil {
+		if afterRollbackErr := record.AfterRollback(pgdb.Wrap(tx), func() { t.Error("rolled back after commit") }); afterRollbackErr != nil {
 			return afterRollbackErr
 		}
-		if afterCommitErr := pgdb.AfterCommit(tx, func() { panic("committed") }); afterCommitErr != nil {
+		if afterCommitErr := record.AfterCommit(pgdb.Wrap(tx), func() { panic("committed") }); afterCommitErr != nil {
 			return afterCommitErr
 		}
-		return pgdb.AfterCommit(tx, func() { t.Error("ran past panic") })
+		return record.AfterCommit(pgdb.Wrap(tx), func() { t.Error("ran past panic") })
 	})
 	t.Errorf("commit returned %v", err)
 }
@@ -255,27 +255,27 @@ func TestTracedTransaction(t *testing.T) {
 	var calls []string
 	add := func(label string) func() { return func() { calls = append(calls, label) } }
 	// No Begin result yet. The same decorator could hide a transaction.
-	if err := pgdb.AfterCommit(db, add("early")); !errors.Is(err, record.ErrUnmanagedTransaction) {
+	if err := record.AfterCommit(pgdb.Wrap(db), add("early")); !errors.Is(err, record.ErrUnmanagedTransaction) {
 		t.Fatal(err)
 	}
 	for _, commit := range []bool{true, false} {
 		calls = nil
-		err := pgdb.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-			if err := pgdb.AfterRollback(tx, add("outer rollback")); err != nil {
+		err := nativeTransactionFunc(ctx, db, func(tx pgx.Tx) error {
+			if err := record.AfterRollback(pgdb.Wrap(tx), add("outer rollback")); err != nil {
 				return err
 			}
-			if err := pgdb.AfterCommit(tx, add("outer commit")); err != nil {
+			if err := record.AfterCommit(pgdb.Wrap(tx), add("outer commit")); err != nil {
 				return err
 			}
 			child := &tracedDB{DB: tx}
-			err := pgdb.TransactionFunc(ctx, child, func(sp pgx.Tx) error {
+			err := nativeTransactionFunc(ctx, child, func(sp pgx.Tx) error {
 				if _, err := sp.Exec(ctx, "INSERT INTO traced_writes VALUES ($1)", db.begins); err != nil {
 					return err
 				}
-				if err := pgdb.AfterRollback(sp, add("inner rollback")); err != nil {
+				if err := record.AfterRollback(pgdb.Wrap(sp), add("inner rollback")); err != nil {
 					return err
 				}
-				return pgdb.AfterCommit(sp, add("inner commit"))
+				return record.AfterCommit(pgdb.Wrap(sp), add("inner commit"))
 			})
 			if err != nil {
 				return err
@@ -310,13 +310,13 @@ func TestTracedTransaction(t *testing.T) {
 		if err := tx.QueryRow(ctx, "SHOW transaction_read_only").Scan(&mode); err != nil {
 			return "", err
 		}
-		return mode, pgdb.AfterCommit(tx, add("read"))
+		return mode, record.AfterCommit(pgdb.Wrap(tx), add("read"))
 	}
-	mode, err := pgdb.TransactionTx(ctx, struct{ pgdb.Beginner }{pool}, readOnly, register)
+	mode, err := pgdb.Transaction(ctx, struct{ pgdb.Beginner }{pool}, readOnly, register)
 	if err != nil || mode != "on" || !slices.Equal(calls, []string{"read"}) {
 		t.Fatal(mode, err, calls)
 	}
-	_, err = pgdb.TransactionTx(ctx, maskedBeginner{pool}, readOnly, register)
+	_, err = pgdb.Transaction(ctx, maskedBeginner{pool}, readOnly, register)
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 1 {
 		t.Fatal(err, calls)
 	}
@@ -329,10 +329,27 @@ func TestTracedTransaction(t *testing.T) {
 	}
 	defer testdb.Rollback(t, native)
 	calls = nil
-	err = pgdb.TransactionFunc(ctx, &tracedDB{DB: native}, func(sp pgx.Tx) error {
-		return pgdb.AfterCommit(sp, add("unmanaged"))
+	err = nativeTransactionFunc(ctx, &tracedDB{DB: native}, func(sp pgx.Tx) error {
+		return record.AfterCommit(pgdb.Wrap(sp), add("unmanaged"))
 	})
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 0 {
 		t.Fatal(err, calls)
 	}
+}
+
+// These tests exercise pgx savepoints and connection failures inside a managed scope.
+func nativeTransaction[T any](ctx context.Context, db pgdb.DB, run func(pgx.Tx) (T, error)) (T, error) {
+	return record.Transaction(ctx, pgdb.Wrap(db), func(tx record.Tx) (T, error) {
+		native, err := pgdb.Unwrap(tx)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return run(native)
+	})
+}
+
+func nativeTransactionFunc(ctx context.Context, db pgdb.DB, run func(pgx.Tx) error) error {
+	_, err := nativeTransaction(ctx, db, func(tx pgx.Tx) (struct{}, error) { return struct{}{}, run(tx) })
+	return err
 }

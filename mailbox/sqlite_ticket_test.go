@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
@@ -35,7 +36,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := []byte("Reply-To: stranger@example.org\r\nMessage-ID: <incoming@example.org>\r\nReferences: <ticket-99@example.org>\r\n\r\nPlease help")
-	if ok, err := mailbox.ReceiveSQLite(ctx, db, raw); !ok || err != nil {
+	if ok, err := mailbox.Receive(ctx, sqlite.Wrap(db), raw); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	type reply struct {
@@ -46,7 +47,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	const replies sqlitejob.Queue[reply] = "desk.reply"
 	interrupted := errors.New("interrupted")
 	fail := interrupted
-	handle := func(ctx context.Context, tx *sqlite.Tx, in *mail.Message) error {
+	handle := func(ctx context.Context, tx record.Tx, in *mail.Message) error {
 		body, err := io.ReadAll(in.Body)
 		if err != nil {
 			return err
@@ -55,7 +56,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 		if !ok {
 			t.Fatal("missing receipt")
 		}
-		if _, execErr := tx.ExecContext(ctx, "INSERT INTO comments VALUES(74,?,?,?)", body, receipt.ID, receipt.Source()); execErr != nil {
+		if _, execErr := tx.Exec(ctx, "INSERT INTO comments VALUES(74,?,?,?)", body, receipt.ID, receipt.Source()); execErr != nil {
 			return execErr
 		}
 		thread, err := (mailer.Message{}).WithParent(in.Header)
@@ -68,18 +69,18 @@ func TestSQLiteTicketThread(t *testing.T) {
 		return fail
 	}
 	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(0, 0)}
-	if ok, err := router.ProcessOneSQLite(ctx, db, handle); !ok || !errors.Is(err, interrupted) {
+	if ok, err := router.ProcessOne(ctx, sqlite.Wrap(db), handle); !ok || !errors.Is(err, interrupted) {
 		t.Fatal(ok, err)
 	}
-	poll, registerErr := replies.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, v reply) error {
+	poll, registerErr := replies.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v reply) error {
 		m := mailer.Message{Subject: "Ticket update", Body: "Fixed", InReplyTo: v.Parent, References: v.Ancestors}
 		var owner string
-		if err := tx.QueryRowContext(ctx, "SELECT owner FROM tickets WHERE id=?", v.Ticket).Scan(&owner); err != nil {
+		if err := record.ScanRow(ctx, tx, "SELECT owner FROM tickets WHERE id=?", []any{v.Ticket}, &owner); err != nil {
 			return err
 		}
 		m.To = []mail.Address{{Address: owner}}
-		return deliveries.CaptureSQLite(ctx, tx, id, m)
-	}).Poll(db)
+		return deliveries.Capture(ctx, tx, id, m)
+	}).Poll(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -87,7 +88,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 		t.Fatal("reply survived rollback", ok, err)
 	}
 	fail = nil
-	if ok, err := router.ProcessOneSQLite(ctx, db, handle); !ok || err != nil {
+	if ok, err := router.ProcessOne(ctx, sqlite.Wrap(db), handle); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	var n int
@@ -104,7 +105,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal("extra reply", ok, err)
 	}
-	got, err := deliveries.AllSQLite(ctx, db)
+	got, err := deliveries.All(ctx, sqlite.Wrap(db))
 	if err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}

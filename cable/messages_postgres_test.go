@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable_test
 
 import (
@@ -9,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
+	cablepg "github.com/mbriggs/grail/cable/pg"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
@@ -19,14 +19,14 @@ import (
 
 func TestPostgresLog(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	exercise(t, cable.Postgres{DB: pg.Wrap(db)})
+	exercise(t, cable.Log{DB: pg.Wrap(db)})
 }
 
 func TestPostgresCommitOrdering(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	hub := new(cable.Hub)
+	hub := new(cablepg.Listener)
 	done := make(chan struct{})
 	go func() { defer close(done); hub.Listen(ctx, db.Config().ConnConfig) }()
 	defer func() { cancel(); <-done }()
@@ -35,15 +35,15 @@ func TestPostgresCommitOrdering(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	log := cable.Postgres{DB: pg.Wrap(db)}
-	stream := cable.Stream{Source: log, Hub: hub, PollInterval: time.Hour}
+	log := cable.Log{DB: pg.Wrap(db)}
+	stream := &cable.Listener{Source: log, Hub: &hub.Hub, PollInterval: time.Hour}
 	sub, err := stream.Subscribe(ctx, "room")
 	check(t, err)
 	defer sub.Close()
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	_, err = (cable.Postgres{DB: pg.Wrap(tx)}).Broadcast(ctx, "room", []byte("first"))
+	_, err = (cable.Log{DB: pg.Wrap(tx)}).Broadcast(ctx, "room", []byte("first"))
 	check(t, err)
 	if n, headErr := log.Head(ctx, "room"); headErr != nil || n != 0 {
 		t.Fatal(n, headErr)
@@ -57,7 +57,7 @@ func TestPostgresCommitOrdering(t *testing.T) {
 	defer testdb.Rollback(t, contender)
 	_, err = contender.Exec(ctx, "SET LOCAL lock_timeout='50ms'")
 	check(t, err)
-	if _, err := (cable.Postgres{DB: pg.Wrap(contender)}).Broadcast(ctx, "room", nil); err == nil {
+	if _, err := (cable.Log{DB: pg.Wrap(contender)}).Broadcast(ctx, "room", nil); err == nil {
 		t.Fatal("overtook uncommitted position")
 	}
 	check(t, contender.Rollback(ctx))
@@ -78,7 +78,7 @@ func TestPostgresCommitOrdering(t *testing.T) {
 
 func TestConcurrentBatches(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	log := cable.Postgres{DB: pg.Wrap(db)}
+	log := cable.Log{DB: pg.Wrap(db)}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	results := make(chan error, 12)
@@ -117,14 +117,14 @@ func TestConcurrentBatches(t *testing.T) {
 // Observe the first empty snapshot without relying on sleeps. Embedding a
 // native source must still honor the wrapper's Read method.
 type snapshotReader struct {
-	cable.Postgres
+	cable.Log
 	empty chan struct{}
 }
 
 func TestSharedPostgresNotification(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	hub := new(cable.Hub)
+	hub := new(cablepg.Listener)
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); hub.Listen(ctx, db.Config().ConnConfig) }()
 	defer func() { cancel(); <-stopped }()
@@ -133,8 +133,8 @@ func TestSharedPostgresNotification(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	p := &snapshotReader{Postgres: cable.Postgres{DB: pg.Wrap(db)}, empty: make(chan struct{}, 1)}
-	l := (cable.Stream{Source: p, Hub: hub, PollInterval: time.Hour}).Shared()
+	p := &snapshotReader{Log: cable.Log{DB: pg.Wrap(db)}, empty: make(chan struct{}, 1)}
+	l := &cable.Listener{Source: p, Hub: &hub.Hub, PollInterval: time.Hour}
 	sub, err := l.Subscribe(ctx, "room")
 	check(t, err)
 	defer sub.Close()
@@ -158,7 +158,7 @@ func TestSharedPostgresNotification(t *testing.T) {
 
 func TestSQLBroadcast(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	log := cable.Postgres{DB: pg.Wrap(db)}
+	log := cable.Log{DB: pg.Wrap(db)}
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
@@ -196,7 +196,7 @@ func TestPostgresTrimBoundary(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cable.Migrations())
 	ctx := t.Context()
-	log := cable.Postgres{DB: pg.Wrap(db)}
+	log := cable.Log{DB: pg.Wrap(db)}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	var at time.Time
 	check(t, db.QueryRow(ctx, "SELECT min(created_at) FROM grail_cable.messages").Scan(&at))
@@ -204,7 +204,7 @@ func TestPostgresTrimBoundary(t *testing.T) {
 	check(t, log.BroadcastBatch(ctx, expiryBatch[:2]))
 	_, err := db.Exec(ctx, "UPDATE grail_cable.messages SET created_at=to_timestamp(1700000000) - CASE WHEN topic='expiry' THEN interval '1 microsecond' ELSE interval '0' END")
 	check(t, err)
-	trimTicks(t, time.Microsecond, cable.Postgres{DB: pg.Wrap(frozenPostgres{db})}.TrimOlderThan)
+	trimTicks(t, time.Microsecond, cable.Log{DB: pg.Wrap(frozenPostgres{db})}.TrimOlderThan)
 	_, err = db.Exec(ctx, "DELETE FROM grail_cable.messages")
 	check(t, err)
 	trimAge(t, log, func() error {
@@ -222,7 +222,7 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 	check(t, err)
 	defer testdb.Rollback(t, holder)
 	// The first topic can advance immediately. The last one must wait.
-	_, err = (cable.Postgres{DB: pg.Wrap(holder)}).Broadcast(ctx, "other", nil)
+	_, err = (cable.Log{DB: pg.Wrap(holder)}).Broadcast(ctx, "other", nil)
 	check(t, err)
 	writer, err := db.Acquire(ctx)
 	check(t, err)
@@ -230,7 +230,7 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		defer writer.Release()
-		done <- (cable.Postgres{DB: pg.Wrap(writer)}).BroadcastBatch(ctx, expiryBatch)
+		done <- (cable.Log{DB: pg.Wrap(writer)}).BroadcastBatch(ctx, expiryBatch)
 	}()
 	testdb.WaitForBlock(t, ctx, holder, pid, done)
 	var beforeRelease time.Time
@@ -242,11 +242,11 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 	if at.Before(beforeRelease) {
 		t.Fatalf("batch dated %v while still blocked at %v", at, beforeRelease)
 	}
-	trimBoundary(t, cable.Postgres{DB: pg.Wrap(db)}, at)
+	trimBoundary(t, cable.Log{DB: pg.Wrap(db)}, at)
 }
 
 func (p *snapshotReader) Read(ctx context.Context, topic string, after int64, limit int) ([]cable.Message, error) {
-	messages, err := p.Postgres.Read(ctx, topic, after, limit)
+	messages, err := p.Log.Read(ctx, topic, after, limit)
 	if len(messages) == 0 && err == nil {
 		select {
 		case p.empty <- struct{}{}:
@@ -256,33 +256,36 @@ func (p *snapshotReader) Read(ctx context.Context, topic string, after int64, li
 	return messages, err
 }
 
-// Wrong-engine calls must fail before executing any statement.
+type invalidDialect struct{ record.DB }
+
+func (invalidDialect) Dialect() arel.Dialect { return arel.Dialect(255) }
+
+// Unknown dialect calls must fail before executing any statement.
 func TestLogDialect(t *testing.T) {
 	ctx := t.Context()
 	sqliteDB := sqlite.Wrap(nil)
-	postgresDB := pg.Wrap(nil)
-	for _, log := range []logStore{cable.Postgres{DB: sqliteDB}, cable.SQLite{DB: postgresDB}} {
-		_, err := log.Broadcast(ctx, "topic", nil)
-		if !errors.Is(err, record.ErrDialectMismatch) {
-			t.Fatal(err)
-		}
-		_, err = log.Head(ctx, "topic")
-		if !errors.Is(err, record.ErrDialectMismatch) {
-			t.Fatal(err)
-		}
-		_, err = log.Read(ctx, "topic", 0, 1)
-		if !errors.Is(err, record.ErrDialectMismatch) {
-			t.Fatal(err)
-		}
-		if err = log.BroadcastBatch(ctx, []cable.Broadcast{{Topic: "topic"}}); !errors.Is(err, record.ErrDialectMismatch) {
-			t.Fatal(err)
-		}
-		_, err = log.Trim(ctx, time.Now(), 1)
-		if !errors.Is(err, record.ErrDialectMismatch) {
-			t.Fatal(err)
-		}
+
+	log := cable.Log{DB: invalidDialect{}}
+	_, err := log.Broadcast(ctx, "topic", nil)
+	if !errors.Is(err, record.ErrDialectMismatch) {
+		t.Fatal(err)
 	}
-	if err := cable.Publish(ctx, sqliteDB, "topic"); !errors.Is(err, record.ErrDialectMismatch) {
+	_, err = log.Head(ctx, "topic")
+	if !errors.Is(err, record.ErrDialectMismatch) {
+		t.Fatal(err)
+	}
+	_, err = log.Read(ctx, "topic", 0, 1)
+	if !errors.Is(err, record.ErrDialectMismatch) {
+		t.Fatal(err)
+	}
+	if err = log.BroadcastBatch(ctx, []cable.Broadcast{{Topic: "topic"}}); !errors.Is(err, record.ErrDialectMismatch) {
+		t.Fatal(err)
+	}
+	_, err = log.Trim(ctx, time.Now(), 1)
+	if !errors.Is(err, record.ErrDialectMismatch) {
+		t.Fatal(err)
+	}
+	if err := cablepg.Publish(ctx, sqliteDB, "topic"); !errors.Is(err, record.ErrDialectMismatch) {
 		t.Fatal(err)
 	}
 }

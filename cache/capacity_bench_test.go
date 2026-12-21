@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache
 
 import (
@@ -8,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Test-only comparison with Solid Cache Entry::Size::Estimate. With 60k
@@ -62,7 +61,7 @@ func sampleStart(i int) int64 { return int64(i%51) * 3435973836 / 50 }
 
 func TestCapacityEstimate(t *testing.T) {
 	db, total := capacityFixture(t)
-	store := Postgres{DB: db, Namespace: "labels"}
+	store := Store{DB: pg.Wrap(db), Namespace: "labels"}
 	if n, err := store.Prune(t.Context(), Limits{MaxBytes: total + total/200}, 100); err != nil || n != 0 {
 		t.Fatal("exact sweep with headroom", n, err)
 	}
@@ -103,7 +102,7 @@ func BenchmarkCapacityEviction(b *testing.B) {
 				}
 				var n int64
 				if method == "exact" {
-					n, err = (Postgres{DB: tx, Namespace: "labels"}).Prune(ctx, Limits{MaxBytes: limit}, 100)
+					n, err = (Store{DB: pg.Wrap(tx), Namespace: "labels"}).Prune(ctx, Limits{MaxBytes: limit}, 100)
 				} else {
 					tag, e := tx.Exec(ctx, sampledPrune, sampleStart(i), limit)
 					n, err = tag.RowsAffected(), e

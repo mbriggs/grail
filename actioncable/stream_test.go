@@ -16,7 +16,7 @@ func TestStreamFrom(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	log := sqliteLog(t)
-	listener := cable.Stream{Source: log}.Shared()
+	listener := &cable.Listener{Source: log}
 	invalid, err := listener.Subscribe(ctx, "room")
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestSubscribeTo(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	log := sqliteLog(t)
-	listener := cable.Stream{Source: log}.Shared()
+	listener := &cable.Listener{Source: log}
 	checks := 0
 	subscribe := actioncable.SubscribeTo[json.RawMessage](listener, "sales", func(context.Context) error {
 		checks++
@@ -121,7 +121,7 @@ func TestSubscribeTo(t *testing.T) {
 func exerciseForward(t *testing.T, log retainedLog) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	listener := cable.Stream{Source: log, BatchSize: 8}.Shared()
+	listener := &cable.Listener{Source: log, BatchSize: 8}
 	if _, err := actioncable.Forward[string](ctx, listener, "room", nil); err == nil {
 		t.Fatal("accepted missing authorization")
 	}

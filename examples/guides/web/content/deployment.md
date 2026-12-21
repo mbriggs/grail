@@ -13,7 +13,7 @@ go build -trimpath -o ../shop-build/server .
 go build -trimpath -o ../shop-build/passwords ./cmd/passwords
 ```
 
-If you deploy only on SQLite, add `-tags=grail_sqlite` after `go build` in both commands to leave the PostgreSQL adapters out of the binaries. Keep the default build for the CLI, tests and any application that uses PostgreSQL.
+The same commands build both applications. SQLite binaries omit the PostgreSQL driver.
 
 Run `go version -m ../shop-build/server` to see what went into the binary. If you still see `pgx` in the SQLite build, check the application's imports. The [stock export](/guides/queries#low-stock) uses `record` for batch options. Importing the PostgreSQL package `record` just for those options would bring in its driver. Both engines can still appear in `go.mod`.
 

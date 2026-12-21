@@ -222,7 +222,7 @@ func observeBatchFinish(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, f
 	if failure != "" {
 		e.Kind, e.CallbackError = job.BatchProgressError, failure
 	}
-	return sqlite.AfterCommit(tx, func() { o(context.WithoutCancel(ctx), e) })
+	return tx.AfterCommit(func() { o(context.WithoutCancel(ctx), e) })
 }
 
 func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []byte) error {
@@ -248,15 +248,16 @@ func (c callback) payload(b job.BatchResult) ([]byte, error) {
 
 // SweepBatches attempts a bounded page of drained batches, one transaction
 // per pair. Concurrent workers recheck eligibility under the writer lock.
-func (d Dispatcher) SweepBatches(ctx context.Context, db *sql.DB) (int64, error) {
+func (d Dispatcher) SweepBatches(ctx context.Context, handle record.DB) (int64, error) {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return 0, poolErr
+	}
 	settings, checkErr := d.settings()
 	if checkErr != nil {
 		return 0, checkErr
 	}
 	size := settings.BatchSize
-	if db == nil {
-		return 0, errors.New("sqlitejob: missing database")
-	}
 	n, _, err := sweepPage(ctx, db, size)
 	return n, err
 }
@@ -304,9 +305,17 @@ func sweepPage(ctx context.Context, db *sql.DB, size int) (n int64, full bool, e
 }
 
 // BatchMaintenance runs alongside the member queues in job.Worker.
-func BatchMaintenance(db *sql.DB) job.Poll {
+func (d Dispatcher) BatchMaintenance(handle record.DB) job.Poll {
+	settings, err := d.settings()
+	if err != nil {
+		return func(context.Context) (bool, error) { return false, err }
+	}
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return func(context.Context) (bool, error) { return false, poolErr }
+	}
 	return func(ctx context.Context) (bool, error) {
-		n, full, err := sweepPage(ctx, db, job.DefaultBatchSize)
+		n, full, err := sweepPage(ctx, db, settings.BatchSize)
 		return n > 0 || full, err
 	}
 }

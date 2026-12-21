@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -10,6 +8,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type cacheOp struct {
@@ -37,7 +36,7 @@ func TestVersionSchedule(t *testing.T) {
 	})
 	t.Run("Postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		p := cache.Postgres{DB: db}
+		p := cache.Store{DB: pg.Wrap(db)}
 		run(t, [2]func() cache.Local{p.Local, p.Local})
 	})
 }

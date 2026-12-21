@@ -27,11 +27,11 @@ func TestCustomEmoji(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestCustomEmoji(t *testing.T) {
 	policy := url.Values{"authenticity_token": {csrf(admin)}, "_method": {"PATCH"}, "account[restrict_custom_emoji_to_administrators]": {"0", "1"}}
 	admin.Post("/account", policy, 302)
 	upload(member, "new", icon, html, 403)
-	if addEmojiErr := chat.AddEmoji(ctx, db, 2, "spoof", icon); !errors.Is(addEmojiErr, accounts.ErrForbidden) {
+	if addEmojiErr := chat.AddEmoji(ctx, records, 2, "spoof", icon); !errors.Is(addEmojiErr, accounts.ErrForbidden) {
 		t.Fatal(addEmojiErr)
 	}
 	frame := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black, color.White})
@@ -154,7 +154,7 @@ func TestEmojiPicker(t *testing.T) {
  INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'03','image/png' FROM n`); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +173,9 @@ func TestEmojiPicker(t *testing.T) {
 func TestEmojiNameRace(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(4)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"}); err != nil {
 		t.Fatal(err)
 	}
 	icon, err := os.ReadFile("assets/app-icon-192.png")
@@ -186,7 +187,7 @@ func TestEmojiNameRace(t *testing.T) {
 	for _, name := range []string{"wave", ":Wave:", "wa:ve", " WAVE "} {
 		go func() {
 			<-start
-			results <- chat.AddEmoji(ctx, db, 1, name, icon)
+			results <- chat.AddEmoji(ctx, records, 1, name, icon)
 		}()
 	}
 	close(start)
@@ -206,7 +207,7 @@ func TestEmojiNameRace(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER audit BEFORE INSERT ON custom_emojis BEGIN SELECT RAISE(ABORT,'audit failed'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.AddEmoji(ctx, db, 1, "other", icon); err == nil || errors.Is(err, chat.ErrEmojiTaken) {
+	if err := chat.AddEmoji(ctx, records, 1, "other", icon); err == nil || errors.Is(err, chat.ErrEmojiTaken) {
 		t.Fatal("masked unrelated database failure", err)
 	}
 }

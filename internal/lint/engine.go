@@ -10,7 +10,7 @@ import (
 
 const nestedEngine = "record/internal/"
 
-var engineNames = []string{"record", "record/pg", "record/sqlite", "job", "job/sqlite", "internal/jobrun", "cache", "cable", "actioncable", "signed", "internal/keyring", "storage", "migrate", "internal/sqlcore", "internal/errtree"}
+var engineNames = []string{"record", "record/pg", "record/sqlite", "job", "job/sqlite", "internal/jobrun", "cache", "cache/memory", "cable", "actioncable", "signed", "internal/keyring", "storage", "migrate", "arel", "internal/sqlcore", "internal/sqlcore/ast", "internal/errtree"}
 
 func enginePackage(path string) bool {
 	name, ok := strings.CutPrefix(path, "github.com/mbriggs/grail/")

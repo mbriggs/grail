@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -27,7 +28,7 @@ func TestDemo(t *testing.T) {
 	if err := run(ctx, []string{"populate"}); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second populate: %v", err)
 	}
-	db, err := sqlite.OpenPool(ctx, path)
+	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +36,7 @@ func TestDemo(t *testing.T) {
 	check := func(query string, want int, args ...any) {
 		t.Helper()
 		var got int
-		if err := db.QueryRowContext(ctx, query, args...).Scan(&got); err != nil || got != want {
+		if err := record.ScanRow(ctx, db, query, args, &got); err != nil || got != want {
 			t.Fatalf("%s: %d, %v, want %d", query, got, err, want)
 		}
 	}
@@ -53,7 +54,7 @@ func TestDemo(t *testing.T) {
 	}
 	check("SELECT count(*) FROM grail_cable_messages WHERE topic=?", 2, chat.Topic(1))
 	check("SELECT messages_count FROM rooms WHERE id=1", 6)
-	if _, err := db.ExecContext(ctx, "DELETE FROM grail_metadata WHERE key='campfire_demo'"); err != nil {
+	if _, err := db.Exec(ctx, "DELETE FROM grail_metadata WHERE key='campfire_demo'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(ctx, args); err == nil {

@@ -38,9 +38,9 @@ func run() (result error) {
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
 	// Let room and search reads overlap posts on the WAL database.
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(4)
-	handler, err := appweb.ServerHandler(db, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	db.SQLitePool().SetMaxOpenConns(4)
+	db.SQLitePool().SetMaxIdleConns(4)
+	handler, err := appweb.Routes(db)
 	if err != nil {
 		return err
 	}
@@ -51,6 +51,7 @@ func run() (result error) {
 // Match the transfer budgets in Campfire's container when serving directly.
 func serverConfig() (*http.Server, error) {
 	server := &http.Server{
+		Addr:         os.Getenv("GRAIL_ADDR"),
 		ReadTimeout:  5 * time.Minute,
 		WriteTimeout: 5 * time.Minute,
 		IdleTimeout:  time.Minute,

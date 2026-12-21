@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
@@ -76,7 +76,7 @@ func TestDocumentHead(t *testing.T) {
 func timelineDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(t.Context(), sqlite.Wrap(db), accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','test',1)"); err != nil {
@@ -90,11 +90,11 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	ctx := t.Context()
 	db := timelineDB(t)
 	records := sqlite.Wrap(db)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	destroy := func(controller *web.Controller, ctx context.Context) (web.Response, error) {
 		var m MessagesController
 		m.Controller = *controller
-		m.DB, m.Paths, m.RoomID, m.format = db, "/rooms", 1, web.TurboStream
+		m.DB, m.Paths, m.RoomID, m.format = records, "/rooms", 1, web.TurboStream
 		m.ref = chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
 		return m.Destroy(ctx)
 	}
@@ -104,7 +104,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	w.Header().Set("Vary", "Origin")
 	// Omit the remove entry. Rendering runs after DELETE and before broadcast.
 	methods := web.Methods[*web.Controller]{Destroy: destroy}
-	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, missingRoomStream)}, methods).Destroy(w, r)
+	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, "", missingRoomStream)}, methods).Destroy(w, r)
 	if strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Location") != "" {
 		t.Fatal(w.Header())
 	}
@@ -119,7 +119,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, methods).Destroy(w, r)
+	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, "", helpers.RemovePost)}, methods).Destroy(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
 		t.Fatal(w.Code, w.Body)
 	}
@@ -163,7 +163,7 @@ func TestSharedMessageViews(t *testing.T) {
 		t.Fatal("expected the controller to expose its user ID", err)
 	}
 	for _, entry := range []web.ViewBinding{helpers.MessageCard, helpers.AppendPost, helpers.ReplacePost} {
-		views := web.MustLoadApplicationViews(files, entry)
+		views := web.MustLoadApplicationViews(files, "", entry)
 		before := views.Snapshot()
 		err := views.Reload(edited)
 		if err == nil || !strings.Contains(err.Error(), path) || views.Snapshot() != before {
@@ -173,7 +173,7 @@ func TestSharedMessageViews(t *testing.T) {
 }
 
 type delayedCardStore struct {
-	*cache.Memory[template.HTML]
+	*memory.Store[template.HTML]
 	publish func() bool
 	writes  int
 }
@@ -181,21 +181,21 @@ type delayedCardStore struct {
 func (s *delayedCardStore) Set(key string, body template.HTML, ttl time.Duration) bool {
 	s.writes++
 	if s.publish == nil {
-		s.publish = func() bool { return s.Memory.Set(key, body, ttl) }
+		s.publish = func() bool { return s.Store.Set(key, body, ttl) }
 		return true
 	}
-	return s.Memory.Set(key, body, ttl)
+	return s.Store.Set(key, body, ttl)
 }
 
 // Complete the first cold write after the second request has cached a
 // foreign edit. Neither the message ID nor its timestamp changed.
 func TestLateMessageCard(t *testing.T) {
 	db := timelineDB(t)
-	store := &delayedCardStore{Memory: cache.NewMemory[template.HTML](1 << 20)}
-	views := web.MustLoadApplicationViews(webtest.Files(t), helpers.MessageCard).Snapshot()
+	store := &delayedCardStore{Store: memory.New[template.HTML](1 << 20)}
+	views := web.MustLoadApplicationViews(webtest.Files(t), "", helpers.MessageCard).Snapshot()
 	render := func(want string) {
 		t.Helper()
-		posts, err := (chat.History{Room: 1, Viewer: 1}).Page(t.Context(), db)
+		posts, err := (chat.History{Room: 1, Viewer: 1}).Page(t.Context(), sqlite.Wrap(db))
 		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
 			t.Fatal("expected one cacheable message", err)
 		}
@@ -241,7 +241,7 @@ func TestTimelineDuringReload(t *testing.T) {
 		web.BindActions(web.Controller{Views: views}, web.Methods[*web.Controller]{Index: func(controller *web.Controller, ctx context.Context) (web.Response, error) {
 			var m MessagesController
 			m.Controller = *controller
-			m.DB, m.RoomID, m.UserID = db, 1, 1
+			m.DB, m.RoomID, m.UserID = sqlite.Wrap(db), 1, 1
 			if reload != nil {
 				if err := m.Views.Reload(reload); err != nil {
 					return nil, err

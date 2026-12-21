@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -10,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func TestEnvironmentPreflight(t *testing.T) {
@@ -18,8 +17,8 @@ func TestEnvironmentPreflight(t *testing.T) {
 	a, primary := database(t)
 	b, archive := database(t)
 	pending := []fs.FS{fstest.MapFS{"1_people.sql": sql("CREATE TABLE people(id int)")}}
-	left := migrate.Runner{URL: a, Environment: "test", Sources: pending}
-	right := migrate.Runner{URL: b, Environment: "test", Sources: pending}
+	left := migrate.Runner{Connect: migratepg.Connect, URL: a, Environment: "test", Sources: pending}
+	right := migrate.Runner{Connect: migratepg.Connect, URL: b, Environment: "test", Sources: pending}
 	_, err := archive.Exec(ctx, `CREATE TABLE grail_metadata(key text PRIMARY KEY,value text NOT NULL);
  INSERT INTO grail_metadata VALUES('environment','production')`)
 	must(t, err)
@@ -58,7 +57,7 @@ func TestInvalidRecordedVersions(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	raw, db := database(t)
-	r := migrate.Runner{URL: raw, Environment: "test", Sources: []fs.FS{fstest.MapFS{"2_pending.sql": sql("CREATE TABLE unexpected(id int)")}}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Environment: "test", Sources: []fs.FS{fstest.MapFS{"2_pending.sql": sql("CREATE TABLE unexpected(id int)")}}}
 	_, err := db.Exec(ctx, "CREATE TABLE schema_migrations(version text PRIMARY KEY)")
 	must(t, err)
 	for _, bad := range []string{"0", "-1", "001"} {
@@ -85,5 +84,5 @@ func TestInvalidRecordedVersions(t *testing.T) {
 func TestPostgresTargetGap(t *testing.T) {
 	t.Parallel()
 	url, _ := database(t)
-	checkTargetGap(t, migrate.Runner{URL: url})
+	checkTargetGap(t, migrate.Runner{Connect: migratepg.Connect, URL: url})
 }

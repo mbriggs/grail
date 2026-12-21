@@ -342,12 +342,12 @@ func (g *generator) childTypes() {
 type childPlanner[T any] interface{ writePlan(T,bool)([]any,record.Row[T],error) }
 type childAssociation[P,T any] struct {
  record.Association[P,T]
- store *record.StoreFor[T,record.DB]
+ store *record.StoreFor[T]
  plan func(T,bool)([]any,record.Row[T],error)
 }
 type childRows[T any] struct {
  record.Relation[T]
- record.ChildWrites[T,record.DB]
+ record.ChildWrites[T]
 }
 func (a childAssociation[P,T]) For(owner *P) childRows[T]{
  q:=a.Association.For(owner)

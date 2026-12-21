@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -15,7 +16,7 @@ import (
 func TestSessionQueries(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	pool, takeCount := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}

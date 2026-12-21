@@ -182,23 +182,26 @@ func fill(ctx context.Context, during EventKind, p refreshStore, key string, tok
 	return value, err
 }
 
-func (p SQLite) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
+// Fetch coordinates misses across processes. Use a pool or an autocommit
+// connection. Loaders may run again after the lease expires. A loader whose
+// claim was replaced returns its result without overwriting the newer entry.
+func (p Store) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
 	return fetch(ctx, p, key, options, load)
 }
 
 // FetchWith is like Fetch but lets the loader set the stored expiry and version.
-func (p SQLite) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
+func (p Store) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
 	return fetchWith(ctx, p, key, options, load)
 }
 
 // FetchMulti reads hits in one batch and refreshes each distinct miss in
 // input order. Each successful refresh publishes independently under its lease.
-func (p SQLite) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+func (p Store) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
 	return fetchMany(ctx, p, keys, nil, options, load)
 }
 
 // FetchVersions uses a separate requested revision for each key.
-func (p SQLite) FetchVersions(ctx context.Context, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
+func (p Store) FetchVersions(ctx context.Context, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
 	keys := versionKeys(versions)
 	return fetchMany(ctx, p, keys, versions, options, load)
 }

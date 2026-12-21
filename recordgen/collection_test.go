@@ -27,7 +27,7 @@ func TestCollectionColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.Array[*Event, string]", "arel.BindNumber[*Event, pgtype.Numeric, pgtype.Numeric, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField(", "BuildUpsert(", "BuildInsert("} {
+	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.Array[*Event, string]", "arel.BindNumber[*Event, pgtype.Numeric, pgtype.Numeric, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField(", "keylessWrites[Event]"} {
 		if !strings.Contains(string(src), name) {
 			t.Errorf("missing %q", name)
 		}
@@ -42,7 +42,7 @@ func TestCollectionColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{"record.Collection[Event]", "func Recent() record.Relation[Event]", "record.Function(storeEvent,"} {
+	for _, part := range []string{"keylessWrites[Event]", "func Recent() record.Relation[Event]", "record.Function(storeEvent,"} {
 		if !strings.Contains(string(src), part) {
 			t.Errorf("missing %q", part)
 		}
@@ -70,12 +70,16 @@ func TestComparisonImports(t *testing.T) {
 		}
 		return string(src)
 	}
-	if strings.Contains(generate(), "github.com/mbriggs/grail/record/pg") {
+	plain := generate()
+	if !strings.Contains(plain, "record.Table[Event]") || strings.Contains(plain, "func (opsEvent) BuildInsert(") {
+		t.Fatal("expected promoted table operations")
+	}
+	if strings.Contains(plain, "github.com/mbriggs/grail/record/pg") {
 		t.Fatal("plain model imports the PostgreSQL adapter")
 	}
 	table.Columns = append(table.Columns, schema.Column{Name: "totals", TypeSchema: "pg_catalog", Type: "numeric", Array: true, Nullable: true})
 	src := generate()
-	for _, part := range []string{"record.Compare(&d, &Events.Notes", "record.AppendChange(&fields, &Events.Notes", "pg.CompareNullable(&d, &Events.Totals", "pg.AppendNullableChange(&fields, &Events.Totals"} {
+	for _, part := range []string{"record.Compare(&d, &Events.Notes", "record.AppendChange(&fields, &Events.Notes", "record.CompareNullable(&d, &Events.Totals, before.Totals, after.Totals, pg.Equal)", "record.AppendNullableChange(&fields, &Events.Totals, before.Totals, row.Totals, pg.Equal)"} {
 		if !strings.Contains(src, part) {
 			t.Errorf("missing %q", part)
 		}

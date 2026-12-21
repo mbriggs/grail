@@ -59,7 +59,7 @@ type linkEdit struct {
 	Version int64
 }
 
-func checkEncryptedLink[D any](t *testing.T, db D, base record.StoreFor[shortLink, D]) {
+func checkEncryptedLink(t *testing.T, db record.DB, base record.StoreFor[shortLink]) {
 	t.Helper()
 	ctx := t.Context()
 	links := base.WithLockVersion()

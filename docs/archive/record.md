@@ -143,7 +143,7 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
   tail execution and preload identity on PostgreSQL.
   [Rails comparisons](../../record/pg/membership_rails_test.go) cover membership,
   grouping and multi-key lookup. [Cardinality](../../record/pg/calculation_rails_test.go)
-  checks boolean probes. [Planner tests](../../record/internal/core/finder_test.go)
+  checks boolean probes. [Planner tests](../../record/finder_test.go)
   cover the fallback scan. No live Ecto comparison is claimed.
 * Rails accepts two matches for one requested key when they hide a
   missing second key. Both Grail adapters reject that result with
@@ -207,7 +207,7 @@ state. Ecto `lib/ecto/repo/schema.ex` (592–658) requires explicit changes
 for updates and can skip an unchanged write. Its `optimistic_lock`
 in `lib/ecto/changeset.ex` adds a filter and prepares an increment.
 Grail derives the writable fields from typed values, keeps the version
-predicate in [the store](../../record/internal/core/write.go) and checks freshness even
+predicate in [the store](../../record/write.go) and checks freshness even
 when no UPDATE is needed. This makes stale no-op saves observable.
 
 [Stockroom histories](../../examples/store/revision_test.go) exercise all 16
@@ -1124,7 +1124,7 @@ Scan reduced tracked timeline allocations from 1,063 to 1,023 and
 median bytes from 89,516 to 84,397 per page. Plan retained 1,063.
 Stockroom plain and preloaded finds still issued one and two statements.
 Scan saved one allocation on each. SQLite kept the same generated reader.
-[Key grouping](../../record/internal/core/keys_test.go) in Shared and the
+[Key grouping](../../record/keys_test.go) in Shared and the
 control used 16 allocations for 64 unique keys and 25 for 1,024 unique
 keys with either one or two columns.
 

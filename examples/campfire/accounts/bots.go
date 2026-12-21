@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // BotEdit preserves the current name when Name is nil. An empty WebhookURL
@@ -45,8 +45,8 @@ func activeBots() record.Collection[User] {
 	return Users.Where(Users.Role.Eq("bot"), Users.Status.Eq("active"))
 }
 
-func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error {
-	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+func CreateBot(ctx context.Context, db record.DB, actor int64, edit BotEdit) error {
+	return Administer(ctx, db, actor, func(tx record.Tx) error {
 		if err := edit.prepare(); err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error
 	})
 }
 
-func (input Registration) createBot(ctx context.Context, tx *sqlite.Tx, webhookURL string) (User, error) {
+func (input Registration) createBot(ctx context.Context, tx record.Tx, webhookURL string) (User, error) {
 	bot, err := input.create(ctx, tx, "", "", "bot")
 	if err != nil {
 		return User{}, err
@@ -65,8 +65,8 @@ func (input Registration) createBot(ctx context.Context, tx *sqlite.Tx, webhookU
 	return bot, err
 }
 
-func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sqlite.Tx, User) error) error {
-	return Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+func changeBot(ctx context.Context, db record.DB, actor, id int64, change func(record.Tx, User) error) error {
+	return Administer(ctx, db, actor, func(tx record.Tx) error {
 		bot, err := activeBots().Where(Users.ID.Eq(id)).First(ctx, tx)
 		if err != nil {
 			return err
@@ -75,8 +75,8 @@ func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sq
 	})
 }
 
-func UpdateBot(ctx context.Context, db *sql.DB, actor, id int64, edit BotEdit) error {
-	return changeBot(ctx, db, actor, id, func(tx *sqlite.Tx, bot User) error {
+func UpdateBot(ctx context.Context, db record.DB, actor, id int64, edit BotEdit) error {
+	return changeBot(ctx, db, actor, id, func(tx record.Tx, bot User) error {
 		if edit.Name == nil {
 			edit.Name = &bot.Name
 		}
@@ -95,19 +95,19 @@ func UpdateBot(ctx context.Context, db *sql.DB, actor, id int64, edit BotEdit) e
 	})
 }
 
-func ResetBotKey(ctx context.Context, db *sql.DB, actor, id int64) error {
-	return changeBot(ctx, db, actor, id, func(tx *sqlite.Tx, _ User) error {
+func ResetBotKey(ctx context.Context, db record.DB, actor, id int64) error {
+	return changeBot(ctx, db, actor, id, func(tx record.Tx, _ User) error {
 		_, err := BotCredentials.Update(ctx, tx, id, BotCredentials.Token.Set(rand.Text()))
 		return err
 	})
 }
 
-func DeactivateBot(ctx context.Context, db *sql.DB, actor, id int64) error {
-	return changeBot(ctx, db, actor, id, func(tx *sqlite.Tx, bot User) error {
+func DeactivateBot(ctx context.Context, store events.Store, actor, id int64) error {
+	return changeBot(ctx, store.DB, actor, id, func(tx record.Tx, bot User) error {
 		if _, err := BotCredentials.Where(BotCredentials.UserID.Eq(id)).DeleteAll(ctx, tx); err != nil {
 			return err
 		}
-		return deactivate(ctx, tx, bot)
+		return deactivate(ctx, store.In(tx), bot)
 	})
 }
 
@@ -145,9 +145,9 @@ type BotRoom struct {
 
 // BotDirectory reads keys and their non-direct destinations in the same
 // snapshot as the administrator check. A bot can have no shared rooms.
-func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
+func BotDirectory(ctx context.Context, db record.DB, actor int64) ([]BotListing, error) {
 	var bots []BotListing
-	err := botDirectory(ctx, sqlite.Wrap(db), actor, func(row botDirectoryRow) error {
+	err := botDirectory(ctx, db, actor, func(row botDirectoryRow) error {
 		bot := BotListing{ID: row.ID, Name: row.Name}
 		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
 			link := NewAvatarLink(row.Secret, row.Version)

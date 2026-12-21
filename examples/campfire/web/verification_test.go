@@ -34,11 +34,11 @@ func TestVerifiedSignup(t *testing.T) {
 	t.Setenv("RESET_KEY", secret)
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "A&B Lovelace", Email: "ada+chat@example.org", Password: "correct horse"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "A&B Lovelace", Email: "ada+chat@example.org", Password: "correct horse"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	poll, err := sender.Poll(db, links)
+	poll, err := sender.Poll(records, links)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestVerifiedSignup(t *testing.T) {
 func TestBrowserVerificationRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); err != nil {
+	if err := accounts.UpdateSettings(t.Context(), sqlite.Wrap(db), 1, accounts.Settings{VerifyEmailAddresses: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "verification-retry", admin, browserInbox(t, db, "grace@example.org", "/join/"))
@@ -264,14 +264,15 @@ reset 192.0.2.2 ada@example.org`
 
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
 	db, _, _ := twoReaders(t)
-	if updateSettingsErr := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); updateSettingsErr != nil {
+	records := sqlite.Wrap(db)
+	if updateSettingsErr := accounts.UpdateSettings(t.Context(), records, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); updateSettingsErr != nil {
 		t.Fatal(updateSettingsErr)
 	}
-	invite, err := accounts.Invitations.Find(t.Context(), sqlite.Wrap(db), 1)
+	invite, err := accounts.Invitations.Find(t.Context(), records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
-// Package testdb isolates tests with private databases or PostgreSQL
-// transactions. Stop workers before test cleanup.
+// Package testdb isolates SQLite tests with private databases and transactions.
+// Use github.com/mbriggs/grail/testdb/pg for PostgreSQL tests.
 package testdb
 
 import (

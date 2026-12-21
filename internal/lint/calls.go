@@ -9,7 +9,6 @@ import (
 )
 
 const recordPath = "github.com/mbriggs/grail/record"
-const collectionPath = recordPath + "/internal/core"
 
 func recordPackage(p string) bool {
 	return p == recordPath || p == recordPath+"/pg" || p == recordPath+"/sqlite"
@@ -122,17 +121,15 @@ func (c *checker) ignored(pos token.Pos, rule string) bool {
 
 func (c *checker) relation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
 	p := owner(c.info, sel.Sel)
-	if p != collectionPath && !recordPackage(p) {
+	if !recordPackage(p) {
 		return false
 	}
-	// Both adapters expose the same immutable Collection through type aliases.
 	result, ok := types.Unalias(c.info.TypeOf(call)).(*types.Named)
 	if !ok || result.Obj().Pkg() == nil {
 		return false
 	}
-	path := result.Obj().Pkg().Path()
-	return result.Obj().Name() == "Collection" && path == collectionPath ||
-		result.Obj().Name() == "Relation" && recordPackage(path)
+	name := result.Obj().Name()
+	return result.Obj().Pkg().Path() == recordPath && (name == "Collection" || name == "Relation")
 }
 
 func readOperation(name string) bool {
@@ -221,7 +218,7 @@ func (c *checker) transactionHook(sel *ast.SelectorExpr, use *ast.CallExpr) *ast
 		return nil
 	}
 	pkg := owner(c.info, sel.Sel)
-	if !recordPackage(pkg) && pkg != recordPath+"/internal/core" {
+	if !recordPackage(pkg) && pkg != recordPath+"/internal/txhooks" {
 		return nil
 	}
 	index := len(use.Args) - 1

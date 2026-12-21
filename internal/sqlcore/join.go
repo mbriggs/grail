@@ -1,113 +1,21 @@
 package sqlcore
 
 import (
-	"slices"
-	"strconv"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore/ast"
 )
 
-type joinCore struct {
-	kind       string
-	alias      string
-	source     node
-	conditions []predCore
-	parent     bool
-}
-
-func (q selectCore) joinsAlias(d Dialect, name string) bool {
-	for _, j := range q.joins {
-		if d.sameAlias(name, j.alias) {
-			return true
-		}
-	}
-	return false
-}
-
-// Keep generated names local to the SELECT. A derived table exposes its
-// alias here, while its internal joins belong to a separate scope.
-func (q selectCore) freeAlias(d Dialect, base, reserved string) string {
-	name := base
-	// Only the table, the reserved name and each existing join can collide.
-	for n := 1; n <= len(q.joins)+2; n++ {
-		if !d.sameAlias(name, q.qualifier()) && !d.sameAlias(name, reserved) && !q.joinsAlias(d, name) {
-			break
-		}
-		name = base + "_"
-		if n > 1 {
-			name += strconv.Itoa(n)
-		}
-	}
-	return name
-}
-
-func (j joinCore) write(c *compiler, s string) {
-	c.writeString(j.kind)
-	j.source.render(c, j.alias)
-	if len(j.conditions) == 0 {
-		c.writeString(" ON TRUE")
-		return
-	}
-	conditions(c, s, " ON ", j.conditions)
-}
-
-// Join defaults to an inner join. Right-side queries keep their filters and limits.
-type Join[T any] struct{ core joinCore }
-
-func (j Join[T]) Left() Join[T] { j.core.kind = " LEFT JOIN "; return j }
-func (j Join[T]) And(ps ...Predicate[T]) Join[T] {
-	j.core.conditions = append(slices.Clip(j.core.conditions), unwrapPreds(ps)...)
-	return j
-}
-
-// JoinOn accepts arbitrary predicates scoped to the left source. Use Ref to
-// address projected columns on the right. Empty conditions mean ON TRUE.
-func JoinOn[L, R any](right Scope[R], ps ...Predicate[L]) Join[L] {
-	q := Query(right)
-	return JoinOnAs(q, q.core.qualifier(), ps...)
-}
-
-// Only a bare source can lose its SELECT without changing the result.
-//
-//go:noinline
-func (q selectCore) bareTable() bool {
-	return q.derived == nil && !q.from.function && !q.distinct && q.lock == "" && q.wait == "" &&
-		q.limit == nil && q.offset == nil && len(q.filters)+len(q.projects)+len(q.group)+len(q.having)+len(q.order)+len(q.joins)+len(q.distinctOn) == 0
-}
-
-//go:noinline
-func joinOnCore(q selectCore, alias string, ps []predCore) joinCore {
-	return joinCore{kind: " JOIN ", conditions: ps, alias: alias, source: func(c *compiler, alias string) {
-		if c.dialect == SQLite && q.bareTable() {
-			q.from.appendSQL(c)
-			c.writeString(" AS ")
-			c.ident(alias)
-			return
-		}
-		c.writeByte('(')
-		q.appendSQL(c)
-		c.writeString(") AS ")
-		c.ident(alias)
-	}}
-}
-
 // JoinOnAs names the derived table independently of its internal aliases.
-func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
-	return Join[L]{core: joinOnCore(q.core, alias, unwrapPreds(ps))}
-}
-
-func On[L, R, V any](left Field[L, V], right Scope[R], key Field[R, V]) Join[L] {
-	q := Query(right)
-	return JoinOn(q, Expr[L, V]{write: field(left)}.EqExpr(Ref[L](q.core.qualifier(), key)))
-}
-
-//go:noinline
-func orderFromCore(alias string, o orderCore) orderCore {
-	return orderCore{write: func(c *compiler, _ string) { o.write.render(c, alias) }, dir: o.dir, nulls: o.nulls}
+func JoinOnAs[L, R any](q arel.Select[R], alias string, ps ...arel.Predicate[L]) arel.Join[L] {
+	return ast.Wrap[arel.Join[L]](ast.JoinOnCore(ast.Read(q), alias, ast.ReadAll(ps)))
 }
 
 // OrderFrom qualifies an ordering against a joined source in another row scope.
-func OrderFrom[T, R any](alias string, o Order[R]) Order[T] {
-	return Order[T]{core: orderFromCore(alias, o.core)}
+func OrderFrom[T, R any](alias string, o arel.Order[R]) arel.Order[T] {
+	return ast.Wrap[arel.Order[T]](ast.OrderFromCore(alias, ast.Read(o)))
 }
 
 // AllColumns projects the current source alongside other terms in a join.
-func AllColumns[T any]() Term[T] { return rawTerm[T]{(*compiler).allColumns} }
+func AllColumns[T any]() arel.Term[T] {
+	return ast.Wrap[arel.Expr[T, any]](ast.Expression[any]{Write: (*ast.Compiler).AllColumns})
+}

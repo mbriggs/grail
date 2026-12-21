@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -30,7 +31,8 @@ func TestPushKeyMismatch(t *testing.T) {
 func TestPushDeliveryAddress(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	records := sqlite.Wrap(db)
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	key, private, err := webpush.GenerateKey()
@@ -64,7 +66,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 		}
 		return nil
 	}
-	poll, registerErr := push.poll(db)
+	poll, registerErr := push.poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -79,7 +81,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 		{endpoint: "https://web.push.apple.com:22/one", addr: public, lookups: 0, sends: 0},
 	} {
 		sends, lookups = 0, 0
-		if err := chat.TestNotification(ctx, db, 1, 1); err != nil || lookups != 0 {
+		if err := chat.TestNotification(ctx, records, 1, 1); err != nil || lookups != 0 {
 			t.Fatal("enqueue", err, lookups)
 		}
 		// Change the stored endpoint or DNS answer between enqueue and delivery.

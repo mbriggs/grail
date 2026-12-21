@@ -38,7 +38,7 @@ func (opsProduct) Original(row Product) (Product, bool) {
 	return *baseline.revision, true
 }
 
-type opsProduct struct{}
+type opsProduct struct{ record.Table[Product] }
 
 var storeProduct = record.NewTable(record.Definition[Product]{Schema: "public", Name: "products", Columns: []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version"},
 	Dest: func(r *Product) []any {
@@ -64,7 +64,6 @@ var storeProduct = record.NewTable(record.Definition[Product]{Schema: "public", 
 })
 
 type tableProduct struct {
-	record.Collection[Product]
 	opsProduct
 	ID             arel.NumberField[*Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Name           arel.StringField[*Product]
@@ -75,7 +74,8 @@ type tableProduct struct {
 	Subscribers    childAssociation[Product, Subscriber]
 }
 
-var Products = tableProduct{Collection: storeProduct.Collection,
+var Products = tableProduct{
+	opsProduct:     opsProduct{Table: storeProduct},
 	ID:             arel.BindNumber[*Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
 	Name:           arel.BindText[*Product]("name"),
 	InventoryCount: arel.BindNumber[*Product, int32, int64, pgtype.Numeric]("inventory_count"),
@@ -106,49 +106,12 @@ func defaultsProduct() Product {
 	return Product{InventoryCount: 0, LockVersion: 0}
 }
 
-func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
-	return storeProduct.BuildInsert(rows, opts)
-}
-
-func (opsProduct) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.InsertOptions[Product]) ([]Product, error) {
-	return storeProduct.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsProduct) BuildUpsert(rows []record.Row[Product], opts record.UpsertOptions[Product]) (arel.Mutation[*Product], error) {
-	return storeProduct.BuildUpsert(rows, opts)
-}
-
-func (opsProduct) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Product], opts record.UpsertOptions[Product]) ([]Product, error) {
-	return storeProduct.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsProduct) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
-	return storeProduct.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsProduct) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Product]) (Product, bool, error) {
-	return storeProduct.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsProduct) Key(keyID int64) record.Key[Product] {
 	return record.NewKey[Product](arel.Arg("pg_catalog", "int8", keyID))
 }
 
 func (opsProduct) UpdateCounters(ctx context.Context, db record.DB, keyID int64, updates ...record.CounterUpdate[Product]) (Product, error) {
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
-	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
-}
-
-func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
-	return storeProduct.TouchWhere(ctx, db, scope, opts...)
-}
-
-//go:noinline
-func (opsProduct) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Product]) (Product, error) {
-	return storeProduct.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -251,7 +214,7 @@ func (opsSubscriber) Original(row Subscriber) (Subscriber, bool) {
 	return *baseline.revision, true
 }
 
-type opsSubscriber struct{}
+type opsSubscriber struct{ record.Table[Subscriber] }
 
 var storeSubscriber = record.NewTable(record.Definition[Subscriber]{Schema: "public", Name: "subscribers", Columns: []string{"id", "product_id", "email", "token", "created_at"},
 	Dest:     func(r *Subscriber) []any { return []any{&r.ID, &r.ProductID, &r.Email, &r.Token, &r.CreatedAt} },
@@ -277,7 +240,6 @@ var storeSubscriber = record.NewTable(record.Definition[Subscriber]{Schema: "pub
 })
 
 type tableSubscriber struct {
-	record.Collection[Subscriber]
 	opsSubscriber
 	ID        arel.NumberField[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
 	ProductID arel.NumberField[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
@@ -287,12 +249,13 @@ type tableSubscriber struct {
 	Product   record.Association[Subscriber, Product]
 }
 
-var Subscribers = tableSubscriber{Collection: storeSubscriber.Collection,
-	ID:        arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	ProductID: arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
-	Email:     arel.BindText[*Subscriber]("email"),
-	Token:     arel.BindText[*Subscriber]("token"),
-	CreatedAt: arel.BindOrdered[*Subscriber, time.Time]("created_at"),
+var Subscribers = tableSubscriber{
+	opsSubscriber: opsSubscriber{Table: storeSubscriber},
+	ID:            arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	ProductID:     arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
+	Email:         arel.BindText[*Subscriber]("email"),
+	Token:         arel.BindText[*Subscriber]("token"),
+	CreatedAt:     arel.BindOrdered[*Subscriber, time.Time]("created_at"),
 	Product: record.NewAssociation("Subscriber.Product", record.RelationOf(storeProduct.Collection), []string{"id"}, func(row *Subscriber) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ProductID)}
 	}, func(row *Subscriber, items []Product) {
@@ -316,41 +279,8 @@ func defaultsSubscriber() Subscriber {
 	return Subscriber{}
 }
 
-func (opsSubscriber) BuildInsert(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[*Subscriber], error) {
-	return storeSubscriber.BuildInsert(rows, opts)
-}
-
-func (opsSubscriber) InsertAll(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) ([]Subscriber, error) {
-	return storeSubscriber.InsertAll(ctx, db, rows, opts)
-}
-
-func (opsSubscriber) BuildUpsert(rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) (arel.Mutation[*Subscriber], error) {
-	return storeSubscriber.BuildUpsert(rows, opts)
-}
-
-func (opsSubscriber) UpsertAll(ctx context.Context, db record.DB, rows []record.Row[Subscriber], opts record.UpsertOptions[Subscriber]) ([]Subscriber, error) {
-	return storeSubscriber.UpsertAll(ctx, db, rows, opts)
-}
-
-func (opsSubscriber) FindOrCreate(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
-	return storeSubscriber.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsSubscriber) CreateOrFind(ctx context.Context, db record.DB, lookup record.Lookup[Subscriber]) (Subscriber, bool, error) {
-	return storeSubscriber.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsSubscriber) Key(keyID int64) record.Key[Subscriber] {
 	return record.NewKey[Subscriber](arel.Arg("pg_catalog", "int8", keyID))
-}
-
-func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Scope[*Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
-	return storeSubscriber.TouchWhere(ctx, db, scope, opts...)
-}
-
-//go:noinline
-func (opsSubscriber) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
-	return storeSubscriber.Create(ctx, db, fields...)
 }
 
 //go:noinline
@@ -434,12 +364,12 @@ type childPlanner[T any] interface {
 }
 type childAssociation[P, T any] struct {
 	record.Association[P, T]
-	store *record.StoreFor[T, record.DB]
+	store *record.StoreFor[T]
 	plan  func(T, bool) ([]any, record.Row[T], error)
 }
 type childRows[T any] struct {
 	record.Relation[T]
-	record.ChildWrites[T, record.DB]
+	record.ChildWrites[T]
 }
 
 func (a childAssociation[P, T]) For(owner *P) childRows[T] {
@@ -449,12 +379,7 @@ func (a childAssociation[P, T]) For(owner *P) childRows[T] {
 
 func listProductSummaries(ctx context.Context, db record.DB, pattern string) ([]ProductSummary, error) {
 	const querySQL = "SELECT p.id, p.name, p.inventory_count, count(s.id) AS subscriber_count\nFROM products p LEFT JOIN subscribers s ON s.product_id = p.id\nWHERE p.name ILIKE $1\nGROUP BY p.id\nORDER BY p.name, p.id;"
-	if db.Dialect() != arel.PostgreSQL {
-		return nil, record.ErrDialectMismatch
-	}
-	return record.Collect(ctx, db, querySQL, []any{pattern}, func(row record.Scanner) (ProductSummary, error) {
-		var result ProductSummary
-		err := row.Scan(&result.ID, &result.Name, &result.InventoryCount, &result.SubscriberCount)
-		return result, err
-	})
+	return record.Query[ProductSummary]{Dialect: arel.PostgreSQL, SQL: querySQL, Dest: func(result *ProductSummary) []any {
+		return []any{&result.ID, &result.Name, &result.InventoryCount, &result.SubscriberCount}
+	}}.Many(ctx, db, pattern)
 }

@@ -54,12 +54,13 @@ func FuzzLocalPath(f *testing.F) {
 
 func FuzzFormControls(f *testing.F) {
 	type item struct {
-		Name   string `db:"name"`
-		Active bool   `db:"active"`
+		Name   string `db:"name" form:"name" label:"Name"`
+		Active bool   `db:"active" form:"active" label:"Active"`
 		Admin  bool   `db:"admin"`
 	}
 	const name = model.Field[item, string]("name")
 	const active = model.Field[item, bool]("active")
+	bind := web.RecordForm[item, item]("item")
 	edit := params.Permit(name, active).WithRoot("item")
 	// Only exact flat names can set these two controls. Reject a component
 	// or suffix even in the presence of a valid value for the same field.
@@ -79,9 +80,8 @@ func FuzzFormControls(f *testing.F) {
 				flat = false
 			}
 		}
-		form := web.Bind(edit, "/items", 7, r)
-		title := web.Text(&form, name, "Name", "old")
-		checked := web.Checkbox(&form, active, "Active", true)
+		form, controls := bind(web.Paths("/items").Form(7), item{Name: "old", Active: true}, r)
+		title, checked := controls.Name, controls.Active
 		names, flags := r.PostForm["item[name]"], r.PostForm["item[active]"]
 		raw := r.PostForm.Get("item[name]")
 		on := slices.Equal(flags, []string{"0", "1"})

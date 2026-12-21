@@ -10,7 +10,7 @@ Require a counterexample or a measured improvement before adding a second way.
 ## Database handles
 
 Choose the adapter at application startup. `pg.Open(pool)` borrows a
-PostgreSQL pool. `sqlite.Open(path)` opens an existing SQLite database and
+PostgreSQL pool. `sqlite.Open(ctx, path)` opens an existing SQLite database and
 the caller closes it. Register the SQLite driver in the application. For
 an existing pool or connection, use `pg.Wrap` or `sqlite.Wrap`.
 
@@ -20,7 +20,7 @@ shop can load products and their reviews in one transaction.
 ```go
 func catalog(ctx context.Context, db record.DB) ([]Product, error) {
     return record.Transaction(ctx, db, func(tx record.Tx) ([]Product, error) {
-        products := record.RelationOf(Products.Order(Products.ID.Asc()))
+        products := Products.Order(Products.ID.Asc())
         return products.Preload(Products.Reviews).All(ctx, tx)
     })
 }
@@ -172,7 +172,7 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
   tail execution and preload identity on PostgreSQL.
   [Rails comparisons](../record/pg/membership_rails_test.go) cover membership,
   grouping and multi-key lookup. [Cardinality](../record/pg/calculation_rails_test.go)
-  checks boolean probes. [Planner tests](../record/internal/core/finder_test.go)
+  checks boolean probes. [Planner tests](../record/finder_test.go)
   cover the fallback scan. No live Ecto comparison is claimed.
 * Rails accepts two matches for one requested key when they hide a
   missing second key. Both Grail adapters reject that result with
@@ -236,7 +236,7 @@ state. Ecto `lib/ecto/repo/schema.ex` (592–658) requires explicit changes
 for updates and can skip an unchanged write. Its `optimistic_lock`
 in `lib/ecto/changeset.ex` adds a filter and prepares an increment.
 Grail derives the writable fields from typed values, keeps the version
-predicate in [the store](../record/internal/core/write.go) and checks freshness even
+predicate in [the store](../record/write.go) and checks freshness even
 when no UPDATE is needed. This makes stale no-op saves observable.
 
 [Stockroom histories](../examples/store/revision_test.go) exercise all 16

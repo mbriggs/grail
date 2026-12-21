@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
 )
 
@@ -471,13 +472,59 @@ func TestNullableEmptyForm(t *testing.T) {
 	}
 }
 
-func TestNullableBlankStringIsAnEdit(t *testing.T) {
+func TestNullableBlankStrings(t *testing.T) {
 	type edit struct {
-		Name *string `db:"name"`
+		Name *string `db:"name" form:"name"`
+		Bio  string  `db:"bio" form:"bio"`
 	}
-	field := model.Field[edit, string]("name")
-	got, err := Permit(field).Apply(edit{}, url.Values{"edit[name]": {""}})
-	if err != nil || got.Name == nil || *got.Name != "" {
+	old := edit{Name: new("initial")}
+	for _, selection := range []Selection[edit]{Permit(model.Field[edit, string]("name"), model.Field[edit, string]("bio")), Tagged[edit]("edit")} {
+		patch := selection.WithBlankStrings()
+		got, err := patch.Apply(edit{}, url.Values{"edit[bio]": {"intro"}})
+		if err != nil || got.Name != nil {
+			t.Fatal(got, err)
+		}
+		blank := url.Values{"edit[name]": {""}}
+		got, err = selection.Apply(old, blank)
+		if err != nil || got.Name != nil || *old.Name != "initial" {
+			t.Fatal(got, err)
+		}
+		got, err = patch.Apply(old, blank)
+		if err != nil || got.Name == nil || *got.Name != "" || *old.Name != "initial" {
+			t.Fatal(got, err)
+		}
+		for _, mode := range []Selection[edit]{selection, patch} {
+			got, err = mode.ApplyJSON(old, map[string]json.RawMessage{"name": []byte(`""`)})
+			if err != nil || got.Name == nil || *got.Name != "" {
+				t.Fatal(got, err)
+			}
+			got, err = mode.ApplyJSON(old, map[string]json.RawMessage{"name": []byte("null")})
+			if err != nil || got.Name != nil {
+				t.Fatal(got, err)
+			}
+		}
+	}
+}
+
+func TestPermitNumericFormats(t *testing.T) {
+	type item struct {
+		Amount string  `db:"amount"`
+		Units  int     `db:"units"`
+		Rate   float64 `db:"rate"`
+	}
+	if Permit[item](formvalue.Column[item]{Name: "rate", Kind: "decimal"}).Err() == nil {
+		t.Fatal("accepted an approximate field for an exact decimal")
+	}
+	edit := Permit[item](
+		formvalue.Column[item]{Name: "amount", Kind: "decimal"},
+		model.Field[item, int]("units"),
+		model.Field[item, float64]("rate"),
+	).Must()
+	const amount = "9007199254740993.01"
+	got, err := edit.Apply(item{}, url.Values{
+		"item[amount]": {amount}, "item[units]": {" 2 "}, "item[rate]": {"0.25"},
+	})
+	if err != nil || got.Amount != amount || got.Units != 2 || got.Rate != 0.25 {
 		t.Fatal(got, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
@@ -46,12 +47,12 @@ func testTransactionReply(t *testing.T, outcome string, lose bool) {
 	}
 	defer testcases.CloseContext(t, conn)
 	var calls []string
-	err = pgdb.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if transactionFuncErr := pgdb.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
-			if afterCommitErr := pgdb.AfterCommit(sp, func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+	err = nativeTransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if transactionFuncErr := nativeTransactionFunc(ctx, tx, func(sp pgx.Tx) error {
+			if afterCommitErr := record.AfterCommit(pgdb.Wrap(sp), func() { calls = append(calls, "commit") }); afterCommitErr != nil {
 				return afterCommitErr
 			}
-			if afterRollbackErr := pgdb.AfterRollback(sp, func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+			if afterRollbackErr := record.AfterRollback(pgdb.Wrap(sp), func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
 				return afterRollbackErr
 			}
 			if _, execErr := sp.Exec(ctx, "INSERT INTO items VALUES(1)"); execErr != nil {
@@ -135,13 +136,13 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 	var calls []string
 	rejected := errors.New("reject child")
 	run := func(tx pgx.Tx) error {
-		if afterRollbackErr := pgdb.AfterRollback(tx, func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+		if afterRollbackErr := record.AfterRollback(pgdb.Wrap(tx), func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
 			return afterRollbackErr
 		}
-		if afterCommitErr := pgdb.AfterCommit(tx, func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+		if afterCommitErr := record.AfterCommit(pgdb.Wrap(tx), func() { calls = append(calls, "commit") }); afterCommitErr != nil {
 			return afterCommitErr
 		}
-		transactionFuncErr := pgdb.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+		transactionFuncErr := nativeTransactionFunc(ctx, tx, func(child pgx.Tx) error {
 			if _, execErr := child.Exec(ctx, "INSERT INTO items VALUES(2)"); execErr != nil {
 				return execErr
 			}
@@ -151,7 +152,7 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 			return nil
 		})
 		fault.Check(t)
-		var failure *pgdb.RollbackError
+		var failure *record.RollbackError
 		if !errors.Is(transactionFuncErr, context.Canceled) || errors.Is(transactionFuncErr, rejected) {
 			t.Fatal(transactionFuncErr)
 		}
@@ -160,7 +161,7 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 		}
 		return nil
 	}
-	err = pgdb.TransactionFunc(ctx, conn, func(root pgx.Tx) error {
+	err = nativeTransactionFunc(ctx, conn, func(root pgx.Tx) error {
 		if _, execErr := root.Exec(ctx, "INSERT INTO items VALUES(1)"); execErr != nil {
 			return execErr
 		}
@@ -168,7 +169,7 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 			return run(root)
 		}
 		// A confirmed rollback to the enclosing savepoint recovers the root.
-		if transactionFuncErr := pgdb.TransactionFunc(ctx, root, run); !errors.Is(transactionFuncErr, context.Canceled) {
+		if transactionFuncErr := nativeTransactionFunc(ctx, root, run); !errors.Is(transactionFuncErr, context.Canceled) {
 			t.Errorf("parent: %v", transactionFuncErr)
 		}
 		return nil

@@ -34,7 +34,7 @@ type contribution struct {
 const story web.View[*storiesController, []contribution] = "views/story.html.grail"
 
 func withControllerLayout[C, D any](entry web.View[*C, D]) web.ViewBinding {
-	return view.WithLayout(entry, "views", view.ControllerLayout[C, web.Controller])
+	return view.WithLayout(entry, "views", web.ControllerLayout[C])
 }
 
 func storyFiles() fstest.MapFS {

@@ -10,19 +10,19 @@ func TestCoalescingAndReconnect(t *testing.T) {
 	first, stop := h.Subscribe("a", "b")
 	other, done := h.Subscribe("b")
 	defer done()
-	h.signal("a")
-	h.signal("a")
+	h.Signal("a")
+	h.Signal("a")
 	if len(first) != 1 || len(other) != 0 {
 		t.Fatal("unexpected delivery")
 	}
 	<-first
-	h.signal("")
+	h.Signal("")
 	if len(first) != 1 || len(other) != 1 {
 		t.Fatal("missed reconnect")
 	}
 	<-first
 	stop()
-	h.signal("b")
+	h.Signal("b")
 	if len(first) != 0 {
 		t.Fatal("sent after unsubscribe")
 	}
@@ -37,12 +37,12 @@ func TestWaitingReconnect(t *testing.T) {
 		defer stop()
 		go func() { <-notices }()
 		synctest.Wait()
-		h.connected()
+		h.Signal("")
 		synctest.Wait()
 		if len(notices) != 0 {
 			t.Fatal("duplicate refresh for one subscription")
 		}
-		h.signal("b")
+		h.Signal("b")
 		if len(notices) != 1 {
 			t.Fatal("missed next publication")
 		}

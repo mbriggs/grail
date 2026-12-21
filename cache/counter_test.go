@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -16,8 +14,10 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -33,18 +33,18 @@ type counters interface {
 
 func counterStores(t *testing.T, run func(*testing.T, counters, counters)) {
 	t.Helper()
-	t.Run("memory", func(t *testing.T) { m := cache.NewMemoryCounters(1 << 20); run(t, m, m) })
-	t.Run("sqlite", func(t *testing.T) { a, b := sqliteStores(t); run(t, a.Local(), b.WithVersion("rev")) })
+	t.Run("memory", func(t *testing.T) { m := memory.NewCounters(1 << 20); run(t, m, m) })
+	t.Run("sqlite", func(t *testing.T) { a, b := sqliteStores(t); run(t, a, b.WithVersion("rev")) })
 	t.Run("postgres", func(t *testing.T) {
-		c := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
-		run(t, c.WithVersion("v1").Local(), c.WithVersion("v2"))
+		c := cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))}
+		run(t, c.WithVersion("v1"), c.WithVersion("v2"))
 	})
 	t.Run("sharded", func(t *testing.T) {
 		a, _ := sqliteStores(t)
 		b, _ := sqliteStores(t)
-		s, err := cache.NewSharded(map[string]cache.SQLite{"one": a, "two": b})
+		s, err := cache.NewSharded(map[string]cache.Store{"one": a, "two": b})
 		check(t, err)
-		run(t, s.Local(), s.WithVersion("rev"))
+		run(t, s, s.WithVersion("rev"))
 	})
 }
 
@@ -271,7 +271,7 @@ puts [adjusted.value,adjusted.expires_at==entry.expires_at].join(" ")
 	check(t, c.WriteCounter(ctx, "runs", 3, time.Minute))
 	expiry := func() int64 {
 		var n int64
-		check(t, c.DB.QueryRowContext(ctx, "SELECT expires_at FROM grail_cache_counters").Scan(&n))
+		check(t, cachePool(t, c).QueryRowContext(ctx, "SELECT expires_at FROM grail_cache_counters").Scan(&n))
 		return n
 	}
 	before := expiry()
@@ -286,7 +286,7 @@ puts [adjusted.value,adjusted.expires_at==entry.expires_at].join(" ")
 
 func TestMemoryCounterBudget(t *testing.T) {
 	t.Parallel()
-	m := cache.NewMemoryCounters(500)
+	m := memory.NewCounters(500)
 	ctx := t.Context()
 	for _, key := range []string{"a", "b", "c"} {
 		check(t, m.WriteCounter(ctx, key, 0, 0))

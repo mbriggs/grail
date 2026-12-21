@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -55,9 +57,9 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	defer db.Close()
-	return runStore(db, args, out)
+	return runStore(pg.Open(db), args, out)
 }
-func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
+func runStore(db record.DB, args []string, out io.Writer) error {
 	if len(args) > 0 {
 		ctx := context.Background()
 		switch args[0] {
@@ -74,7 +76,7 @@ func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 		return err
 	}
 	server := http.Server{
-		Addr:              os.Getenv("STORE_ADDR"),
+		Addr:              cmp.Or(os.Getenv("STORE_ADDR"), os.Getenv("GRAIL_ADDR")),
 		Handler:           observeRequests(handler, slog.Default()),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -83,23 +85,16 @@ func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 	return web.Serve(ctx, &server)
 }
 
-func storeHandler(db *pgxpool.Pool) (http.Handler, error) {
-	routes, err := storeRoutes(pg.Open(db), os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
-	if err != nil {
-		return nil, err
-	}
-	mux := http.NewServeMux()
-	mux.Handle("/inbound", mailbox.Relay{DB: db, Password: os.Getenv("STORE_RELAY_PASSWORD"), MaxBytes: 1 << 20})
-	mux.Handle("/", routes)
-	return web.TrustProxies(mux, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+func storeHandler(db record.DB) (http.Handler, error) {
+	api := http.NewServeMux()
+	api.Handle("/inbound", mailbox.Relay{DB: db, Password: os.Getenv("STORE_RELAY_PASSWORD"), MaxBytes: 1 << 20})
+	edge := web.App{Env: os.Getenv, Health: true, API: api}
+	return storeRoutes(db, edge, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
 }
 
-func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
-	if current == "" {
-		if fallback != "" {
-			return nil, errors.New("STORE_FALLBACK_SECRET_KEY_BASE requires STORE_SECRET_KEY_BASE")
-		}
-		return appweb.Routes(db), nil
+func storeRoutes(db record.DB, edge web.App, current, fallback string) (http.Handler, error) {
+	if current == "" && fallback != "" {
+		return nil, errors.New("STORE_FALLBACK_SECRET_KEY_BASE requires STORE_SECRET_KEY_BASE")
 	}
 	var keys [][]byte
 	for _, secret := range []string{fallback, current} {
@@ -112,50 +107,40 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 		}
 		keys = append(keys, key)
 	}
-	return appweb.RoutesWithKeys(db, keys...)
+	return appweb.RoutesWithKeys(db, edge, keys...)
 }
 
-func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {
-	ctx = job.WithLogging(ctx, nil, "receipt_id")
+func runWorker(ctx context.Context, db record.DB, command string, transport http.RoundTripper) error {
+	ctx = job.WithLogging(report.WithEnvironment(ctx, os.Getenv), nil, "receipt_id")
 	m, err := restockMailer(transport)
 	if err != nil {
 		return err
 	}
-	callbacks, err := inventory.RestockCallbacks(db)
+	reply, err := m.ReplyPoll(db)
 	if err != nil {
 		return err
 	}
-	delivery := []job.Poll{
-		func(ctx context.Context) (bool, error) { return m.ProcessReply(ctx, db) },
-		func(ctx context.Context) (bool, error) {
-			if m.Send == nil {
-				return inventory.DeliverRestock(ctx, db)
-			}
-			return m.DeliverOne(ctx, db)
-		},
-		callbacks,
-		func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
+	runtime := job.Runtime{
+		Handlers:  []job.Handler{m.RestockHandler(db), inventory.RestockFailureHandler()},
+		Callbacks: []job.CallbackProducer{inventory.RestockCallback()},
+		Worker:    job.Worker{Queues: []job.Poll{reply}},
 	}
-	maintenance := []job.Poll{job.BatchMaintenance(pg.Wrap(db)), job.ConcurrencyMaintenance(db)}
 	cleanup, err := replyMaintenance(db, os.Getenv("STORE_INBOUND_RETENTION_DAYS"), time.Now)
 	if err != nil {
 		return err
 	}
 	if cleanup != nil {
-		maintenance = append(maintenance, cleanup)
+		runtime.Worker.Queues = append(runtime.Worker.Queues, cleanup)
 	}
-	if command == "workers" {
-		return (job.ExecSupervisor{}).Run(ctx, db,
-			job.Worker{Queues: delivery}.Process("delivery"),
-			job.Worker{Queues: maintenance}.Process("maintenance"))
-	}
-	worker := job.Worker{Queues: append(delivery, maintenance...)}
-	if command == "work" {
-		return worker.Drain(ctx)
+	switch command {
+	case "workers":
+		return runtime.RunProcesses(ctx, db)
+	case "work":
+		return runtime.Drain(ctx, db)
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return (job.Supervisor{}).Run(ctx, db, worker.Process("store"))
+	return runtime.Run(ctx, db)
 }
 
 func restockMailer(transport http.RoundTripper) (inventory.RestockMailer, error) {

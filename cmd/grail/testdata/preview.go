@@ -11,7 +11,7 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/web/controllers"
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -30,12 +30,12 @@ func TestPreview(t *testing.T) {
 		"preview.html.grail":      {Data: []byte(`{{ view.Title("Preview") }}{{ data }}`)},
 		"layouts/shop.html.grail": {Data: []byte(`<title>{{ view.PageTitle() }}</title>{{ data }}`)},
 	}
-	views, err := web.LoadViews(files, card, web.WithLayout(page, "layouts/shop"))
+	views, err := web.LoadViews(files, card, page.WithLayout("shop"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := views.Snapshot()
-	store := cache.NewMemory[template.HTML](4096)
+	store := memory.New[template.HTML](4096)
 	for range 2 {
 		body, err := card.Cached(s, store, "product/1/v1", domain.Product{Name: "A & B"})
 		if err != nil {

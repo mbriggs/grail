@@ -1,1 +1,1 @@
-[{"notice":"saved","alert":"now","extra":"old"},{"notice":"saved","extra":"new","hint":"here"},{"notice":"saved","alert":"warning"},{"one":"1","two":"2"},{"two":"updated"},{"two":"updated"},{}]
+[{"discard":[],"flashes":{"/products":"saved"}},{"/products":"saved"},{}]

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -15,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type gzipFormat struct{}
@@ -35,7 +34,7 @@ func (gzipFormat) Open(r io.Reader) (io.ReadCloser, error) { return gzip.NewRead
 func TestRollingFormats(t *testing.T) {
 	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
-		p := cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}
+		p := cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))}
 		exerciseFormats(t, p.Local(), p.Local())
 	})
 	t.Run("sqlite", func(t *testing.T) {
@@ -45,7 +44,7 @@ func TestRollingFormats(t *testing.T) {
 	t.Run("sharded", func(t *testing.T) {
 		a, _ := sqliteStores(t)
 		b, _ := sqliteStores(t)
-		p, err := cache.NewSharded(map[string]cache.SQLite{"node1": a, "node2": b})
+		p, err := cache.NewSharded(map[string]cache.Store{"node1": a, "node2": b})
 		check(t, err)
 		exerciseFormats(t, p.Local(), p.Local())
 	})

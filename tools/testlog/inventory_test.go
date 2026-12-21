@@ -14,7 +14,9 @@ import (
 func TestVerificationInventory(t *testing.T) {
 	declared := map[string]bool{}
 	live := requirements{required: map[testKey]bool{}}
-	live.requireReferences(true)
+	if err := live.requireReferences(true, false); err != nil {
+		t.Fatal(err)
+	}
 	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
 		if pkg.ImportPath == modulePrefix+"mailer" {
@@ -56,7 +58,7 @@ func checkRecordedComparisons(t *testing.T, pkg listedPackage, declared map[stri
 		}
 		key := testKey{pkg.ImportPath, test}
 		if !declared[localName(key)] || !live.references[referenceUse{key, "GRAIL_RAILS_ROOT"}] {
-			t.Errorf("%s has a recording but is missing from test source or references.txt", localName(key))
+			t.Errorf("%s has a recording but is missing from test source or the source inventory", localName(key))
 		}
 	}
 }
@@ -64,26 +66,27 @@ func checkRecordedComparisons(t *testing.T, pkg listedPackage, declared map[stri
 func checkReferenceInventory(t *testing.T, tests map[string]bool) {
 	t.Helper()
 	counts := make(map[string]int)
-	var last string
-	for line := range strings.Lines(references) {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || !tests[fields[0]] || fields[0] <= last {
-			t.Fatalf("references.txt needs sorted unique package.Test names and dependencies, got %q", line)
+	entries, err := inventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, entry := range entries {
+		if !tests[key] {
+			t.Errorf("reference outside an active test: %s", key)
 		}
-		last = fields[0]
-		for i, name := range fields[1:] {
-			if name == "cross" && i == len(fields)-2 && slices.Contains(fields, "GRAIL_PLAYWRIGHT") {
-				continue
-			}
-			if referenceMinimum[name] == 0 || i > 0 && name <= fields[i] {
-				t.Fatalf("references.txt: invalid or unsorted dependencies for %s: %v", last, fields[1:])
+		if entry.cross && !slices.Contains(entry.uses, "GRAIL_PLAYWRIGHT") {
+			t.Errorf("%s needs a live browser", key)
+		}
+		for _, name := range entry.uses {
+			if referenceMinimum[name] == 0 {
+				t.Errorf("%s: unknown reference %s", key, name)
 			}
 			counts[name]++
 		}
 	}
 	for name, minTests := range referenceMinimum {
 		if counts[name] < minTests {
-			t.Errorf("references.txt lists %d tests for %s, want at least %d", counts[name], name, minTests)
+			t.Errorf("the source inventory lists %d tests for %s, want at least %d", counts[name], name, minTests)
 		}
 	}
 }

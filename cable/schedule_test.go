@@ -42,7 +42,7 @@ func TestCursorSchedule(t *testing.T) {
 		run(t, postgresCursor(t))
 	}, func(t *testing.T) {
 		db := appdb.SQLite(t, cable.SQLiteMigrations())
-		run(t, cable.SQLite{DB: sqlite.Wrap(db)})
+		run(t, cable.Log{DB: sqlite.Wrap(db)})
 	})
 }
 

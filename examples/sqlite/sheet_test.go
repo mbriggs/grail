@@ -40,38 +40,39 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
-	var backend cache.Store = labels
-	var east cache.SQLite
+	defer testcases.Close(t, labels)
+	var backend cache.Backend = labels
+	var east cache.Store
 	if sharded {
 		east, err = OpenLabels(ctx, filepath.Join(dir, "east.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer testcases.Close(t, east.DB)
-		backend, err = cache.NewSharded(map[string]cache.SQLite{"west": labels, "east": east})
+		defer testcases.Close(t, east)
+		backend, err = cache.NewSharded(map[string]cache.Store{"west": labels, "east": east})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	input := inventory.ProductInput{Name: "<Tea>", InventoryCount: 2}
-	tea, err := input.Create(ctx, sqlite.Wrap(shop))
+	tea, err := input.Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, createErr := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
+	if _, createErr := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); createErr != nil {
 		t.Fatal(createErr)
 	}
 	// The printer reads the WAL while the shop edits products. Its cache
 	// has a separate writer, even on a cold request.
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro"}
-	reader, err := sql.Open("sqlite", u.String())
+	native, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, reader)
+	defer testcases.Close(t, native)
+	reader := sqlite.Wrap(native)
 	p := inventory.Products
-	item, err := p.Find(ctx, sqlite.Wrap(reader), tea.ID)
+	item, err := p.Find(ctx, reader, tea.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,11 +84,11 @@ func exerciseSheet(t *testing.T, sharded bool) {
 			t.Fatalf("expected read-only database, got %v", err)
 		}
 	}
-	_, err = p.Save(ctx, sqlite.Wrap(reader), item)
+	_, err = p.Save(ctx, reader, item)
 	readOnly(err)
-	_, err = p.Destroy(ctx, sqlite.Wrap(reader), item.ID, item.LockVersion)
+	_, err = p.Destroy(ctx, reader, item.ID, item.LockVersion)
 	readOnly(err)
-	_, err = p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, sqlite.Wrap(reader), p.Name.Set(item.Name))
+	_, err = p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, reader, p.Name.Set(item.Name))
 	readOnly(err)
 	mux := http.NewServeMux()
 	mux.Handle("GET /labels", LabelSheet(reader, backend))
@@ -125,7 +126,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	}
 	if sharded {
 		// Solid Cache maps labels:v2:1 to west and labels:v2:2 to east.
-		for key, db := range map[string]cache.SQLite{"1": labels, "2": east} {
+		for key, db := range map[string]cache.Store{"1": labels, "2": east} {
 			hits, getMultiErr := db.GetMulti(ctx, "1", "2")
 			if getMultiErr != nil || len(hits) != 1 || hits[key] == nil {
 				t.Fatal(key, hits, getMultiErr)
@@ -134,8 +135,8 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	}
 	// A concurrent sweep has deleted labels but hasn't committed. A warm
 	// request on a second connection can still use the committed WAL snapshot.
-	labels.DB.SetMaxOpenConns(2)
-	sweep, err := labels.DB.BeginTx(ctx, nil)
+	labelPool(t, labels).SetMaxOpenConns(2)
+	sweep, err := labelPool(t, labels).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		t.Fatal(err)
 	}
 	input.InventoryCount = 7
-	if _, err := input.Update(ctx, sqlite.Wrap(shop), tea); err != nil {
+	if _, err := input.Update(ctx, shop, tea); err != nil {
 		t.Fatal(err)
 	}
 	if next := request(query, 200); strings.Count(next, "7 in stock") != 2 {
@@ -177,10 +178,10 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	labels.Namespace = "private-labels:v1"
 	input := inventory.ProductInput{Name: "Private inventory", InventoryCount: 2}
-	product, err := input.Create(ctx, sqlite.Wrap(shop))
+	product, err := input.Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 		t.Fatal(rotated)
 	}
 	input.InventoryCount = 4
-	if _, err := input.Update(ctx, sqlite.Wrap(shop), product); err != nil {
+	if _, err := input.Update(ctx, shop, product); err != nil {
 		t.Fatal(err)
 	}
 	updated := request(200, old, next)
@@ -226,7 +227,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	request(500, old)
 
 	// A miss before an unreadable hit must not publish under the wrong key.
-	if _, err := (inventory.ProductInput{Name: "Second"}).Create(ctx, sqlite.Wrap(shop)); err != nil {
+	if _, err := (inventory.ProductInput{Name: "Second"}).Create(ctx, shop); err != nil {
 		t.Fatal(err)
 	}
 	query = "/labels?id=2&id=1"
@@ -254,9 +255,9 @@ func TestLabelSheetFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	for _, name := range []string{"Tea", "Coffee"} {
-		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
 			t.Fatal(createErr)
 		}
 	}
@@ -273,16 +274,16 @@ func TestLabelSheetFailures(t *testing.T) {
 	}
 	// A cached first label must never reach the response if a later write fails.
 	printSheet("id=1", 200, "Tea")
-	if _, execErr := labels.DB.ExecContext(ctx, "CREATE TRIGGER reject_label BEFORE INSERT ON grail_cache_entries BEGIN SELECT RAISE(ABORT, 'private detail'); END"); execErr != nil {
+	if _, execErr := labels.DB.Exec(ctx, "CREATE TRIGGER reject_label BEFORE INSERT ON grail_cache_entries BEGIN SELECT RAISE(ABORT, 'private detail'); END"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	printSheet("id=1&id=2", 500, "Unable to render labels.")
-	if _, execErr := labels.DB.ExecContext(ctx, "DROP TRIGGER reject_label"); execErr != nil {
+	if _, execErr := labels.DB.Exec(ctx, "DROP TRIGGER reject_label"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	printSheet("id=1&id=2", 200, "Coffee")
 	// Warm cache entries cannot substitute for the current product versions.
-	if _, execErr := shop.ExecContext(ctx, "ALTER TABLE products RENAME TO unavailable"); execErr != nil {
+	if _, execErr := shop.Exec(ctx, "ALTER TABLE products RENAME TO unavailable"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	printSheet("id=1&id=2", 500, "Unable to read products.")
@@ -298,7 +299,7 @@ func TestBusyLabelSheet(t *testing.T) {
 	}
 	defer testcases.Close(t, shop)
 	for _, name := range []string{"Tea & biscuits", "Coffee"} {
-		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
 			t.Fatal(createErr)
 		}
 	}
@@ -307,16 +308,16 @@ func TestBusyLabelSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, labels.DB)
+	defer testcases.Close(t, labels)
 	writer, err := OpenLabels(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, writer.DB)
-	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+	defer testcases.Close(t, writer)
+	if _, execErr := labels.DB.Exec(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	tx, err := writer.DB.BeginTx(ctx, nil)
+	tx, err := labelPool(t, writer).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

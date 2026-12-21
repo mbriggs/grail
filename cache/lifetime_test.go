@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -16,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestCacheLifetime(t *testing.T) {
@@ -24,7 +23,7 @@ func TestCacheLifetime(t *testing.T) {
 	runCase("postgres", func(t *testing.T) {
 		ctx := t.Context()
 		db := testdb.Postgres(t, cache.Migrations())
-		store := cache.Postgres{DB: db}
+		store := cache.Store{DB: pg.Wrap(db)}
 		check(t, store.Set(ctx, "long", []byte("live"), 0))
 		_, err := db.Exec(ctx, "UPDATE grail_cache.entries SET expires_at='9999-01-01',created_at='1500-01-01'")
 		check(t, err)
@@ -45,7 +44,7 @@ func TestCacheLifetime(t *testing.T) {
 		ctx := t.Context()
 		store, _ := sqliteStores(t)
 		exerciseFIFO(t, store, func() {
-			_, err := store.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0")
+			_, err := store.DB.Exec(ctx, "UPDATE grail_cache_entries SET created_at=0")
 			check(t, err)
 		})
 	})
@@ -86,24 +85,24 @@ func exerciseFIFO(t *testing.T, store interface {
 func TestAgePruneHistories(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	pg := testdb.Postgres(t, cache.Migrations())
+	pool := testdb.Postgres(t, cache.Migrations())
 	lite, _ := sqliteStores(t)
 	for _, capacity := range []int64{0, 100} {
 		for _, batch := range []int{1, 2, 3, 4} {
 			ns := fmt.Sprintf("age-%d-%d", capacity, batch)
-			p := cache.Postgres{DB: pg, Namespace: ns}
-			s := cache.SQLite{DB: lite.DB, Namespace: ns}
+			p := cache.Store{DB: pg.Wrap(pool), Namespace: ns}
+			s := cache.Store{DB: lite.DB, Namespace: ns}
 			// Mix protected and unprotected rows. Age order differs from
 			// insertion order, and one expired entry meets both cutoffs.
 			order := []byte{7, 0, 2, 5, 1, 4, 3, 6}
 			for _, mask := range order {
 				old, expired, leased := mask&1 != 0, mask&2 != 0, mask&4 != 0
-				_, err := pg.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
+				_, err := pool.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
  VALUES ($1,$2,'v',CASE WHEN $3 THEN now()-interval '2 days' ELSE now() END,
  CASE WHEN $4 THEN now()-interval '1 day' ELSE 'infinity' END,
  CASE WHEN $5 THEN 'lease' END,CASE WHEN $5 THEN now()+interval '1 day' END)`, ns, []byte{mask}, old, expired, leased)
 				check(t, err)
-				_, err = s.DB.ExecContext(ctx, `INSERT INTO grail_cache_entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
+				_, err = s.DB.Exec(ctx, `INSERT INTO grail_cache_entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
  VALUES (?1,?2,x'01',CASE WHEN ?3 THEN 0 ELSE ?6 END,CASE WHEN ?4 THEN 0 ELSE 9223372036854775807 END,
  CASE WHEN ?5 THEN 'lease' END,CASE WHEN ?5 THEN 9223372036854775807 END)`, ns, []byte{mask}, old, expired, leased, time.Now().UnixMicro())
 				check(t, err)
@@ -127,8 +126,8 @@ func TestAgePruneHistories(t *testing.T) {
 				removed += int(n)
 				want := survivors[removed]
 				var a, b []byte
-				check(t, pg.QueryRow(ctx, "SELECT string_agg(key,''::bytea ORDER BY id) FROM grail_cache.entries WHERE namespace=$1", ns).Scan(&a))
-				check(t, s.DB.QueryRowContext(ctx, "SELECT CAST(group_concat(key,'') AS BLOB) FROM (SELECT key FROM grail_cache_entries WHERE namespace=? ORDER BY id)", ns).Scan(&b))
+				check(t, pool.QueryRow(ctx, "SELECT string_agg(key,''::bytea ORDER BY id) FROM grail_cache.entries WHERE namespace=$1", ns).Scan(&a))
+				check(t, cachePool(t, s).QueryRowContext(ctx, "SELECT CAST(group_concat(key,'') AS BLOB) FROM (SELECT key FROM grail_cache_entries WHERE namespace=? ORDER BY id)", ns).Scan(&b))
 				if !bytes.Equal(a, want) || !bytes.Equal(b, want) {
 					t.Fatalf("%s survivors pg=%v sqlite=%v want=%v", ns, a, b, want)
 				}
@@ -160,7 +159,7 @@ func TestSolidCacheAgeExpiry(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(out)) != "3,4,5,6,7\n3,4,5,6,7\n16,4\n8,8\n0,12" {
 		t.Fatalf("Solid Cache expiry: %v %s", err, out)
 	}
-	store := cache.Postgres{DB: db, Namespace: "labels"}
+	store := cache.Store{DB: pg.Wrap(db), Namespace: "labels"}
 	for _, batch := range []int{2, 1} {
 		n, err := store.Prune(ctx, cache.Limits{MaxAge: time.Hour}, batch)
 		if err != nil || n != int64(batch) {

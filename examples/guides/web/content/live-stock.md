@@ -25,17 +25,17 @@ import (
 	"strconv"
 
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 const StockTopic = "packing.stock"
 
-func SellAndNotify(ctx context.Context, db sqlite.DB, id int64) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func SellAndNotify(ctx context.Context, db record.DB, id int64, hub *cable.Hub) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		if err := SellOne(ctx, tx, id); err != nil {
 			return err
 		}
-		log := cable.SQLite{DB: tx}
+		log := cable.Log{DB: tx, Hub: hub}
 		_, err := log.Broadcast(ctx, StockTopic, []byte(strconv.FormatInt(id, 10)))
 		return err
 	})
@@ -61,15 +61,15 @@ import (
 
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/cable"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPackingDesk(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
-	records := sqlite.Wrap(db)
-	log := cable.SQLite{DB: records}
-	mug, err := Products.Create(ctx, records, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
+	var hub *cable.Hub
+	db := testapp.Records(t)
+	log := cable.Log{DB: db}
+	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +78,8 @@ func TestPackingDesk(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancelled := errors.New("cancel sale")
-	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if err := SellAndNotify(ctx, tx, mug.ID); err != nil {
+	err = db.Transaction(ctx, func(tx record.Tx) error {
+		if err := SellAndNotify(ctx, tx, mug.ID, hub); err != nil {
 			return err
 		}
 		return cancelled
@@ -88,7 +88,7 @@ func TestPackingDesk(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := SellAndNotify(ctx, db, mug.ID); err != nil {
+		if err := SellAndNotify(ctx, db, mug.ID, hub); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -98,7 +98,7 @@ func TestPackingDesk(t *testing.T) {
 		if err != nil || len(page) != 1 || string(page[0].Payload) != strconv.FormatInt(mug.ID, 10) {
 			t.Fatalf("stock page %v, %v", page, err)
 		}
-		row, err := Products.Find(ctx, records, mug.ID)
+		row, err := Products.Find(ctx, db, mug.ID)
 		if err != nil || row.InventoryCount != want {
 			t.Fatalf("stock %v, %v", row, err)
 		}
@@ -121,12 +121,12 @@ func TestPackingDesk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := Products.All(ctx, records)
+	items, err := Products.All(ctx, db)
 	if err != nil || len(items) != 1 || items[0].InventoryCount != 3 {
 		t.Fatalf("inventory %v, %v", items, err)
 	}
 	// A third mug sells while the desk is drawing the list.
-	if err := SellAndNotify(ctx, db, mug.ID); err != nil {
+	if err := SellAndNotify(ctx, db, mug.ID, hub); err != nil {
 		t.Fatal(err)
 	}
 	refresh(resume, 2)
@@ -157,19 +157,18 @@ Move the call to `Head` below the third sale and rerun the test. The desk starts
 
 In production, run `TrimOlderThan` periodically with a retention period longer than a typical outage. It trims across topics in bounded batches.
 
-Keep database access on the server. For a continuous reader, use [Stream.Resume](https://pkg.go.dev/github.com/mbriggs/grail/cable#Stream.Resume) and close the subscription when the desk disconnects. Check who may see the inventory before streaming any changes to a browser.
+Keep database access on the server. For a continuous reader, use [Listener.Resume](https://pkg.go.dev/github.com/mbriggs/grail/cable#Listener.Resume) and close the subscription when the desk disconnects. Check who may see the inventory before streaming any changes to a browser.
 
 ## Wake a desk in the same process {#local}
 
 By default, the server checks SQLite for new sales at regular intervals. If the same server also takes orders, it can wake the listener as soon as a sale commits.
 
-Use one [Hub](https://pkg.go.dev/github.com/mbriggs/grail/cable#Hub) per database in that process. Pass the hub to the listener in `cable.Stream{Source: log, Hub: hub}`. On the writing side, `cable.WithSQLiteHub` lets you reuse `SellAndNotify` unchanged.
+Use one [Hub](https://pkg.go.dev/github.com/mbriggs/grail/cable#Hub) per database in that process. Pass the hub to the listener in `&cable.Listener{Source: log, Hub: hub}`. Pass the same hub to `SellAndNotify` so that the transaction can signal local listeners after commit.
 
-Try this in `TestPackingDesk`. Replace `ctx := t.Context()` with these lines. The test subscribes directly to the signal so you can tell when it arrives.
+Try this in `TestPackingDesk`. Replace `var hub *cable.Hub` with these lines. The test subscribes directly to the signal so you can tell when it arrives.
 
 ```go
 hub := new(cable.Hub)
-ctx := cable.WithSQLiteHub(t.Context(), hub)
 wake, stop := hub.Subscribe(StockTopic)
 defer stop()
 ```

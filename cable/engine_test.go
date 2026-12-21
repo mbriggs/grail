@@ -9,7 +9,7 @@ import (
 )
 
 func TestEngineBoundary(t *testing.T) {
-	if !errors.Is((Stream{}).Check(), ErrStream) {
+	if !errors.Is((&Listener{}).Check(), errListener) {
 		t.Fatal("missing reader")
 	}
 	var r readResult

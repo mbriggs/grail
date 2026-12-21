@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -17,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -28,12 +27,12 @@ func TestMIMEDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fresh := range []bool{true, false} {
-		if got, err := Receive(ctx, db, wire); err != nil || got != fresh {
+		if got, err := Receive(ctx, pg.Wrap(db), wire); err != nil || got != fresh {
 			t.Fatal(got, err)
 		}
 	}
 	calls := 0
-	handle := func(_ context.Context, _ pgx.Tx, msg *mail.Message) error {
+	handle := func(_ context.Context, _ record.Tx, msg *mail.Message) error {
 		calls++
 		checkReceipt(t, msg, body, data)
 		incoming, err := mail.ReadMessage(bytes.NewReader(wire))
@@ -48,7 +47,7 @@ func TestMIMEDelivery(t *testing.T) {
 		return nil
 	}
 	for _, want := range []bool{true, false} {
-		if worked, err := (Router{}).ProcessOne(ctx, db, handle); err != nil || worked != want {
+		if worked, err := (Router{}).ProcessOne(ctx, pg.Wrap(db), handle); err != nil || worked != want {
 			t.Fatal(worked, err)
 		}
 	}
@@ -63,7 +62,7 @@ func TestTicketDelivery(t *testing.T) {
 	if _, err := db.Exec(ctx, ticketSchema); err != nil {
 		t.Fatal(err)
 	}
-	relay := Relay{DB: db, Password: "secret", MaxBytes: 1 << 20}
+	relay := Relay{DB: pg.Wrap(db), Password: "secret", MaxBytes: 1 << 20}
 	post := func(raw []byte) {
 		t.Helper()
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "https://shop.test/inbound", bytes.NewReader(raw))
@@ -112,7 +111,7 @@ func TestTicketDelivery(t *testing.T) {
 	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart, badText}
 	for _, bad := range rejected {
 		post(bad)
-		if worked, processOneErr := router.ProcessOne(ctx, db, routeMessage); !worked || processOneErr != nil {
+		if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), routeMessage); !worked || processOneErr != nil {
 			t.Fatal(worked, processOneErr)
 		}
 		check(bad, "bounced", 0, 0)
@@ -130,11 +129,15 @@ func TestTicketDelivery(t *testing.T) {
 		}
 	}
 	abort := errors.New("interrupt after attachment insert")
-	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+	worked, err := router.ProcessOne(ctx, pg.Wrap(db), func(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 		if routeMessageErr := routeMessage(ctx, tx, msg); routeMessageErr != nil {
 			return routeMessageErr
 		}
-		checkParts(tx)
+		native, unwrapErr := pg.Unwrap(tx)
+		if unwrapErr != nil {
+			return unwrapErr
+		}
+		checkParts(native)
 		return abort
 	})
 	if !worked || !errors.Is(err, abort) {
@@ -142,16 +145,16 @@ func TestTicketDelivery(t *testing.T) {
 	}
 	check(wire, "pending", 0, 0)
 	post(wire)
-	if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
+	if worked, err := router.ProcessOne(ctx, pg.Wrap(db), routeMessage); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	check(wire, "delivered", 1, len(want))
 	post(wire)
-	if worked, err := router.ProcessOne(ctx, db, routeMessage); worked || err != nil {
+	if worked, err := router.ProcessOne(ctx, pg.Wrap(db), routeMessage); worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	// A delivered ticket owns its files even after receipt retention expires.
-	if n, err := Purge(ctx, db, time.Now().Add(time.Hour)); err != nil || n != int64(len(rejected))+1 {
+	if n, err := Purge(ctx, pg.Wrap(db), time.Now().Add(time.Hour)); err != nil || n != int64(len(rejected))+1 {
 		t.Fatal(n, err)
 	}
 	checkParts(db)

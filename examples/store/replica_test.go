@@ -17,6 +17,8 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -94,7 +96,7 @@ func stockroomPair(t *testing.T, ctx context.Context) (*pgx.Conn, *pgx.Conn) {
 	primary, standby := filepath.Join(root, "primary"), filepath.Join(root, "standby")
 	run("initdb", "--no-sync", "-D", primary, "-U", "grail", "-A", "trust", "-E", "UTF8", "--locale=C")
 	writer := start(primary)
-	check(t, (migrate.Runner{URL: writer.Config().ConnString(), Sources: []fs.FS{os.DirFS("db/migrate")}}).Migrate(ctx))
+	check(t, (migrate.Runner{Connect: migratepg.Connect, URL: writer.Config().ConnString(), Sources: []fs.FS{os.DirFS("db/migrate")}}).Migrate(ctx))
 	run("pg_basebackup", "-D", standby, "-h", writer.Config().Host, "-p", "5432", "-U", "grail", "-R", "--checkpoint=fast", "--no-sync")
 	return writer, start(standby)
 }
@@ -106,6 +108,7 @@ func TestStockroomReplicaLag(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	writer, reader := stockroomPair(t, ctx)
+	primary, replica := pg.Wrap(writer), pg.Wrap(reader)
 	wait := func(condition string, args ...any) {
 		t.Helper()
 		for {
@@ -126,23 +129,23 @@ func TestStockroomReplicaLag(t *testing.T) {
 		return lsn
 	}
 	input := inventory.ProductInput{Name: "Tea"}
-	product, err := input.Save(ctx, pg.Wrap(writer), 0)
+	product, err := input.Save(ctx, primary, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, pg.Wrap(writer), product.ID, "buyer@example.org"))
+	check(t, inventory.Subscribe(ctx, primary, product.ID, "buyer@example.org"))
 	wait("pg_last_wal_replay_lsn() >= $1::pg_lsn", fence())
-	read := func(db pg.DB, count int32, version int64, jobs int) inventory.Product {
+	read := func(db record.DB, count int32, version int64, jobs int) inventory.Product {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, pg.Wrap(db), product.ID)
+		row, findErr := inventory.Products.Find(ctx, db, product.ID)
 		check(t, findErr)
 		var pending int
-		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='stockroom.restock'").Scan(&pending))
+		check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs.pending WHERE queue='stockroom.restock'", nil, &pending))
 		if row.InventoryCount != count || row.LockVersion != version || pending != jobs {
 			t.Fatalf("got stock %d version %d jobs %d, want %d %d %d", row.InventoryCount, row.LockVersion, pending, count, version, jobs)
 		}
 		return row
 	}
-	old := read(reader, 0, 0, 0)
-	_, err = inventory.Products.Update(ctx, pg.Wrap(reader), old.ID, old.LockVersion, inventory.Products.InventoryCount.Set(1))
+	old := read(replica, 0, 0, 0)
+	_, err = inventory.Products.Update(ctx, replica, old.ID, old.LockVersion, inventory.Products.InventoryCount.Set(1))
 	var violation *pgconn.PgError
 	if !errors.As(err, &violation) || violation.Code != "25006" {
 		t.Fatalf("standby allowed write or unexpected failure: %v", err)
@@ -154,8 +157,8 @@ func TestStockroomReplicaLag(t *testing.T) {
 	wait("pg_get_wal_replay_pause_state()='paused'")
 	input.InventoryCount = 7
 	abort := errors.New("cancel restock")
-	err = pg.TransactionFunc(ctx, writer, func(tx pgx.Tx) error {
-		if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, pg.Wrap(tx), old.ID, old.LockVersion); saveIfCurrentErr != nil {
+	err = primary.Transaction(ctx, func(tx record.Tx) error {
+		if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, tx, old.ID, old.LockVersion); saveIfCurrentErr != nil {
 			return saveIfCurrentErr
 		}
 		read(tx, 7, 1, 1)
@@ -164,16 +167,16 @@ func TestStockroomReplicaLag(t *testing.T) {
 	if !errors.Is(err, abort) {
 		t.Fatal(err)
 	}
-	read(writer, 0, 0, 0)
+	read(primary, 0, 0, 0)
 	input.InventoryCount = 4
-	_, err = input.SaveIfCurrent(ctx, pg.Wrap(writer), old.ID, old.LockVersion)
+	_, err = input.SaveIfCurrent(ctx, primary, old.ID, old.LockVersion)
 	check(t, err)
 	committed := fence()
 	wait("pg_last_wal_receive_lsn() >= $1::pg_lsn", committed)
-	read(writer, 4, 1, 1)
-	read(reader, 0, 0, 0)
+	read(primary, 4, 1, 1)
+	read(replica, 0, 0, 0)
 	// A routed form can be old even when it is fetched after the commit.
-	b := browser{handler: web.Routes(pg.Wrap(reader))}
+	b := browser{handler: web.Routes(replica)}
 	const path = "/products/1"
 	form := b.request(t, "GET", path+"/edit", nil, http.StatusOK)
 	fields := editFields(t, form.Body.String(), path)
@@ -182,7 +185,7 @@ func TestStockroomReplicaLag(t *testing.T) {
 	}
 	fields.Set("product[name]", input.Name)
 	fields.Set("product[inventory_count]", "9")
-	b.handler = web.Routes(pg.Wrap(writer))
+	b.handler = web.Routes(primary)
 	conflict := b.request(t, "POST", path, fields, http.StatusConflict)
 	if !strings.Contains(conflict.Body.String(), "Reload latest version") || !strings.Contains(conflict.Body.String(), `value="9"`) {
 		t.Fatal(conflict.Body.String())
@@ -191,9 +194,9 @@ func TestStockroomReplicaLag(t *testing.T) {
 	if editFields(t, latest.Body.String(), path).Get("version") != "1" {
 		t.Fatal("writer did not expose committed version")
 	}
-	read(writer, 4, 1, 1)
+	read(primary, 4, 1, 1)
 	_, err = reader.Exec(ctx, "SELECT pg_wal_replay_resume()")
 	check(t, err)
 	wait("pg_last_wal_replay_lsn() >= $1::pg_lsn", committed)
-	read(reader, 4, 1, 1)
+	read(replica, 4, 1, 1)
 }

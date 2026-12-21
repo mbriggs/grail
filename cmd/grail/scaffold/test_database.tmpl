@@ -6,10 +6,10 @@ import (
  "testing"
 
  database "<%.Module%>/db"
+ "<%.Module%>/internal/boot"
  <%if .SQLite%>_ "modernc.org/sqlite"<%else%>"github.com/jackc/pgx/v5/pgxpool"<%end%>
- "github.com/mbriggs/grail/testdb"
+ <%if .SQLite%>"github.com/mbriggs/grail/testdb"<%else%>"github.com/mbriggs/grail/testdb/pg"<%end%>
  "github.com/mbriggs/grail/record"
- "github.com/mbriggs/grail/record/<%if .SQLite%>sqlite<%else%>pg<%end%>"
 )
 
 <%if .SQLite%>
@@ -27,12 +27,12 @@ func Database(t testing.TB) *pgxpool.Pool {
  t.Helper()
  url:=os.Getenv("GRAIL_APP_TEST_URL")
  if url==""{t.Fatal("set GRAIL_APP_TEST_URL to create a private test database")}
- return testdb.Postgres(t,url,database.Migrations)
+ return pgtest.Fresh(t,url,database.Migrations)
 }
 <%end%>
 
 // Records returns a private database for generated model tests.
 func Records(t testing.TB) record.DB {
  t.Helper()
- return <%if .SQLite%>sqlite.Wrap<%else%>pg.Open<%end%>(Database(t))
+ return boot.Wrap(Database(t))
 }

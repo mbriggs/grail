@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,13 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/browser"
@@ -29,10 +27,11 @@ import (
 type ApplicationController struct {
 	helpers.UserHelper
 	web.Controller
-	Limits      web.Counter
-	Files       fs.FS
-	Upgrade     *web.ViewSet
-	DB          *sql.DB
+	Limits  web.Counter
+	Files   fs.FS
+	ViewDir string
+	Upgrade *web.ViewSet
+	events.Store
 	Assets      *web.Assets
 	Alerts      *web.FlashStore[Feedback]
 	Destination *web.EncryptedCookie[string]
@@ -45,12 +44,9 @@ type ApplicationController struct {
 	accounts.Viewer
 }
 
-// Records borrows the controller pool for generated model queries.
-func (c *ApplicationController) Records() record.DB { return sqlite.Wrap(c.DB) }
-
 // NewApplicationController prepares the shared browser filters before
 // a feature registers its own actions and views.
-func NewApplicationController(db *sql.DB, files fs.FS, assets *web.Assets, keys signed.KeyGenerator) (ApplicationController, error) {
+func NewApplicationController(store events.Store, files fs.FS, devDir string, assets *web.Assets, keys signed.KeyGenerator) (ApplicationController, error) {
 	key, err := keys.GenerateKey("campfire flash", 32)
 	if err != nil {
 		return ApplicationController{}, err
@@ -68,15 +64,24 @@ func NewApplicationController(db *sql.DB, files fs.FS, assets *web.Assets, keys 
 		return ApplicationController{}, err
 	}
 	return ApplicationController{
-		DB: db, Files: files, Assets: assets,
+		Store: store, Files: files, ViewDir: devDir, Assets: assets,
 		Alerts: alerts, Destination: destination,
-		Limits:  cache.NewMemoryCounters(1 << 20),
-		Upgrade: web.MustLoadApplicationViews(files, web.WithLayout(UpgradePage, "layouts/application")),
+		Limits:  memory.NewCounters(1 << 20),
+		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage.WithLayout("application")),
 	}, nil
 }
 
 func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
-	c.Views = web.MustLoadApplicationViews(c.Files, entries...)
+	c.Views = web.MustLoadApplicationViews(c.Files, c.ViewDir, entries...)
+}
+
+// TurboError renders a message in the stream template for the failing action.
+func TurboError[H ~struct{}](c web.PinnedViews, entry web.View[H, string], message string, status int) (web.Response, error) {
+	body, err := web.Renderer(c, entry)(message)
+	if err != nil {
+		return nil, err
+	}
+	return web.RenderTurboStream(body, status), nil
 }
 
 const SessionCookie web.SessionCookie = "session_token"
@@ -120,7 +125,7 @@ func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response,
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return nil, nil
 	}
-	blocked, err := accounts.AddressBlocked(ctx, c.Records())
+	blocked, err := accounts.AddressBlocked(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +328,7 @@ func (c *ApplicationController) LastRoom(ctx context.Context) (int64, error) {
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
-	return chat.LastRoom(ctx, c.Records(), c.UserID, id)
+	return chat.LastRoom(ctx, c.DB, c.UserID, id)
 }
 
 func (c *ApplicationController) BackToRoom(ctx context.Context) (string, error) {

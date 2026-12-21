@@ -36,7 +36,7 @@ func checkConstraints(t *testing.T, db *sql.DB) {
 		}
 	}
 	_, err := db.ExecContext(ctx, "INSERT INTO labels(label) VALUES ('a')")
-	if !sqlite.UniqueConflict(err, "labels", labelColumn{}) || sqlite.UniqueConflict(err, "other", labelColumn{}) || sqlite.UniqueConflict(errors.Join(err, errors.New("other")), "labels", labelColumn{}) {
+	if !record.IsUniqueConflict(err, "labels", labelColumn{}) || record.IsUniqueConflict(err, "other", labelColumn{}) || record.IsUniqueConflict(errors.Join(err, errors.New("other")), "labels", labelColumn{}) {
 		t.Errorf("unique conflict: %v", err)
 	}
 	for _, stmt := range []string{
@@ -49,13 +49,13 @@ func checkConstraints(t *testing.T, db *sql.DB) {
 		}
 	}
 	for table, stmt := range map[string]string{"codes": "INSERT INTO codes VALUES ('a')", "labels": "INSERT INTO labels(label) VALUES ('blocked')"} {
-		if _, execErr := db.ExecContext(ctx, stmt); execErr == nil || sqlite.UniqueConflict(execErr, table, labelColumn{}) {
+		if _, execErr := db.ExecContext(ctx, stmt); execErr == nil || record.IsUniqueConflict(execErr, table, labelColumn{}) {
 			t.Errorf("misclassified %s: %v", table, execErr)
 		}
 	}
 	rolled := false
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if hookErr := sqlite.AfterRollback(tx, func() { rolled = true }); hookErr != nil {
+		if hookErr := record.AfterRollback(tx, func() { rolled = true }); hookErr != nil {
 			return hookErr
 		}
 		_, insertErr := tx.ExecContext(ctx, "INSERT INTO labels(entry) VALUES (99)")
@@ -174,7 +174,7 @@ func checkContention(t *testing.T, db *sql.DB) {
 		}
 		return nil
 	}
-	_, err = sqlite.Snapshot(ctx, db, func(snapshot sqlite.DB) (int, error) {
+	_, err = sqlite.Snapshot(ctx, sqlite.Wrap(db), func(snapshot record.DB) (int, error) {
 		if err := count(ctx, snapshot, 2); err != nil {
 			return 0, err
 		}
@@ -199,13 +199,13 @@ func checkContention(t *testing.T, db *sql.DB) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO entries VALUES (4)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := count(ctx, other, 4); err != nil {
+	if err := count(ctx, sqlite.Wrap(other), 4); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func writeThroughQuery(ctx context.Context, db sqlite.DB) error {
-	rows, err := db.QueryContext(ctx, "INSERT INTO entries VALUES (99) RETURNING id")
+func writeThroughQuery(ctx context.Context, db record.DB) error {
+	rows, err := db.Query(ctx, "INSERT INTO entries VALUES (99) RETURNING id")
 	if err != nil {
 		return err
 	}
@@ -216,12 +216,12 @@ func writeThroughQuery(ctx context.Context, db sqlite.DB) error {
 	return errors.Join(rows.Err(), rows.Close())
 }
 
-func count(ctx context.Context, db sqlite.DB, want int64) error {
+func count(ctx context.Context, db record.DB, want int64) error {
 	entries := record.NewTable(record.Definition[int64]{
 		Dialect: arel.SQLite, Name: "entries", Columns: []string{"id"},
 		Dest: func(id *int64) []any { return []any{id} },
 	}).Collection
-	rows, err := entries.All(ctx, sqlite.Wrap(db))
+	rows, err := entries.All(ctx, db)
 	if err != nil {
 		return err
 	}

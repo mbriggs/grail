@@ -24,12 +24,12 @@ func TestCaptureParity(t *testing.T) {
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
 		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {
 			return sqlite.TransactionFunc(ctx, worker, func(tx *sqlite.Tx) error {
-				if err := deliveries.CaptureSQLite(ctx, tx, 42, m); err != nil {
+				if err := deliveries.Capture(ctx, tx, 42, m); err != nil {
 					return err
 				}
 				return outcome
 			})
-		}, func() ([]mailer.Message, error) { return deliveries.AllSQLite(t.Context(), db) })
+		}, func() ([]mailer.Message, error) { return deliveries.All(t.Context(), sqlite.Wrap(db)) })
 	})
 }
 

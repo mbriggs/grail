@@ -67,11 +67,12 @@ func TestCountRecovery(t *testing.T) {
 	}
 	// Check the seed through an independent connection before boot can
 	// repair a broken snapshot.
-	db, err := sqlite.OpenPool(ctx, path)
+	pool, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, db)
+	defer testcases.Close(t, pool)
+	db := pool.SQLitePool()
 	checkCounts(t, db)
 	if _, execErr := db.ExecContext(t.Context(), `DROP TRIGGER count_message;
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'c','c',3)`); execErr != nil {
@@ -90,16 +91,17 @@ func TestCountRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, other)
-	checkCounts(t, other)
+	checkCounts(t, other.SQLitePool())
 	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET room_id=2 WHERE id=1; DELETE FROM messages WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
-	checkCounts(t, other)
+	checkCounts(t, other.SQLitePool())
 }
 
 func TestCountRepairTransaction(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	exec := func(stmt string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -109,7 +111,7 @@ func TestCountRepairTransaction(t *testing.T) {
 	exec(roomSeed)
 	// No write lock or recount when all three definitions are intact.
 	exec("PRAGMA query_only=ON")
-	if err := database.EnsureMessageCounts(ctx, db); err != nil {
+	if err := database.EnsureMessageCounts(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	exec("PRAGMA query_only=OFF")
@@ -118,7 +120,7 @@ func TestCountRepairTransaction(t *testing.T) {
  CREATE TRIGGER count_message AFTER INSERT ON messages BEGIN SELECT 1; END;
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'c','c',3);
  CREATE TRIGGER reject_recount BEFORE UPDATE OF messages_count ON rooms BEGIN SELECT raise(ABORT,'injected'); END;`)
-	if err := database.EnsureMessageCounts(ctx, db); err == nil {
+	if err := database.EnsureMessageCounts(ctx, records); err == nil {
 		t.Fatal("missed injected recount failure")
 	}
 	var retained int
@@ -136,7 +138,7 @@ func TestCountRepairTransaction(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			done <- database.EnsureMessageCounts(ctx, db)
+			done <- database.EnsureMessageCounts(ctx, records)
 		}()
 	}
 	go func() {
@@ -180,7 +182,7 @@ func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		var file string
-		err = db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
+		err = db.SQLitePool().QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
 		testcases.Close(t, db)
 		if err != nil || filepath.Base(file) != tc.want+".sqlite3" {
 			t.Errorf("env %q path %q opened %q, want %s.sqlite3: %v", tc.env, tc.override, file, tc.want, err)

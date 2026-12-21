@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 func (c photoClient) currentPhoto(id string) string {
@@ -69,7 +70,7 @@ func TestRailsPhotoEdits(t *testing.T) {
 		}
 		var name string
 		var rows []byte
-		if err := reader.DB.QueryRowContext(t.Context(), `SELECT name,(SELECT json_group_array(json_array(product_id,caption) ORDER BY product_id) FROM product_photos) FROM products WHERE id=1`).Scan(&name, &rows); err != nil {
+		if err := record.ScanRow(t.Context(), reader.DB, `SELECT name,(SELECT json_group_array(json_array(product_id,caption) ORDER BY product_id) FROM product_photos) FROM products WHERE id=1`, nil, &name, &rows); err != nil {
 			t.Fatal(err)
 		}
 		results = append(results, []any{w.Code, name, json.RawMessage(rows)})
@@ -145,7 +146,7 @@ func TestPhotoEditRollback(t *testing.T) {
 	form.Set(prefix+"[_destroy]", "1")
 	exec := func(sql string) {
 		t.Helper()
-		if _, err := p.DB.ExecContext(t.Context(), sql); err != nil {
+		if _, err := p.DB.Exec(t.Context(), sql); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,7 +154,7 @@ func TestPhotoEditRollback(t *testing.T) {
 	post(500)
 	var name, caption string
 	var version int
-	if err := reader.DB.QueryRowContext(t.Context(), `SELECT name,lock_version,caption FROM products JOIN product_photos ON product_id=products.id WHERE products.id=1`).Scan(&name, &version, &caption); err != nil || name != "New" || version != 1 || caption != "Original" {
+	if err := record.ScanRow(t.Context(), reader.DB, `SELECT name,lock_version,caption FROM products JOIN product_photos ON product_id=products.id WHERE products.id=1`, nil, &name, &version, &caption); err != nil || name != "New" || version != 1 || caption != "Original" {
 		t.Fatal(name, version, caption, err)
 	}
 	c.request("GET", preview, "", "", nil, 200)

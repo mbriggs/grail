@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -28,7 +29,7 @@ func TestBrowserRestartPing(t *testing.T) {
 	db, ada, david := roomMembers(t, "David")
 	db.SetMaxOpenConns(4)
 	runRoomBrowser(t, db, "restart-ping", ada, david)
-	poll, registerErr := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -47,12 +48,13 @@ func TestBrowserRestartPing(t *testing.T) {
 func TestBrowserGroupPing(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, david := roomMembers(t, "David")
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jason, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{
+	jason, err := (accounts.MailLinks{}).Join(ctx, records, invite.Code, "", accounts.Registration{
 		Name: "Jason", Email: "jason@example.org", Password: "other secret",
 	})
 	if err != nil {
@@ -79,7 +81,7 @@ func TestBrowserRoomPeople(t *testing.T) {
 
 func TestRoomPeople(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +118,7 @@ func TestRoomSuggestionPages(t *testing.T) {
  UPDATE users SET status='banned' WHERE id=25`); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +165,7 @@ func TestPingSuggestions(t *testing.T) {
 	for i := range 21 {
 		addPerson(t, db, "Visitor", i+2)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,13 +255,14 @@ func TestPingSuggestions(t *testing.T) {
 
 func TestSidebarPings(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	for i := range 24 {
 		addPerson(t, db, fmt.Sprintf("Visitor %d", i), i)
 	}
 	if _, err := db.ExecContext(t.Context(), "UPDATE users SET role='bot' WHERE id=3; UPDATE users SET status='banned' WHERE id=4; UPDATE users SET status='deactivated' WHERE id=5"); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +284,7 @@ func TestSidebarPings(t *testing.T) {
 	check(19, 2, 3, 6, 7)
 	start := func(ids ...int64) {
 		t.Helper()
-		if _, err := (chat.RoomChange{Type: chat.Direct, Users: ids}).Save(t.Context(), db, 1, 0); err != nil {
+		if _, err := (chat.RoomChange{Type: chat.Direct, Users: ids}).Save(t.Context(), events.Store{DB: records}, 1, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -296,9 +299,11 @@ func TestSidebarPings(t *testing.T) {
 func TestSidebarRevalidation(t *testing.T) {
 	ctx := t.Context()
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	create := func(change chat.RoomChange) int64 {
 		t.Helper()
-		room, err := change.Save(ctx, db, 1, 0)
+		room, err := change.Save(ctx, store, 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,14 +312,14 @@ func TestSidebarRevalidation(t *testing.T) {
 	shared := create(chat.RoomChange{Type: chat.Open, Name: "aardvark"})
 	pair := create(chat.RoomChange{Type: chat.Direct, Users: []int64{2}})
 	self := create(chat.RoomChange{Type: chat.Direct})
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
 	post := func(room int64) {
 		t.Helper()
-		_, err := (chat.Draft{Body: "Hello"}).Publish(ctx, db, room, 2, func(chat.Post) ([]byte, error) { return []byte("post"), nil })
+		_, err := (chat.Draft{Body: "Hello"}).Publish(ctx, store, room, 2, func(chat.Post) ([]byte, error) { return []byte("post"), nil })
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -28,24 +28,25 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
-func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) Subscriber {
+func enqueueRestockMail(t *testing.T, db record.DB, name, recipient string) Subscriber {
 	ctx := t.Context()
 	t.Helper()
-	p, err := (ProductInput{Name: name}).Save(ctx, pg.Wrap(db), 0)
+	p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if subscribeErr := Subscribe(ctx, pg.Wrap(db), p.ID, recipient); subscribeErr != nil {
+	if subscribeErr := Subscribe(ctx, db, p.ID, recipient); subscribeErr != nil {
 		t.Fatal(subscribeErr)
 	}
-	sub, err := Products.Subscribers.For(&p).First(ctx, pg.Wrap(db))
+	sub, err := Products.Subscribers.For(&p).First(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, pg.Wrap(db), p.ID); err != nil {
+	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	return *sub
@@ -112,7 +113,7 @@ func TestRestockMail(t *testing.T) {
 	}
 	work := func(want bool, cause error) {
 		t.Helper()
-		worked, deliverOneErr := m.DeliverOne(ctx, db)
+		worked, deliverOneErr := pollRestock(ctx, records, m)
 		if worked != want || !errors.Is(deliverOneErr, cause) {
 			t.Fatalf("worked %v error %v", worked, deliverOneErr)
 		}
@@ -131,7 +132,7 @@ func TestRestockMail(t *testing.T) {
 			return delivery{}
 		}
 	}
-	first := enqueueRestockMail(t, db, name, recipient).Token
+	first := enqueueRestockMail(t, records, name, recipient).Token
 	work(true, ErrMailUnavailable)
 	initial := checkBody(first)
 	// Same Message-ID with different source bytes is a separate delivery.
@@ -140,7 +141,7 @@ func TestRestockMail(t *testing.T) {
 	}
 	// Rollback must release both the job and the duplicate marker.
 	abort := errors.New("abort delivery")
-	err = pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	err = records.Transaction(ctx, func(tx record.Tx) error {
 		applied, receiveErr := mailbox.Receive(ctx, tx, []byte(inbound(first)))
 		if receiveErr != nil || !applied {
 			return fmt.Errorf("first delivery %v: %w", applied, receiveErr)
@@ -157,7 +158,7 @@ func TestRestockMail(t *testing.T) {
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			applied, receiveErr := mailbox.Receive(ctx, db, []byte(inbound(first)))
+			applied, receiveErr := mailbox.Receive(ctx, records, []byte(inbound(first)))
 			results <- result{applied: applied, err: receiveErr}
 		}()
 	}
@@ -167,7 +168,7 @@ func TestRestockMail(t *testing.T) {
 	}
 	// A handler failure must restore the subscriber, then retry the same receipt.
 	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
-	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+	worked, err := router.ProcessOne(ctx, records, func(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 		if routeStopErr := m.routeStop(ctx, tx, msg); routeStopErr != nil {
 			return routeStopErr
 		}
@@ -176,7 +177,7 @@ func TestRestockMail(t *testing.T) {
 	if !worked || !errors.Is(err, abort) {
 		t.Fatal(worked, err)
 	}
-	if worked, processOneErr := router.ProcessOne(ctx, db, m.routeStop); worked || processOneErr != nil {
+	if worked, processOneErr := router.ProcessOne(ctx, records, m.routeStop); worked || processOneErr != nil {
 		t.Fatal("early delivery", worked, processOneErr)
 	}
 	if exists, existsErr := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, records); existsErr != nil || !exists {
@@ -190,10 +191,10 @@ func TestRestockMail(t *testing.T) {
 	}
 	routeReply := func(delivered, bounced int) {
 		t.Helper()
-		if worked, err := router.ProcessOne(ctx, db, m.routeStop); !worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, records, m.routeStop); !worked || err != nil {
 			t.Fatal(worked, err)
 		}
-		if worked, err := router.ProcessOne(ctx, db, m.routeStop); worked || err != nil {
+		if worked, err := router.ProcessOne(ctx, records, m.routeStop); worked || err != nil {
 			t.Fatal(worked, err)
 		}
 		var good, rejected int
@@ -209,7 +210,7 @@ func TestRestockMail(t *testing.T) {
 	if attempts.Load() != 1 {
 		t.Fatal("retried delivery after unsubscribe")
 	}
-	sub := enqueueRestockMail(t, db, name, recipient)
+	sub := enqueueRestockMail(t, records, name, recipient)
 	productID, second := sub.ProductID, sub.Token
 	work(true, ErrMailUnavailable)
 	retry := checkBody(second)
@@ -220,7 +221,7 @@ func TestRestockMail(t *testing.T) {
 	if attempts.Load() != 3 {
 		t.Fatal("expected one accepted delivery")
 	}
-	relay := httptest.NewTLSServer(mailbox.Relay{DB: db, Password: "local", MaxBytes: 4096})
+	relay := httptest.NewTLSServer(mailbox.Relay{DB: records, Password: "local", MaxBytes: 4096})
 	defer relay.Close()
 	postReply := func(raw string) {
 		t.Helper()
@@ -262,7 +263,7 @@ func TestRestockMail(t *testing.T) {
 	if err := Subscribe(ctx, records, productID, recipient); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 3 {
+	if n, err := mailbox.Purge(ctx, records, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	postReply(inbound(second))
@@ -307,9 +308,10 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			t.Parallel()
 			ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-			sub := enqueueRestockMail(t, db, "Tea", "ada@example.org")
+			records := pg.Open(db)
+			sub := enqueueRestockMail(t, records, "Tea", "ada@example.org")
 			raw := []byte("To: stop+" + sub.Token + "@example.org\r\n\r\nstop")
-			if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || !fresh {
+			if fresh, err := mailbox.Receive(ctx, records, raw); err != nil || !fresh {
 				t.Fatal(fresh, err)
 			}
 			rejected := outcome == "rejected"
@@ -329,7 +331,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			}
 			defer testcases.CloseContext(t, conn)
 			router := mailbox.Router{}
-			worked, err := router.ProcessOne(ctx, conn, (RestockMailer{}).routeStop)
+			worked, err := router.ProcessOne(ctx, pg.Wrap(conn), (RestockMailer{}).routeStop)
 			fault.Check(t)
 			if worked || err == nil {
 				t.Fatalf("uncertain commit worked=%t err=%v", worked, err)
@@ -353,22 +355,22 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			}
 			checkState(rejected)
 			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-			if fresh, err := mailbox.Receive(ctx, db, raw); err != nil || fresh {
+			if fresh, err := mailbox.Receive(ctx, records, raw); err != nil || fresh {
 				t.Fatal(fresh, err)
 			}
 			if rejected {
-				if n, err := mailbox.Purge(ctx, db, future); err != nil || n != 0 {
+				if n, err := mailbox.Purge(ctx, records, future); err != nil || n != 0 {
 					t.Fatal("pending receipt purged", n, err)
 				}
 				if _, err := db.Exec(ctx, "DROP TABLE hold"); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if worked, err := router.ProcessOne(ctx, db, (RestockMailer{}).routeStop); worked != rejected || err != nil {
+			if worked, err := router.ProcessOne(ctx, records, (RestockMailer{}).routeStop); worked != rejected || err != nil {
 				t.Fatal(worked, err)
 			}
 			checkState(false)
-			if n, err := mailbox.Purge(ctx, db, future); err != nil || n != 1 {
+			if n, err := mailbox.Purge(ctx, records, future); err != nil || n != 1 {
 				t.Fatal("delivered receipt retained", n, err)
 			}
 		})
@@ -382,7 +384,8 @@ func TestRestockAcknowledgement(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
 			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
-			sub := enqueueRestockMail(t, db, "Tea", "ada@example.org")
+			records := pg.Open(db)
+			sub := enqueueRestockMail(t, records, "Tea", "ada@example.org")
 			cfg := db.Config()
 			cfg.MaxConns = 1
 			// Send DELETE in one round trip so the dropped reply belongs to
@@ -409,12 +412,12 @@ func TestRestockAcknowledgement(t *testing.T) {
 				accepted = append(accepted, msg.Header.Get("Message-ID"))
 				return nil
 			}
-			worked, err := m.DeliverOne(ctx, worker)
+			worked, err := pollRestock(ctx, pg.Open(worker), m)
 			fault.Check(t)
 			if !worked || err == nil || len(accepted) != 1 || accepted[0] == "" {
 				t.Fatal(worked, err, accepted)
 			}
-			if worked, deliverOneErr := m.DeliverOne(ctx, db); worked || deliverOneErr != nil {
+			if worked, deliverOneErr := pollRestock(ctx, records, m); worked || deliverOneErr != nil {
 				t.Fatal("early retry", worked, deliverOneErr)
 			}
 
@@ -426,17 +429,17 @@ func TestRestockAcknowledgement(t *testing.T) {
 				t.Fatal(tag, err)
 			}
 			if scenario == "cancel then resubscribe" {
-				if _, err := Subscribers.Destroy(ctx, pg.Wrap(db), sub.ID); err != nil {
+				if _, err := Subscribers.Destroy(ctx, records, sub.ID); err != nil {
 					t.Fatal(err)
 				}
-				if _, ok, err := ReserveStock(ctx, pg.Wrap(db), sub.ProductID, 1); err != nil || !ok {
+				if _, ok, err := ReserveStock(ctx, records, sub.ProductID, 1); err != nil || !ok {
 					t.Fatal(ok, err)
 				}
-				if err := Subscribe(ctx, pg.Wrap(db), sub.ProductID, sub.Email); err != nil {
+				if err := Subscribe(ctx, records, sub.ProductID, sub.Email); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if worked, err := m.DeliverOne(ctx, db); worked != retry || err != nil {
+			if worked, err := pollRestock(ctx, records, m); worked != retry || err != nil {
 				t.Fatal("retry", worked, err)
 			}
 			if scenario == "cancel" {
@@ -575,7 +578,7 @@ func TestRestockSubjectFallback(t *testing.T) {
 			wire = data
 			return nil
 		}}
-		if worked, deliverOneErr := m.DeliverOne(ctx, db); deliverOneErr != nil || !worked {
+		if worked, deliverOneErr := pollRestock(ctx, records, m); deliverOneErr != nil || !worked {
 			t.Fatalf("delivery worked=%v err=%v", worked, deliverOneErr)
 		}
 		msg, err := mail.ReadMessage(bytes.NewReader(wire))
@@ -590,10 +593,10 @@ func TestRestockSubjectFallback(t *testing.T) {
 		if err != nil || !strings.Contains(html, name) {
 			t.Fatal(html, err)
 		}
-		if worked, deliverRestockErr := DeliverRestock(ctx, db); deliverRestockErr != nil || !worked {
+		if worked, deliverRestockErr := pollRestock(ctx, records, RestockMailer{}); deliverRestockErr != nil || !worked {
 			t.Fatalf("capture worked=%v err=%v", worked, deliverRestockErr)
 		}
-		captured, err := deliveries.All(ctx, db)
+		captured, err := deliveries.All(ctx, records)
 		if err != nil || len(captured) != i+1 || captured[i].Subject != want {
 			t.Fatal(captured, err)
 		}
@@ -616,8 +619,8 @@ func TestRestockDisplaySender(t *testing.T) {
 
 func TestMailConfiguration(t *testing.T) {
 	var m RestockMailer
-	if worked, err := m.DeliverOne(t.Context(), nil); worked || err == nil {
-		t.Fatal("missing transport consumed work")
+	if worked, err := pollRestock(t.Context(), nil, m); worked || err == nil {
+		t.Fatal("missing database consumed work")
 	}
 	for _, origin := range []string{"", "http://store.example.org", "https://user@store.example.org", "https://store.example.org/shop", "https://store.example.org?test", "https://store.example.org/#test"} {
 		m.Origin = origin
@@ -701,4 +704,12 @@ func TestMailProvider(t *testing.T) {
 			t.Fatalf("unexpected %s result: %v", path, err)
 		}
 	}
+}
+
+func pollRestock(ctx context.Context, db record.DB, m RestockMailer) (bool, error) {
+	poll, err := m.RestockHandler(db).Poll(db)
+	if err != nil {
+		return false, err
+	}
+	return poll(ctx)
 }

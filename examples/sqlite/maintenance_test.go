@@ -19,17 +19,17 @@ func TestLabelMaintenance(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "labels.db")
-		open := func() cache.SQLite {
+		open := func() cache.Store {
 			s, err := OpenLabels(t.Context(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { testcases.Close(t, s.DB) })
+			t.Cleanup(func() { testcases.Close(t, s) })
 			return s
 		}
 		store, writer := open(), open()
 		exec := func(q string) {
-			if _, err := store.DB.ExecContext(t.Context(), q); err != nil {
+			if _, err := store.DB.Exec(t.Context(), q); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -43,7 +43,7 @@ func TestLabelMaintenance(t *testing.T) {
 			printLabel(int64(i + 1))
 		}
 		exec("UPDATE grail_cache_entries SET expires_at=0")
-		tx, err := writer.DB.BeginTx(t.Context(), nil)
+		tx, err := labelPool(t, writer).BeginTx(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

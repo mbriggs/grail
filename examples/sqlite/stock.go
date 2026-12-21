@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
@@ -45,34 +43,34 @@ type stockLog interface {
 	Broadcast(context.Context, string, []byte) (int64, error)
 }
 
-func (s Stock) log(db cable.SQLite) stockLog {
+func (s Stock) log(db cable.Log) stockLog {
 	if s.Encryption != nil {
 		return db.Encrypted(*s.Encryption)
 	}
 	return db
 }
 
-func (s Stock) Feed(db *sql.DB) *cable.Listener {
-	return (cable.Stream{Source: s.log(cable.SQLite{DB: sqlite.Wrap(db)})}).Shared()
+func (s Stock) Feed(db record.DB) *cable.Listener {
+	return &cable.Listener{Source: s.log(cable.Log{DB: db})}
 }
 
 // StockFeed serves all live displays in this process.
-func StockFeed(db *sql.DB) *cable.Listener {
+func StockFeed(db record.DB) *cable.Listener {
 	return Stock{}.Feed(db)
 }
 
 // UpdateStock publishes the new count in the same transaction as the edit.
-func UpdateStock(ctx context.Context, db sqlite.DB, product inventory.Product, count int64) (inventory.Product, error) {
+func UpdateStock(ctx context.Context, db record.DB, product inventory.Product, count int64) (inventory.Product, error) {
 	return Stock{}.Update(ctx, db, product, count)
 }
 
-func (s Stock) Update(ctx context.Context, db sqlite.DB, product inventory.Product, count int64) (inventory.Product, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
+func (s Stock) Update(ctx context.Context, db record.DB, product inventory.Product, count int64) (inventory.Product, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (inventory.Product, error) {
 		return s.update(ctx, tx, product, count)
 	})
 }
 
-func (s Stock) update(ctx context.Context, tx *sqlite.Tx, product inventory.Product, count int64) (inventory.Product, error) {
+func (s Stock) update(ctx context.Context, tx record.Tx, product inventory.Product, count int64) (inventory.Product, error) {
 	input := inventory.ProductInput{Name: product.Name, InventoryCount: count}
 	updated, err := input.Update(ctx, tx, product)
 	if err != nil || !inventory.Products.Diff(&product, &updated).Changed(inventory.Products.InventoryCount) {
@@ -83,11 +81,11 @@ func (s Stock) update(ctx context.Context, tx *sqlite.Tx, product inventory.Prod
 
 // Adjust applies a relative count, including a sale or a shipment, without
 // reading a potentially stale product. The table enforces inventory bounds.
-func (s Stock) Adjust(ctx context.Context, db sqlite.DB, id, delta int64) (inventory.Product, error) {
+func (s Stock) Adjust(ctx context.Context, db record.DB, id, delta int64) (inventory.Product, error) {
 	if delta == 0 {
 		return inventory.Product{}, errors.New("stock adjustment must be nonzero")
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (inventory.Product, error) {
 		p := inventory.Products
 		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
 		if err != nil {
@@ -97,13 +95,13 @@ func (s Stock) Adjust(ctx context.Context, db sqlite.DB, id, delta int64) (inven
 	})
 }
 
-func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Product) (inventory.Product, error) {
+func (s Stock) publish(ctx context.Context, tx record.Tx, updated inventory.Product) (inventory.Product, error) {
 	change := StockChange{updated.ID, updated.InventoryCount, updated.LockVersion}
 	payload, err := json.Marshal(change)
 	if err != nil {
 		return inventory.Product{}, err
 	}
-	if _, err = s.log(cable.SQLite{DB: tx}).Broadcast(ctx, StockTopic, payload); err != nil {
+	if _, err = s.log(cable.Log{DB: tx}).Broadcast(ctx, StockTopic, payload); err != nil {
 		return inventory.Product{}, err
 	}
 	if s.LabelAt != nil {
@@ -112,7 +110,7 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 		}
 	}
 	if s.OnChange != nil {
-		err = sqlite.AfterCommit(tx, func() { s.OnChange(change) })
+		err = tx.AfterCommit(func() { s.OnChange(change) })
 	}
 	return updated, err
 }
@@ -124,7 +122,7 @@ func ReprintLabels(ctx context.Context, tx record.Tx, ids []int64, opts job.Opti
 	for i, id := range ids {
 		keys[i] = inventory.Products.Key(id)
 	}
-	products, err := record.RelationOf(inventory.Products).FindMany(ctx, tx, keys...)
+	products, err := inventory.Products.FindMany(ctx, tx, keys...)
 	if err != nil {
 		return err
 	}
@@ -148,7 +146,7 @@ func ShelfLabels() sqlitejob.ScheduledProducer {
 }
 
 func shelfLabel(checkRevision bool) sqlitejob.Hook[job.Entry[StockChange]] {
-	return func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[StockChange], next job.Next) error {
+	return func(ctx context.Context, tx record.Tx, e *job.Entry[StockChange], next job.Next) error {
 		p, err := inventory.Products.Find(ctx, tx, e.Value.ProductID)
 		if err != nil {
 			return err
@@ -167,7 +165,7 @@ const LabelReports sqlitejob.Queue[job.BatchResult] = "inventory.label_reports"
 // LabelReportProducer skips empty runs and puts printer failures ahead of
 // routine confirmations.
 func LabelReportProducer() sqlitejob.CallbackProducer {
-	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ *sqlite.Tx, e *job.Entry[job.BatchResult], next job.Next) error {
+	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ record.Tx, e *job.Entry[job.BatchResult], next job.Next) error {
 		if e.Value.Total == 0 {
 			return nil
 		}
@@ -181,9 +179,9 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 
 // CaptureLabelReports stores a local staff notice when the worker
 // acknowledges the report. Use a separate external worker for SMTP.
-func CaptureLabelReports(db *sql.DB, staff string) (job.Poll, error) {
-	return LabelReports.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
-		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{
+func CaptureLabelReports(db record.DB, staff string) (job.Poll, error) {
+	return LabelReports.HandleTx(func(ctx context.Context, tx record.Tx, id int64, r job.BatchResult) error {
+		return deliveries.Capture(ctx, tx, id, mailer.Message{
 			To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", r.ID),
 			Body: fmt.Sprintf("%d printed, %d failed.", r.Completed, r.Failed),
 		})
@@ -201,7 +199,7 @@ const Sheets sqlitejob.Queue[SheetOrder] = "inventory.sheets"
 func SheetPrinter(shop record.DB) sqlitejob.Runner[SheetOrder] {
 	return sqlitejob.Runner[SheetOrder]{
 		Queue: Sheets,
-		Resolve: func(ctx context.Context, tx *sqlite.Tx, order *SheetOrder) error {
+		Resolve: func(ctx context.Context, tx record.Tx, order *SheetOrder) error {
 			db := shop
 			if tx != nil {
 				db = tx

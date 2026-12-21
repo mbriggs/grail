@@ -10,21 +10,16 @@ import (
 )
 
 // DB accepts a pgx pool, connection or transaction. Begin on a transaction
-// opens a savepoint. Use Transaction for managed commit and rollback hooks.
+// opens a savepoint. Use record.Transaction with Wrap for managed commit and rollback hooks.
 type DB interface {
-	Execer
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
 	Begin(context.Context) (pgx.Tx, error)
 }
 
-// Execer is the subset of pgx used for statements without result rows.
-type Execer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
 // Exec validates and executes a statement without collecting rows.
-func Exec(ctx context.Context, db Execer, statement arel.Statement) (pgconn.CommandTag, error) {
+func Exec(ctx context.Context, db DB, statement arel.Statement) (pgconn.CommandTag, error) {
 	text, args, err := statement.Build()
 	if err != nil {
 		return pgconn.CommandTag{}, err

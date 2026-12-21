@@ -154,3 +154,63 @@ func TestShutdownSharesOneWriteDeadline(t *testing.T) {
 		}
 	})
 }
+
+type blockedStore struct {
+	flush, trim chan struct{}
+	writes      int
+}
+
+func (s *blockedStore) BroadcastBatch(ctx context.Context, _ []cable.Broadcast) error {
+	s.writes++
+	if s.writes == 1 {
+		return nil
+	}
+	close(s.flush)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (s *blockedStore) Trim(ctx context.Context, _ time.Time, _ int) (int64, error) {
+	close(s.trim)
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+func TestCanceledWaitDoesNotRestartDrainBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &blockedStore{flush: make(chan struct{}), trim: make(chan struct{})}
+		var failed atomic.Int64
+		w, err := cable.NewWriter(s, cable.WriterOptions{
+			BatchSize: 1, Retention: time.Hour, TrimBatch: 2, Timeout: time.Second,
+			OnError: func(err error) {
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Error(err)
+				}
+				failed.Add(1)
+			},
+		})
+		check(t, err)
+		for range 3 {
+			check(t, w.Enqueue("room", nil))
+		}
+		<-s.trim
+		<-s.flush
+		start := time.Now()
+		short, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+		defer cancel()
+		if err := w.Close(short); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != time.Millisecond {
+			t.Fatal(elapsed)
+		}
+		if err := w.Close(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		// One failed trim, one blocked write, and one admitted write whose
+		// deadline elapsed before it reached the store.
+		if time.Since(start) != time.Second || s.writes != 2 || failed.Load() != 3 {
+			t.Fatalf("drain %v, writes %d, errors %d", time.Since(start), s.writes, failed.Load())
+		}
+	})
+}

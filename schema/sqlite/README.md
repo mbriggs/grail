@@ -2,7 +2,7 @@
 
 `Inspect(ctx, db)` reads the main schema through an open database,
 connection or transaction. Pass the existing handle for an in-memory
-database. `InspectFile(ctx, path)` opens a literal filename read-only.
+database. Register the driver at application startup with `import _ "modernc.org/sqlite"`. `InspectFile(ctx, path)` opens a literal filename read-only.
 
 Both return [schema tables](../) for [record generation](../../recordgen/).
 Index metadata includes column collations and the stored expressions

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -16,7 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -36,7 +35,7 @@ func TestStockDisplays(t *testing.T) {
 	defer testcases.Close(t, display)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
+	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +57,7 @@ func TestStockDisplays(t *testing.T) {
 	}
 	var changes []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
-		current, findErr := inventory.Products.Find(ctx, sqlite.Wrap(db), change.ProductID)
+		current, findErr := inventory.Products.Find(ctx, db, change.ProductID)
 		if findErr != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
 			t.Fatal(current, findErr)
 		}
@@ -69,7 +68,7 @@ func TestStockDisplays(t *testing.T) {
 	}
 	// The savepoint can succeed while a later step aborts the entire change.
 	abort := errors.New("order cancelled")
-	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
+	_, err = record.Transaction(ctx, db, func(tx record.Tx) (inventory.Product, error) {
 		saved, updateErr := stock.Update(ctx, tx, p, 6)
 		if updateErr != nil {
 			return saved, updateErr
@@ -96,10 +95,10 @@ func TestStockDisplays(t *testing.T) {
 			t.Fatal(m, change, decodeErr)
 		}
 	}
-	if _, execErr := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); execErr != nil {
+	if _, execErr := db.Exec(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+	_, err = record.Transaction(ctx, db, func(tx record.Tx) (int, error) {
 		if _, updateErr := stock.Update(ctx, tx, updated, 9); updateErr == nil {
 			t.Fatal("accepted edit without notification")
 		}
@@ -115,24 +114,24 @@ func TestStockDisplays(t *testing.T) {
 	if len(changes) != 1 || changes[0] != (StockChange{p.ID, 8, 1}) {
 		t.Fatal(changes)
 	}
-	if got, err := inventory.Products.Find(ctx, sqlite.Wrap(display), p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
+	if got, err := inventory.Products.Find(ctx, display, p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
 		t.Fatal(got, err)
 	}
-	if n, err := (cable.SQLite{DB: sqlite.Wrap(display)}).Head(ctx, StockTopic); err != nil || n != 1 {
+	if n, err := (cable.Log{DB: display}).Head(ctx, StockTopic); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
 
 func TestEncryptedStockReplay(t *testing.T) {
 	t.Parallel()
-	shop := shopDatabase(t)
+	shop := sqlite.Wrap(shopDatabase(t))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, sqlite.Wrap(shop))
+	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := cable.SQLite{DB: sqlite.Wrap(shop)}
+	raw := cable.Log{DB: shop}
 	old, newKey := make([]byte, 32), make([]byte, 32)
 	rand.Read(old)
 	rand.Read(newKey)
@@ -181,7 +180,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 	if _, err := limited.Update(ctx, shop, product, 4); !errors.Is(err, cable.ErrTooLarge) {
 		t.Fatal(err)
 	}
-	if unchanged, err := inventory.Products.Find(ctx, sqlite.Wrap(shop), product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
+	if unchanged, err := inventory.Products.Find(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
 		t.Fatal(unchanged, err)
 	}
 	if head, err := raw.Head(ctx, StockTopic); err != nil || head != 3 {
@@ -193,9 +192,9 @@ func TestEncryptedStockReplay(t *testing.T) {
 // store does not reverse the other store's independently committed edit.
 func TestTwoStoreRefresh(t *testing.T) {
 	t.Parallel()
-	openStore := func() (*sql.DB, inventory.Product) {
-		db := shopDatabase(t)
-		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(t.Context(), sqlite.Wrap(db))
+	openStore := func() (record.DB, inventory.Product) {
+		db := sqlite.Wrap(shopDatabase(t))
+		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(t.Context(), db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,8 +204,8 @@ func TestTwoStoreRefresh(t *testing.T) {
 	b, teaB := openStore()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	read := func(db *sql.DB, p inventory.Product) inventory.Product {
-		current, err := inventory.Products.Find(ctx, sqlite.Wrap(db), p.ID)
+	read := func(db record.DB, p inventory.Product) inventory.Product {
+		current, err := inventory.Products.Find(ctx, db, p.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,15 +215,15 @@ func TestTwoStoreRefresh(t *testing.T) {
 	refresh := func() { displays = append(displays, read(a, teaA).InventoryCount+read(b, teaB).InventoryCount) }
 	abort := errors.New("cancel store A")
 	for _, cancelA := range []bool{true, false} {
-		_, err := sqlite.Transaction(ctx, a, func(left *sqlite.Tx) (int, error) {
+		_, err := record.Transaction(ctx, a, func(left record.Tx) (int, error) {
 			if _, err := UpdateStock(ctx, left, teaA, 5); err != nil {
 				return 0, err
 			}
-			_, err := sqlite.Transaction(ctx, b, func(right *sqlite.Tx) (int, error) {
+			_, err := record.Transaction(ctx, b, func(right record.Tx) (int, error) {
 				if _, err := UpdateStock(ctx, right, teaB, teaB.InventoryCount+1); err != nil {
 					return 0, err
 				}
-				return 0, record.AfterAllTransactionsCommit(refresh, sqlite.Callbacks(left), sqlite.Callbacks(right))
+				return 0, record.AfterAllTransactionsCommit(refresh, left.Callbacks(), right.Callbacks())
 			})
 			if err != nil {
 				return 0, err
@@ -257,7 +256,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	}
 	defer testcases.Close(t, db)
 	p := inventory.Products
-	old, err := inventory.Products.Create(ctx, sqlite.Wrap(db), p.Name.Set(" Tea "), p.InventoryCount.Set(3))
+	old, err := inventory.Products.Create(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +270,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 		t.Fatal(diff.Names())
 	}
 	var n int
-	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
+	if err := record.ScanRow(t.Context(), db, "SELECT count(*) FROM grail_cable_messages", nil, &n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -317,8 +316,8 @@ func TestEncryptedStockBatch(t *testing.T) {
 	}
 	abort := errors.New("cancel inventory import")
 	for _, outcome := range []error{abort, nil} {
-		_, err = sqlite.Transaction(ctx, shop, func(tx *sqlite.Tx) (int, error) {
-			if broadcastBatchErr := (cable.SQLite{DB: tx}).Encrypted(enc).BroadcastBatch(ctx, batch); broadcastBatchErr != nil {
+		_, err = record.Transaction(ctx, shop, func(tx record.Tx) (int, error) {
+			if broadcastBatchErr := (cable.Log{DB: tx}).Encrypted(enc).BroadcastBatch(ctx, batch); broadcastBatchErr != nil {
 				return 0, broadcastBatchErr
 			}
 			return len(batch), outcome
@@ -326,7 +325,7 @@ func TestEncryptedStockBatch(t *testing.T) {
 		if !errors.Is(err, outcome) {
 			t.Fatal(err)
 		}
-		log := stock.log(cable.SQLite{DB: sqlite.Wrap(shop)})
+		log := stock.log(cable.Log{DB: shop})
 		messages, err := log.Read(ctx, StockTopic, 0, len(batch))
 		if err != nil {
 			t.Fatal(err)
@@ -365,10 +364,10 @@ func TestDeferredPrinter(t *testing.T) {
 	var sent []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
 		sent = append(sent, change)
-		handoff = Labels.Submit(ctx, sqlite.Wrap(printer), change)
+		handoff = Labels.Submit(ctx, printer, change)
 	}}
 	abort := errors.New("cancel stock edit")
-	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
+	_, err = record.Transaction(ctx, shop.DB, func(tx record.Tx) (int, error) {
 		if _, updateErr := stock.Update(ctx, tx, old, 10); updateErr != nil {
 			return 0, updateErr
 		}
@@ -381,7 +380,7 @@ func TestDeferredPrinter(t *testing.T) {
 	if err != nil || handoff != nil || len(sent) != 1 {
 		t.Fatal(err, handoff, sent)
 	}
-	if _, execErr := printer.ExecContext(ctx, "PRAGMA query_only=ON"); execErr != nil {
+	if _, execErr := printer.Exec(ctx, "PRAGMA query_only=ON"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	current, err := stock.Update(ctx, shop.DB, saved, 12)
@@ -392,11 +391,11 @@ func TestDeferredPrinter(t *testing.T) {
 	if err != nil || got.InventoryCount != 12 || got.LockVersion != current.LockVersion {
 		t.Fatal(got, err)
 	}
-	if _, err := printer.ExecContext(ctx, "PRAGMA query_only=OFF"); err != nil {
+	if _, err := printer.Exec(ctx, "PRAGMA query_only=OFF"); err != nil {
 		t.Fatal(err)
 	}
 	// Retry just the handoff. Repeating the inventory change would be wrong.
-	if err := Labels.Submit(ctx, sqlite.Wrap(printer), sent[1]); err != nil {
+	if err := Labels.Submit(ctx, printer, sent[1]); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange
@@ -415,10 +414,10 @@ func TestDeferredPrinter(t *testing.T) {
 }
 
 func TestStockChannel(t *testing.T) {
-	db := shopDatabase(t)
+	db := sqlite.Wrap(shopDatabase(t))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
+	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,11 +463,12 @@ func TestStockChannel(t *testing.T) {
 
 func TestStockQueries(t *testing.T) {
 	ctx, shop := catalog(t)
-	product, err := inventory.Products.Find(ctx, sqlite.Wrap(shop.DB), 1)
+	product, err := inventory.Products.Find(ctx, shop.DB, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, takeCount := testdb.SQLiteQueries(t, shop.DB)
+	pool, takeCount := testdb.SQLiteQueries(t, shop.pool)
+	db := sqlite.Wrap(pool)
 	// BEGIN, guarded update, broadcast and COMMIT.
 	saved, err := UpdateStock(ctx, db, product, 8)
 	if count := takeCount(); err != nil || saved.InventoryCount != 8 || count != 4 {

@@ -1,28 +1,32 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/pg"
 )
 
 // pgx truncates time.Duration to microseconds. Round up after division
 // so a positive delay never becomes immediate, even at the duration limit.
-func waitInterval(d time.Duration) pgtype.Interval {
+func waitMicros(d time.Duration) int64 {
 	us := d.Microseconds()
 	if d%time.Microsecond > 0 {
 		us++
 	}
-	return pgtype.Interval{Microseconds: us, Valid: true}
+	return us
+}
+
+func waitInterval(d time.Duration) string {
+	// Use the interval clock format understood by PostgreSQL and binary
+	// COPY. Keep the full hour count so daylight saving cannot change a delay.
+	us := waitMicros(d)
+	seconds := us / 1_000_000
+	return fmt.Sprintf("%02d:%02d:%02d.%06d", seconds/3600, seconds/60%60, seconds%60, us%1_000_000)
 }
 
 // PostgreSQL stores microseconds. Use UTC so the JSON callback path
@@ -60,22 +64,21 @@ func (q Queue[T]) Enqueue(ctx context.Context, tx record.Tx, value T) error {
 }
 
 // EnqueueWith schedules one job using the caller's transaction.
-func (q Queue[T]) EnqueueWith(ctx context.Context, scope record.Tx, value T, opts Options) (err error) {
+func (q Queue[T]) EnqueueWith(ctx context.Context, tx record.Tx, value T, opts Options) (err error) {
 	defer observeEnqueue(ctx, string(q), 1, Enqueue, true)(&opts, &err)
 	if err = validateQueueName(string(q)); err != nil {
 		return err
 	}
-	tx, err := pg.Unwrap(scope)
-	if err != nil {
-		return err
+	if checkErr := checkPostgres(tx); checkErr != nil {
+		return checkErr
 	}
 	if opts.Concurrency.Key != "" {
-		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return q.enqueue(ctx, tx, value, opts) })
+		return capturePromotions(ctx, tx, func(tx record.Tx) error { return q.enqueue(ctx, tx, value, opts) })
 	}
 	return q.enqueue(ctx, tx, value, opts)
 }
 
-func (q Queue[T]) enqueue(ctx context.Context, tx pgx.Tx, value T, opts Options) error {
+func (q Queue[T]) enqueue(ctx context.Context, tx record.Tx, value T, opts Options) error {
 	if opts.Batch != 0 {
 		return q.copyAll(ctx, tx, []T{value}, opts)
 	}
@@ -105,24 +108,23 @@ func (q Queue[T]) EnqueueAll(ctx context.Context, tx record.Tx, values []T) erro
 }
 
 // EnqueueAllWith schedules a batch with a common due time and priority.
-func (q Queue[T]) EnqueueAllWith(ctx context.Context, scope record.Tx, values []T, opts Options) (err error) {
+func (q Queue[T]) EnqueueAllWith(ctx context.Context, tx record.Tx, values []T, opts Options) (err error) {
 	if len(values) > 0 {
 		defer observeEnqueue(ctx, string(q), len(values), EnqueueAll, true)(&opts, &err)
 	}
 	if err = validateQueueName(string(q)); err != nil || len(values) == 0 {
 		return err
 	}
-	tx, err := pg.Unwrap(scope)
-	if err != nil {
-		return err
+	if checkErr := checkPostgres(tx); checkErr != nil {
+		return checkErr
 	}
 	if opts.Concurrency.Key != "" {
-		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return q.copyAll(ctx, tx, values, opts) })
+		return capturePromotions(ctx, tx, func(tx record.Tx) error { return q.copyAll(ctx, tx, values, opts) })
 	}
 	return q.copyAll(ctx, tx, values, opts)
 }
 
-func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Options) error {
+func (q Queue[T]) copyAll(ctx context.Context, tx record.Tx, values []T, opts Options) error {
 	limit, err := opts.Concurrency.columns(string(q))
 	if err != nil {
 		return err
@@ -159,14 +161,14 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 		if err != nil {
 			return err
 		}
-		return copyPending(ctx, tx, columns, pgx.CopyFromRows([][]any{row}))
+		return copyPending(ctx, tx, columns, 1, func(int) ([]any, error) { return row, nil })
 	}
-	return copyPending(ctx, tx, columns, pgx.CopyFromSlice(len(values), rowAt))
+	return copyPending(ctx, tx, columns, len(values), rowAt)
 }
 
 // EnqueueBatch submits different schedules, priorities and concurrency keys
 // in one COPY. PostgreSQL admits all keys in a consistent lock order.
-func (q Queue[T]) EnqueueBatch(ctx context.Context, scope record.Tx, entries []Entry[T]) (err error) {
+func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entry[T]) (err error) {
 	if err = validateQueueName(string(q)); err != nil {
 		return err
 	}
@@ -177,27 +179,26 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, scope record.Tx, entries []E
 	if observer(ctx) != nil {
 		defer observeEnqueue(ctx, string(q), len(entries), EnqueueAll, true)(&Options{Batch: batch}, &err)
 	}
-	tx, err := pg.Unwrap(scope)
-	if err != nil {
-		return err
+	if checkErr := checkPostgres(tx); checkErr != nil {
+		return checkErr
 	}
 	// COPY cannot mix DEFAULT with explicit timestamps in one column. Use
 	// one database timestamp for all immediate jobs in this submission.
 	var now time.Time
-	if err := tx.QueryRow(ctx, "SELECT statement_timestamp()").Scan(&now); err != nil {
+	if err := record.ScanRow(ctx, tx, "SELECT statement_timestamp()", nil, &now); err != nil {
 		return err
 	}
-	rows := pgx.CopyFromSlice(len(entries), func(i int) ([]any, error) {
+	rows := func(i int) ([]any, error) {
 		return batchCopyRow(string(q), entries[i], now, batched)
-	})
+	}
 	columns := []string{"queue", "payload", "priority", "available_at", "concurrency_key", "concurrency_limit", "reservation_duration", "discard_on_conflict"}
 	if batched {
 		columns = append(columns, "batch_id")
 	}
 	if keyed {
-		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return copyPending(ctx, tx, columns, rows) })
+		return capturePromotions(ctx, tx, func(tx record.Tx) error { return copyPending(ctx, tx, columns, len(entries), rows) })
 	}
-	return copyPending(ctx, tx, columns, rows)
+	return copyPending(ctx, tx, columns, len(entries), rows)
 }
 
 // COPY needs a batch column if any entry uses it, but the observer can
@@ -247,38 +248,30 @@ func batchCopyRow[T any](queue string, e Entry[T], now time.Time, batched bool) 
 	return row, nil
 }
 
-// COPY reports a client-side serialization failure as a PostgreSQL error.
-// Keep the typed source error too. pgx waits for the writer before returning.
-func copyPending(ctx context.Context, tx pgx.Tx, columns []string, rows pgx.CopyFromSource) error {
+func copyPending(ctx context.Context, tx record.Tx, columns []string, count int, row func(int) ([]any, error)) error {
+	stream, ok := tx.(copier)
+	if !ok {
+		return errors.New("job: PostgreSQL bulk enqueue requires COPY support")
+	}
 	if env := CurrentEnvironment(ctx); env != (Environment{}) {
 		columns = append(columns, "environment")
-		rows = environmentRows{rows, env}
+		original := row
+		row = func(i int) ([]any, error) {
+			values, err := original(i)
+			if err != nil {
+				return nil, err
+			}
+			return append(values, env), nil
+		}
 	}
-	_, err := tx.CopyFrom(ctx, pgx.Identifier{"grail_jobs", "pending"}, columns, rows)
-	if source := rows.Err(); source != nil {
-		return errors.Join(source, batchError(err))
-	}
-	return batchError(err)
-}
-
-type environmentRows struct {
-	pgx.CopyFromSource
-	env Environment
-}
-
-func (r environmentRows) Values() ([]any, error) {
-	row, err := r.CopyFromSource.Values()
-	if err != nil {
-		return nil, err
-	}
-	return append(row, r.env), nil
+	return batchError(stream.CopyFrom(ctx, []string{"grail_jobs", "pending"}, columns, count, row))
 }
 
 // Hook wraps one enqueue or decoded execution. Changes to value before next
 // affect the operation. tx is nil for external handlers.
-type Hook[T any] func(ctx context.Context, tx pgx.Tx, value *T, next Next) error
+type Hook[T any] func(ctx context.Context, tx record.Tx, value *T, next Next) error
 
-func (h Hook[T]) run(ctx context.Context, tx pgx.Tx, value *T, run Next) error {
+func (h Hook[T]) run(ctx context.Context, tx record.Tx, value *T, run Next) error {
 	if h == nil {
 		return run(ctx)
 	}
@@ -322,14 +315,13 @@ func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts
 		return nameErr
 	}
 	entry := Entry[T]{Value: value, Options: opts}
-	native, err := pg.Native(db)
-	if err != nil {
-		return err
+	if checkErr := checkPostgres(db); checkErr != nil {
+		return checkErr
 	}
-	return observePromotions(ctx, native, func(tx pgx.Tx) error {
+	return observePromotions(ctx, db, func(tx record.Tx) error {
 		// Report a committed enqueue even if an application callback panics.
 		if !nested && observer(ctx) != nil {
-			if hookErr := pg.AfterCommit(tx, func() { report(&opts, &err) }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+			if hookErr := tx.AfterCommit(func() { report(&opts, &err) }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
 				return hookErr
 			}
 		}
@@ -346,7 +338,7 @@ func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts
 
 // Recurring tasks and batch callbacks persist the arguments before they
 // know which process will enqueue them.
-func (p Producer[T]) runStored(ctx context.Context, tx pgx.Tx, payload []byte, opts Options, insert func(context.Context, []byte, Options) error) error {
+func (p Producer[T]) runStored(ctx context.Context, tx record.Tx, payload []byte, opts Options, insert func(context.Context, []byte, Options) error) error {
 	entry := Entry[T]{Options: opts}
 	encode, err := jobrun.Stored(payload, &entry.Value, marshalPayload)
 	if err != nil {
@@ -370,7 +362,7 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 		return nil, err
 	}
 	wait := waitInterval(c.Duration)
-	assert.That(c.Limit > 0 && wait.Microseconds > 0, "job: concurrency reservation lost its limit or duration")
+	assert.That(c.Limit > 0 && c.Duration > 0, "job: concurrency reservation lost its limit or duration")
 	return []any{c.digest(queue), c.Limit, wait, c.DiscardOnConflict}, nil
 }
 

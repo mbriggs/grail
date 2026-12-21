@@ -47,7 +47,7 @@ func (c *RoomsController) Destroy(ctx context.Context) (web.Response, error) {
 var emptyRooms = web.Page("rooms/empty", (*RoomsController).Alert)
 
 func (c *RoomsController) Index(ctx context.Context) (web.Response, error) {
-	id, err := chat.NewestRoom(ctx, c.Records(), c.UserID)
+	id, err := chat.NewestRoom(ctx, c.DB, c.UserID)
 	return c.openRoom(ctx, id, err)
 }
 

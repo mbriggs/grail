@@ -30,19 +30,11 @@ type ProcessStatus struct {
 	Dispatcher                        *DispatcherStatus `json:",omitempty"`
 }
 
-// Stats counts mutually exclusive job states for one queue.
-type Stats = jobrun.Stats
-
-// FailureID identifies a single failed PostgreSQL execution.
-type FailureID = jobrun.PostgresFailureID
-type Failure = jobrun.Failure
-
-// SQLiteFailureID pairs a job ID with its failure generation.
-type SQLiteFailureID = jobrun.FailureID
-type SQLiteFailure = jobrun.SQLiteFailure
-
 // DispatcherStatus reports the effective settings of a running dispatcher.
 type DispatcherStatus = jobrun.DispatcherStatus
+
+// BatchID identifies a batch created by either queue backend.
+type BatchID = jobrun.BatchID
 
 // BatchStatus includes the application metadata and any callback error.
 type BatchStatus struct {
@@ -50,7 +42,7 @@ type BatchStatus struct {
 	Description                       string
 	CallbackError                     string
 	Metadata                          jsontext.Value
-	ID                                jobrun.BatchID
+	ID                                BatchID
 	Total, Pending, Completed, Failed int64
 	AwaitingProducer                  bool
 }
@@ -67,7 +59,7 @@ func (b BatchStatus) Progress() float64 {
 type BatchSummary struct {
 	FinishedAt                        *time.Time
 	CallbackError                     string
-	ID                                jobrun.BatchID
+	ID                                BatchID
 	Total, Pending, Completed, Failed int64
 	AwaitingProducer                  bool
 }

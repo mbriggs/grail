@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable
 
 import (
@@ -12,5 +10,5 @@ import (
 
 func postgresEncrypted(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
-	exerciseEncryption(t, Postgres{DB: pg.Wrap(db)})
+	exerciseEncryption(t, Log{DB: pg.Wrap(db)})
 }

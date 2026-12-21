@@ -8,7 +8,9 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -16,8 +18,10 @@ import (
 func TestBoosts(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string) {
@@ -32,14 +36,14 @@ func TestBoosts(t *testing.T) {
 	member := BoostTarget{MessageID: 1, Viewer: 2}
 	guest := BoostTarget{MessageID: 1, Viewer: 3}
 	render := func(r Reaction) ([]byte, error) { return []byte("reaction"), nil }
-	if _, err := guest.List(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := guest.List(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("guest list", err)
 	}
-	if _, err := guest.Add(ctx, db, "Hi", render); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := guest.Add(ctx, store, "Hi", render); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("guest write", err)
 	}
 	for _, text := range []string{"", " ", "01234567890123456", "x\x00", "\xff"} {
-		if _, err := member.Add(ctx, db, text, render); !errors.Is(err, ErrBoost) {
+		if _, err := member.Add(ctx, store, text, render); !errors.Is(err, ErrBoost) {
 			t.Fatal(text, err)
 		}
 	}
@@ -47,12 +51,12 @@ func TestBoosts(t *testing.T) {
 		exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	}
 	fail()
-	if _, err := member.Add(ctx, db, "lost", render); err == nil {
+	if _, err := member.Add(ctx, store, "lost", render); err == nil {
 		t.Fatal("accepted failed append")
 	}
 	exec("DROP TRIGGER offline")
 	for _, text := range []string{"<script>", "🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥"} {
-		if _, err := member.Add(ctx, db, text, render); err != nil {
+		if _, err := member.Add(ctx, store, text, render); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,26 +64,26 @@ func TestBoosts(t *testing.T) {
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT 1,1,'🎉',max(created_at)+1 FROM boosts")
 	checkBoostAuthors(t, db, "Member", "Member", "Ada")
 	exec("DELETE FROM boosts WHERE booster_id=1")
-	list, err := member.List(ctx, db)
+	list, err := member.List(ctx, records)
 	if err != nil || len(list.Boosts) != 2 || list.Boosts[0].Body.HTML != "&lt;script&gt;" || list.Boosts[0].Name != "Member" || !list.Boosts[1].Body.OnlyEmoji {
 		t.Fatal(list, err)
 	}
 	id := list.Boosts[0].ID
 	for _, target := range []BoostTarget{{MessageID: 1, Viewer: 1}, {MessageID: 2, Viewer: 2}, guest} {
-		if removeErr := target.Remove(ctx, db, id, render); !errors.Is(removeErr, sql.ErrNoRows) {
+		if removeErr := target.Remove(ctx, store, id, render); !errors.Is(removeErr, sql.ErrNoRows) {
 			t.Fatal(target, removeErr)
 		}
 	}
 	fail()
-	if removeErr := member.Remove(ctx, db, id, render); removeErr == nil {
+	if removeErr := member.Remove(ctx, store, id, render); removeErr == nil {
 		t.Fatal("accepted failed removal")
 	}
 	exec("DROP TRIGGER offline")
-	if removeErr := member.Remove(ctx, db, id, render); removeErr != nil {
+	if removeErr := member.Remove(ctx, store, id, render); removeErr != nil {
 		t.Fatal(removeErr)
 	}
 	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,x'01',17)")
-	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, records)
 	if err != nil || len(page) != 2 || len(page[0].Boosts) != 1 || len(page[1].Boosts) != 0 {
 		t.Fatal(page, err)
 	}
@@ -89,7 +93,7 @@ func TestBoosts(t *testing.T) {
 		t.Fatal("history and reactions must use each author's own portrait")
 	}
 	exec("DELETE FROM memberships WHERE user_id=2")
-	if err := member.Remove(ctx, db, page[0].Boosts[0].ID, render); !errors.Is(err, sql.ErrNoRows) {
+	if err := member.Remove(ctx, store, page[0].Boosts[0].ID, render); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("revoked", err)
 	}
 	var count int
@@ -114,7 +118,7 @@ func TestBoostTransaction(t *testing.T) {
 		if err != nil || n != int64(want) {
 			t.Fatal(n, err)
 		}
-		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, Topic(1), 0, 10)
+		events, err := (cable.Log{DB: records}).Read(ctx, Topic(1), 0, 10)
 		if err != nil || len(events) != want {
 			t.Fatal(events, err)
 		}
@@ -124,13 +128,13 @@ func TestBoostTransaction(t *testing.T) {
 	}
 	var first Reaction
 	for _, outcome := range []error{abort, nil} {
-		err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		err := records.Transaction(ctx, func(tx record.Tx) error {
 			var err error
-			first, err = target.Add(ctx, tx, "👍", render)
+			first, err = target.Add(ctx, events.Store{DB: tx}, "👍", render)
 			if err != nil {
 				return err
 			}
-			if _, err := target.Add(ctx, tx, "🎉", render); err != nil {
+			if _, err := target.Add(ctx, events.Store{DB: tx}, "🎉", render); err != nil {
 				return err
 			}
 			return outcome
@@ -143,8 +147,8 @@ func TestBoostTransaction(t *testing.T) {
 		}
 	}
 	check(2)
-	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if err := target.Remove(ctx, tx, first.ID, render); err != nil {
+	err := records.Transaction(ctx, func(tx record.Tx) error {
+		if err := target.Remove(ctx, events.Store{DB: tx}, first.ID, render); err != nil {
 			return err
 		}
 		return abort
@@ -154,7 +158,7 @@ func TestBoostTransaction(t *testing.T) {
 	}
 	check(2)
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
+	if _, err := ref.Destroy(ctx, events.Store{DB: records}, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := Boosts.Count(ctx, records); err != nil || n != 0 {

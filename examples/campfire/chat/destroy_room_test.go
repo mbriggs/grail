@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -19,7 +20,8 @@ func TestRoomCleanup(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	store := events.Store{DB: records}
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string) {
@@ -40,11 +42,11 @@ func TestRoomCleanup(t *testing.T) {
 	exec(`INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'🔥',1 FROM messages`)
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
-	if err := chat.ReindexMessages(ctx, db); err != nil {
+	if err := chat.ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
-	if err := chat.DestroyRoom(ctx, db, 1, 1, ""); err == nil {
+	if err := chat.DestroyRoom(ctx, store, 1, 1, ""); err == nil {
 		t.Fatal("accepted failed enqueue")
 	}
 	if room, err := chat.Rooms.Find(ctx, records, 1); err != nil || room.Type != chat.Open {
@@ -60,13 +62,13 @@ func TestRoomCleanup(t *testing.T) {
 	}
 	var links accounts.MailLinks
 	join := func(name string) error {
-		_, opErr := links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
+		_, opErr := links.Join(ctx, records, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
 		return opErr
 	}
 	if opErr := join("before"); opErr != nil {
 		t.Fatal(opErr)
 	}
-	listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared()
+	listener := &cable.Listener{Source: cable.Log{DB: records}}
 	subs := map[int64]*cable.Subscription{}
 	for _, id := range []int64{1, 2} {
 		sub, subscribeErr := accounts.RemoteUser(id).Subscribe(ctx, listener)
@@ -79,7 +81,7 @@ func TestRoomCleanup(t *testing.T) {
 	db.SetMaxOpenConns(4)
 	joined := make(chan error, 1)
 	go func() { joined <- join("concurrent") }()
-	err = chat.DestroyRoom(ctx, db, 1, 1, "")
+	err = chat.DestroyRoom(ctx, store, 1, 1, "")
 	if joinErr := <-joined; err != nil || joinErr != nil {
 		t.Fatal(err, joinErr)
 	}
@@ -94,7 +96,7 @@ func TestRoomCleanup(t *testing.T) {
 	rows("message_search_index", 3)
 	rows("rooms", 1)
 	rows("grail_jobs_pending", 1)
-	if err := chat.DestroyRoom(ctx, db, 1, 1, ""); !errors.Is(err, sql.ErrNoRows) {
+	if err := chat.DestroyRoom(ctx, store, 1, 1, ""); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 
@@ -111,7 +113,7 @@ func TestRoomCleanup(t *testing.T) {
 	// Abort the second delete. A single transaction or a cascading room
 	// delete would have rolled back the first message as well.
 	exec("CREATE TRIGGER interrupt BEFORE DELETE ON messages WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT,'interrupt'); END")
-	poll, registerErr := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}

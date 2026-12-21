@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -36,7 +37,7 @@ func TestCheckedSQLitePath(t *testing.T) {
 	src := fstest.MapFS{"migrate/1_setup.sql": {Data: []byte("CREATE TABLE items(id INTEGER);")}}
 	check := func(want error, detail string) {
 		t.Helper()
-		got, err := migrate.CheckedSQLitePath(ctx, path, src)
+		got, err := migrate.CheckedSQLitePath(ctx, path, "", src)
 		if !errors.Is(err, want) || (err != nil && !strings.Contains(err.Error(), detail)) {
 			t.Fatalf("path %q, error %v, want %v with %q", got, err, want, detail)
 		}
@@ -67,7 +68,7 @@ func TestCheckedSQLitePath(t *testing.T) {
 	delete(src, "migrate/2_binary.sql")
 	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
 	check(nil, "")
-	if _, err := migrate.CheckedSQLitePath(ctx, path, nil); err == nil {
+	if _, err := migrate.CheckedSQLitePath(ctx, path, "", nil); err == nil {
 		t.Fatal("accepted nil migration source")
 	}
 }
@@ -455,4 +456,41 @@ func TestSQLiteCopiedMigrationHeaders(t *testing.T) {
 func TestSQLiteMigrationProgress(t *testing.T) {
 	t.Parallel()
 	checkMigrationProgress(t, sqliteRunner(t, nil))
+}
+
+func TestExplicitSQLiteEnvironment(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GRAIL_ENV", "../ambient")
+	ctx := t.Context()
+	src := fstest.MapFS{"1_setup.sql": sql("CREATE TABLE items(id INTEGER)")}
+	must(t, os.Mkdir("db", 0700))
+	file := filepath.Join("db", "staging.sqlite3")
+	r := migrate.Runner{SQLitePath: file, Sources: []fs.FS{src}}
+	must(t, r.Migrate(ctx))
+	got, err := migrate.CheckedSQLitePath(ctx, "", "staging", src)
+	must(t, err)
+	want, err := filepath.Abs(file)
+	must(t, err)
+	if got != want {
+		t.Fatalf("opened %q, expected %q", got, want)
+	}
+	if _, err := migrate.CheckedSQLitePath(ctx, "", "../unsafe", src); err == nil {
+		t.Fatal("accepted invalid environment")
+	}
+}
+
+func TestCheckSQLite(t *testing.T) {
+	ctx := t.Context()
+	src := fstest.MapFS{"1_setup.sql": sql("CREATE TABLE items(id INTEGER)")}
+	r := sqliteRunner(t, src)
+	must(t, r.Migrate(ctx))
+	db, err := sqlitefile.Open(r.SQLitePath, true)
+	must(t, err)
+	defer testcases.Close(t, db)
+	handle := sqlite.Wrap(db)
+	must(t, migrate.Check(ctx, handle, src))
+	src["2_new.sql"] = sql("CREATE TABLE orders(id INTEGER)")
+	if err := migrate.Check(ctx, handle, src); !errors.Is(err, migrate.ErrPending) || !strings.Contains(err.Error(), "2_new.sql") {
+		t.Fatal(err)
+	}
 }

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -10,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 func TestRestorePreflight(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
-	r := migrate.Runner{URL: raw, Environment: "test"}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Environment: "test"}
 	path := t.TempDir() + "/schema.sql"
 	must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int)"), 0600))
 	exec := func(stmt string) {
@@ -56,7 +55,7 @@ func TestRestorePreflight(t *testing.T) {
 func TestRestoreLiteralDash(t *testing.T) {
 	t.Chdir(t.TempDir())
 	raw, conn := database(t)
-	r := migrate.Runner{URL: raw, Environment: "test"}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Environment: "test"}
 	must(t, os.WriteFile("-", []byte("CREATE TABLE loaded(id int)"), 0600))
 	must(t, r.Load(t.Context(), "-"))
 	_, err := conn.Exec(t.Context(), "SELECT * FROM loaded")
@@ -72,7 +71,7 @@ func TestSnapshotConnectionOptions(t *testing.T) {
 		separator = "&"
 	}
 	r := migrate.Runner{
-		URL:         raw + separator + "options=-c%20grail.label%3Da+b%2Bc&application_name=grail%20tools",
+		Connect: migratepg.Connect, URL: raw + separator + "options=-c%20grail.label%3Da+b%2Bc&application_name=grail%20tools",
 		Environment: "test",
 	}
 	path := t.TempDir() + "/schema.sql"
@@ -105,7 +104,7 @@ func TestRestoreBookkeeping(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			raw, conn := database(t)
 			ctx := t.Context()
-			r := migrate.Runner{URL: raw, Environment: "app's $env$ \\ staging"}
+			r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Environment: "app's $env$ \\ staging"}
 			path := t.TempDir() + "/schema.sql"
 			load := func(body string) error {
 				must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int);\n"+body), 0600))
@@ -134,7 +133,7 @@ func TestRestoreLocation(t *testing.T) {
 	raw, _ := database(t)
 	path := filepath.Join(t.TempDir(), "private-project.sql")
 	must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int);\n-- comments\nCREATE TABLE loaded(private_field int);\n"), 0600))
-	err := (migrate.Runner{URL: raw, Environment: "test"}).Load(t.Context(), path)
+	err := (migrate.Runner{Connect: migratepg.Connect, URL: raw, Environment: "test"}).Load(t.Context(), path)
 	if err == nil || !strings.Contains(err.Error(), "SQLSTATE 42P07") || !strings.Contains(err.Error(), "line 3") || strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}

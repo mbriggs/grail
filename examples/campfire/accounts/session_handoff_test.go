@@ -45,6 +45,7 @@ func TestSessionHandoff(t *testing.T) {
 				t.Fatal(err)
 			}
 			reader, count := testdb.SQLiteQueries(t, db)
+			readerRecords := sqlite.Wrap(reader)
 			handoff := &sessionHandoff{DB: reader, writer: db}
 			viewer, err := currentViewer(ctx, sqlite.Wrap(handoff), token, time.Now())
 			if n := count(); !handoff.committed || n != 1 {
@@ -54,14 +55,14 @@ func TestSessionHandoff(t *testing.T) {
 				if err != nil || viewer.UserID != 1 || viewer.Administrator || viewer.ViewerName != "Ada" {
 					t.Fatal("session inherited the later identity", viewer, err)
 				}
-				settings, accountSettingsErr := viewer.AccountSettings(ctx, reader)
+				settings, accountSettingsErr := viewer.AccountSettings(ctx, readerRecords)
 				if accountSettingsErr != nil || settings.Admin {
 					t.Fatal("promotion escaped into account settings", accountSettingsErr)
 				}
 			} else if !errors.Is(err, ErrUnauthorized) || viewer != (Viewer{}) {
 				t.Fatal("session and active user never overlapped", viewer, err)
 			}
-			if _, err := Resume(ctx, sqlite.Wrap(reader), token); !errors.Is(err, ErrUnauthorized) {
+			if _, err := Resume(ctx, readerRecords, token); !errors.Is(err, ErrUnauthorized) {
 				t.Fatal("revoked session survived handoff", err)
 			}
 		})

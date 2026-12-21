@@ -45,7 +45,7 @@ func TestSharedFanout(t *testing.T) {
 			}
 			return []Message{{1, []byte("one")}, {2, []byte("two")}}, nil
 		}}
-		l := (Stream{Source: db, Hub: &hub, PollInterval: time.Hour}).Shared()
+		l := &Listener{Source: db, Hub: &hub, PollInterval: time.Hour}
 		const count = 100
 		subs := make([]*Subscription, count)
 		done := make(chan error, count)
@@ -75,7 +75,7 @@ func TestSharedFanout(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Reconnect while the initial query still has an old snapshot.
-		hub.connected()
+		hub.Signal("")
 		synctest.Wait()
 		close(gate)
 		for range count - 1 {
@@ -98,6 +98,42 @@ func TestSharedFanout(t *testing.T) {
 	})
 }
 
+func TestLastSubscriberCancelsBlockedRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var stopped error
+		db := &pollReader{read: func(ctx context.Context, _ int) ([]Message, error) {
+			<-ctx.Done()
+			stopped = ctx.Err()
+			return nil, stopped
+		}}
+		l := &Listener{Source: db}
+		subscribe := func() *Subscription {
+			sub, err := l.Resume("room", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func() {
+				if _, err := sub.Next(t.Context()); !errors.Is(err, io.EOF) {
+					t.Error(err)
+				}
+			}()
+			return sub
+		}
+		first, last := subscribe(), subscribe()
+		synctest.Wait()
+		first.Close()
+		synctest.Wait()
+		if db.calls != 1 || stopped != nil {
+			t.Fatalf("shared read interrupted with one subscriber left: calls=%d err=%v", db.calls, stopped)
+		}
+		last.Close()
+		synctest.Wait()
+		if !errors.Is(stopped, context.Canceled) || l.running {
+			t.Fatalf("last close left read pending: err=%v running=%t", stopped, l.running)
+		}
+	})
+}
+
 func TestSharedCancelRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sentinel := errors.New("disconnected")
@@ -114,7 +150,7 @@ func TestSharedCancelRetry(t *testing.T) {
 				return []Message{{1, []byte("ok")}}, nil
 			}
 		}}
-		l := (Stream{Source: db}).Shared()
+		l := &Listener{Source: db}
 		sub, err := l.Resume("room", 0)
 		if err != nil {
 			t.Fatal(err)
@@ -154,11 +190,11 @@ func TestNativeSharedPolling(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer testcases.Close(t, db)
-		exerciseShared(t, SQLite{DB: sqlite.Wrap(db)})
+		exerciseShared(t, Log{DB: sqlite.Wrap(db)})
 		if _, err := db.ExecContext(t.Context(), "INSERT INTO grail_cable_topics VALUES ('history', ?)", historyStart); err != nil {
 			t.Fatal(err)
 		}
-		exerciseReplay(t, SQLite{DB: sqlite.Wrap(db)})
+		exerciseReplay(t, Log{DB: sqlite.Wrap(db)})
 	})
 }
 
@@ -179,8 +215,8 @@ func exerciseReplay(t *testing.T, db testLog) {
 		}
 	}
 	publish(1, 1025)
-	stream := Stream{Source: db}
-	sub, err := stream.Resume("history", historyStart)
+	listener := &Listener{Source: db}
+	sub, err := listener.Resume("history", historyStart)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +235,6 @@ func exerciseReplay(t *testing.T, db testLog) {
 	}
 	check(sub, 68) // delivered, but the consumer crashed before saving
 	sub.Close()
-	listener := stream.Shared()
 	replay, err := listener.Resume("history", saved)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +271,7 @@ func exerciseShared(t *testing.T, db testLog) {
 		t.Fatal(err)
 	}
 	const name = "hello '🍵"
-	l := (Stream{Source: db, BatchSize: 2, PollInterval: time.Millisecond * 10}).Shared()
+	l := &Listener{Source: db, BatchSize: 2, PollInterval: time.Millisecond * 10}
 	sub, err := l.Subscribe(ctx, name)
 	if err != nil {
 		t.Fatal(err)
@@ -301,8 +336,9 @@ func TestSharedIdleQueries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		probe := make(batchProbe, 200)
 		db := &pollReader{read: func(context.Context, int) ([]Message, error) { probe <- 1; return nil, nil }}
-		l := (Stream{Source: db, PollInterval: time.Second}).Shared()
+		l := &Listener{Source: db, PollInterval: time.Second}
 
+		l.init()
 		l.db = probe
 		var subs []*Subscription
 		for i := range 100 {
@@ -353,7 +389,7 @@ func TestSharedSlowSweep(t *testing.T) {
 			time.Sleep(3 * interval)
 			return nil, nil
 		}}
-		l := (Stream{Source: db, PollInterval: interval}).Shared()
+		l := &Listener{Source: db, PollInterval: interval}
 		sub, err := l.Resume("quiet", 0)
 		if err != nil {
 			t.Fatal(err)
@@ -384,7 +420,7 @@ func TestSharedWakeKeepsFallbackDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var hub Hub
 		db := pollTrace{topics: make(chan string, 10)}
-		l := (Stream{Source: db, Hub: &hub, PollInterval: time.Second}).Shared()
+		l := &Listener{Source: db, Hub: &hub, PollInterval: time.Second}
 		for _, topic := range []string{"busy", "quiet"} {
 			sub, err := l.Resume(topic, 0)
 			if err != nil {
@@ -411,7 +447,7 @@ func TestSharedWakeKeepsFallbackDeadline(t *testing.T) {
 		checkReads(1, 1)
 		for range 3 {
 			time.Sleep(250 * time.Millisecond)
-			hub.signal("busy")
+			hub.Signal("busy")
 			checkReads(1, 0)
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -427,11 +463,11 @@ func BenchmarkSharedDelivery(b *testing.B) {
 			db := &pollReader{read: func(_ context.Context, n int) ([]Message, error) {
 				return []Message{{int64(n), []byte("payload")}}, nil
 			}}
-			stream := Stream{Source: db, BatchSize: 1}
+			stream := &Listener{Source: db, BatchSize: 1}
 			if notify {
 				stream.Hub = &Hub{}
 			}
-			sub, err := stream.Shared().Resume("room", 0)
+			sub, err := stream.Resume("room", 0)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -452,7 +488,8 @@ func TestSharedLateNotification(t *testing.T) {
 	var h Hub
 	ch, stop := h.Subscribe("room")
 	defer stop()
-	l := (Stream{Hub: &h}).Shared()
+	l := &Listener{Hub: &h}
+	l.init()
 	c := cursor{"room", 3}
 	old := &poll{cursor: c, listener: l, done: make(chan struct{})}
 	next := &poll{cursor: c, listener: l, done: make(chan struct{})}
@@ -461,7 +498,7 @@ func TestSharedLateNotification(t *testing.T) {
 	h.add(hubTarget{poll: old}, c.topic)
 	done := make(chan struct{})
 	go func() {
-		h.signal(c.topic)
+		h.Signal(c.topic)
 		close(done)
 	}()
 	<-ch
@@ -474,7 +511,7 @@ func TestSharedLateNotification(t *testing.T) {
 	if len(l.ready) != 0 || len(l.wake) != 0 {
 		t.Fatal("retired poll scheduled another read")
 	}
-	h.signal(c.topic)
+	h.Signal(c.topic)
 	if _, ok := l.ready[next]; !ok || len(l.wake) != 1 {
 		t.Fatal("replacement poll lost its notification")
 	}

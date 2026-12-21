@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -8,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresConditional(t *testing.T) {
@@ -19,7 +18,7 @@ func postgresConditional(t *testing.T) {
 	check(t, err)
 	defer func() { _ = conn.Close(t.Context()) }()
 	drop.Store(true)
-	checkConditionalWrite(t, cache.Postgres{DB: conn}.Local(), cache.Postgres{DB: db}.Local())
+	checkConditionalWrite(t, cache.Store{DB: pg.Wrap(conn)}.Local(), cache.Store{DB: pg.Wrap(db)}.Local())
 	if drop.Load() || !conn.IsClosed() {
 		t.Fatal("missing connection loss")
 	}

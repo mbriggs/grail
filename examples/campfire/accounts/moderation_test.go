@@ -3,6 +3,7 @@ package accounts
 import (
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -30,7 +31,7 @@ func TestBanAddresses(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := SetBan(ctx, db, 1, 2, true); err != nil {
+		if err := SetBan(ctx, events.Store{DB: records}, 1, 2, true); err != nil {
 			t.Fatal(err)
 		}
 		if user, err := Users.Find(ctx, records, 2); err != nil || user.Status != "banned" {
@@ -58,7 +59,7 @@ func TestBanRollback(t *testing.T) {
  CREATE TRIGGER reject_ban BEFORE INSERT ON bans BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetBan(ctx, db, 1, 2, true); err == nil {
+	if err := SetBan(ctx, events.Store{DB: records}, 1, 2, true); err == nil {
 		t.Fatal("accepted a failed address ban")
 	}
 	if user, err := Users.Find(ctx, records, 2); err != nil || user.Status != "active" {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRoomCleanupDependentFailure(t *testing.T) {
@@ -29,7 +30,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 			attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
 		}
 	})
-	poll, registerErr := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}

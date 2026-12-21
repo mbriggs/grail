@@ -12,15 +12,18 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestUnreadTransitions(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	visit, err := Enter(ctx, db, token, 1)
+	records := sqlite.Wrap(db)
+	visit, err := Enter(ctx, events.Store{DB: records}, token, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +31,7 @@ func TestUnreadTransitions(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
 		t.Fatal(err)
 	}
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	head := func() int64 {
 		t.Helper()
 		n, err := log.Head(ctx, DirectoryTopic(1))
@@ -52,7 +55,7 @@ func TestUnreadTransitions(t *testing.T) {
 							}
 							before := head()
 							m := Message{CreatorID: sender, RoomID: 1, CreatedAt: until + offset}
-							if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx, kind == Direct) }); err != nil {
+							if err := records.Transaction(ctx, func(tx record.Tx) error { return m.markUnread(ctx, events.Write{Tx: tx}, kind == Direct) }); err != nil {
 								t.Fatal(err)
 							}
 							want := sql.NullInt64{Valid: behind}
@@ -84,13 +87,19 @@ func TestPresence(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	enter := func() Visit { t.Helper(); v, err := Enter(ctx, db, token, 1); check(err); return v }
+	enter := func() Visit {
+		t.Helper()
+		v, err := Enter(ctx, store, token, 1)
+		check(err)
+		return v
+	}
 	unread := func(want bool) {
 		t.Helper()
 		m, err := Memberships.Find(ctx, records, 1, 1)
@@ -101,20 +110,20 @@ func TestPresence(t *testing.T) {
 	}
 	post := func() {
 		t.Helper()
-		_, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
+		_, err := (Draft{Body: "hello"}).Publish(ctx, store, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
 		check(err)
 	}
 	first, second := enter(), enter()
-	check(first.Absent(ctx, db))
-	check(first.Leave(ctx, db))
+	check(first.Absent(ctx, records))
+	check(first.Leave(ctx, records))
 	post()
 	unread(false)
-	check(second.Absent(ctx, db))
+	check(second.Absent(ctx, records))
 	fault := errors.New("render failed")
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	before, err := log.Head(ctx, DirectoryTopic(1))
 	check(err)
-	_, err = (Draft{Body: "fail"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fault })
+	_, err = (Draft{Body: "fail"}).Publish(ctx, store, 1, 2, func(Post) ([]byte, error) { return nil, fault })
 	if !errors.Is(err, fault) {
 		t.Fatal(err)
 	}
@@ -126,28 +135,28 @@ func TestPresence(t *testing.T) {
 	}
 	post()
 	unread(true)
-	check(second.Present(ctx, db))
+	check(second.Present(ctx, store))
 	unread(false)
 	_, err = db.ExecContext(t.Context(), "UPDATE visits SET present_until=0")
 	check(err)
 	post()
 	unread(true)
-	check(second.Refresh(ctx, db))
+	check(second.Refresh(ctx, records))
 	unread(true)
-	check(second.Present(ctx, db))
+	check(second.Present(ctx, store))
 	unread(false)
 	_, err = db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1; INSERT INTO memberships(room_id,user_id) VALUES(1,1)")
 	check(err)
-	for _, renew := range []func(context.Context, *sql.DB) error{second.Present, second.Refresh} {
-		if renewErr := renew(ctx, db); !errors.Is(renewErr, sql.ErrNoRows) {
+	for _, renewErr := range []error{second.Present(ctx, store), second.Refresh(ctx, records)} {
+		if !errors.Is(renewErr, sql.ErrNoRows) {
 			t.Fatal("revived an old subscription", renewErr)
 		}
 	}
-	check(second.Leave(ctx, db))
+	check(second.Leave(ctx, records))
 	third := enter()
 	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET expires_at=?", time.Now().Unix()-1)
 	check(err)
-	if refreshErr := third.Refresh(ctx, db); !errors.Is(refreshErr, sql.ErrNoRows) {
+	if refreshErr := third.Refresh(ctx, records); !errors.Is(refreshErr, sql.ErrNoRows) {
 		t.Fatal("refreshed expired session", refreshErr)
 	}
 	post()
@@ -162,9 +171,11 @@ func TestPresence(t *testing.T) {
 func TestSidebarOrder(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	create := func(change RoomChange) int64 {
 		t.Helper()
-		room, err := change.Save(ctx, db, 1, 0)
+		room, err := change.Save(ctx, store, 1, 0)
 		if err != nil || room.UpdatedAt == 0 {
 			t.Fatalf("create room %q: timestamp %d, %v", change.Name, room.UpdatedAt, err)
 		}
@@ -175,7 +186,7 @@ func TestSidebarOrder(t *testing.T) {
 	self := create(RoomChange{Type: Direct})
 	check := func(first, second int64, unread bool) {
 		t.Helper()
-		rows, err := Directory(ctx, sqlite.Wrap(db), 1)
+		rows, err := Directory(ctx, records, 1)
 		if err != nil || len(rows) != 4 || rows[0].ID != first || rows[1].ID != second || rows[2].ID != shared || rows[3].ID != 1 {
 			t.Fatalf("want %d %d %d 1, got %v (%v)", first, second, shared, rows, err)
 		}
@@ -201,31 +212,31 @@ func TestSidebarOrder(t *testing.T) {
 	}
 	for range 2 {
 		backdate()
-		if _, err := (Draft{Body: "Hello"}).Publish(ctx, db, pair, 2, render); err != nil {
+		if _, err := (Draft{Body: "Hello"}).Publish(ctx, store, pair, 2, render); err != nil {
 			t.Fatal(err)
 		}
 		check(pair, self, true)
 	}
 	backdate()
-	if _, err := ref.Update(ctx, db, Draft{Body: "Edited"}, render); err != nil {
+	if _, err := ref.Update(ctx, store, Draft{Body: "Edited"}, render); err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
 	target := BoostTarget{MessageID: ref.ID, Viewer: 1}
 	reaction := func(Reaction) ([]byte, error) { return []byte("boost"), nil }
 	backdate()
-	boost, err := target.Add(ctx, db, "Thanks", reaction)
+	boost, err := target.Add(ctx, store, "Thanks", reaction)
 	if err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
 	backdate()
-	if err := target.Remove(ctx, db, boost.ID, reaction); err != nil {
+	if err := target.Remove(ctx, store, boost.ID, reaction); err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
 	backdate()
-	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
+	if _, err := ref.Destroy(ctx, store, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	check(pair, self, true)
@@ -235,17 +246,19 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, token := presenceDB(t)
+		records := sqlite.Wrap(db)
+		store := events.Store{DB: records}
 		ctx := t.Context()
 		check := func(want bool) {
 			t.Helper()
-			sidebar, err := SidebarFor(ctx, db, 1)
+			sidebar, err := SidebarFor(ctx, records, 1)
 			if err != nil || len(sidebar.Shared) != 1 || sidebar.Shared[0].Unread != want {
 				t.Fatalf("want unread %t, got %v (%v)", want, sidebar.Shared, err)
 			}
 		}
 		post := func() {
 			t.Helper()
-			_, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
+			_, err := (Draft{Body: "hello"}).Publish(ctx, store, 1, 2, func(Post) ([]byte, error) { return []byte("hello"), nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -253,17 +266,17 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 		}
 		post()
 		time.Sleep(100 * time.Millisecond)
-		visit, err := Enter(ctx, db, token, 1)
+		visit, err := Enter(ctx, store, token, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		check(false)
-		if absentErr := visit.Absent(ctx, db); absentErr != nil {
+		if absentErr := visit.Absent(ctx, records); absentErr != nil {
 			t.Fatal(absentErr)
 		}
 		time.Sleep(200 * time.Millisecond)
 		post()
-		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, DirectoryTopic(1), 0, 4)
+		events, err := (cable.Log{DB: records}).Read(ctx, DirectoryTopic(1), 0, 4)
 		if err != nil || len(events) != 3 || string(events[0].Payload) != "refresh" || string(events[2].Payload) != "refresh" {
 			t.Fatalf("expected two refreshes around a read, got %v (%v)", events, err)
 		}
@@ -277,8 +290,10 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 func TestRoomRead(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
-	visit, err := Enter(ctx, db, token, 1)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
+	log := cable.Log{DB: records}
+	visit, err := Enter(ctx, store, token, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,16 +301,16 @@ func TestRoomRead(t *testing.T) {
  CREATE TRIGGER reject_read BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END`); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if presentErr := visit.Present(ctx, db); presentErr == nil {
+	if presentErr := visit.Present(ctx, store); presentErr == nil {
 		t.Fatal("read survived failed broadcast")
 	}
 	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER reject_read"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if presentErr := visit.Present(ctx, db); presentErr != nil {
+	if presentErr := visit.Present(ctx, store); presentErr != nil {
 		t.Fatal(presentErr)
 	}
-	if refreshErr := visit.Refresh(ctx, db); refreshErr != nil {
+	if refreshErr := visit.Refresh(ctx, records); refreshErr != nil {
 		t.Fatal(refreshErr)
 	}
 	events, err := log.Read(ctx, DirectoryTopic(1), 0, 3)
@@ -320,13 +335,14 @@ func TestRoomRead(t *testing.T) {
 func TestMembershipRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	sub, err := accounts.RemoteUser(2).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared())
+	records := sqlite.Wrap(db)
+	sub, err := accounts.RemoteUser(2).Subscribe(ctx, &cable.Listener{Source: cable.Log{DB: records}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer sub.Close()
 	edit := RoomChange{Type: Closed, Name: "Private", Users: []int64{1}}
-	if _, saveErr := edit.Save(ctx, db, 1, 1); saveErr != nil {
+	if _, saveErr := edit.Save(ctx, events.Store{DB: records}, 1, 1); saveErr != nil {
 		t.Fatal(saveErr)
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -344,8 +360,10 @@ func TestMembershipRevocation(t *testing.T) {
 func TestConcurrentVisits(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(3)
-	stale, err := Enter(ctx, db, token, 1)
+	stale, err := Enter(ctx, store, token, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,27 +379,27 @@ func TestConcurrentVisits(t *testing.T) {
 	}
 	var tabs [2]Visit
 	together(func(i int) error {
-		v, err := Enter(ctx, db, token, 1)
+		v, err := Enter(ctx, store, token, 1)
 		tabs[i] = v
 		return err
 	})
 	active := func(want int64) {
 		t.Helper()
-		n, err := Visits.Where(Visits.PresentUntil.Gte(time.Now().UnixMicro())).Count(ctx, sqlite.Wrap(db))
+		n, err := Visits.Where(Visits.PresentUntil.Gte(time.Now().UnixMicro())).Count(ctx, records)
 		if err != nil || n != want {
 			t.Fatalf("active visits %d, want %d: %v", n, want, err)
 		}
 	}
 	active(2)
-	if err := stale.Refresh(ctx, db); err != nil {
+	if err := stale.Refresh(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	active(3)
-	if err := stale.Leave(ctx, db); err != nil {
+	if err := stale.Leave(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	active(2)
-	together(func(i int) error { return tabs[i].Leave(ctx, db) })
+	together(func(i int) error { return tabs[i].Leave(ctx, records) })
 	active(0)
 }
 
@@ -391,7 +409,8 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		ctx := t.Context()
 		db, token := presenceDB(t)
 		records := sqlite.Wrap(db)
-		visit, err := Enter(ctx, db, token, 1)
+		store := events.Store{DB: records}
+		visit, err := Enter(ctx, store, token, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -403,7 +422,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		check := func(unread bool, devicesWanted int) {
 			t.Helper()
 			m := Message{CreatorID: 2, RoomID: 1, CreatedAt: time.Now().UnixMicro()}
-			if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx, false) }); err != nil {
+			if err := records.Transaction(ctx, func(tx record.Tx) error { return m.markUnread(ctx, events.Write{Tx: tx}, false) }); err != nil {
 				t.Fatal(err)
 			}
 			member, err := Memberships.Find(ctx, records, 1, 1)
@@ -421,14 +440,14 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		check(false, 0)
 		time.Sleep(time.Microsecond)
 		check(true, 1)
-		if err := visit.Refresh(ctx, db); err != nil {
+		if err := visit.Refresh(ctx, records); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(60 * time.Second)
 		check(true, 0)
 		time.Sleep(time.Microsecond)
 		check(true, 1)
-		if err := visit.Present(ctx, db); err != nil {
+		if err := visit.Present(ctx, store); err != nil {
 			t.Fatal(err)
 		}
 
@@ -447,7 +466,8 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	v, err := Enter(ctx, db, token, 1)
+	records := sqlite.Wrap(db)
+	v, err := Enter(ctx, events.Store{DB: records}, token, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +475,7 @@ func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "UPDATE visits SET user_id=2 WHERE id=?", v.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := RoomPresences.Count(ctx, sqlite.Wrap(db)); err != nil || n != 0 {
+	if n, err := RoomPresences.Count(ctx, records); err != nil || n != 0 {
 		t.Fatalf("presence from another member's session: %d (%v)", n, err)
 	}
 }

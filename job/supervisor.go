@@ -12,9 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.
@@ -68,18 +70,44 @@ type processStore interface {
 	reap(context.Context, string, string, int) error
 }
 
-// Check validates a PostgreSQL process group without opening a database,
-// synchronizing tasks or polling. It cannot detect conflicts
-// with dynamic tasks already registered in the database.
+// Run registers the entire group before starting any child. The pool
+// determines the dialect. Cancellation drains all children.
+func (s Supervisor) Run(ctx context.Context, db record.DB, children ...Process) error {
+	store, err := processDatabase(db)
+	if err != nil {
+		return err
+	}
+	return s.run(ctx, store, children)
+}
+
+func processDatabase(db record.DB) (processStore, error) {
+	if !nilHandle(db) && db.Dialect() == arel.SQLite {
+		pool, err := sqlitePool(db)
+		if err != nil {
+			return nil, err
+		}
+		return sqliteProcesses{pool}, nil
+	}
+	if err := checkPool(db); err != nil {
+		return nil, err
+	}
+	return postgresProcesses{db}, nil
+}
+
+// Check validates the group without opening a database or synchronizing tasks.
+// All schedulers and dispatchers must use the same dialect.
 func (s Supervisor) Check(children ...Process) error {
-	_, err := s.configure(false, children)
+	_, err := s.configure(usesSQLite(children), children)
 	return err
 }
 
-// CheckSQLite validates a group for RunSQLite. It does not start services.
-func (s Supervisor) CheckSQLite(children ...Process) error {
-	_, err := s.configure(true, children)
-	return err
+func usesSQLite(children []Process) bool {
+	for _, child := range children {
+		if child.sqlite != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Supervisor) configure(lite bool, children []Process) (scheduleConfig, error) {
@@ -110,7 +138,7 @@ func processSchedule(lite bool, children []Process) (scheduleConfig, error) {
 			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
 		}
 		if p.kind != "worker" && lite != (p.sqlite != nil) {
-			return nil, fmt.Errorf("job: process %q and supervisor use different databases", p.name)
+			return nil, fmt.Errorf("job: process %q and supervisor use different databases: %w", p.name, record.ErrDialectMismatch)
 		}
 		names[p.name] = true
 		if err := p.validate(); err != nil {

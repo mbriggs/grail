@@ -61,7 +61,7 @@ func (c *ReviewsController) Show(ctx context.Context, product int64) (web.Respon
 	if format == "" {
 		return web.RenderText("Choose JSON or plain text.", 406), nil
 	}
-	review, err := domain.ProductReview(ctx, c.Records(), product, id)
+	review, err := domain.ProductReview(ctx, c.DB, product, id)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (c *ReviewsController) Show(ctx context.Context, product int64) (web.Respon
 
 ## Attach the resource {#route}
 
-In `web/routes.go`, replace the existing product registration with these two lines. Keep the `pathProducts` declaration and the generator marker in place.
+In `web/resources.go`, replace the existing product registration with these two lines. Keep the `pathProducts` declaration and the generator marker in place.
 
 ```go
 productRoutes := web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))
@@ -104,24 +104,22 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/web"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestReadReview(t *testing.T) {
 	ctx := t.Context()
 	db := requestDB(t)
-	records := sqlite.Wrap(db)
-	mug, err := domain.Products.Create(ctx, records, domain.Products.Name.Set("Mug"), domain.Products.InventoryCount.Set(2))
+	mug, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Mug"), domain.Products.InventoryCount.Set(2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	plate, err := domain.Products.Create(ctx, records, domain.Products.Name.Set("Plate"), domain.Products.InventoryCount.Set(1))
+	plate, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Plate"), domain.Products.InventoryCount.Set(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := domain.Reviews
-	row, err := r.Create(ctx, records, r.ProductID.Set(mug.ID), r.Body.Set("Great handle"))
+	row, err := r.Create(ctx, db, r.ProductID.Set(mug.ID), r.Body.Set("Great handle"))
 	if err != nil {
 		t.Fatal(err)
 	}

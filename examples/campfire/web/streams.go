@@ -15,7 +15,7 @@ type MessageStreams struct {
 
 // LoadMessageStreams loads the same templates for jobs without a request.
 func LoadMessageStreams() MessageStreams {
-	snapshot := web.MustLoadApplicationViews(files, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost).Snapshot()
+	snapshot := web.MustLoadApplicationViews(files, developmentViews(), helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost).Snapshot()
 	return MessageStreams{
 		Append:  web.Renderer(snapshot, helpers.AppendPost),
 		Replace: web.Renderer(snapshot, helpers.ReplacePost),

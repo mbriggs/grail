@@ -180,6 +180,7 @@ func TestQueries(t *testing.T){
  if n,err:=editItem(ctx,tx,rename,1);err!=nil||n!=1{t.Fatal(n,err)}
  first:="first"
  if n,err:=editItem(ctx,tx,Rename{CurrentLabel:replacement,Replacement:&first},1);err!=nil||n!=1{t.Fatal(n,err)}
+ if err:=visitItems(ctx,tx,nil);err==nil{t.Fatal("accepted nil visitor")}
  stop:=errors.New("stop")
  var visited []Item
  err=visitItems(ctx,tx,func(item Item)error{visited=append(visited,item);return stop})
@@ -276,7 +277,7 @@ func TestQueries(t *testing.T){
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, method := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
+	for _, method := range []string{"Find", "Update", "Destroy", "Touch"} {
 		if !strings.Contains(string(src), "//go:noinline\nfunc (opsEntry) "+method+"(") {
 			t.Fatalf("unexpected inlining policy for Entry.%s", method)
 		}

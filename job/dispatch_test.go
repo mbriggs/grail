@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -97,7 +96,7 @@ func TestDispatchOrderAndSkipLocked(t *testing.T) {
 	if n != 2 {
 		t.Fatal(n)
 	}
-	ready := func(db queryRow) []int {
+	ready := func(db pg.DB) []int {
 		var ids []int
 		check(t, db.QueryRow(ctx, "SELECT array_agg(payload::int ORDER BY id) FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&ids))
 		return ids
@@ -150,7 +149,7 @@ func TestDrainPastConflictPage(t *testing.T) {
 				if mode == "external" {
 					return pollOne(ctx, db, r.Handle(handle))
 				}
-				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, n int) error { return handle(ctx, id, n) }))
+				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ record.Tx, id int64, n int) error { return handle(ctx, id, n) }))
 			}
 			observed, events := captureEvents(t)
 			check(t, (Worker{Queues: []Poll{poll}}).Drain(observed))
@@ -163,7 +162,7 @@ func TestDrainPastConflictPage(t *testing.T) {
 			}
 			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
-			if stats != (jobadmin.Stats{}) {
+			if stats != (Stats{}) {
 				t.Fatal(stats)
 			}
 		})
@@ -246,7 +245,7 @@ func TestDispatchMigration(t *testing.T) {
 		t.Fatal(id)
 	}
 	upgradeCycle(t, db, nil)
-	if _, err = take(ctx, db, string(q), 1); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err = take(ctx, pg.Wrap(db), string(q), 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	stats, err := q.Stats(ctx, pg.Wrap(db))
@@ -270,8 +269,8 @@ func TestDispatchShutdown(t *testing.T) {
 	for _, failure := range []error{
 		idle,
 		errors.Join(context.Canceled, cleanup),
-		&pg.RollbackError{OpErr: context.Canceled, RollbackErr: cleanup},
-		&pg.RollbackError{OpErr: cleanup, RollbackErr: context.Canceled},
+		&record.RollbackError{OpErr: context.Canceled, RollbackErr: cleanup},
+		&record.RollbackError{OpErr: cleanup, RollbackErr: context.Canceled},
 	} {
 		observed, events := captureEvents(t)
 		ctx, cancel := context.WithCancel(observed)

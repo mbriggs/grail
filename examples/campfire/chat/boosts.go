@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -64,9 +65,8 @@ func (b BoostTarget) New(ctx context.Context, db record.DB) (Reaction, error) {
 	return actor, err
 }
 
-func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (Post, error) {
-		records := sqlite.Wrap(db)
+func (b BoostTarget) List(ctx context.Context, db record.DB) (Post, error) {
+	return sqlite.Snapshot(ctx, db, func(records record.DB) (Post, error) {
 		room, actor, err := b.room(ctx, records)
 		if err != nil {
 			return Post{}, err
@@ -115,11 +115,11 @@ func loadBoostsAndEmoji(ctx context.Context, db record.DB, viewer int64, posts [
 	return expandShortcodes(ctx, db, bodies)
 }
 
-func (b BoostTarget) Add(ctx context.Context, db sqlite.DB, text string, render func(Reaction) ([]byte, error)) (Reaction, error) {
+func (b BoostTarget) Add(ctx context.Context, store events.Store, text string, render func(Reaction) ([]byte, error)) (Reaction, error) {
 	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || strings.ContainsRune(text, 0) || utf8.RuneCountInString(text) > 16 {
 		return Reaction{}, ErrBoost
 	}
-	return b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
+	return b.change(ctx, store, render, func(tx record.Tx, r *Reaction) error {
 		row, err := Boosts.Create(ctx, tx, Boosts.MessageID.Set(b.MessageID), Boosts.BoosterID.Set(r.BoosterID), Boosts.Content.Set(text), Boosts.CreatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {
 			return err
@@ -131,8 +131,8 @@ func (b BoostTarget) Add(ctx context.Context, db sqlite.DB, text string, render 
 	})
 }
 
-func (b BoostTarget) Remove(ctx context.Context, db sqlite.DB, id int64, render func(Reaction) ([]byte, error)) error {
-	_, err := b.change(ctx, db, render, func(tx *sqlite.Tx, r *Reaction) error {
+func (b BoostTarget) Remove(ctx context.Context, store events.Store, id int64, render func(Reaction) ([]byte, error)) error {
+	_, err := b.change(ctx, store, render, func(tx record.Tx, r *Reaction) error {
 		n, err := Boosts.Where(Boosts.ID.Eq(id), Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(r.BoosterID)).DeleteAll(ctx, tx)
 		if err == nil && n == 0 {
 			return sql.ErrNoRows
@@ -143,8 +143,8 @@ func (b BoostTarget) Remove(ctx context.Context, db sqlite.DB, id int64, render 
 	return err
 }
 
-func (b BoostTarget) change(ctx context.Context, db sqlite.DB, render func(Reaction) ([]byte, error), write func(*sqlite.Tx, *Reaction) error) (Reaction, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Reaction, error) {
+func (b BoostTarget) change(ctx context.Context, store events.Store, render func(Reaction) ([]byte, error), write func(record.Tx, *Reaction) error) (Reaction, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) (Reaction, error) {
 		room, r, err := b.room(ctx, tx)
 		if err != nil {
 			return Reaction{}, err
@@ -156,6 +156,6 @@ func (b BoostTarget) change(ctx context.Context, db sqlite.DB, render func(React
 		if err != nil {
 			return Reaction{}, err
 		}
-		return r, broadcastChange(ctx, tx, room, payload)
+		return r, broadcastChange(ctx, store.In(tx), room, payload)
 	})
 }

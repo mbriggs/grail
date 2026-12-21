@@ -23,9 +23,10 @@ func run()(result error){
  password,err:=readPassword()
  if err!=nil{return err}
  ctx:=context.Background()
- db,err:=boot.Database(ctx)
+ pool,err:=boot.Database(ctx)
  if err!=nil{return err}
- <%if .SQLite%>defer func(){result=errors.Join(result,db.Close())}()<%else%>defer db.Close()<%end%>
+ <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ db:=boot.Wrap(pool)
  _,err=domain.CreateUser(ctx,db,os.Args[1],password)
  return err
 }

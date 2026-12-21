@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -20,17 +21,18 @@ import (
 
 func TestCableRetention(t *testing.T) {
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
  INSERT INTO grail_cable_messages SELECT 'typing',n,x'01',unixepoch()-90000 FROM seq ORDER BY n`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream := cable.SQLite{DB: sqlite.Wrap(db)}
+	stream := cable.Log{DB: records}
 	if _, err := stream.Broadcast(ctx, "typing", []byte("fresh")); err != nil {
 		t.Fatal(err)
 	}
-	poll := trimCable(db)
+	poll := trimCable(records)
 	for i, want := range []int{2, 1, 1} {
 		worked, err := poll(ctx)
 		if err != nil || worked != (i < 2) {
@@ -172,7 +174,9 @@ func TestControlRetention(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
 		db := testapp.Database(t)
-		token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+		records := sqlite.Wrap(db)
+		store := events.Store{DB: records}
+		token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +185,7 @@ func TestControlRetention(t *testing.T) {
 		}
 		enter := func(token string) chat.Visit {
 			t.Helper()
-			v, err := chat.Enter(ctx, db, token, 1)
+			v, err := chat.Enter(ctx, store, token, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,17 +198,17 @@ func TestControlRetention(t *testing.T) {
 			t.Fatal(err)
 		}
 		paused, absent := enter("other"), enter("other")
-		if err := absent.Absent(ctx, db); err != nil {
+		if err := absent.Absent(ctx, records); err != nil {
 			t.Fatal(err)
 		}
-		poll := trimCable(db)
+		poll := trimCable(records)
 		sweep := func(work bool, want int64) {
 			t.Helper()
 			worked, err := poll(ctx)
 			if err != nil || worked != work {
 				t.Fatalf("worked=%t, want %t: %v", worked, work, err)
 			}
-			n, err := chat.Visits.Count(ctx, sqlite.Wrap(db))
+			n, err := chat.Visits.Count(ctx, records)
 			if err != nil || n != want {
 				t.Fatalf("visits=%d, want %d: %v", n, want, err)
 			}
@@ -212,14 +216,14 @@ func TestControlRetention(t *testing.T) {
 		time.Sleep(119 * time.Second)
 		sweep(false, 503)
 		time.Sleep(time.Second)
-		poll = trimCable(db) // Worker restarts at the expiry boundary.
+		poll = trimCable(records) // Worker restarts at the expiry boundary.
 		sweep(true, 3)
 		sweep(true, 2)
 		sweep(false, 2)
-		if err := paused.Refresh(ctx, db); err != nil {
+		if err := paused.Refresh(ctx, records); err != nil {
 			t.Fatal(err)
 		}
-		if err := absent.Present(ctx, db); err != nil {
+		if err := absent.Present(ctx, store); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Minute)
@@ -233,7 +237,7 @@ func TestIdleTrimSchedule(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := trimCable(db)(t.Context()); worked || err != nil {
+	if worked, err := trimCable(sqlite.Wrap(db))(t.Context()); worked || err != nil {
 		t.Fatalf("idle sweep needed a writer: worked=%t err=%v", worked, err)
 	}
 }

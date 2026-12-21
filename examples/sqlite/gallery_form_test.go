@@ -13,7 +13,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -35,7 +34,7 @@ func galleryShop(t *testing.T) (Gallery, Photos) {
 		photo := a.upload(t, 128+i)
 		photo.Filename = name + ".png"
 		a.attach(t, id, photo)
-		row, err := inventory.ProductPhotos.Find(t.Context(), sqlite.Wrap(a.DB), id)
+		row, err := inventory.ProductPhotos.Find(t.Context(), a.DB, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +76,7 @@ func TestGalleryForm(t *testing.T) {
 	post(v, []string{"<div><figure></figure></div>"}, 422)
 	post(v, []string{strings.Repeat("x", galleryEditorLimit+1)}, 422)
 	post(v, []string{strings.Repeat("&", GalleryFormLimit/3+1)}, 413)
-	before, err := inventory.Products.Find(t.Context(), sqlite.Wrap(b.DB), 1)
+	before, err := inventory.Products.Find(t.Context(), b.DB, 1)
 	if err != nil || before.LockVersion != 1 {
 		t.Fatal(before, err)
 	}
@@ -97,7 +96,7 @@ func TestGalleryForm(t *testing.T) {
 		t.Fatal(preview.Body)
 	}
 	post([]string{"2"}, []string{""}, 303)
-	row, err := inventory.Products.Find(t.Context(), sqlite.Wrap(b.DB), 1)
+	row, err := inventory.Products.Find(t.Context(), b.DB, 1)
 	if err != nil || row.Gallery != "" || row.LockVersion != 3 {
 		t.Fatal(row, err)
 	}
@@ -128,7 +127,7 @@ func TestBrowserGalleryForm(t *testing.T) {
 		g.Form(w, r)
 	})
 	mux.HandleFunc("POST /detach", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := inventory.ProductPhotos.Destroy(r.Context(), sqlite.Wrap(b.DB), 2); err != nil {
+		if _, err := inventory.ProductPhotos.Destroy(r.Context(), b.DB, 2); err != nil {
 			t.Error(err)
 			w.WriteHeader(500)
 			return
@@ -146,7 +145,7 @@ func TestBrowserGalleryForm(t *testing.T) {
 	if len(submitted) != 3 {
 		t.Fatal("expected three submissions", len(submitted))
 	}
-	row, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+	row, err := inventory.Products.Find(ctx, b.DB, 1)
 	if err != nil || row.LockVersion != 2 || strings.Contains(row.Gallery, "/photos/") {
 		t.Fatal(row, err)
 	}

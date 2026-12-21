@@ -46,9 +46,7 @@ func TestPrivateResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	issue := httptest.NewRecorder()
-	var notice flashMessages[string]
-	notice.Set("notice", "Tea & coffee")
-	if err := store.commit(issue, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), &notice); err != nil {
+	if err := store.Redirect(httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), "/products/1", 0, "Tea & coffee")(issue); err != nil {
 		t.Fatal(err)
 	}
 	cookie := issue.Result().Cookies()[0]
@@ -65,11 +63,7 @@ func TestPrivateResponse(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Add("Vary", "Accept")
 		err := Send(r.Context(), w, func(out http.ResponseWriter) error {
-			messages := store.load(r)
-			value, _ := messages.Get("notice")
-			if err := store.commit(out, r, messages); err != nil {
-				return err
-			}
+			value, _ := store.Take(out, r)
 			var b bytes.Buffer
 			if err := page.Execute(&b, value); err != nil {
 				return err

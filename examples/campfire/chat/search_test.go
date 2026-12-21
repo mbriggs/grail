@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -17,6 +18,7 @@ import (
 func TestRecentSearches(t *testing.T) {
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
 	record := func(user int64, q string) {
 		t.Helper()
@@ -55,14 +57,14 @@ func TestRecentSearches(t *testing.T) {
  BEGIN SELECT RAISE(ABORT,'try again'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.Deactivate(ctx, db, 1, 2); err == nil {
+	if err := accounts.Deactivate(ctx, store, 1, 2); err == nil {
 		t.Fatal("expected rollback")
 	}
 	check(2, "eleven", "one", "ten", "nine", "eight", "seven", "six", "five", "four", "three")
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER reject_deactivation"); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
+	if err := accounts.Deactivate(ctx, store, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.RecordSearch(ctx, records, 2, "late"); !errors.Is(err, sql.ErrNoRows) {
@@ -75,16 +77,18 @@ func TestRecentSearches(t *testing.T) {
 func attachmentSearch(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	counted, queries := testdb.SQLiteQueries(t, db)
 	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
 	var calls [2]int64
 	for i, caption := range []string{"", "Orbit"} {
 		d := Draft{Body: caption, File: upload("moon.txt", []byte("original"))}
-		if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+		if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 			t.Fatal(err)
 		}
 		ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: int64(i + 1)}
-		if _, err := ref.Update(ctx, counted, Draft{File: upload("pixel.txt", []byte("replacement"))}, render); err != nil {
+		if _, err := ref.Update(ctx, events.Store{DB: sqlite.Wrap(counted)}, Draft{File: upload("pixel.txt", []byte("replacement"))}, render); err != nil {
 			t.Fatal(err)
 		}
 		calls[i] = queries()
@@ -105,24 +109,24 @@ func attachmentSearch(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET body=CASE id WHEN 1 THEN '<div>&nbsp;</div>' ELSE 'pixel.txt' END"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	check("pixel", 1, 2)
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
 	draft := Draft{File: upload("sun.txt", []byte("new"))}
 	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
-	if _, err := ref.Update(ctx, db, draft, fail); err == nil {
+	if _, err := ref.Update(ctx, store, draft, fail); err == nil {
 		t.Fatal("accepted failed file replacement")
 	}
 	check("sun")
 	check("pixel", 1, 2)
 	for i, caption := range []string{"<div>&nbsp;</div>", "pixel.txt"} {
 		ref.ID = int64(i + 1)
-		if _, err := ref.Update(ctx, db, draft, render); err != nil {
+		if _, err := ref.Update(ctx, store, draft, render); err != nil {
 			t.Fatal(err)
 		}
-		if m, err := Messages.Find(ctx, sqlite.Wrap(db), ref.ID); err != nil || m.Body != caption {
+		if m, err := Messages.Find(ctx, records, ref.ID); err != nil || m.Body != caption {
 			t.Fatalf("file edit changed caption to %q: %v", m.Body, err)
 		}
 	}
@@ -133,7 +137,7 @@ func attachmentSearch(t *testing.T) {
 func searchCheck(t *testing.T, db *sql.DB) func(string, ...int64) {
 	return func(q string, want ...int64) {
 		t.Helper()
-		posts, err := SearchMessages(t.Context(), db, 2, q, "")
+		posts, err := SearchMessages(t.Context(), sqlite.Wrap(db), 2, q, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,6 +154,8 @@ func searchCheck(t *testing.T, db *sql.DB) func(string, ...int64) {
 func TestMessageSearch(t *testing.T) {
 	t.Run("file replacement", attachmentSearch)
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
 	db.SetMaxOpenConns(1)
 	exec := func(q string) {
@@ -161,7 +167,7 @@ func TestMessageSearch(t *testing.T) {
 	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
 	publish := func(d Draft) {
 		t.Helper()
-		if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
+		if _, err := d.Publish(ctx, store, 1, 1, render); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,12 +185,12 @@ func TestMessageSearch(t *testing.T) {
 	check("salt OR")
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
 	fail := func(Post) ([]byte, error) { return nil, errors.New("render") }
-	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, fail); err == nil {
+	if _, err := ref.Update(ctx, store, Draft{Body: "sharks"}, fail); err == nil {
 		t.Fatal("accepted failed edit")
 	}
 	check("eel", 1)
 	check("shark")
-	if _, err := ref.Update(ctx, db, Draft{Body: "sharks"}, render); err != nil {
+	if _, err := ref.Update(ctx, store, Draft{Body: "sharks"}, render); err != nil {
 		t.Fatal(err)
 	}
 	check("eel")
@@ -199,11 +205,11 @@ func TestMessageSearch(t *testing.T) {
 	reaction := func(Reaction) ([]byte, error) { return []byte("ok"), nil }
 	for _, id := range []int64{1, 2} {
 		target := BoostTarget{MessageID: id, Viewer: 2}
-		boost, err := target.Add(ctx, db, "Nice", reaction)
+		boost, err := target.Add(ctx, store, "Nice", reaction)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := target.Remove(ctx, db, boost.ID, reaction); err != nil {
+		if err := target.Remove(ctx, store, boost.ID, reaction); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -213,7 +219,7 @@ func TestMessageSearch(t *testing.T) {
 	exec("UPDATE message_files SET filename='pixel.txt' WHERE message_id=2")
 	check("moon")
 	check("pixel", 2)
-	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
+	if _, err := ref.Destroy(ctx, store, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
 	check("shark")
@@ -224,7 +230,7 @@ func TestMessageSearch(t *testing.T) {
  WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1100)
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  SELECT 2,1,'pixel needle','private-'||n,n FROM seq`)
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	check("pixel", 2)
@@ -274,12 +280,13 @@ func TestSearchPlan(t *testing.T) {
 func TestSearchRooms(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	records := sqlite.Wrap(db)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, records, 1)
 	if err != nil || len(list.Users) != 1 {
 		t.Fatal(list, err)
 	}
 	var file string
-	if _, publishErr := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+	if _, publishErr := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, events.Store{DB: records}, 1, 1, func(p Post) ([]byte, error) {
 		file = p.FileID
 		return []byte("posted"), nil
 	}); publishErr != nil {
@@ -301,7 +308,7 @@ func TestSearchRooms(t *testing.T) {
  SELECT id,1,?,'copy'||id,id FROM rooms ORDER BY id`, body); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if reindexMessagesErr := ReindexMessages(ctx, db); reindexMessagesErr != nil {
+	if reindexMessagesErr := ReindexMessages(ctx, records); reindexMessagesErr != nil {
 		t.Fatal(reindexMessagesErr)
 	}
 	reader, take := testdb.SQLiteQueries(t, db)
@@ -324,7 +331,7 @@ func TestSearchRooms(t *testing.T) {
 func TestReindexBatches(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	users, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	users, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, sqlite.Wrap(db), 1)
 	if err != nil || len(users.Users) != 1 {
 		t.Fatal(users, err)
 	}
@@ -335,7 +342,7 @@ func TestReindexBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool, queries := testdb.SQLiteQueries(t, db)
-	if err := ReindexMessages(ctx, pool); err != nil {
+	if err := ReindexMessages(ctx, sqlite.Wrap(pool)); err != nil {
 		t.Fatal(err)
 	}
 	count := queries()
@@ -354,6 +361,7 @@ func TestReindexBatches(t *testing.T) {
 func TestReindexRecovery(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	// Sparse keys distinguish a failing message ID from its batch position.
 	bad := strings.Repeat("<div>", 110) + "private caption"
 	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<103)
@@ -362,7 +370,7 @@ func TestReindexRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = ReindexMessages(ctx, db)
+	err = ReindexMessages(ctx, records)
 	if err == nil || !strings.Contains(err.Error(), "message 306") || strings.Contains(err.Error(), "private caption") {
 		t.Errorf("expected the failing message ID without its body, got %v", err)
 	}
@@ -374,11 +382,11 @@ func TestReindexRecovery(t *testing.T) {
 	render := func(Post) ([]byte, error) { return []byte("edit"), nil }
 	for id, body := range map[int64]string{3: "newer", 306: "“Plan ahead” — café—東京. example.org"} {
 		ref.ID = id
-		if _, err := ref.Update(ctx, db, Draft{Body: body}, render); err != nil {
+		if _, err := ref.Update(ctx, events.Store{DB: records}, Draft{Body: body}, render); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	check := searchCheck(t, db)
@@ -444,6 +452,8 @@ func TestBlankSearchSkipsDatabase(t *testing.T) {
 func TestSearchFilteredMarkup(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	render := func(Post) ([]byte, error) { return []byte("ok"), nil }
 	// Removed nodes must not join words across newlines in a code block.
 	const source = "<pre>alpha\n<!-- cut -->beta\n<script>hidden</script>gamma</pre>"
@@ -451,23 +461,23 @@ func TestSearchFilteredMarkup(t *testing.T) {
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
 	check := func(stage string) {
 		t.Helper()
-		hits, err := SearchMessages(ctx, db, 2, "beta", "")
+		hits, err := SearchMessages(ctx, records, 2, "beta", "")
 		if err != nil || len(hits) != 1 || hits[0].ID != ref.ID || hits[0].Body.Text != "alpha\nbeta\ngamma" || string(hits[0].Body.HTML) != saved {
 			t.Fatalf("%s: filtered search got %+v, %v", stage, hits, err)
 		}
-		if hits, err := SearchMessages(ctx, db, 2, "hidden", ""); err != nil || len(hits) != 0 {
+		if hits, err := SearchMessages(ctx, records, 2, "hidden", ""); err != nil || len(hits) != 0 {
 			t.Fatalf("%s: removed text indexed: %v, %v", stage, hits, err)
 		}
 	}
-	if _, err := (Draft{Body: source}).Publish(ctx, db, 1, 1, render); err != nil {
+	if _, err := (Draft{Body: source}).Publish(ctx, store, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
 	check("publish")
-	if _, err := ref.Update(ctx, db, Draft{Body: saved}, render); err != nil {
+	if _, err := ref.Update(ctx, store, Draft{Body: saved}, render); err != nil {
 		t.Fatal(err)
 	}
 	check("edit")
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	check("rebuild")

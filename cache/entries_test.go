@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -16,14 +14,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestEntries(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	c := cache.Postgres{DB: db}
-	other := cache.Postgres{DB: db, Namespace: "other"}
+	c := cache.Store{DB: pg.Wrap(db)}
+	other := cache.Store{DB: pg.Wrap(db), Namespace: "other"}
 	long := strings.Repeat("abc", 1000)
 	values := map[string][]byte{"": nil, "k": {0, 1, 255}, long: {1}, long + "!": {2}, "a\x00b": {}}
 	check(t, c.SetMulti(ctx, values, time.Hour))
@@ -61,7 +60,7 @@ func TestEntries(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	check(t, (cache.Postgres{DB: tx}).Set(ctx, "k", nil, 0))
+	check(t, (cache.Store{DB: pg.Wrap(tx)}).Set(ctx, "k", nil, 0))
 	check(t, tx.Rollback(ctx))
 	if ok, err := c.Exists(ctx, "k"); err != nil || ok {
 		t.Fatal(ok, err)
@@ -73,7 +72,7 @@ func TestFetch(t *testing.T) {
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	c := cache.Postgres{DB: db}
+	c := cache.Store{DB: pg.Wrap(db)}
 	opts := cache.FetchOptions{TTL: time.Hour}
 	var calls atomic.Int32
 	load := func(context.Context) ([]byte, error) { calls.Add(1); return []byte("first"), nil }
@@ -133,7 +132,7 @@ func TestPrune(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	c := cache.Postgres{DB: db}
+	c := cache.Store{DB: pg.Wrap(db)}
 	for i := range 6 {
 		check(t, c.Set(ctx, fmt.Sprint(i), []byte("xx"), 0))
 	}
@@ -158,7 +157,7 @@ func TestPrune(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	if n, pruneErr := (cache.Postgres{DB: tx}).Prune(ctx, limits, 1); pruneErr != nil || n != 1 {
+	if n, pruneErr := (cache.Store{DB: pg.Wrap(tx)}).Prune(ctx, limits, 1); pruneErr != nil || n != 1 {
 		t.Fatal(n, pruneErr)
 	}
 	prune(limits, 10, 1)
@@ -185,7 +184,7 @@ func TestLeaseRecovery(t *testing.T) {
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	c := cache.Postgres{DB: db}
+	c := cache.Store{DB: pg.Wrap(db)}
 	opts := cache.FetchOptions{TTL: time.Hour}
 	_, err := c.Fetch(ctx, "key", opts, func(ctx context.Context) ([]byte, error) {
 		_, err := db.Exec(ctx, "UPDATE grail_cache.entries SET refresh_until=now()")
@@ -226,8 +225,8 @@ func TestCounterNamespaces(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	c := cache.Postgres{DB: db}
-	other := cache.Postgres{DB: db, Namespace: "other"}
+	c := cache.Store{DB: pg.Wrap(db)}
+	other := cache.Store{DB: pg.Wrap(db), Namespace: "other"}
 	if n, err := c.Add(ctx, "other\x00key", 5, time.Hour); err != nil || n != 5 {
 		t.Fatal(n, err)
 	}

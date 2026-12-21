@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (

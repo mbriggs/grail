@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -71,7 +69,7 @@ func TestSupervisorGroup(t *testing.T) {
 	s := Supervisor{Heartbeat: 30 * time.Millisecond, Timeout: 2 * time.Second}
 	done := make(chan error, 1)
 	go func() {
-		done <- s.Run(ctx, db, Worker{Queues: []Poll{poll}, Concurrency: 2, Grace: 3 * time.Second}.Process("reports"), Scheduler{Concurrency: 3}.Process("calendar"))
+		done <- s.Run(ctx, pg.Wrap(db), Worker{Queues: []Poll{poll}, Concurrency: 2, Grace: 3 * time.Second}.Process("reports"), Scheduler{Concurrency: 3}.Process("calendar"))
 	}()
 	rows := waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 2 && rows[0].Active == 1 })
 	first, second := rows[0], rows[1]
@@ -97,7 +95,7 @@ func TestSupervisorGroup(t *testing.T) {
 	}
 	stats, err := q.Stats(t.Context(), pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) {
+	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
 }
@@ -132,7 +130,7 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 		return false, nil
 	}}}
 	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx, db, worker.Process("worker"), Scheduler{}.Process("scheduler")) }()
+	go func() { done <- s.Run(ctx, pg.Wrap(db), worker.Process("worker"), Scheduler{}.Process("scheduler")) }()
 	waitError := func(match func(error) bool) {
 		t.Helper()
 		for {
@@ -190,7 +188,7 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	defer cancel()
 	s := Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: time.Minute}
 	p := Scheduler{}.Process("scheduler")
-	r, err := s.register(ctx, db, p, "test", "local")
+	r, err := s.register(ctx, pg.Wrap(db), p, "test", "local")
 	check(t, err)
 	_, err = db.Exec(ctx, `CREATE FUNCTION reject_heartbeat() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN RAISE EXCEPTION 'unavailable'; END $$;
@@ -198,7 +196,7 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	check(t, err)
 	// Capture the database failure outside the virtual clock. DDL and
 	// connection setup must not consume the monitor's short retry window.
-	failure := r.renew(ctx, db, s.Timeout)
+	failure := r.renew(ctx, pg.Wrap(db), s.Timeout)
 	if failure == nil || !strings.Contains(failure.Error(), "unavailable") {
 		t.Fatalf("expected trigger rejection, got %v", failure)
 	}
@@ -221,7 +219,7 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	check(t, err)
 	s.OnError = func(err error) { t.Fatal(err) }
 	r.last = time.Now()
-	if err := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(err, ErrRegistrationLost) {
+	if err := s.monitor(ctx, postgresProcesses{pg.Wrap(db)}, r); !errors.Is(err, ErrRegistrationLost) {
 		t.Fatal("revived expired process", err)
 	}
 }
@@ -233,7 +231,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "leased"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
-	leased, err := take(ctx, db, string(q), 1)
+	leased, err := take(ctx, pg.Wrap(db), string(q), 1)
 	check(t, err)
 	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at)
  SELECT 'group','worker','worker','host',n,1,now()+n*interval '1 hour' FROM generate_series(-3,1) n`)
@@ -244,21 +242,21 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	_, err = tx.Exec(ctx, "SELECT FROM grail_jobs.processes WHERE pid=-3 FOR UPDATE")
 	check(t, err)
 	for _, want := range []int64{2, 1, 0} {
-		n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, db, 2)
+		n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, pg.Wrap(db), 2)
 		check(t, pruneProcessesErr)
 		if n != want {
 			t.Fatal(n, want)
 		}
 	}
 	check(t, tx.Rollback(ctx))
-	n, err := jobadmin.PruneProcesses(ctx, db, 2)
+	n, err := jobadmin.PruneProcesses(ctx, pg.Wrap(db), 2)
 	check(t, err)
 	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 || len(rows) != 1 || rows[0].Expired {
 		t.Fatal(n, rows)
 	}
-	check(t, leased.renew(ctx, db))
+	check(t, leased.renew(ctx, pg.Wrap(db)))
 }
 
 func TestSupervisorValidatesBeforeLaunch(t *testing.T) {
@@ -269,7 +267,7 @@ func TestSupervisorValidatesBeforeLaunch(t *testing.T) {
 	s := Supervisor{}
 	p := Scheduler{}.Process("one")
 	for _, processes := range [][]Process{nil, {p, p}, {p, Scheduler{}.Process("two")}, {p, Worker{}.Process("invalid")}, {Scheduler{Concurrency: -1}.Process("invalid")}, {Scheduler{BatchSize: -1}.Process("invalid")}, {p, {}}} {
-		if err := s.Run(ctx, db, processes...); err == nil {
+		if err := s.Run(ctx, pg.Wrap(db), processes...); err == nil {
 			t.Fatal(processes)
 		}
 	}
@@ -310,7 +308,7 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 	}}}
 	s := Supervisor{Heartbeat: 20 * time.Millisecond, Timeout: 2 * time.Second, RestartDelay: time.Millisecond}
 	done := make(chan error, 1)
-	go func() { done <- s.Run(ctx, db, worker.Process("running")) }()
+	go func() { done <- s.Run(ctx, pg.Wrap(db), worker.Process("running")) }()
 	defer func() {
 		cancel()
 		select {
@@ -346,7 +344,7 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 	waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 1 && rows[0].ID > old })
 	stats, err = q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) || executions.Load() != 1 {
+	if stats != (Stats{}) || executions.Load() != 1 {
 		t.Fatal(stats, executions.Load())
 	}
 }
@@ -386,7 +384,7 @@ func TestSupervisorLossDuringPoll(t *testing.T) {
 		<-work.Done()
 		panic("poll cleanup failed")
 	}}}
-	check(t, s.Run(ctx, db, w.Process("polling")))
+	check(t, s.Run(ctx, pg.Wrap(db), w.Process("polling")))
 	for _, err := range []error{stopped, restart} {
 		if !errors.Is(err, ErrRegistrationLost) || !strings.Contains(err.Error(), "poll cleanup failed") {
 			t.Fatalf("missing concurrent failure: %v", err)
@@ -410,9 +408,9 @@ func TestSupervisorParentCancellation(t *testing.T) {
 			cancel(ErrRegistrationLost)
 			return errors.Join(ctx.Err(), failure)
 		}
-		r, err := s.register(ctx, db, p, "test", "local")
+		r, err := s.register(ctx, pg.Wrap(db), p, "test", "local")
 		check(t, err)
-		got := s.runOnce(ctx, postgresProcesses{db}, p, r)
+		got := s.runOnce(ctx, postgresProcesses{pg.Wrap(db)}, p, r)
 		cancel(nil)
 		if !errors.Is(got, failure) || errors.Is(got, ErrRegistrationLost) {
 			t.Errorf("parent cancellation with %v returned %v", failure, got)
@@ -450,7 +448,7 @@ func TestSupervisorCheck(t *testing.T) {
 		if problem == nil {
 			t.Fatal("check accepted invalid group", group)
 		}
-		err := s.Run(ctx, db, group...)
+		err := s.Run(ctx, pg.Wrap(db), group...)
 		if err == nil || err.Error() != problem.Error() {
 			t.Fatalf("check %v, startup %v", problem, err)
 		}
@@ -458,9 +456,7 @@ func TestSupervisorCheck(t *testing.T) {
 	if db.Stat().AcquireCount() != before {
 		t.Fatal("invalid group borrowed a database connection")
 	}
-	if s.CheckSQLite(clock) == nil {
-		t.Fatal("SQLite accepted PostgreSQL scheduler")
-	}
+
 	for _, invalid := range []string{"x\x00", "\xff"} {
 		if _, err := Recurring(invalid, "@daily", Queue[int]("labels"), 1, Options{}); err == nil {
 			t.Fatal(invalid)

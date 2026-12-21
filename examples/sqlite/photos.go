@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -25,7 +23,7 @@ import (
 // Photos owns a private local directory shared by all handles to one shop.
 // Use Open for the shop. Attach and Sweep rely on immediate writer transactions.
 type Photos struct {
-	DB     *sql.DB
+	DB     record.DB
 	Files  *os.Root
 	Links  *signed.Verifier[string]
 	decode func([]byte) (*storage.Image, error)
@@ -112,7 +110,7 @@ func (p Photos) publish(ctx context.Context, src io.Reader, grant photoUpload) e
 
 // Attach replaces the product's link, even when reusing the original.
 // Call inside the same transaction as the product edit.
-func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
+func (p Photos) Attach(ctx context.Context, tx record.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
 	if !p.disk().Owns(photo.key) {
 		return inventory.ProductPhoto{}, errors.New("missing photo")
 	}
@@ -122,7 +120,7 @@ func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, phot
 	return attachPhoto(ctx, tx, productID, photo)
 }
 
-func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
+func attachPhoto(ctx context.Context, tx record.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
 	if photo.Filename == "" {
 		photo.Filename = "photo"
 	}
@@ -140,7 +138,7 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 // the last reference check through removal excludes a concurrent Attach.
 func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 	return p.disk().Sweep(before, func(key string) error {
-		return sqlite.TransactionFunc(ctx, p.DB, func(tx *sqlite.Tx) error {
+		return p.DB.Transaction(ctx, func(tx record.Tx) error {
 			used, err := inventory.PhotoAttached(ctx, tx, key)
 			if err != nil || used {
 				return err
@@ -159,7 +157,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	photo, err := inventory.PhotoPreview(r.Context(), sqlite.Wrap(p.DB), token)
+	photo, err := inventory.PhotoPreview(r.Context(), p.DB, token)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

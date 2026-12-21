@@ -28,6 +28,6 @@ func (c *BansController) Destroy(ctx context.Context, id int64) (web.Response, e
 }
 
 func (c *BansController) set(ctx context.Context, id int64, ban bool) (web.Response, error) {
-	err := accounts.SetBan(ctx, c.DB, c.UserID, id, ban)
+	err := accounts.SetBan(ctx, c.Store, c.UserID, id, ban)
 	return c.moderated(c.UserPath(id), err)
 }

@@ -12,7 +12,7 @@ import (
 
 func Test<%.Controller%>(t *testing.T){
  db:=requestDB(t)
- handler,err:=web.ServerHandler(db,"")
+ handler,err:=web.Routes(db)
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{

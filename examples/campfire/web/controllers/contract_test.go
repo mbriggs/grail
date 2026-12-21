@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/web"
@@ -65,5 +66,24 @@ func TestPageBounds(t *testing.T) {
 		if _, err := PageNumber(url.Values{"page": v}); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal(v, err)
 		}
+	}
+}
+
+func TestTurboError(t *testing.T) {
+	const entry web.View[struct{}, string] = "messages/error"
+	set, err := web.LoadViews(fstest.MapFS{"messages/error.html.grail": {Data: []byte("<template>{{ data }}</template>")}}, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response, renderErr := TurboError(nil, entry, "private", 422); renderErr == nil || response != nil {
+		t.Fatal("returned a stream after a failed render", renderErr)
+	}
+	response, err := TurboError(set.Snapshot(), entry, "<invalid>", 422)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if sendErr := response(w); sendErr != nil || w.Code != 422 || w.Header().Get("Content-Type") != web.TurboStream+"; charset=utf-8" || w.Body.String() != "<template>&lt;invalid&gt;</template>" {
+		t.Fatal(w, sendErr)
 	}
 }

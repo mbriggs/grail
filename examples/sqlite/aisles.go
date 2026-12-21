@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,12 +9,11 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // AssignAisles imports a warehouse's product-to-aisle assignments atomically.
 // Products missing from the import retain their placements.
-func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse, aisles map[int64]string) error {
+func AssignAisles(ctx context.Context, db record.DB, warehouse inventory.Warehouse, aisles map[int64]string) error {
 	if len(aisles) == 0 {
 		return nil
 	}
@@ -25,7 +23,7 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 			return fmt.Errorf("product %d has a blank aisle", id)
 		}
 	}
-	return sqlite.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		return assignAisles(ctx, tx, warehouse, aisles, ids)
 	})
 }

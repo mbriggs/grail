@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -32,18 +33,18 @@ func TestTransactionalDelivery(t *testing.T) {
 			defer cancel()
 			var calls, commits, rollbacks int
 			failure := errors.New("printer")
-			handle := func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
+			handle := func(ctx context.Context, tx record.Tx, id int64, revision int) error {
 				calls++
 				if id <= 0 || revision != 2 {
 					t.Errorf("job %d revision %d", id, revision)
 				}
-				if err := sqlite.AfterCommit(tx, func() { commits++ }); err != nil {
+				if err := record.AfterCommit(tx, func() { commits++ }); err != nil {
 					return err
 				}
-				if err := sqlite.AfterRollback(tx, func() { rollbacks++ }); err != nil {
+				if err := record.AfterRollback(tx, func() { rollbacks++ }); err != nil {
 					return err
 				}
-				if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", revision); err != nil {
+				if _, err := tx.Exec(ctx, "INSERT INTO printed VALUES(?)", revision); err != nil {
 					return err
 				}
 				switch mode {
@@ -54,10 +55,10 @@ func TestTransactionalDelivery(t *testing.T) {
 				case "panic":
 					panic(failure)
 				case "lost":
-					_, err := tx.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0")
+					_, err := tx.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0")
 					return err
 				case "rollback failure":
-					if _, err := tx.ExecContext(ctx, "ROLLBACK"); err != nil {
+					if _, err := tx.Exec(ctx, "ROLLBACK"); err != nil {
 						return err
 					}
 					return failure
@@ -110,7 +111,7 @@ func TestTransactionalDelivery(t *testing.T) {
 				t.Fatal(calls, rollbacks)
 			}
 			if mode == "rollback failure" {
-				var rollback *sqlite.RollbackError
+				var rollback *record.RollbackError
 				if !errors.As(err, &rollback) || !errors.Is(rollback.OpErr, failure) || errors.Is(err, failure) || rollback.RollbackErr == nil {
 					t.Fatal(err)
 				}
@@ -140,14 +141,14 @@ func TestRejectedLabelCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var commits, rollbacks, inserts int
-	poll := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
-		if err := sqlite.AfterCommit(tx, func() { commits++ }); err != nil {
+	poll := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, revision int) error {
+		if err := record.AfterCommit(tx, func() { commits++ }); err != nil {
 			return err
 		}
-		if err := sqlite.AfterRollback(tx, func() { rollbacks++ }); err != nil {
+		if err := record.AfterRollback(tx, func() { rollbacks++ }); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?,?)", id, revision); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO printed VALUES(?,?)", id, revision); err != nil {
 			return err
 		}
 		inserts++
@@ -201,8 +202,9 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
+	records := sqlite.Wrap(db)
 	const queue Queue[int] = "labels"
-	mustOK(t, queue.Submit(ctx, sqlite.Wrap(db), 42))
+	mustOK(t, queue.Submit(ctx, records, 42))
 	page := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
 	if worked, pollErr := page.Handle(func(ctx context.Context, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error { return c.Pause(1) })
@@ -223,39 +225,39 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 		t.Fatal(n, clearReadyErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
-	_, err = StartBatch(ctx, sqlite.Wrap(db), BatchOptions{}, nil)
+	_, err = StartBatch(ctx, records, BatchOptions{}, nil)
 	mustOK(t, err)
 	if toErr := migrations.To(ctx, 7); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped batch", toErr)
 	}
-	if n, clearBatchesErr := jobadmin.SQLiteClearBatches(ctx, db, time.Now().Add(time.Hour), 1); clearBatchesErr != nil || n != 1 {
+	if n, clearBatchesErr := jobadmin.ClearBatches(ctx, records, time.Now().Add(time.Hour), 1); clearBatchesErr != nil || n != 1 {
 		t.Fatal(n, clearBatchesErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
 	daily := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 9, job.Options{})}}
-	mustOK(t, daily.Sync(ctx, db))
+	mustOK(t, daily.Sync(ctx, records))
 	if toErr := migrations.To(ctx, 6); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped task", toErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
 	setDue(t, db, time.Unix(0, 0))
 	tick(t, daily, db, 1)
-	mustOK(t, (Scheduler{Static: []Task{}}).Sync(ctx, db))
+	mustOK(t, (Scheduler{Static: []Task{}}).Sync(ctx, records))
 	if toErr := migrations.To(ctx, 6); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped marker", toErr)
 	}
 	if n, clearReadyErr := Queue[int]("reports").clearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if n, clearRecurringErr := jobadmin.SQLiteClearRecurring(ctx, db, time.Now(), 1); clearRecurringErr != nil || n != 1 {
+	if n, clearRecurringErr := jobadmin.ClearRecurring(ctx, records, time.Now(), 1); clearRecurringErr != nil || n != 1 {
 		t.Fatal(n, clearRecurringErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
-	if submitErr := queue.Submit(ctx, sqlite.Wrap(db), 1); submitErr != nil {
+	if submitErr := queue.Submit(ctx, records, 1); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	failure := errors.New("label offline")
-	handle := func(context.Context, *sqlite.Tx, int64, int) error { return failure }
+	handle := func(context.Context, record.Tx, int64, int) error { return failure }
 	runner := Runner[int]{Queue: queue, Attempts: 2, Wait: time.Hour}
 	poll := runner.HandleTx(handle).mustPoll(t, db)
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -270,7 +272,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 			expire(t, db)
 		}
 	}
-	mustOK(t, queue.Submit(ctx, sqlite.Wrap(db), 18))
+	mustOK(t, queue.Submit(ctx, records, 18))
 	named := Runner[int]{Queue: queue, Rules: []Rule[int]{{Name: "printer", Match: func(err error) bool { return errors.Is(err, failure) }, Wait: job.Fixed(0, 0)}}}
 	if worked, pollTxErr := named.HandleTx(handle).mustPoll(t, db)(ctx); !worked || !errors.Is(pollTxErr, failure) {
 		t.Fatal(worked, pollTxErr)
@@ -282,7 +284,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if n, clearReadyErr := queue.clearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if submitErr := queue.SubmitWith(ctx, sqlite.Wrap(db), 19, job.Options{Concurrency: job.Concurrency{Key: "sku"}}); submitErr != nil {
+	if submitErr := queue.SubmitWith(ctx, records, 19, job.Options{Concurrency: job.Concurrency{Key: "sku"}}); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	if toErr := migrations.To(ctx, 4); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
@@ -294,7 +296,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if n, clearReadyErr := queue.clearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if submitErr := queue.SubmitWith(ctx, sqlite.Wrap(db), 20, job.Options{Priority: -1}); submitErr != nil {
+	if submitErr := queue.SubmitWith(ctx, records, 20, job.Options{Priority: -1}); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	if toErr := migrations.To(ctx, 3); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
@@ -310,13 +312,13 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if n, clearReadyErr := queue.clearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if pauseErr := queue.Pause(ctx, db); pauseErr != nil {
+	if pauseErr := queue.Pause(ctx, records); pauseErr != nil {
 		t.Fatal(pauseErr)
 	}
 	if toErr := migrations.To(ctx, 1); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback resumed queue", toErr)
 	}
-	if resumeErr := queue.Resume(ctx, db); resumeErr != nil {
+	if resumeErr := queue.Resume(ctx, records); resumeErr != nil {
 		t.Fatal(resumeErr)
 	}
 	if toErr := migrations.To(ctx, 0); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
@@ -325,11 +327,11 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if migrateErr := migrations.Migrate(ctx); migrateErr != nil {
 		t.Fatal(migrateErr)
 	}
-	failures, err := queue.Failures(ctx, db, 0, 1)
+	failures, err := queue.Failures(ctx, records, 0, 1)
 	if err != nil || len(failures) != 1 || failures[0].Attempts != 2 {
 		t.Fatal(failures, err)
 	}
-	if ok, err := queue.Retry(ctx, db, failures[0].FailureID); !ok || err != nil {
+	if ok, err := queue.Retry(ctx, records, failures[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if worked, err := queue.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, db)(ctx); !worked || err != nil {
@@ -341,7 +343,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := migrations.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Submit(ctx, sqlite.Wrap(db), 2); err != nil {
+	if err := queue.Submit(ctx, records, 2); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -351,9 +353,9 @@ func TestInvalidPollers(t *testing.T) {
 	for _, r := range []Runner[int]{{Queue: "q", Attempts: -1}, {Queue: "q", Wait: -1}} {
 		for _, h := range []Handler{
 			r.Handle(func(context.Context, int64, int) error { return nil }),
-			r.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }),
+			r.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }),
 		} {
-			poll, err := h.Poll(db)
+			poll, err := h.Poll(sqlite.Wrap(db))
 			w := job.Worker{Queues: []job.Poll{poll}}
 			if err == nil || poll != nil || w.Drain(t.Context()) == nil {
 				t.Fatalf("accepted invalid runner %+v", r)

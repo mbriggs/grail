@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
@@ -92,7 +91,7 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := inventory.Products
-	product, err := record.RelationOf(p).Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), sqlite.Wrap(e.DB))
+	product, err := p.Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), e.DB)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -149,7 +148,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(422)
 		return
 	}
-	product, err := inventory.Products.Find(r.Context(), sqlite.Wrap(e.DB), id)
+	product, err := inventory.Products.Find(r.Context(), e.DB, id)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -299,7 +298,7 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 func (e photoEditor) savePhoto(w http.ResponseWriter, r *http.Request, edit photoEdit, attrs photoChanges, name string, existing bool) {
 	id := edit.Product
 	ctx := r.Context()
-	link, err := sqlite.Transaction(ctx, e.DB, func(tx *sqlite.Tx) (string, error) {
+	link, err := record.Transaction(ctx, e.DB, func(tx record.Tx) (string, error) {
 		p := inventory.Products
 		if _, err := p.Update(ctx, tx, id, edit.Version, p.Name.Set(name)); err != nil {
 			return "", err

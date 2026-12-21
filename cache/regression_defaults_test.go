@@ -4,8 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 )
 
 func TestEncryptedDisablesCompression(t *testing.T) {
@@ -13,7 +11,7 @@ func TestEncryptedDisablesCompression(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Typed(SQLite{}, Text[string]{})
+	v := Typed(Store{}, Text[string]{})
 	input := strings.Repeat("secret", 1024)
 	old, err := v.encode(input)
 	if err != nil {
@@ -33,7 +31,7 @@ func TestEncryptedDisablesCompression(t *testing.T) {
 }
 
 func TestCorruptCompressedFrame(t *testing.T) {
-	v := Typed(SQLite{}, Text[string]{})
+	v := Typed(Store{}, Text[string]{})
 	frame, err := v.encode(strings.Repeat("x", 2048))
 	if err != nil {
 		t.Fatal(err)
@@ -42,19 +40,4 @@ func TestCorruptCompressedFrame(t *testing.T) {
 	if _, err := v.decodeValue(frame); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("got %v", err)
 	}
-}
-
-func TestMemoryDeleteMatchedExpiredAndNil(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		m := NewMemory[string](4096)
-		m.Set("expired", "x", time.Second)
-		m.Set("live", "y", 0)
-		time.Sleep(2 * time.Second)
-		if n := m.DeleteMatched(nil); n != 0 {
-			t.Fatal(n)
-		}
-		if n := m.DeleteMatched(func(string) bool { return true }); n != 1 {
-			t.Fatal(n)
-		}
-	})
 }

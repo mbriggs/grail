@@ -172,11 +172,11 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	routesPath := "web/routes.go"
+	routesPath := "web/resources.go"
 	routes, err := readSource(c.path("."), routesPath)
 	fresh := os.IsNotExist(err)
 	if fresh {
-		routes, err = r.render("routes")
+		routes, err = r.render("resources")
 	}
 	if err != nil {
 		return err
@@ -199,6 +199,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		plans["web/views/"+table+"/"+page+".html.grail"] = page + ".html"
 	}
 	if fresh {
+		plans["web/routes.go"] = "routes"
 		plans["main.go"] = "main"
 	}
 	return c.publishResource(r, plans, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes})
@@ -212,37 +213,17 @@ type scaffoldUpdate struct {
 }
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
+	if err := c.checkBootDatabase(r.SQLite); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(c.path("."))
 	if err != nil {
 		return err
 	}
 	defer closeResource(root, &result)
-	for file, key := range map[string]string{
-		"db/migrations.go":                         "migrations",
-		"internal/boot/database.go":                "database",
-		"internal/testapp/database.go":             "test_database",
-		"web/application_test.go":                  "application_test",
-		applicationController:                      "views",
-		"web/views.go":                             "files",
-		"web/views/layouts/application.html.grail": "layout.html",
-		"web/views/shared/_form.html.grail":        "form.html",
-	} {
-		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {
-			plans[file] = key
-		} else if statErr != nil {
-			return statErr
-		}
-	}
-	files := map[string][]byte{}
-	for rel, key := range plans {
-		if _, statErr := root.Lstat(rel); !os.IsNotExist(statErr) {
-			return fmt.Errorf("refusing to overwrite %s", rel)
-		}
-		data, renderErr := r.render(key)
-		if renderErr != nil {
-			return fmt.Errorf("%s: %w", rel, renderErr)
-		}
-		files[rel] = data
+	files, err := r.renderResourceFiles(root, plans)
+	if err != nil {
+		return err
 	}
 	if plans["web/controllers/sessions_controller.go"] != "" {
 		update.filter, err = addSessionFilter(root, applicationController, files)
@@ -262,6 +243,39 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 	return writeScaffold(root, migrationName, files, update)
 }
 
+// Render all files before writing the migration. Shared templates are
+// installed once, while a resource-specific file must never be overwritten.
+func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (map[string][]byte, error) {
+	for file, key := range map[string]string{
+		"db/migrations.go":                         "migrations",
+		"internal/boot/database.go":                "database",
+		"internal/testapp/database.go":             "test_database",
+		"web/application_test.go":                  "application_test",
+		applicationController:                      "views",
+		"web/views.go":                             "files",
+		"web/views/layouts/application.html.grail": "layout.html",
+		"web/views/shared/_form.html.grail":        "form.html",
+	} {
+		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {
+			plans[file] = key
+		} else if statErr != nil {
+			return nil, statErr
+		}
+	}
+	files := map[string][]byte{}
+	for rel, key := range plans {
+		if _, statErr := root.Lstat(rel); !os.IsNotExist(statErr) {
+			return nil, fmt.Errorf("refusing to overwrite %s", rel)
+		}
+		data, renderErr := r.render(key)
+		if renderErr != nil {
+			return nil, fmt.Errorf("%s: %w", rel, renderErr)
+		}
+		files[rel] = data
+	}
+	return files, nil
+}
+
 func (r resource) addRoute(src []byte) ([]byte, error) {
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
 	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.Actions(application(db),path%[1]s))`, r.Controller, r.Table)
@@ -272,7 +286,7 @@ func (r resource) addRoute(src []byte) ([]byte, error) {
 // record package may not exist yet, so this cannot require a build.
 func (r resource) insertRoutes(src []byte, controllerPackage, registration string) ([]byte, error) {
 	files := token.NewFileSet()
-	file, err := parser.ParseFile(files, "web/routes.go", src, parser.ParseComments|parser.SkipObjectResolution)
+	file, err := parser.ParseFile(files, "web/resources.go", src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +301,7 @@ func (r resource) insertRoutes(src []byte, controllerPackage, registration strin
 				continue
 			}
 			if marker.IsValid() {
-				return nil, errors.New("web/routes.go needs only one // grail:resources marker")
+				return nil, errors.New("web/resources.go needs only one // grail:resources marker")
 			}
 			marker = c.Pos()
 		}
@@ -304,7 +318,7 @@ func (r resource) insertRoutes(src []byte, controllerPackage, registration strin
 		line := registration + "\n\t"
 		return r.registerRoutes(files, file, src, offset, controllerPackage, line)
 	}
-	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")
+	return nil, errors.New("web/resources.go needs a standalone // grail:resources marker inside the route function")
 }
 
 // An edited routes file can use a different name for web or contain
@@ -415,9 +429,9 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 			}
 			switch {
 			case path == "database/sql" && typ.String() == "*"+name+".DB" && !r.SQLite:
-				return errors.New("web/routes.go uses SQLite: run grail generate scaffold --sqlite or set GRAIL_SQLITE_PATH")
+				return errors.New("web/resources.go uses SQLite: run grail generate scaffold --sqlite or set GRAIL_SQLITE_PATH")
 			case path == "github.com/mbriggs/grail/record/pg" && typ.String() == name+".DB" && r.SQLite:
-				return errors.New("web/routes.go uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
+				return errors.New("web/resources.go uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
 			}
 		}
 	}
@@ -595,5 +609,43 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, decimal, uuid, date, datetime, timestamp, boolean or references", arg)
 	}
 	r.Fields = append(r.Fields, f)
+	return nil
+}
+
+// Routes use the same record.DB on both engines. Check the adapter at startup
+// before creating engine-specific migrations or editing the application.
+func (c cli) checkBootDatabase(sqlite bool) error {
+	const path = "internal/boot/database.go"
+	src, err := readSource(c.path("."), path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), path, src, parser.ImportsOnly)
+	if err != nil {
+		return err
+	}
+	var hasSQLite, hasPG bool
+	for _, imp := range file.Imports {
+		pkg, _ := strconv.Unquote(imp.Path.Value)
+		switch pkg {
+		case "github.com/mbriggs/grail/record/sqlite":
+			hasSQLite = true
+		case "github.com/mbriggs/grail/record/pg":
+			hasPG = true
+		}
+	}
+	// Custom startup code may use both engines or supply its own adapter.
+	if hasSQLite == hasPG {
+		return nil
+	}
+	if hasSQLite && !sqlite {
+		return errors.New(path + " uses SQLite: pass --sqlite or set GRAIL_SQLITE_PATH")
+	}
+	if hasPG && sqlite {
+		return errors.New(path + " uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
+	}
 	return nil
 }

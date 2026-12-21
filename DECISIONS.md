@@ -16,10 +16,8 @@ Each example owns its module and providers. Verify the whole workspace with
 `go test github.com/mbriggs/grail/...`. Verify a module's dependency
 declarations with `GOWORK=off go mod tidy -diff` in that module.
 
-SQLite records never require pgx. The CLI and test helpers work across
-engines, so a normal build includes both sets of services. Deploy
-SQLite-only servers and workers with `-tags=grail_sqlite`. This keeps
-the import paths for jobs, migrations, cache, cable and mail stable.
+Application binaries include the database adapters imported by their
+startup code. SQLite servers and workers build without pgx by default.
 The [dependency tests](tools/testlog/driver_test.go) check the application
 graph, including imports reached through shared packages.
 

@@ -6,8 +6,9 @@ import (
 	"strings"
 )
 
-// Production validates deployment settings before opening a database. Apply
-// the returned middleware outside the app so forwarded HTTPS is resolved once.
+// Production validates deployment settings before opening a database.
+// App applies this policy automatically when Env reports production.
+// Use the returned middleware only for standalone HTTP handlers.
 func Production(getenv func(string) string) (func(http.Handler) http.Handler, error) {
 	if getenv("GRAIL_ENV") != "production" {
 		return nil, errors.New("set GRAIL_ENV=production")
@@ -15,12 +16,9 @@ func Production(getenv func(string) string) (func(http.Handler) http.Handler, er
 	if getenv("GRAIL_DEBUG_ERRORS") == "1" || getenv("GRAIL_RELOAD_VIEWS") == "1" {
 		return nil, errors.New("disable GRAIL_DEBUG_ERRORS and GRAIL_RELOAD_VIEWS in production")
 	}
-	hosts := strings.Split(getenv("GRAIL_ALLOWED_HOSTS"), ",")
-	for i, h := range hosts {
-		hosts[i] = strings.TrimSpace(h)
-		if !validAuthority(hosts[i]) {
-			return nil, errors.New("set GRAIL_ALLOWED_HOSTS to comma-separated host names")
-		}
+	hosts, err := allowedHosts(getenv("GRAIL_ALLOWED_HOSTS"))
+	if err != nil {
+		return nil, err
 	}
 	trusted, err := trustedPrefixes(getenv("GRAIL_TRUSTED_PROXIES"))
 	if err != nil {
@@ -42,4 +40,37 @@ func Production(getenv func(string) string) (func(http.Handler) http.Handler, er
 			next.ServeHTTP(w, r)
 		}), trusted))
 	}, nil
+}
+
+func allowedHosts(raw string) ([]string, error) {
+	hosts := strings.Split(raw, ",")
+	for i, h := range hosts {
+		hosts[i] = strings.TrimSpace(h)
+		if !validAuthority(hosts[i]) {
+			return nil, errors.New("set GRAIL_ALLOWED_HOSTS to comma-separated host names")
+		}
+	}
+	return hosts, nil
+}
+
+func deployment(next http.Handler, getenv func(string) string) (http.Handler, error) {
+	if getenv("GRAIL_ENV") == "production" {
+		protect, err := Production(getenv)
+		if err != nil {
+			return nil, err
+		}
+		return protect(next), nil
+	}
+	next, err := TrustProxies(next, getenv("GRAIL_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
+	if raw := getenv("GRAIL_ALLOWED_HOSTS"); raw != "" {
+		hosts, err := allowedHosts(raw)
+		if err != nil {
+			return nil, err
+		}
+		next = hostAuthorization(hosts...)(next)
+	}
+	return next, nil
 }

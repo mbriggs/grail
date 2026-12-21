@@ -27,7 +27,7 @@ import (
 
 func TestOptionalAttachment(t *testing.T) {
 	db, ada, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func messageFileID(t *testing.T, db *sql.DB, message int64) string {
 
 func TestMessageFiles(t *testing.T) {
 	db, ada, pat := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestMessageFiles(t *testing.T) {
 
 func TestAttachmentCaptionSearch(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,8 @@ func TestAttachmentCaptionSearch(t *testing.T) {
 
 func TestReplaceMessageFile(t *testing.T) {
 	db, ada, pat := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestReplaceMessageFile(t *testing.T) {
 	}
 	check := func(name, caption string) {
 		t.Helper()
-		stored, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 1)
+		stored, err := chat.Messages.Find(t.Context(), records, 1)
 		if err != nil || stored.Body != caption {
 			t.Fatalf("stored body %q, want %q: %v", stored.Body, caption, err)
 		}
@@ -331,7 +332,7 @@ func TestReplaceMessageFile(t *testing.T) {
 
 func TestVideoPlayback(t *testing.T) {
 	db, _, pat := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +381,7 @@ func TestVideoPlayback(t *testing.T) {
 func TestLargeMessageFile(t *testing.T) {
 	db, ada, pat := twoReaders(t)
 	t.Setenv("MAX_ATTACHMENT_SIZE", "2.5 MB")
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +452,7 @@ func TestStalledTransfers(t *testing.T) {
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
 	t.Setenv("MAX_ATTACHMENT_SIZE", "25 MB")
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +534,7 @@ func (w *firstWrite) Write(p []byte) (int, error) {
 // Campfire serves originals as attachments regardless of the type sent.
 func TestUploadTypes(t *testing.T) {
 	db, ada, pat := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +578,7 @@ func TestUploadTypes(t *testing.T) {
 
 func TestAttachmentAccess(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -646,7 +647,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 	}
 	t.Setenv("MAX_ATTACHMENT_SIZE", "2 MB")
 	db, ada, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -685,7 +686,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 
 func TestMessageParameterShapes(t *testing.T) {
 	db, ada, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

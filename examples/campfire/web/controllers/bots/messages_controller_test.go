@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -18,18 +19,19 @@ import (
 func TestBotConversation(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	records := sqlite.Wrap(db)
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Sole(ctx, sqlite.Wrap(db))
+	bot, err := accounts.BotCredentials.Sole(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	bots.Register(web.NewRoutes(mux), db, 0, web.NewUploadLimit(1), webtest.Files(t))
+	bots.Register(web.NewRoutes(mux), events.Store{DB: records}, 0, web.NewUploadLimit(1), webtest.Files(t), "")
 	const origin = "https://campfire.example"
 	client := webtest.New(t, mux, origin)
 	client.Get("/session/new", 404)

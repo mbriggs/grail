@@ -2,7 +2,6 @@ package bots
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"net/http"
 	"strings"
@@ -10,11 +9,11 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -22,7 +21,7 @@ import (
 // bot actions accept credentials outside the browser CSRF boundary.
 type AccessController struct {
 	web.Controller
-	DB       *sql.DB
+	events.Store
 	target   chat.BotMessage
 	total    int64
 	actor    int64
@@ -86,7 +85,7 @@ func (c *AccessController) lookup(ctx context.Context, db record.DB) error {
 }
 
 func (c *AccessController) authorizeWrite(ctx context.Context) (web.Response, error) {
-	return c.authorize(ctx, sqlite.Wrap(c.DB))
+	return c.authorize(ctx, c.DB)
 }
 
 func readText(r *http.Request) (string, web.Response) {

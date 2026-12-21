@@ -252,11 +252,11 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/packing.go"),packing)
   writeFileSync(join(shop,"domain/packing_test.go"),packingTest)
   run(shop,runPacking)
-  const localDesk=packingTest.replace("ctx := t.Context()",subscribe)
+  const localDesk=packingTest.replace("var hub *cable.Hub",subscribe)
     .replace("for range 2",quiet+"\nfor range 2")
     .replace("refresh :=",wake+"\nrefresh :=")
   checkTestEdit(shop,"domain/packing_test.go",[localDesk,runPacking],
-    s=>s.replace("cable.WithSQLiteHub(t.Context(), hub)","t.Context()"),/no signal after commit/)
+    s=>s.replaceAll("mug.ID, hub)","mug.ID, nil)"),/no signal after commit/)
   const [review,runReview,week,runWeek]=chapter("calendar",4)
   const calendar=join(shop,"domain/calendar_test.go")
   writeFileSync(calendar,review)
@@ -274,6 +274,8 @@ async function tutorial(page) {
   run(shop,runDepots)
   if (process.env.GRAIL_TEST_URL) {
     const source=quotes.replace('_ "modernc.org/sqlite"','"os"')
+      .replace("github.com/mbriggs/grail/record/sqlite","github.com/mbriggs/grail/record/pg")
+      .replace('github.com/mbriggs/grail/testdb','github.com/mbriggs/grail/testdb/pg')
       .replace(/func TestQuotes[^]*?\n}/,postgresTest)
     writeFileSync(join(pgshop,"domain/quotes_test.go"),source)
     run(pgshop,testPG,shopEnv(pgshop))
@@ -282,10 +284,9 @@ async function tutorial(page) {
   run(shop,mailbox)
   const routes=join(shop,"web/routes.go")
   const source=readFileSync(routes,"utf8")
-  const proxy="handler, err := web.TrustProxies(routes, trusted)"
-  assert.ok(source.includes(proxy))
-  writeFileSync(routes,source.replace("import (",'import (\n"os"\n"github.com/mbriggs/grail/mailbox"')
-    .replace(proxy,relay.trim()))
+  assert.ok(source.includes("return web.App{"))
+  writeFileSync(routes,source.replace("import (",'import (\n"github.com/mbriggs/grail/mailbox"')
+    .replace("return web.App{",relay+"\nreturn web.App{Public:public,"))
   writeFileSync(join(shop,"domain/receiving.go"),routeNotice)
   checkTestEdit(shop,"web/receiving_test.go",[dockTest,runDock],
     code=>code.replace(/\s+Headers: \[\]mailer.Header\{category\},/,""),/missing delivery category/)
@@ -356,7 +357,7 @@ function checkQueries() {
 }
 
 function checkProductController(app) {
-  const routes=readFileSync(join(app,"web/routes.go"),"utf8")
+  const routes=readFileSync(join(app,"web/resources.go"),"utf8")
   assert.ok(routes.includes("products.Actions("),"Check the product route registration")
   const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
   assert.ok(controller.includes("web.RecordForm[domain.Product, product.Input]"),"Check the product input type")
@@ -405,7 +406,7 @@ function checkStocktake() {
   const file=join(pgdepot,path)
   run(pgdepot,verify,env)
   const source=readFileSync(file,"utf8")
-    .replace('"example.com/depot/internal/testapp"','"os"\n"github.com/mbriggs/grail/record/pg"\n"github.com/mbriggs/grail/testdb"')
+    .replace('"example.com/depot/internal/testapp"','"os"\n"github.com/mbriggs/grail/record/pg"\n"github.com/mbriggs/grail/testdb/pg"')
     .replace("db := testapp.Records(t)",open.trim())
   assert.ok(source.includes(open.trim()),"Use a rollback transaction for the second stocktake")
   writeFileSync(file,source)
@@ -572,7 +573,7 @@ async function checkStaleParcel(page,saved) {
 function checkShelf(move,assertions,command) {
   const test=join(shop,"web/products_test.go")
   const source=readFileSync(test,"utf8")
-    .replace("import (",'import (\n"example.com/shop/domain"\n"github.com/mbriggs/grail/record/sqlite"')
+    .replace("import (",'import (\n"example.com/shop/domain"')
     .replace(/values := webtest.ExampleValues.*/,line=>line+'\nvalues.Set("product[shelf]", "A7")')
     .replace('webtest.AssertText(t, client.Get(path, 200), "42")',line=>line+"\n"+assertions)
   assert.ok(source.includes(assertions))
@@ -622,7 +623,7 @@ try {
     process.env.SHOP=shop
     await tutorial(page)
     assert.deepEqual([...examples.keys()],[],"untested guide examples")
-  },workspace,{...process.env,GRAIL_RELOAD_VIEWS:"0",GRAIL_ENV:"production"})
+  },workspace,{...process.env,GRAIL_RELOAD_VIEWS:"0",GRAIL_ENV:"test"})
 } finally {await browser.close()}
 
 function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
@@ -720,7 +721,7 @@ function checkNestedRoutes() {
   const [lookup,controller,registration,test,verify]=chapter("nested-routes",5)
   writeFileSync(join(shop,"domain/review.go"),lookup)
   writeFileSync(join(shop,"web/controllers/reviews_controller.go"),controller)
-  const path=join(shop,"web/routes.go")
+  const path=join(shop,"web/resources.go")
   const before=readFileSync(path,"utf8")
   const after=before.replace(/web\.NewRoutes\(mux\)\.Resources\(pathProducts,.*/,registration.trim())
   assert.notEqual(before,after)
@@ -964,8 +965,7 @@ async function checkDeployment(page) {
   for (const app of shops) {
     const env=shopEnv(app)
     const target=app===shop?"shop-build":"pgshop-build"
-    const commands=app===shop?build.replaceAll("go build ","go build -tags=grail_sqlite "):build
-    run(app,commands.replaceAll("../shop-build","../"+target),env)
+    run(app,build.replaceAll("../shop-build","../"+target),env)
     for (const name of ["server","passwords"]) {
       const binary=join(workspace,target,name)
       const info=JSON.parse(execFileSync("go",["version","-m","-json",binary],{encoding:"utf8"}))
@@ -1108,7 +1108,7 @@ async function checkPortrait(page,serve,app,password,blocks) {
   writeFileSync(join(app,"photos/store.go"),store)
   mkdirSync(join(app,"web/controllers/users"))
   writeFileSync(join(app,"web/controllers/users/portrait_controller.go"),controller)
-  const routes=join(app,"web/routes.go")
+  const routes=join(app,"web/resources.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
     .replace("import (",'import (\n"example.com/shop/photos"\n"example.com/shop/web/controllers/users"')
     .replace("// grail:resources",route+"\n// grail:resources")
@@ -1200,7 +1200,7 @@ async function checkLayout(page,products) {
 
 async function checkRoutes(page,serve) {
   const [registration,show]=chapter("routing",2)
-  const path=join(shop,"web/routes.go")
+  const path=join(shop,"web/resources.go")
   const routes=readFileSync(path,"utf8")
   assert.ok(routes.replaceAll("\n\t","\n").includes(registration.trim()))
   const controller=readFileSync(join(shop,"web/controllers/products/products_controller.go"),"utf8")
@@ -1297,8 +1297,8 @@ async function checkStockChannel(page,serve,password) {
   const routes=join(shop,"web/routes.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
     .replace("&web.ScriptPolicy{}",policy.trim())
-    .replace("import (",'import (\n"example.com/shop/web/channels"')
-    .replace("// grail:resources",route+"\n// grail:resources"))
+    .replace("import (",'import (\n"example.com/shop/web/channels"\n"example.com/shop/web/controllers"')
+    .replace("forms, err := registerResources",route+"\nforms, err := registerResources"))
   const show=join(shop,"web/views/session/show.html.grail")
   writeFileSync(show,readFileSync(show,"utf8")+"\n"+notice)
   run(shop,"go mod tidy && bin/grail lint && go test -count=1 ./...")

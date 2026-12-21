@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -15,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -85,7 +84,7 @@ func TestSubmissionTimes(t *testing.T) {
 		}
 		return nil
 	}
-	poll, err := Select(db, nil, r.Handle(handler), Runner[int]{Queue: retry}.Handle(handler))
+	poll, err := Select(pg.Wrap(db), nil, r.Handle(handler), Runner[int]{Queue: retry}.Handle(handler))
 	check(t, err)
 	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, cause) {
 		t.Fatal(worked, pollErr)
@@ -112,13 +111,13 @@ func TestLeaseKeepsSubmissionTimes(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "leases"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
-	first, err := take(ctx, db, string(q), 0)
+	first, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	before := first.execution(string(q))
-	check(t, first.renew(ctx, db))
+	check(t, first.renew(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	next, err := take(ctx, db, string(q), 0)
+	next, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	before.Attempt++
 	if before.EnqueuedAt.IsZero() || before.ScheduledAt != before.EnqueuedAt || before != next.execution(string(q)) {
@@ -134,7 +133,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET enqueued_at=NULL,scheduled_at=NULL")
 	check(t, err)
-	handle := func(ctx context.Context, _ pgx.Tx, _ int64, value int) error {
+	handle := func(ctx context.Context, _ record.Tx, _ int64, value int) error {
 		e, ok := Current(ctx)
 		if !ok || e.EnqueuedAt.IsZero() != (value < 3) || e.ScheduledAt.IsZero() != (value < 3) {
 			t.Fatal(value, e)
@@ -163,7 +162,7 @@ func TestSubmissionTimesDuringPoll(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "late"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
-	first, err := take(ctx, db, string(q), 0)
+	first, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, `CREATE FUNCTION retry_and_poll(token text)
  RETURNS TABLE(job_id bigint,attempt integer,body jsonb,counts jsonb)
@@ -174,7 +173,9 @@ func TestSubmissionTimesDuringPoll(t *testing.T) {
  END $$`)
 	check(t, err)
 	second := claim{token: "next"}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return second.poll(ctx, tx, "retry_and_poll($1)", []any{second.token}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return second.poll(ctx, pg.WrapTx(tx), "retry_and_poll($1)", []any{second.token})
+	}))
 	if second.attempt != 2 || second.priority != -42 || !second.enqueued.Time.After(first.enqueued.Time) {
 		t.Fatal(first.execution(string(q)), second.execution(string(q)))
 	}
@@ -196,7 +197,7 @@ func TestPromotionKeepsSubmissionTimes(t *testing.T) {
 	}
 	var submitted time.Time
 	for want := 1; want <= 2; want++ {
-		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, _ pgx.Tx, _ int64, v int) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, _ record.Tx, _ int64, v int) error {
 			e, ok := Current(ctx)
 			if !ok || v != want || e.EnqueuedAt.IsZero() || e.ScheduledAt != opts.At {
 				t.Fatal(v, e)
@@ -236,7 +237,7 @@ func TestRetryDelayPrecision(t *testing.T) {
 	for _, progress := range [][]byte{nil, []byte("{}")} {
 		for _, wait := range []time.Duration{0, 1, 999, 1000, 1001, time.Second + 999, math.MaxInt64} {
 			check(t, q.Enqueue(ctx, pg.WrapTx(tx), 1))
-			c, err := takeTx(ctx, tx, string(q), 1)
+			c, err := takeTx(ctx, pg.WrapTx(tx), string(q), 1)
 			check(t, err)
 			sql, args := c.transition(resolution{action: reschedule, wait: wait, progress: progress, cause: errors.New("again")})
 			sql = strings.ReplaceAll(sql, "clock_timestamp()", "statement_timestamp()")
@@ -274,7 +275,7 @@ func TestSubmissionPrecision(t *testing.T) {
 			check(t, err)
 			_, err = StartBatch(ctx, pg.Wrap(tx), BatchOptions{OnFinish: BatchCallback{Queue: "hook", RequireProducer: true}}, nil)
 			check(t, err)
-			producer := Producer[BatchResult]{Queue: "hook", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[BatchResult], next Next) error {
+			producer := Producer[BatchResult]{Queue: "hook", AroundEnqueue: func(ctx context.Context, _ record.Tx, e *Entry[BatchResult], next Next) error {
 				e.Options = opts
 				return next(ctx)
 			}}
@@ -284,7 +285,7 @@ func TestSubmissionPrecision(t *testing.T) {
 			}
 			task, err := Recurring("daily", "@daily", Queue[int]("daily"), 1, Options{Concurrency: key})
 			check(t, err)
-			check(t, task.Schedule(ctx, tx))
+			check(t, task.Schedule(ctx, pg.WrapTx(tx)))
 			rows, err := tx.Query(ctx, `SELECT queue, scheduled_at, (extract(epoch FROM reservation_duration)*1000000)::bigint FROM grail_jobs.pending
 			 UNION ALL SELECT queue, next_at, (extract(epoch FROM reservation_duration)*1000000)::bigint FROM grail_jobs.recurring_tasks`)
 			check(t, err)

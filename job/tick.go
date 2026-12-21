@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -11,11 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -46,8 +42,11 @@ func (s Scheduler) validate() (map[string]ScheduledProducer, error) {
 	return byQueue, nil
 }
 
-func (s Scheduler) validateRunner(db pg.DB) (map[string]ScheduledProducer, error) {
-	if _, ok := db.(*pgxpool.Pool); !ok && s.Concurrency > 1 {
+func (s Scheduler) validateRunner(db record.DB) (map[string]ScheduledProducer, error) {
+	if checkErr := checkPostgres(db); checkErr != nil {
+		return nil, checkErr
+	}
+	if s.Concurrency > 1 && checkPool(db) != nil {
 		return nil, errors.New("job: concurrent scheduling requires a pgx pool")
 	}
 	return s.validate()
@@ -76,7 +75,7 @@ ORDER BY id`
 // Tick attempts at most one due occurrence per task. Freeze both the time
 // cutoff and the upper task ID at the first read. Using the immutable ID
 // for pagination prevents a late schedule advancing into the next page.
-func (s Scheduler) Tick(ctx context.Context, db pg.DB) (int, error) {
+func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 	producers, err := s.validateRunner(db)
 	if err != nil {
 		return 0, err
@@ -89,23 +88,18 @@ func (s Scheduler) Tick(ctx context.Context, db pg.DB) (int, error) {
 		if err := ctx.Err(); err != nil {
 			return count, errors.Join(append(failures, err)...)
 		}
-		var rows pgx.Rows
-		var err error
+		var query string
+		var args []any
 		first := after == 0
 		if first {
-			//grail:ignore query-in-loop one bounded query per scheduler page
-			rows, err = db.Query(ctx, `SELECT id,next_at,task_key,queue,schedule,statement_timestamp(),
+			query, args = `SELECT id,next_at,task_key,queue,schedule,statement_timestamp(),
  (SELECT max(id) FROM grail_jobs.recurring_tasks) FROM grail_jobs.recurring_tasks
- WHERE next_at<=statement_timestamp() AND ($1 OR NOT dynamic) ORDER BY id LIMIT $2`, s.Dynamic, s.pageSize())
+ WHERE next_at<=statement_timestamp() AND ($1 OR NOT dynamic) ORDER BY id LIMIT $2`, []any{s.Dynamic, s.pageSize()}
 		} else {
-			//grail:ignore query-in-loop one bounded query per scheduler page
-			rows, err = db.Query(ctx, nextTaskPage, cutoff, s.Dynamic, after, end, s.pageSize())
+			query, args = nextTaskPage, []any{cutoff, s.Dynamic, after, end, s.pageSize()}
 		}
-		if err != nil {
-			threadError(operationContext(ctx), "schedule_read", Event{Err: err})
-			return count, errors.Join(append(failures, err)...)
-		}
-		tasks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (occurrence, error) {
+		//grail:ignore query-in-loop one bounded query per scheduler page
+		tasks, err := record.Collect(ctx, db, query, args, func(row record.Scanner) (occurrence, error) {
 			var t occurrence
 			dest := []any{&t.id, &t.at, &t.key, &t.queue, &t.spec}
 			if first {
@@ -142,7 +136,7 @@ func (s Scheduler) Tick(ctx context.Context, db pg.DB) (int, error) {
 	return count, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
 }
 
-func (s Scheduler) runPage(ctx context.Context, db pg.DB, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
+func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
 	workers := min(max(1, s.Concurrency), len(tasks))
 	var cursor atomic.Int64
 	var count atomic.Int64
@@ -174,12 +168,12 @@ func (s Scheduler) runPage(ctx context.Context, db pg.DB, tasks []occurrence, pr
 	return n, errors.Join(failures...)
 }
 
-func (t occurrence) enqueue(ctx context.Context, db pg.DB, producer ScheduledProducer) (id int64, err error) {
+func (t occurrence) enqueue(ctx context.Context, db record.DB, producer ScheduledProducer) (id int64, err error) {
 	start := time.Now()
 	if report.Enabled(ctx) {
 		ctx = report.WithFields(report.Scope(ctx), report.Fields{"task": t.key, "queue": t.queue, "scheduled_at": t.at.UTC().Format(time.RFC3339Nano)})
 	}
-	_, nested := db.(pgx.Tx)
+	_, nested := db.(record.Tx)
 	if r, _ := ctx.Value(registrationKey{}).(*registration); r != nil {
 		r.active.Add(1)
 		defer r.active.Add(-1)
@@ -202,7 +196,7 @@ func (t occurrence) enqueue(ctx context.Context, db pg.DB, producer ScheduledPro
 		return 0, err
 	}
 	if producer.run == nil && CurrentEnvironment(ctx) != (Environment{}) {
-		producer.run = func(ctx context.Context, tx pgx.Tx, task *scheduledEntry) error {
+		producer.run = func(ctx context.Context, tx record.Tx, task *scheduledEntry) error {
 			var err error
 			task.inserted, err = task.insert(ctx, tx, task.payload, Options{Priority: task.priority})
 			return err
@@ -213,20 +207,16 @@ func (t occurrence) enqueue(ctx context.Context, db pg.DB, producer ScheduledPro
 	}
 	// One PostgreSQL statement is atomic. In a caller's transaction, isolate
 	// errors using a savepoint so later tasks can still run.
-	execute := func(conn pg.DB) (int64, error) {
-		rows, err := conn.Query(ctx, "SELECT grail_jobs.enqueue_recurring($1,$2,$3,$4,$5)", t.id, t.at, t.spec, t.queue, next)
-		if err != nil {
-			return 0, err
-		}
-		// A deferred constraint can fail after the server sent the result row.
-		jobID, err := pgx.CollectExactlyOneRow(rows, pgx.RowTo[int64])
+	execute := func(conn record.DB) (int64, error) {
+		var jobID int64
+		err := record.ScanRow(ctx, conn, "SELECT grail_jobs.enqueue_recurring($1,$2,$3,$4,$5)", []any{t.id, t.at, t.spec, t.queue, next}, &jobID)
 		if err != nil {
 			return 0, err
 		}
 		return jobID, nil
 	}
 	if nested || observer(ctx) != nil {
-		return promotionTransaction(ctx, db, func(tx pgx.Tx) (int64, error) { return execute(tx) })
+		return promotionTransaction(ctx, db, func(tx record.Tx) (int64, error) { return execute(tx) })
 	}
 	return execute(db)
 }

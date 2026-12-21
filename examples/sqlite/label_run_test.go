@@ -18,13 +18,12 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestBulkLabelRun(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
-	id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
+	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		opts := job.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}
 		if err := ReprintLabels(ctx, tx, []int64{1, 100}, opts); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("missing product: %v", err)
@@ -66,7 +65,7 @@ func TestBulkLabelRun(t *testing.T) {
 	if !slices.Equal(printed, want) {
 		t.Fatalf("printed %+v want %+v", printed, want)
 	}
-	b, err := jobadmin.SQLiteBatch(ctx, db, id)
+	b, err := jobadmin.Batch(ctx, db, id)
 	if err != nil || b.Total != 4 || b.Completed != 3 || b.Pending != 1 {
 		t.Fatal(b, err)
 	}
@@ -91,7 +90,7 @@ func TestRecurringShelfLabels(t *testing.T) {
 	s := start()
 	// Two missed days. The first run skips an empty shelf.
 	due := now.Truncate(time.Hour).Add(-36 * time.Hour)
-	if _, execErr := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=?", due.UnixMilli()); execErr != nil {
+	if _, execErr := db.Exec(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=?", due.UnixMilli()); execErr != nil {
 		t.Fatal(execErr)
 	}
 	if n, tickErr := s.Tick(ctx, db); tickErr != nil || n != 0 {
@@ -101,13 +100,13 @@ func TestRecurringShelfLabels(t *testing.T) {
 	if _, adjustErr := stock.Adjust(ctx, db, 3, 7); adjustErr != nil {
 		t.Fatal(adjustErr)
 	}
-	if _, execErr := db.ExecContext(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); execErr != nil {
+	if _, execErr := db.Exec(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); execErr != nil {
 		t.Fatal(execErr)
 	}
 	if n, tickErr := s.Tick(ctx, db); tickErr == nil || n != 0 {
 		t.Fatal(n, tickErr)
 	}
-	if _, execErr := db.ExecContext(ctx, "DROP TRIGGER offline"); execErr != nil {
+	if _, execErr := db.Exec(ctx, "DROP TRIGGER offline"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	if _, adjustErr := stock.Adjust(ctx, db, 3, 2); adjustErr != nil {
@@ -149,7 +148,7 @@ func TestLabelReport(t *testing.T) {
 	}
 	var ids []job.BatchID
 	for _, selected := range [][]int64{nil, {1}, {1, 2}} {
-		id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnFinish: finish}, func(tx record.Tx, id job.BatchID) error {
+		id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: finish}, func(tx record.Tx, id job.BatchID) error {
 			return ReprintLabels(ctx, tx, selected, job.Options{Batch: id})
 		})
 		if err != nil {
@@ -180,7 +179,7 @@ func TestLabelReport(t *testing.T) {
 		if !worked {
 			return
 		}
-		got, err := deliveries.AllSQLite(ctx, db)
+		got, err := deliveries.All(ctx, db)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(got, err)
 		}
@@ -202,11 +201,11 @@ func TestPrintRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []StockChange{{ProductID: 1}, {ProductID: 3}} {
-		if err := request.Submit(ctx, sqlite.Wrap(db), v); !errtree.Exact(err, job.ErrAborted) {
+		if err := request.Submit(ctx, db, v); !errtree.Exact(err, job.ErrAborted) {
 			t.Fatal(v, err)
 		}
 	}
-	if err := request.Submit(ctx, sqlite.Wrap(db), StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
+	if err := request.Submit(ctx, db, StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange

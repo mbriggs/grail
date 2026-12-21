@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -15,10 +16,11 @@ import (
 func TestSubmissionTimes(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
+	records := sqlite.Wrap(db)
 	const q Queue[int] = "default"
 	const retry Queue[int] = "retries"
 	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
-	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
+	mustOK(t, q.SubmitWith(ctx, records, 1, job.Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
 	priority := int32(-2)
 	cause := errors.New("resubmit")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Match: func(err error) bool { return errors.Is(err, cause) }, Wait: job.Fixed(time.Hour, 0), Priority: &priority, Queue: retry}}}
@@ -31,7 +33,7 @@ func TestSubmissionTimes(t *testing.T) {
 		seen = append(seen, e)
 		return cause
 	}
-	poll, err := Select(other, nil, r.Handle(handle), Runner[int]{Queue: retry, Attempts: 1}.Handle(handle))
+	poll, err := Select(sqlite.Wrap(other), nil, r.Handle(handle), Runner[int]{Queue: retry, Attempts: 1}.Handle(handle))
 	mustOK(t, err)
 	for range 2 {
 		if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, cause) {
@@ -46,14 +48,14 @@ func TestSubmissionTimes(t *testing.T) {
 	if first.ScheduledAt != at || first.Priority != 9 || first.Queue != "default" || last.JobID != first.JobID || last.Queue != "retries" || last.Priority != -2 || last.EnqueuedAt.Before(first.EnqueuedAt) || last.ScheduledAt.Sub(last.EnqueuedAt) != time.Hour {
 		t.Fatal(seen)
 	}
-	failures, err := retry.Failures(ctx, db, 0, 1)
+	failures, err := retry.Failures(ctx, records, 0, 1)
 	if err != nil || len(failures) != 1 || failures[0].ScheduledAt != last.ScheduledAt || failures[0].EnqueuedAt != last.EnqueuedAt {
 		t.Fatal(failures, err)
 	}
-	if ok, err := retry.Retry(ctx, db, failures[0].FailureID); !ok || err != nil {
+	if ok, err := retry.Retry(ctx, records, failures[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if worked, err := retry.HandleTx(func(ctx context.Context, _ *sqlite.Tx, _ int64, _ int) error {
+	if worked, err := retry.HandleTx(func(ctx context.Context, _ record.Tx, _ int64, _ int) error {
 		e, _ := job.Current(ctx)
 		if e.Attempt != 1 || e.ScheduledAt != last.ScheduledAt || e.EnqueuedAt != last.EnqueuedAt {
 			t.Fatal(e, last)

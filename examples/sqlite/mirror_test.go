@@ -15,7 +15,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestPhotoMirrorRecovery(t *testing.T) {
@@ -102,7 +101,7 @@ func TestPhotoMirrorRecovery(t *testing.T) {
 	}
 	detach := func(id int64) {
 		t.Helper()
-		if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), id); err != nil {
+		if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, id); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
@@ -173,7 +172,7 @@ func TestPhotoMirrorLateWrite(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
-			if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 1); err != nil {
+			if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 1); err != nil {
 				t.Fatal(err)
 			}
 			if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {

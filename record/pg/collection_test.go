@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
-	engine "github.com/mbriggs/grail/record/internal/core"
+
 	pgdb "github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
@@ -82,14 +82,14 @@ func TestCompactTable(t *testing.T) {
 			t.Fatal(err)
 		}
 		table := record.NewTable(shipments())
-		checkTable[record.DB, record.DB](t, pgdb.Wrap(db), pgdb.Wrap(db), table, sql.ErrNoRows)
+		checkTable(t, pgdb.Wrap(db), pgdb.Wrap(db), table, sql.ErrNoRows)
 		checkLocks(t, table.Collection, true)
 		checkBuiltWrites(t, pgdb.Wrap(db), table, func(stmt arel.Mutation[*shipment]) (int64, error) {
 			tag, err := pgdb.Exec(t.Context(), db, stmt)
 			return tag.RowsAffected(), err
 		})
 		parcels := record.NewTable(parcelDefinition())
-		boxes := record.RelationOf(parcels.Collection.Where(isBox))
+		boxes := parcels.Where(isBox)
 		checkIndexedDecoder(t, pgdb.Wrap(db), boxes.FindMany, sql.ErrNoRows)
 		view := shipments()
 		view.View = true
@@ -98,13 +98,13 @@ func TestCompactTable(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
 		db := sqliteShipments(t, shipmentsDDL)
 		table := sqliteTable(shipments())
-		checkTable[record.DB, record.DB](t, sqlite.Wrap(db), sqlite.Wrap(db), table, sql.ErrNoRows)
+		checkTable(t, sqlite.Wrap(db), sqlite.Wrap(db), table, sql.ErrNoRows)
 		checkLocks(t, table.Collection, false)
 		checkBuiltWrites(t, sqlite.Wrap(db), table, func(stmt arel.Mutation[*shipment]) (int64, error) {
 			return record.Exec(t.Context(), sqlite.Wrap(db), stmt)
 		})
 		parcels := sqliteTable(parcelDefinition())
-		boxes := record.RelationOf(parcels.Collection.Where(isBox))
+		boxes := parcels.Where(isBox)
 		checkIndexedDecoder(t, sqlite.Wrap(db), boxes.FindMany, sql.ErrNoRows)
 		view := shipments()
 		view.View = true
@@ -112,7 +112,7 @@ func TestCompactTable(t *testing.T) {
 	})
 }
 
-func checkBuiltWrites[D, E any](t *testing.T, db D, table engine.Store[shipment, D, E], exec func(arel.Mutation[*shipment]) (int64, error)) {
+func checkBuiltWrites(t *testing.T, db record.DB, table record.Table[shipment], exec func(arel.Mutation[*shipment]) (int64, error)) {
 	t.Helper()
 	ctx := t.Context()
 	lookup := record.Lookup[shipment]{Match: table.Collection.Where(number.Eq(24)).CreateWith(label.Set("bag"))}
@@ -158,7 +158,7 @@ func parcelDefinition() record.Definition[parcel] {
 	}
 }
 
-func checkIndexedDecoder[D any](t *testing.T, db D, find func(context.Context, D, ...record.Key[parcel]) ([]parcel, error), missing error) {
+func checkIndexedDecoder(t *testing.T, db record.DB, find func(context.Context, record.DB, ...record.Key[parcel]) ([]parcel, error), missing error) {
 	t.Helper()
 	key := func(id int64) record.Key[parcel] { return record.NewKey[parcel](arel.Arg("pg_catalog", "int8", id)) }
 	rows, err := find(t.Context(), db, key(23))
@@ -170,7 +170,7 @@ func checkIndexedDecoder[D any](t *testing.T, db D, find func(context.Context, D
 	}
 }
 
-func checkView[D, E any](t *testing.T, view engine.Store[shipment, D, E], db D, write E) {
+func checkView(t *testing.T, view record.Table[shipment], db record.DB, write record.DB) {
 	t.Helper()
 	ctx := t.Context()
 	if _, err := view.Collection.Where(number.Eq(2)).DeleteAll(ctx, write); err == nil {
@@ -198,7 +198,7 @@ func checkView[D, E any](t *testing.T, view engine.Store[shipment, D, E], db D, 
 	}
 }
 
-func checkTable[D, E any](t *testing.T, db D, write E, table engine.Store[shipment, D, E], missing error) {
+func checkTable(t *testing.T, db record.DB, write record.DB, table record.Table[shipment], missing error) {
 	t.Helper()
 	ctx := t.Context()
 	row, err := table.Create(ctx, db, number.Set(1), label.Set("tea"), note.Set("early"))
@@ -222,6 +222,9 @@ func checkTable[D, E any](t *testing.T, db D, write E, table engine.Store[shipme
 	checkBulkRows(t, db, table)
 	q := table.Collection
 	checkFinders(t, db, q, missing)
+	checkCollectionPages(t, db, q)
+	checkCollectionKeys(t, db, q)
+	checkCollectionGroups(t, db, q)
 	checkBatchVisits(t, db, q)
 	if _, err = q.UpdateAll(ctx, write, label.Set("unsafe")); err == nil {
 		t.Fatal("unfiltered update")
@@ -244,7 +247,7 @@ func checkTable[D, E any](t *testing.T, db D, write E, table engine.Store[shipme
 	}
 }
 
-func checkBulkRows[D, E any](t *testing.T, db D, table engine.Store[shipment, D, E]) {
+func checkBulkRows(t *testing.T, db record.DB, table record.Table[shipment]) {
 	t.Helper()
 	ctx := t.Context()
 	opts := record.InsertOptions[shipment]{CreateFrom: table.Collection.Where(label.Eq("beans")).CreateWith(note.Set("box"))}
@@ -272,7 +275,7 @@ func checkBulkRows[D, E any](t *testing.T, db D, table engine.Store[shipment, D,
 	}
 }
 
-func checkFinders[D, E any](t *testing.T, db D, q engine.Collection[shipment, D, E], missing error) {
+func checkFinders(t *testing.T, db record.DB, q record.Collection[shipment], missing error) {
 	t.Helper()
 	ctx := t.Context()
 	filter := q.Where(number.Gte(2))
@@ -318,7 +321,115 @@ func checkFinders[D, E any](t *testing.T, db D, q engine.Collection[shipment, D,
 	}
 }
 
-func checkBatchVisits[D, E any](t *testing.T, db D, q engine.Collection[shipment, D, E]) {
+// The same page determines cardinality, membership and positions.
+func checkCollectionPages(t *testing.T, db record.DB, q record.Collection[shipment]) {
+	t.Helper()
+	ctx := t.Context()
+	page := q.Order(number.Desc()).Offset(1)
+	if one, err := page.Limit(1).One(ctx, db); err != nil || !one {
+		t.Fatal(one, err)
+	}
+	if many, err := page.Many(ctx, db); err != nil || !many {
+		t.Fatal(many, err)
+	}
+	if found, err := page.Contains(ctx, db, shipment{Number: 3}); err != nil || found {
+		t.Fatal(found, err)
+	}
+	head, err := page.FirstN(ctx, db, 1)
+	if err != nil || len(head) != 1 || head[0].Number != 2 {
+		t.Fatal(head, err)
+	}
+	tail, err := page.LastN(ctx, db, 1)
+	if err != nil || len(tail) != 1 || tail[0].Number != 1 {
+		t.Fatal(tail, err)
+	}
+	if row, err := page.Nth(ctx, db, -1); err != nil || row.Number != tail[0].Number || row.Revision == nil {
+		t.Fatal(row, err)
+	}
+	if row, err := q.InOrderOf(arel.Values(arel.ColumnOf(number), int64(3), int64(1))).First(ctx, db); err != nil || row.Number != 3 {
+		t.Fatal(row, err)
+	}
+	if row, err := page.Excluding(head...).Sole(ctx, db); err != nil || row.Number != 1 {
+		t.Fatal(row, err)
+	}
+	if row, err := q.ExcludingQuery(page).Sole(ctx, db); err != nil || row.Number != 3 {
+		t.Fatal(row, err)
+	}
+}
+
+func checkCollectionKeys(t *testing.T, db record.DB, q record.Collection[shipment]) {
+	t.Helper()
+	ctx := t.Context()
+	key := func(id int64) record.Key[shipment] {
+		return record.NewKey[shipment](arel.Arg("pg_catalog", "int8", id))
+	}
+	if empty, err := q.FindMany(ctx, db); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatal(empty, err)
+	}
+	if _, err := q.FindMany(ctx, db, record.Key[shipment]{}); err == nil {
+		t.Fatal("missing key accepted")
+	}
+	if _, err := q.Offset(-1).FindMany(ctx, db, key(1)); err == nil {
+		t.Fatal("negative key offset accepted")
+	}
+	if _, err := q.None().FindMany(ctx, db, key(1)); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	def := parcelDefinition()
+	def.Dialect = db.Dialect()
+	def.BatchKeys = nil
+	parcels := record.NewTable(def)
+	if _, err := parcels.FindMany(ctx, db, record.NewKey[parcel](arel.Arg("pg_catalog", "int8", int64(1)))); err == nil {
+		t.Fatal("missing primary key accepted")
+	}
+	loaded := map[int64]string{}
+	link := record.NewAssociation("Shipment.Parcel", record.RelationOf(parcels), []string{"id"},
+		func(s *shipment) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int8", s.Number)} },
+		func(s *shipment, rows []parcel) {
+			if len(rows) == 1 {
+				loaded[s.Number] = rows[0].Title
+			}
+		})
+	// If the target schema has changed, callers must not see partially loaded shipments.
+	stale := link.Where(arel.Column[*parcel, string]("obsolete").Eq("old"))
+	if rows, err := q.Preload(stale).FindMany(ctx, db, key(3), key(2)); err == nil || rows != nil || len(loaded) != 0 {
+		t.Fatal(rows, loaded, err)
+	}
+	rows, err := q.Preload(link).FindMany(ctx, db, key(3), key(2), key(3))
+	if err != nil || len(rows) != 2 || rows[0].Number != 3 || rows[1].Number != 2 || len(loaded) != 2 || loaded[3] != "beans" || loaded[2] != "fruit" {
+		t.Fatal(rows, loaded, err)
+	}
+}
+
+func checkCollectionGroups(t *testing.T, db record.DB, q record.Collection[shipment]) {
+	t.Helper()
+	ctx := t.Context()
+	if n, err := q.GroupBy(arel.ColumnOf(note)).Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if n, err := q.Having(arel.Count[*shipment]().Gt(1)).GroupBy(arel.ColumnOf(note)).Count(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	distinct := q.DistinctOn(arel.ColumnOf(note))
+	locked := q.Where(number.Eq(1)).ForUpdate().LockOf("shipments")
+	if db.Dialect() == arel.PostgreSQL {
+		if rows, err := distinct.All(ctx, db); err != nil || len(rows) != 2 {
+			t.Fatal(rows, err)
+		}
+		if row, err := locked.Sole(ctx, db); err != nil || row.Number != 1 {
+			t.Fatal(row, err)
+		}
+	} else {
+		if _, _, err := distinct.SQL(); err == nil {
+			t.Fatal("SQLite accepted DISTINCT ON")
+		}
+		if _, _, err := locked.SQL(); err == nil {
+			t.Fatal("SQLite accepted row lock")
+		}
+	}
+}
+
+func checkBatchVisits(t *testing.T, db record.DB, q record.Collection[shipment]) {
 	t.Helper()
 	ctx := t.Context()
 	opts := record.BatchOptions[shipment]{Size: 1, Order: []arel.Order[*shipment]{number.Desc()}, Start: &shipment{Number: 3}, Finish: &shipment{Number: 2}}
@@ -335,7 +446,7 @@ func checkBatchVisits[D, E any](t *testing.T, db D, q engine.Collection[shipment
 		t.Fatal(ids, err)
 	}
 	ids = nil
-	err = q.InBatches(ctx, db, opts, func(page engine.Collection[shipment, D, E]) error {
+	err = q.InBatches(ctx, db, opts, func(page record.Collection[shipment]) error {
 		s, readErr := page.Sole(ctx, db)
 		if readErr != nil {
 			return readErr
@@ -351,9 +462,9 @@ func checkBatchVisits[D, E any](t *testing.T, db D, q engine.Collection[shipment
 	}
 }
 
-func checkLocks[D, E any](t *testing.T, q engine.Collection[shipment, D, E], pg bool) {
+func checkLocks(t *testing.T, q record.Collection[shipment], pg bool) {
 	t.Helper()
-	for _, locked := range []engine.Collection[shipment, D, E]{q.ForShare().SkipLocked(), q.ForKeyShare(), q.ForUpdate().NoWait(), q.ForNoKeyUpdate()} {
+	for _, locked := range []record.Collection[shipment]{q.ForShare().SkipLocked(), q.ForKeyShare(), q.ForUpdate().NoWait(), q.ForNoKeyUpdate()} {
 		text, _, err := locked.SQL()
 		if pg && (err != nil || !strings.Contains(text, " FOR ")) || !pg && err == nil {
 			t.Fatal(text, err)
@@ -385,9 +496,9 @@ func BenchmarkCollectionRead(b *testing.B) {
 	})
 }
 
-func measureReads[D any](b *testing.B, db D, full, compact func(context.Context, D) ([]shipment, error)) {
+func measureReads(b *testing.B, db record.DB, full, compact func(context.Context, record.DB) ([]shipment, error)) {
 	for _, tc := range []struct {
-		read func(context.Context, D) ([]shipment, error)
+		read func(context.Context, record.DB) ([]shipment, error)
 		name string
 	}{{full, "relation"}, {compact, "collection"}} {
 		b.Run(tc.name, func(b *testing.B) {

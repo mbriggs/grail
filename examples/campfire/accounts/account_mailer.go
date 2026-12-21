@@ -15,7 +15,7 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/preview"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -93,7 +93,7 @@ func accountViews(files fs.FS, action string) (*mailer.Views[mailBrand, accountM
 	return mailer.LoadViews[mailBrand, accountMail](files, "account_mailer/"+action)
 }
 
-func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
+func (m AccountMailer) Poll(db record.DB, links MailLinks) (job.Poll, error) {
 	if m.Deliver == nil {
 		return nil, errors.New("missing account mail delivery")
 	}
@@ -145,7 +145,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	}
 	verify := func(ctx context.Context, _ int64, v verificationDelivery) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
-		row, err := verificationAccount(ctx, sqlite.Wrap(db), v.Address, v.Code)
+		row, err := verificationAccount(ctx, db, v.Address, v.Code)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}

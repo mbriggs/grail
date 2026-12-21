@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -109,10 +107,10 @@ func TestJobEnqueueEvents(t *testing.T) {
 	task, err := Recurring("digest", "@daily", q, 7, Options{})
 	check(t, err)
 	s := Scheduler{Static: []Task{task}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
-	n, err := s.Tick(ctx, db)
+	n, err := s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
 	e := (*events)[6]
 	if n != 1 || e.Kind != EnqueueRecurring || e.TaskKey != "digest" || e.JobID == 0 || e.Skipped || e.InTransaction {
@@ -129,7 +127,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 42) }))
 	retry := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Queue: "backup", Wait: Fixed(time.Minute, 0), Match: func(error) bool { return true }}}}
 	discard := Runner[int]{Queue: "backup", Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
-	poll, err := Select(db, nil, retry.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+	poll, err := Select(pg.Wrap(db), nil, retry.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
 		current, ok := Current(ctx)
 		if !ok || current.JobID != id || current.Queue != "primary" || current.Attempt != 1 {
 			t.Fatal(current)
@@ -186,7 +184,7 @@ func TestJobInterruptedEvents(t *testing.T) {
 		return q.EnqueueWith(ctx, tx, 42, Options{Batch: id})
 	})
 	check(t, err)
-	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
 		_, execErr := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
 		return execErr
 	}))
@@ -216,7 +214,7 @@ func TestJobStopEventsAndObserverPanic(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "terminal"
 	stopErr := errors.New("stop failed")
-	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}, OnStop: func(ctx context.Context, tx pgx.Tx, s Stop) error {
+	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
 		if e, ok := Current(ctx); !ok || e.JobID != s.JobID {
 			t.Fatal(e)
 		}
@@ -233,7 +231,7 @@ func TestJobStopEventsAndObserverPanic(t *testing.T) {
 	}
 	panics := 0
 	broken := WithObserver(ctx, func(context.Context, Event) { panics++; panic("observer failure") })
-	worked, err = pollOne(broken, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
+	worked, err = pollOne(broken, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }))
 	if !worked || err != nil || panics != 3 {
 		t.Fatal(worked, err, panics)
 	}
@@ -272,8 +270,8 @@ func TestNestedJobEvents(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	worked, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
-		nested, workOneTxErr := pollOne(ctx, tx, q.HandleTx(func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
+	worked, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
+		nested, workOneTxErr := pollRecord(ctx, tx, q.HandleTx(func(inner context.Context, _ record.Tx, child int64, _ int) error {
 			current, ok := Current(inner)
 			if !ok || current.JobID != child || child == id {
 				t.Fatal(current)
@@ -319,7 +317,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	EXECUTE FUNCTION reject_claim()`)
 	check(t, err)
 	handler := func(context.Context, int64, int) error { t.Fatal("executed without a claim"); return nil }
-	poll, err := Select(db, nil, Runner[int]{Queue: q}.Handle(handler))
+	poll, err := Select(pg.Wrap(db), nil, Runner[int]{Queue: q}.Handle(handler))
 	check(t, err)
 	for _, run := range []Poll{poll, func(ctx context.Context) (bool, error) { return pollOne(ctx, db, q.Handle(handler)) }} {
 		*events = nil
@@ -337,7 +335,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	worked, err := pollOne(ctx, tx, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil }))
+	worked, err := pollOne(ctx, tx, q.HandleTx(func(context.Context, record.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil }))
 	if worked || err == nil {
 		t.Fatal(worked, err)
 	}

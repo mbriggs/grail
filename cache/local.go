@@ -4,15 +4,23 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/cache/internal/counter"
 )
 
 // Local keeps one request's reads and writes in memory. Make a new view for
 // each request and pass it explicitly. Copies share entries, including misses.
 // Only writes made through this view update its entries.
 type Local struct {
-	backendStore
+	backend backendStore
 	state   *localState
 	version version
+}
+
+func (l Local) Stats(ctx context.Context) (Stats, error) { return l.backend.Stats(ctx) }
+func (l Local) binding() (string, version)               { return l.backend.binding() }
+func (l Local) release(ctx context.Context, key, token string) error {
+	return l.backend.release(ctx, key, token)
 }
 
 type backendStore interface {
@@ -21,13 +29,6 @@ type backendStore interface {
 	atVersion(string) backendStore
 	readLocal(context.Context, []string) (map[string]localEntry, error)
 	Prune(context.Context, Limits, int) (int64, error)
-	Increment(context.Context, string, time.Duration) (int64, error)
-	Decrement(context.Context, string, time.Duration) (int64, error)
-	Add(context.Context, string, int64, time.Duration) (int64, error)
-	ReadCounter(context.Context, string) (int64, bool, error)
-	WriteCounter(context.Context, string, int64, time.Duration) error
-	WriteCounterIfAbsent(context.Context, string, int64, time.Duration) (bool, error)
-	DeleteCounter(context.Context, string) (bool, error)
 }
 
 type localState struct {
@@ -47,12 +48,12 @@ func newLocal(store backendStore, v version) Local {
 	return Local{store, &localState{entries: make(map[string]localEntry)}, v}
 }
 
-func (p SQLite) Local() Local                    { return newLocal(p, p.version) }
-func (p SQLite) atVersion(v string) backendStore { return p.WithVersion(v) }
+func (p Store) Local() Local                    { return newLocal(p, p.version) }
+func (p Store) atVersion(v string) backendStore { return p.WithVersion(v) }
 
 func (l Local) WithVersion(v string) Local {
 	l.version = version{v, true}
-	l.backendStore = l.atVersion(v)
+	l.backend = l.backend.atVersion(v)
 	return l
 }
 
@@ -102,7 +103,7 @@ func (l Local) lookup(ctx context.Context, keys []string, versions map[string]st
 	if len(pending) == 0 {
 		return hits, nil
 	}
-	rows, err := l.readLocal(ctx, pending)
+	rows, err := l.backend.readLocal(ctx, pending)
 	if err != nil {
 		return nil, err
 	}
@@ -168,15 +169,24 @@ func localValue(data []byte, v version, ttl time.Duration) localEntry {
 func (l Local) Set(ctx context.Context, key string, data []byte, ttl time.Duration) error {
 	epoch := l.state.snapshot()
 	updates := l.remember(key, data, ttl)
-	err := l.backendStore.Set(ctx, key, data, ttl)
+	err := l.backend.Set(ctx, key, data, ttl)
 	l.state.finish(epoch, updates, err == nil)
 	return err
 }
 
 func (l Local) SetIfAbsent(ctx context.Context, key string, data []byte, ttl time.Duration) (bool, error) {
+	return l.insert(ctx, key, data, insertion{ttl: ttl})
+}
+
+func (l Local) insert(ctx context.Context, key string, data []byte, opts insertion) (bool, error) {
+	if opts.deadline != nil {
+		// Invalidate even on conflict. A competing writer may have filled a local miss.
+		defer l.state.forget(key)
+		return l.backend.insert(ctx, key, data, opts)
+	}
 	epoch := l.state.snapshot()
-	updates := l.remember(key, data, ttl)
-	ok, err := l.backendStore.SetIfAbsent(ctx, key, data, ttl)
+	updates := l.remember(key, data, opts.ttl)
+	ok, err := l.backend.insert(ctx, key, data, opts)
 	l.state.finish(epoch, updates, ok && err == nil)
 	return ok, err
 }
@@ -187,7 +197,7 @@ func (l Local) SetMulti(ctx context.Context, values map[string][]byte, ttl time.
 	for k, data := range values {
 		updates[k] = localValue(data, l.version, ttl)
 	}
-	err := l.backendStore.SetMulti(ctx, values, ttl)
+	err := l.backend.SetMulti(ctx, values, ttl)
 	l.state.finish(epoch, updates, err == nil)
 	return err
 }
@@ -198,7 +208,7 @@ func (l Local) SetVersions(ctx context.Context, values map[string]Versioned[[]by
 	for k, v := range values {
 		updates[k] = localValue(v.Value, version{v.Version, true}, ttl)
 	}
-	err := l.backendStore.SetVersions(ctx, values, ttl)
+	err := l.backend.SetVersions(ctx, values, ttl)
 	l.state.finish(epoch, updates, err == nil)
 	return err
 }
@@ -212,7 +222,7 @@ func (l Local) Delete(ctx context.Context, key string) (found bool, failure erro
 
 func (l Local) DeleteMulti(ctx context.Context, keys ...string) (int64, error) {
 	defer l.state.forget(keys...)
-	return l.backendStore.DeleteMulti(ctx, keys...)
+	return l.backend.DeleteMulti(ctx, keys...)
 }
 
 func (s *localState) forget(keys ...string) {
@@ -235,12 +245,12 @@ func (l Local) Reset() {
 
 func (l Local) Clear(ctx context.Context) (int64, error) {
 	defer l.Reset()
-	return l.backendStore.Clear(ctx)
+	return l.backend.Clear(ctx)
 }
 
 func (l Local) Prune(ctx context.Context, limits Limits, batch int) (int64, error) {
 	defer l.Reset()
-	return l.backendStore.Prune(ctx, limits, batch)
+	return l.backend.Prune(ctx, limits, batch)
 }
 
 func (l Local) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
@@ -267,7 +277,7 @@ func (l Local) publish(ctx context.Context, key, token string, value []byte, wri
 		entry.expires = *write.at
 	}
 	updates := map[string]localEntry{key: entry}
-	ok, err := l.backendStore.publish(ctx, key, token, value, write)
+	ok, err := l.backend.publish(ctx, key, token, value, write)
 	l.state.finish(epoch, updates, ok && err == nil)
 	return ok, err
 }
@@ -276,11 +286,11 @@ func (l Local) publish(ctx context.Context, key, token string, value []byte, wri
 // ones still in flight, before competing for the lease.
 func (l Local) claim(ctx context.Context, key, token string, options FetchOptions, invalid []byte) (bool, error) {
 	l.state.forget(key)
-	return l.backendStore.claim(ctx, key, token, options, invalid)
+	return l.backend.claim(ctx, key, token, options, invalid)
 }
 
 func (l Local) inspect(ctx context.Context, key string, options FetchOptions) (refreshState, error) {
-	entry, err := l.backendStore.inspect(ctx, key, options)
+	entry, err := l.backend.inspect(ctx, key, options)
 	if entry.Value != nil && !options.Force {
 		// Another read may have remembered a miss during the wait.
 		// Let Get read the winner's real deadline and version.
@@ -311,7 +321,7 @@ func (s *localState) localHits(keys []string, requested func(string) version, si
 }
 
 func observeLocalHits(ctx context.Context, hits map[string][]byte, pending []string) {
-	if op, _ := ctx.Value(observerKey{}).(*operation); op != nil {
+	if op, _ := ctx.Value(counter.Key{}).(*operation); op != nil {
 		op.LocalHits = len(hits)
 		if len(hits) > 0 && len(pending) > 0 {
 			op.localKeys = make([]string, 0, len(hits))

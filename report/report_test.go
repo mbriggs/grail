@@ -114,7 +114,8 @@ func (*codeFailure) Error() string { return "database busy" }
 func (*codeFailure) Code() int     { return 5 }
 
 func TestSafeLogging(t *testing.T) {
-	t.Setenv("GRAIL_DEBUG_ERRORS", "")
+	t.Setenv("GRAIL_ENV", "development")
+	t.Setenv("GRAIL_DEBUG_ERRORS", "1")
 	var buf bytes.Buffer
 	ctx := WithSubscriber(t.Context(), "log", Log(slog.New(slog.NewJSONHandler(&buf, nil)), "queue"))
 	Send(ctx, errors.New("private exception"), Options{Severity: Info, Fields: Fields{"queue": "mail", "secret": "private"}})
@@ -136,10 +137,9 @@ func TestSafeLogging(t *testing.T) {
 		{"", "1", false}, {"production", "1", false}, {"test", "1", false},
 		{"development", "", false}, {"development", "true", false}, {"development", "1", true},
 	} {
-		t.Setenv("GRAIL_ENV", tc.env)
-		t.Setenv("GRAIL_DEBUG_ERRORS", tc.debug)
+		env := map[string]string{"GRAIL_ENV": tc.env, "GRAIL_DEBUG_ERRORS": tc.debug}
 		buf.Reset()
-		local := WithSubscriber(t.Context(), "log", Log(logger))
+		local := WithEnvironment(WithSubscriber(t.Context(), "log", Log(logger)), func(key string) string { return env[key] })
 		Send(local, fmt.Errorf("save item: %w", &stateFailure{}), Options{Unhandled: true})
 		Send(local, fmt.Errorf("retry: %w", &codeFailure{}), Options{Fields: Fields{"detail": "unselected"}})
 		Send(local, &circular{}, Options{})

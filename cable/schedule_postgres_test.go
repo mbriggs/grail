@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable_test
 
 import (
@@ -11,5 +9,5 @@ import (
 )
 
 func postgresCursor(t *testing.T) logStore {
-	return cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))}
+	return cable.Log{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))}
 }

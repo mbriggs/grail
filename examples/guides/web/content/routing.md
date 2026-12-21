@@ -4,7 +4,7 @@ Find the Go method that handles a URL, then move the product pages without editi
 
 ## Read the product routes {#map}
 
-Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products. If you have the [blog](/guides/getting-started) open instead, follow `pathPosts` to `posts.Actions`. Both controllers handle a request the same way.
+Open `web/resources.go` in the [shop](/guides/shop). Find the two lines that register products. If you have the [blog](/guides/getting-started) open instead, follow `pathPosts` to `posts.Actions`. Both controllers handle a request the same way.
 
 ```go
 const pathProducts = "products"
@@ -61,7 +61,7 @@ Save the product. In the Network panel, look for the 303 response and its `Locat
 
 ## Move the collection {#move}
 
-Try this in a local shop before you share any links. With `bin/grail server` running, change the value of `pathProducts` in `web/routes.go` from `"products"` to `"catalog"`. Save the file and open `/catalog` after the server rebuilds.
+Try this in a local shop before you share any links. With `bin/grail server` running, change the value of `pathProducts` in `web/resources.go` from `"products"` to `"catalog"`. Save the file and open `/catalog` after the server rebuilds.
 
 Select a product. Its link should start with `/catalog/`. Choose **Edit Product** and save. You should still be under `/catalog`. The database table remains `products`, and the controller still renders the templates in `web/views/products`.
 

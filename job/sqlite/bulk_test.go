@@ -41,7 +41,7 @@ func TestBulkPages(t *testing.T) {
 	if len(events) != 1 || events[0].Kind != job.EnqueueAll || events[0].Count != len(values) || !events[0].InTransaction || events[0].BatchID != id || events[0].Priority != -3 || events[0].Err != nil {
 		t.Fatal(events)
 	}
-	status, err := jobadmin.SQLiteBatch(ctx, other, id)
+	status, err := jobadmin.Batch(ctx, sqlite.Wrap(other), id)
 	mustOK(t, err)
 	if status.Pending != 257 || status.Total != 257 {
 		t.Fatal(status)
@@ -86,8 +86,8 @@ func TestBulkRollback(t *testing.T) {
 		return q.EnqueueAll(ctx, tx, []any{2, 3})
 	})
 	mustOK(t, err)
-	checkCounts(t, other, q, jobadmin.Stats{Ready: 3})
-	b, err := jobadmin.SQLiteBatch(ctx, other, id)
+	checkCounts(t, other, q, job.Stats{Ready: 3})
+	b, err := jobadmin.Batch(ctx, sqlite.Wrap(other), id)
 	mustOK(t, err)
 	if b.Total != 0 || b.FinishedAt == nil {
 		t.Fatal(b)
@@ -114,8 +114,8 @@ func TestBulkAdmission(t *testing.T) {
 		return q.EnqueueBatch(ctx, tx, entries)
 	})
 	mustOK(t, err)
-	checkCounts(t, other, q, jobadmin.Stats{Ready: 3, Blocked: 1, Scheduled: 1})
-	b, err := jobadmin.SQLiteBatch(ctx, other, id)
+	checkCounts(t, other, q, job.Stats{Ready: 3, Blocked: 1, Scheduled: 1})
+	b, err := jobadmin.Batch(ctx, sqlite.Wrap(other), id)
 	mustOK(t, err)
 	if b.Total != 6 || b.Pending != 5 || b.Completed != 1 {
 		t.Fatal(b)

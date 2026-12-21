@@ -8,20 +8,15 @@ import (
 	"strconv"
 
 	"github.com/mbriggs/grail/internal/assert"
-	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
-	engine "github.com/mbriggs/grail/record/internal/core"
+	"github.com/mbriggs/grail/record/internal/txhooks"
 )
-
-// RollbackError indicates failed transaction cleanup. Inspect OpErr for
-// diagnostics. Only RollbackErr participates in errors.Is and errors.As.
-type RollbackError = errtree.RollbackError
 
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside
 // Transaction or TransactionFunc. Grail owns the commit and rollback boundaries.
 type Tx struct {
 	*transactionState
-	hooks  engine.Hooks
+	hooks  txhooks.Hooks
 	closed bool
 }
 
@@ -73,34 +68,23 @@ func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Ro
 	return tx.native.QueryRowContext(ctx, query, args...)
 }
 
-// AfterCommit runs f after outer commit, or immediately for a pool.
-func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
-
 // AfterCommit registers f on the outer commit. A rollback of this
 // savepoint or any enclosing transaction discards f. Adapters that only
 // need commit notifications can accept this method without importing sqlite.
-func (tx *Tx) AfterCommit(f func()) error { return AfterCommit(tx, f) }
+func (tx *Tx) AfterCommit(f func()) error { return tx.Callbacks().AfterCommit(f) }
 
-// AfterRollback runs f if this savepoint or an enclosing transaction rolls back.
-func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
-
-// Callbacks selects a SQLite handle for [record.AfterAllTransactionsCommit].
-func Callbacks(db DB) record.TransactionCallbacks {
-	var hooks *engine.Hooks
-	switch db := db.(type) {
-	case *Tx:
-		if db == nil || db.transactionState == nil {
-			return record.TransactionCallbacks{}
-		}
-		hooks = &db.hooks
-	case *sql.DB:
-		if db == nil {
-			return record.TransactionCallbacks{}
-		}
-	default:
+func (tx *Tx) Callbacks() record.TransactionCallbacks {
+	if tx == nil || tx.transactionState == nil {
 		return record.TransactionCallbacks{}
 	}
-	return engine.NewScope(hooks, sql.ErrTxDone)
+	return txhooks.NewScope(&tx.hooks, sql.ErrTxDone)
+}
+
+func (h handle) Callbacks() record.TransactionCallbacks {
+	if h.SQLitePool() == nil {
+		return record.TransactionCallbacks{}
+	}
+	return txhooks.NewScope(nil, sql.ErrTxDone)
 }
 
 // Transaction opens a transaction on *sql.DB or a savepoint on *Tx.
@@ -109,7 +93,7 @@ func Callbacks(db DB) record.TransactionCallbacks {
 func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T, error) {
 	switch db := db.(type) {
 	case *sql.DB:
-		return TransactionTx(ctx, db, nil, run)
+		return transactionTx(ctx, db, nil, run)
 	case *Tx:
 		return savepoint(ctx, db, run)
 	default:
@@ -121,8 +105,13 @@ func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T
 // Snapshot runs related reads in one transaction. The first read pins
 // the SQLite snapshot. SQLite query_only enforces read-only access for the
 // reserved connection, including writes submitted through query methods.
-func Snapshot[T any](ctx context.Context, db *sql.DB, read func(DB) (T, error)) (T, error) {
-	return TransactionTx(ctx, db, &sql.TxOptions{ReadOnly: true}, func(tx *Tx) (T, error) { return read(tx) })
+func Snapshot[T any](ctx context.Context, db record.DB, read func(record.DB) (T, error)) (T, error) {
+	pool, err := UnwrapPool(db)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return transactionTx(ctx, pool, &sql.TxOptions{ReadOnly: true}, func(tx *Tx) (T, error) { return read(tx) })
 }
 
 // TransactionFunc is Transaction for work that returns only an error.
@@ -166,8 +155,8 @@ func reservePolicy(ctx context.Context, conn *sql.Conn, readOnly bool) (func(*er
 	return release, nil
 }
 
-// TransactionTx accepts the transaction options supported by the driver.
-func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, run func(*Tx) (T, error)) (result T, err error) {
+// transactionTx accepts the transaction options supported by the driver.
+func transactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
 	if db == nil {
 		return zero, sql.ErrConnDone
@@ -198,7 +187,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 			tx.hooks.Rollback()
 		} else {
 			tx.hooks.Close()
-			err = &RollbackError{OpErr: err, RollbackErr: undo}
+			err = &record.RollbackError{OpErr: err, RollbackErr: undo}
 		}
 	}()
 	result, err = run(tx)
@@ -257,7 +246,7 @@ func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 				parent.rollbackOnly = undoErr
 			}
 			tx.hooks.Close()
-			err = &RollbackError{OpErr: err, RollbackErr: undoErr}
+			err = &record.RollbackError{OpErr: err, RollbackErr: undoErr}
 			return
 		}
 		tx.hooks.Rollback()

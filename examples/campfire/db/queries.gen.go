@@ -11,42 +11,20 @@ import (
 
 func countsInstalled(ctx context.Context, db record.DB, repair string) (bool, error) {
 	const querySQL = "SELECT count(*)=3 AS installed FROM sqlite_schema\nWHERE type='trigger' AND tbl_name='messages'\nAND name IN ('count_message','uncount_message','move_message')\nAND instr(:repair,sql||';')>0;"
-	if db.Dialect() != arel.SQLite {
-		var zero bool
-		return zero, record.ErrDialectMismatch
-	}
-	var result bool
-	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("repair", repair)}, &result)
-	if err != nil {
-		var zero bool
-		return zero, err
-	}
-	return result, nil
+	return record.Query[bool]{Dialect: arel.SQLite, SQL: querySQL, Dest: func(result *bool) []any { return []any{result} }}.One(ctx, db, sql.Named("repair", repair))
 }
 
 func dropCountTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS count_message;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL)
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db)
 }
 
 func dropUncountTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS uncount_message;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL)
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db)
 }
 
 func dropMoveTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS move_message;"
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
-	}
-	_, err := db.Exec(ctx, querySQL)
-	return err
+	return record.Command{Dialect: arel.SQLite, SQL: querySQL}.Exec(ctx, db)
 }

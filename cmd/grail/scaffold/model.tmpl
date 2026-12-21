@@ -7,7 +7,6 @@ import (
  <%if .Dates%>"time"<%end%>
 
  "github.com/mbriggs/grail/record"
- <%if .Unique%>"github.com/mbriggs/grail/record/<%if .SQLite%>sqlite<%else%>pg<%end%>"<%end%>
  <%if and .Formatted (not .SQLite)%>"github.com/jackc/pgx/v5/pgtype"<%end%>
  "github.com/mbriggs/grail/model"
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
@@ -67,7 +66,7 @@ func (in Input) SaveTx(ctx context.Context,tx record.Tx,id int64<%if .LockType%>
  <%end%>}
 
 <%if .Unique%>func <%.Scope%>Result(row <%$model%>,err error)(<%$model%>,error){
- <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>pg<%end%>.UniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
+ <%range .Unique%>if record.IsUniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
   var issues model.Errors[<%$model%>]
   issues.AddCode(<%$table%>.<%.Query%>,"taken","<%.Label%> is already in use.")
   return row,issues.Err()

@@ -3,22 +3,17 @@
 package cable
 
 import (
-	"log/slog"
 	"maps"
 	"slices"
 	"sync"
-	"time"
 )
 
 // Hub fans out refresh signals. Use one hub per database. PostgreSQL
 // receives signals from LISTEN. SQLite writers can signal local readers
 // after commit. The zero value is ready for use.
 type Hub struct {
-	Logger       *slog.Logger
-	ready        chan struct{}
-	topics       map[string]map[hubTarget]struct{}
-	IdleInterval time.Duration
-	mu           sync.Mutex
+	topics map[string]map[hubTarget]struct{}
+	mu     sync.Mutex
 }
 
 // Each target is either a direct subscriber or an existing shared poll.
@@ -60,8 +55,8 @@ func (h *Hub) remove(target hubTarget, topics ...string) {
 	}
 }
 
-// An empty topic refreshes every subscription after a listener reconnect.
-func (h *Hub) signal(topic string) {
+// Signal wakes local readers. Pass an empty topic after a listener reconnect to refresh every subscription.
+func (h *Hub) Signal(topic string) {
 	pending := make([]*poll, 0, 8)
 	wake := func(subs map[hubTarget]struct{}) {
 		for target := range subs {
@@ -93,30 +88,5 @@ func (h *Hub) signal(topic string) {
 	// before taking any listener lock, then check the poll is still live.
 	for _, p := range pending {
 		p.listener.notify(p)
-	}
-}
-
-// Ready closes once, after PostgreSQL acknowledges the first LISTEN.
-// It is a startup barrier. Subscriptions receive a refresh on every reconnect.
-func (h *Hub) Ready() <-chan struct{} {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.ready == nil {
-		h.ready = make(chan struct{})
-	}
-	return h.ready
-}
-
-func (h *Hub) connected() {
-	h.signal("")
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.ready == nil {
-		h.ready = make(chan struct{})
-	}
-	select {
-	case <-h.ready:
-	default:
-		close(h.ready)
 	}
 }

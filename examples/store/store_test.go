@@ -32,11 +32,14 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/schema"
+	schemapg "github.com/mbriggs/grail/schema/pg"
+	grailweb "github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
 )
 
@@ -63,7 +66,12 @@ func storeSource(ctx context.Context, db *pgx.Conn, tables []schema.Table) ([]by
 	}})
 }
 
-func storeDB(t *testing.T) *pgx.Conn {
+func storeDB(t *testing.T) record.DB {
+	t.Helper()
+	return pg.Wrap(storeConn(t))
+}
+
+func storeConn(t *testing.T) *pgx.Conn {
 	t.Helper()
 	ctx := t.Context()
 	pool := testdb.Postgres(t, os.DirFS("db/migrate"))
@@ -72,7 +80,7 @@ func storeDB(t *testing.T) *pgx.Conn {
 	t.Cleanup(conn.Release)
 	db := conn.Conn()
 	storeRecordsCheckOnce.Do(func() {
-		tables, err := schema.Inspect(ctx, db, "public")
+		tables, err := schemapg.Inspect(ctx, db, "public")
 		if err != nil {
 			storeRecordsCheckErr = err
 			return
@@ -189,7 +197,7 @@ func editFields(t *testing.T, body, path string) url.Values {
 
 func TestProductRequests(t *testing.T) {
 	t.Parallel()
-	db := storeDB(t)
+	db := storeConn(t)
 	records := pg.Wrap(db)
 	b := browser{handler: web.Routes(records)}
 	ctx := t.Context()
@@ -293,7 +301,7 @@ func TestProductRequests(t *testing.T) {
 }
 
 func TestRestock(t *testing.T) {
-	db := storeDB(t)
+	db := storeConn(t)
 	records := pg.Wrap(db)
 	ctx := t.Context()
 	input := inventory.ProductInput{Name: "Tea"}
@@ -330,7 +338,7 @@ func TestRestock(t *testing.T) {
 	}
 	subscribe("tea@example.org", 303)
 	subscribe("sam@example.org", 303)
-	product, err := record.RelationOf(inventory.Products.Collection).Preload(inventory.Products.Subscribers).First(ctx, records)
+	product, err := inventory.Products.Preload(inventory.Products.Subscribers).First(ctx, records)
 	check(t, err)
 	if len(product.Subscribers) != 2 || product.Subscribers[0].Product != product {
 		t.Fatal("subscriber identity or duplicate")
@@ -351,7 +359,7 @@ func TestRestock(t *testing.T) {
 	input.InventoryCount = 5
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	_, err = input.Save(ctx, pg.Wrap(tx), p.ID)
+	_, err = input.Save(ctx, pg.WrapTx(tx), p.ID)
 	check(t, err)
 	check(t, tx.Rollback(ctx))
 	pending(0)
@@ -378,7 +386,7 @@ func TestRestock(t *testing.T) {
 	}
 	var batchID job.BatchID
 	check(t, db.QueryRow(ctx, "SELECT batch_id FROM grail_jobs.pending LIMIT 1").Scan(&batchID))
-	batch, err := jobadmin.Batch(ctx, pg.Wrap(db), batchID)
+	batch, err := jobadmin.Batch(ctx, records, batchID)
 	check(t, err)
 	if batch.Total != 2 || batch.Pending != 2 || batch.FinishedAt != nil {
 		t.Fatal(batch)
@@ -391,18 +399,18 @@ func TestRestock(t *testing.T) {
 		t.Fatal("stale update", saveIfCurrentErr)
 	}
 	admin := job.Queue[any]("stockroom.restock")
-	check(t, admin.Pause(ctx, db))
-	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+	check(t, admin.Pause(ctx, records))
+	if worked, deliverRestockErr := pollRestock(ctx, records, inventory.RestockMailer{}); deliverRestockErr != nil || worked {
 		t.Fatal("paused mail", worked, deliverRestockErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=statement_timestamp()-interval '5 minutes' WHERE queue=$1", string(admin))
 	check(t, err)
-	stats, err := admin.Stats(ctx, pg.Wrap(db))
+	stats, err := admin.Stats(ctx, records)
 	check(t, err)
 	if !stats.Paused || stats.Ready != 2 || !strings.HasPrefix(stats.HumanLatency(), "5 minutes") {
 		t.Fatal(stats)
 	}
-	check(t, admin.Resume(ctx, db))
+	check(t, admin.Resume(ctx, records))
 	var progress []job.Event
 	observed := job.WithObserver(ctx, func(_ context.Context, e job.Event) {
 		if e.Kind == job.BatchProgress || e.Kind == job.FinishBatch {
@@ -410,16 +418,16 @@ func TestRestock(t *testing.T) {
 		}
 	})
 	for range 2 {
-		worked, deliverRestockErr := inventory.DeliverRestock(observed, db)
+		worked, deliverRestockErr := pollRestock(observed, records, inventory.RestockMailer{})
 		check(t, deliverRestockErr)
 		if !worked {
 			t.Fatal("no notification")
 		}
 	}
-	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+	if worked, deliverRestockErr := pollRestock(ctx, records, inventory.RestockMailer{}); deliverRestockErr != nil || worked {
 		t.Fatal(worked, deliverRestockErr)
 	}
-	drained, err := admin.Stats(ctx, pg.Wrap(db))
+	drained, err := admin.Stats(ctx, records)
 	check(t, err)
 	if drained.HumanLatency() != "0 seconds" || drained.Ready != 0 || stats.Latency == 0 {
 		t.Fatal(drained, stats)
@@ -428,12 +436,12 @@ func TestRestock(t *testing.T) {
 		progress[1].Kind != job.FinishBatch || progress[1].BatchID != batchID || progress[1].CompletedJobs != 2 {
 		t.Fatal(progress)
 	}
-	batch, err = jobadmin.Batch(ctx, pg.Wrap(db), batchID)
+	batch, err = jobadmin.Batch(ctx, records, batchID)
 	check(t, err)
 	if batch.Completed != 2 || batch.FinishedAt == nil || batch.Progress() != 100 {
 		t.Fatal(batch)
 	}
-	letters, err := deliveries.All(ctx, db)
+	letters, err := deliveries.All(ctx, records)
 	check(t, err)
 	if len(letters) != 2 || !strings.Contains(letters[0].Subject, "Tea") || letters[0].To[0].Address == letters[1].To[0].Address {
 		t.Fatal(letters)
@@ -454,7 +462,7 @@ func TestRestock(t *testing.T) {
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	check(t, run([]string{"work"}, io.Discard))
 	pending(0)
-	letters, err = deliveries.All(ctx, db)
+	letters, err = deliveries.All(ctx, records)
 	check(t, err)
 	if len(letters) != 2 {
 		t.Fatal("mailed deleted subscription")
@@ -509,11 +517,10 @@ func TestRetry(t *testing.T) {
 	db := storeDB(t)
 	ctx := t.Context()
 	q := job.Queue[string]("test")
-	tx, err := db.Begin(ctx)
-	check(t, err)
-	check(t, q.Enqueue(ctx, pg.WrapTx(tx), "retry"))
-	check(t, tx.Commit(ctx))
-	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
+	check(t, db.Transaction(ctx, func(tx record.Tx) error {
+		return q.Enqueue(ctx, tx, "retry")
+	}))
+	run := func(ctx context.Context, tx record.Tx, id int64, payload string) error {
 		if captureErr := deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); captureErr != nil {
 			return captureErr
 		}
@@ -532,11 +539,11 @@ func TestRetry(t *testing.T) {
 		t.Fatal("partial delivery committed")
 	}
 	var attempts int
-	check(t, db.QueryRow(ctx, "UPDATE grail_jobs.pending SET available_at=now() RETURNING attempts").Scan(&attempts))
+	check(t, record.ScanRow(ctx, db, "UPDATE grail_jobs.pending SET available_at=now() RETURNING attempts", nil, &attempts))
 	if attempts != 1 {
 		t.Fatal(attempts)
 	}
-	poll2, pollErr := q.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
+	poll2, pollErr := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, payload string) error {
 		return deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload})
 	}).Poll(db)
 	if pollErr != nil {
@@ -556,25 +563,26 @@ func TestRetry(t *testing.T) {
 
 func TestConcurrentRestock(t *testing.T) {
 	t.Parallel()
-	db := storeDB(t)
+	db := storeConn(t)
 	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
 	defer testcases.CloseContext(t, other)
+	peer := pg.Wrap(other)
 	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, records, 0)
 	check(t, err)
 	check(t, inventory.Subscribe(ctx, records, p.ID, "test@example.org"))
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, pg.Wrap(tx), p.ID)
+	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, pg.WrapTx(tx), p.ID)
 	check(t, err)
 	pid := other.PgConn().PID()
 	done := make(chan error, 1)
 	go func() {
-		_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, pg.Wrap(other), p.ID)
+		_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, peer, p.ID)
 		done <- saveErr
 	}()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
@@ -590,7 +598,7 @@ func TestConcurrentRestock(t *testing.T) {
 	defer testdb.Rollback(t, lock)
 	_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.pending FOR UPDATE")
 	check(t, err)
-	worked, err := inventory.DeliverRestock(ctx, other)
+	worked, err := pollRestock(ctx, peer, inventory.RestockMailer{})
 	check(t, err)
 	if worked {
 		t.Fatal("processed a locked job")
@@ -599,18 +607,17 @@ func TestConcurrentRestock(t *testing.T) {
 
 func TestScheduledAndBulkJobs(t *testing.T) {
 	t.Parallel()
-	db := storeDB(t)
-	ctx := t.Context()
-	tx, err := db.Begin(ctx)
-	check(t, err)
-	defer testdb.Rollback(t, tx)
+	ctx, db := t.Context(), storeDB(t)
 	q := job.Queue[string]("reminders")
 	due := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
-	check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), "later", job.Options{At: due}))
-	check(t, q.EnqueueAll(ctx, pg.WrapTx(tx), []string{"one", "two"}))
-	check(t, tx.Commit(ctx))
+	check(t, db.Transaction(ctx, func(tx record.Tx) error {
+		if err := q.EnqueueWith(ctx, tx, "later", job.Options{At: due}); err != nil {
+			return err
+		}
+		return q.EnqueueAll(ctx, tx, []string{"one", "two"})
+	}))
 	var seen []string
-	work := func(ctx context.Context, _ pgx.Tx, _ int64, msg string) error {
+	work := func(ctx context.Context, _ record.Tx, _ int64, msg string) error {
 		e, ok := job.Current(ctx)
 		if !ok || e.EnqueuedAt.IsZero() || (msg == "later" && e.ScheduledAt != due) || (msg != "later" && e.ScheduledAt != e.EnqueuedAt) {
 			t.Fatal(msg, e)
@@ -618,24 +625,18 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 		seen = append(seen, msg)
 		return nil
 	}
+	poll, err := q.HandleTx(work).Poll(db)
+	check(t, err)
 	for range 3 {
-		poll, pollErr := q.HandleTx(work).Poll(db)
-		if pollErr != nil {
-			t.Fatal(pollErr)
-		}
-		_, workOneTxErr := poll(ctx)
-		check(t, workOneTxErr)
+		_, err = poll(ctx)
+		check(t, err)
 	}
 	if strings.Join(seen, ",") != "one,two" {
 		t.Fatalf("ready jobs %v", seen)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	poll2, pollErr := q.HandleTx(work).Poll(db)
-	if pollErr != nil {
-		t.Fatal(pollErr)
-	}
-	_, err = poll2(ctx)
+	_, err = poll(ctx)
 	check(t, err)
 	if strings.Join(seen, ",") != "one,two,later" {
 		t.Fatalf("due jobs %v", seen)
@@ -644,7 +645,7 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 
 func TestVersionedWrites(t *testing.T) {
 	t.Parallel()
-	records := pg.Wrap(storeDB(t))
+	records := storeDB(t)
 	ctx := t.Context()
 	p, err := inventory.Products.Create(ctx, records, inventory.Products.Name.Set("Tea"))
 	check(t, err)
@@ -689,17 +690,16 @@ func TestPublicStylesheet(t *testing.T) {
 func TestRestockRetryPolicy(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
-	records := pg.Wrap(db)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
 	var reports []report.Event
 	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { reports = append(reports, e) })
 	input := inventory.ProductInput{Name: "Tea"}
-	product, err := input.Save(ctx, records, 0)
+	product, err := input.Save(ctx, db, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, records, product.ID, "customer@example.org"))
+	check(t, inventory.Subscribe(ctx, db, product.ID, "customer@example.org"))
 	input.InventoryCount = 1
-	_, err = input.Save(ctx, records, product.ID)
+	_, err = input.Save(ctx, db, product.ID)
 	check(t, err)
 	// Simulate a server-side serialization error inside the handler savepoint.
 	_, err = db.Exec(ctx, `CREATE FUNCTION grail_jobs.interrupt_capture() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -709,11 +709,11 @@ func TestRestockRetryPolicy(t *testing.T) {
 	check(t, err)
 	admin := job.Queue[any]("stockroom.restock")
 	for attempt := 1; attempt <= 3; attempt++ {
-		worked, deliverRestockErr := inventory.DeliverRestock(ctx, db)
+		worked, deliverRestockErr := pollRestock(ctx, db, inventory.RestockMailer{})
 		if !worked || deliverRestockErr == nil || !strings.Contains(deliverRestockErr.Error(), "retry restock") {
 			t.Fatal(worked, deliverRestockErr)
 		}
-		stats, statsErr := admin.Stats(ctx, pg.Wrap(db))
+		stats, statsErr := admin.Stats(ctx, db)
 		check(t, statsErr)
 		if attempt < 3 {
 			if stats.Scheduled != 1 {
@@ -740,7 +740,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "DROP TRIGGER interrupt_capture ON grail_jobs.deliveries")
 	check(t, err)
-	failed, err := admin.Failures(ctx, pg.Wrap(db), 0, 1)
+	failed, err := admin.Failures(ctx, db, 0, 1)
 	check(t, err)
 	if len(failed) != 1 || failed[0].Attempts != 3 {
 		t.Fatal(failed)
@@ -750,7 +750,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 	if count != 1 {
 		t.Fatal(count)
 	}
-	worked, err := inventory.DeliverRestock(ctx, db)
+	worked, err := pollRestock(ctx, db, inventory.RestockMailer{})
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -787,12 +787,12 @@ func TestRestockRetryPolicy(t *testing.T) {
 	}
 	// The restock has waited longer than the last attempt of an unrelated,
 	// failing producer. One poll must reach the restock even on a busy worker.
-	other, err := job.StartBatch(t.Context(), pg.Wrap(db), job.BatchOptions{OnFinish: job.BatchCallback{Queue: "unregistered", RequireProducer: true}}, nil)
+	other, err := job.StartBatch(t.Context(), db, job.BatchOptions{OnFinish: job.BatchCallback{Queue: "unregistered", RequireProducer: true}}, nil)
 	check(t, err)
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.batches SET started_at=now()-interval '5 minutes',
         callback_attempt=CASE WHEN id=$1 THEN now()-interval '2 minutes' END WHERE id IN ($1,$2)`, other, progress.BatchID)
 	check(t, err)
-	callbacks, callbackErr := inventory.RestockCallbacks(db)
+	callbacks, callbackErr := job.BatchCallbacks(db, inventory.RestockCallback())
 	check(t, callbackErr)
 	worked, err = callbacks(ctx)
 	check(t, err)
@@ -803,11 +803,11 @@ func TestRestockRetryPolicy(t *testing.T) {
 		t.Fatal(finish)
 	}
 	var priority int
-	check(t, db.QueryRow(ctx, "SELECT priority FROM grail_jobs.pending WHERE queue='stockroom.restock_failed'").Scan(&priority))
+	check(t, record.ScanRow(ctx, db, "SELECT priority FROM grail_jobs.pending WHERE queue='stockroom.restock_failed'", nil, &priority))
 	if priority != -5 {
 		t.Fatal(priority)
 	}
-	worked, err = inventory.DeliverRestockFailure(t.Context(), db)
+	worked, err = pollRestockFailure(t.Context(), db)
 	check(t, err)
 	letters, err = deliveries.All(ctx, db)
 	check(t, err)
@@ -820,9 +820,9 @@ func TestFlashAcrossReplicas(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
 	old, next := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	first, err := storeRoutes(pg.Wrap(db), old, "")
+	first, err := storeRoutes(db, grailweb.App{}, old, "")
 	check(t, err)
-	second, err := storeRoutes(pg.Wrap(db), next, old)
+	second, err := storeRoutes(db, grailweb.App{}, next, old)
 	check(t, err)
 	b := browser{handler: first}
 	b.request(t, "GET", "/products/new", nil, 200)
@@ -840,7 +840,7 @@ func TestFlashAcrossReplicas(t *testing.T) {
 		t.Fatal("missing bounded notice after key rotation")
 	}
 	thirdPath := create("Coffee")
-	b.handler, err = storeRoutes(pg.Wrap(db), next, "")
+	b.handler, err = storeRoutes(db, grailweb.App{}, next, "")
 	check(t, err)
 	if !strings.Contains(b.request(t, "GET", thirdPath, nil, 200).Body.String(), `role="status"`) {
 		t.Fatal("new notice lost when retiring the old secret")
@@ -860,7 +860,7 @@ func TestStoreSecretConfiguration(t *testing.T) {
 	t.Parallel()
 	secret := strings.Repeat("a", 64)
 	for _, pair := range [][2]string{{"", secret}, {secret, secret}, {"short", secret}, {secret, "short"}} {
-		if _, err := storeRoutes(nil, pair[0], pair[1]); err == nil || strings.Contains(err.Error(), secret) {
+		if _, err := storeRoutes(nil, grailweb.App{}, pair[0], pair[1]); err == nil || strings.Contains(err.Error(), secret) {
 			t.Fatal("invalid secret configuration")
 		}
 	}
@@ -870,10 +870,9 @@ func TestRestockUsesReturnedCount(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := storeDB(t)
-	records := pg.Wrap(db)
-	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, records, 0)
+	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, records, p.ID, "subscriber@example.org"))
+	check(t, inventory.Subscribe(ctx, db, p.ID, "subscriber@example.org"))
 	_, err = db.Exec(ctx, `CREATE FUNCTION adjust_stock() RETURNS trigger LANGUAGE plpgsql AS $$
 	BEGIN
 		IF NEW.name = 'Reserved' THEN NEW.inventory_count := 0;
@@ -884,16 +883,16 @@ func TestRestockUsesReturnedCount(t *testing.T) {
 	CREATE TRIGGER adjust_stock BEFORE UPDATE ON products FOR EACH ROW EXECUTE FUNCTION adjust_stock()`)
 	check(t, err)
 	// The attempted restock is held. A later name-only edit releases stock.
-	held, err := (inventory.ProductInput{Name: "Reserved", InventoryCount: 4}).Save(ctx, records, p.ID)
+	held, err := (inventory.ProductInput{Name: "Reserved", InventoryCount: 4}).Save(ctx, db, p.ID)
 	check(t, err)
 	var jobs int
-	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs))
+	check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs.pending", nil, &jobs))
 	if jobs != 0 || held.InventoryCount != 0 || inventory.Products.Diff(&p, &held).Changed(inventory.Products.InventoryCount) {
 		t.Fatal(held, jobs)
 	}
-	released, err := (inventory.ProductInput{Name: "Released"}).Save(ctx, records, p.ID)
+	released, err := (inventory.ProductInput{Name: "Released"}).Save(ctx, db, p.ID)
 	check(t, err)
-	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs))
+	check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs.pending", nil, &jobs))
 	if jobs != 1 || released.InventoryCount != 2 {
 		t.Fatal(released, jobs)
 	}
@@ -901,7 +900,7 @@ func TestRestockUsesReturnedCount(t *testing.T) {
 
 func TestUnsubscribeErrorReporting(t *testing.T) {
 	t.Parallel()
-	db := storeDB(t)
+	db := storeConn(t)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "support", func(_ context.Context, e report.Event) { events = append(events, e) })
 	var logs bytes.Buffer
@@ -914,7 +913,7 @@ func TestUnsubscribeErrorReporting(t *testing.T) {
 	req := httptest.NewRequestWithContext(ctx, "GET", "/unsubscribe/private-token?key=private-query", nil)
 	req.Header.Set("Authorization", "Bearer private-auth")
 	req.Header.Set("Cookie", "session=private-cookie")
-	web.Routes(pg.Wrap(tx)).ServeHTTP(w, req)
+	web.Routes(pg.WrapTx(tx)).ServeHTTP(w, req)
 	if strings.Contains(logs.String(), "private") || !strings.Contains(logs.String(), `"route":"GET /unsubscribe/{token}"`) || !strings.Contains(logs.String(), `"handled":false`) {
 		t.Fatal(logs.String())
 	}
@@ -934,11 +933,11 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	migrated := testdb.Postgres(t, os.DirFS("db/migrate"))
 	snapshot := filepath.Join(t.TempDir(), "schema.sql")
-	check(t, (migrate.Runner{URL: migrated.Config().ConnString(), Environment: "test"}).Dump(ctx, snapshot))
+	check(t, (migrate.Runner{Connect: migratepg.Connect, URL: migrated.Config().ConnString(), Environment: "test"}).Dump(ctx, snapshot))
 
 	restored := testdb.Postgres(t)
 	runner := migrate.Runner{
-		URL:         restored.Config().ConnString(),
+		Connect: migratepg.Connect, URL: restored.Config().ConnString(),
 		Environment: "test",
 		Sources:     []fs.FS{os.DirFS("db/migrate")},
 	}
@@ -956,7 +955,7 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	conn, err := restored.Acquire(ctx)
 	check(t, err)
 	defer conn.Release()
-	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
+	tables, err := schemapg.Inspect(ctx, conn.Conn(), "public")
 	check(t, err)
 	want, err := storeSource(ctx, conn.Conn(), tables)
 	check(t, err)
@@ -968,20 +967,20 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 
 	// Catalog inspection cannot see a missing function called from a
 	// PL/pgSQL body. Finish a real notification batch after the restore.
-	db := conn.Conn()
+	db := pg.Wrap(conn.Conn())
 	input := inventory.ProductInput{Name: "Tea"}
-	product, err := input.Save(ctx, pg.Wrap(db), 0)
+	product, err := input.Save(ctx, db, 0)
 	check(t, err)
 	const recipient = "reader@example.org"
-	check(t, inventory.Subscribe(ctx, pg.Wrap(db), product.ID, recipient))
+	check(t, inventory.Subscribe(ctx, db, product.ID, recipient))
 	input.InventoryCount = 1
-	_, err = input.Save(ctx, pg.Wrap(db), product.ID)
+	_, err = input.Save(ctx, db, product.ID)
 	check(t, err)
-	worked, err := inventory.DeliverRestock(ctx, db)
+	worked, err := pollRestock(ctx, db, inventory.RestockMailer{})
 	check(t, err)
 	letters, err := deliveries.All(ctx, db)
 	check(t, err)
-	batches, err := jobadmin.Batches(ctx, pg.Wrap(db), 0, 2)
+	batches, err := jobadmin.Batches(ctx, db, 0, 2)
 	check(t, err)
 	if !worked || len(letters) != 1 || letters[0].To[0].Address != recipient ||
 		len(batches) != 1 || batches[0].FinishedAt == nil || batches[0].Completed != 1 {
@@ -993,8 +992,9 @@ func TestUnsubscribeRotation(t *testing.T) {
 	for _, commit := range []bool{false, true} {
 		t.Run(fmt.Sprintf("commit=%t", commit), func(t *testing.T) {
 			t.Parallel()
-			ctx, db := t.Context(), storeDB(t)
-			p, err := inventory.Products.Create(ctx, pg.Wrap(db), inventory.Products.Name.Set("Tea"))
+			ctx, db := t.Context(), storeConn(t)
+			records := pg.Wrap(db)
+			p, err := inventory.Products.Create(ctx, records, inventory.Products.Name.Set("Tea"))
 			check(t, err)
 			s := inventory.Subscribers
 			draft := s.New()
@@ -1002,10 +1002,10 @@ func TestUnsubscribeRotation(t *testing.T) {
 				t.Fatal("token generated before insert")
 			}
 			draft.Email = "reader@example.org"
-			sub, err := inventory.Products.Subscribers.For(&p).Save(ctx, pg.Wrap(db), draft)
+			sub, err := inventory.Products.Subscribers.For(&p).Save(ctx, records, draft)
 			check(t, err)
 			path := "/unsubscribe/" + sub.Token
-			b := browser{handler: web.Routes(pg.Wrap(db))}
+			b := browser{handler: web.Routes(records)}
 			b.request(t, "GET", path, nil, 200)
 			other, err := pgx.ConnectConfig(ctx, db.Config())
 			check(t, err)
@@ -1038,7 +1038,7 @@ func TestUnsubscribeRotation(t *testing.T) {
 				check(t, tx.Rollback(ctx))
 			}
 			got := <-done
-			row, err := s.Find(ctx, pg.Wrap(db), sub.ID)
+			row, err := s.Find(ctx, records, sub.ID)
 			if !commit {
 				if got != 303 || !errors.Is(err, sql.ErrNoRows) {
 					t.Fatalf("after rollback: status %d, lookup error %v", got, err)
@@ -1052,4 +1052,20 @@ func TestUnsubscribeRotation(t *testing.T) {
 			b.request(t, "GET", "/unsubscribe/"+replacement, nil, 200)
 		})
 	}
+}
+
+func pollRestock(ctx context.Context, db record.DB, m inventory.RestockMailer) (bool, error) {
+	poll, err := m.RestockHandler(db).Poll(db)
+	if err != nil {
+		return false, err
+	}
+	return poll(ctx)
+}
+
+func pollRestockFailure(ctx context.Context, db record.DB) (bool, error) {
+	poll, err := inventory.RestockFailureHandler().Poll(db)
+	if err != nil {
+		return false, err
+	}
+	return poll(ctx)
 }

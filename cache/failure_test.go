@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -15,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestSolidCacheFailsafe(t *testing.T) {
@@ -30,14 +29,14 @@ func TestPostgresCacheFailures(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, cache.Migrations())
-	healthy := cache.Postgres{DB: db}
+	healthy := cache.Store{DB: pg.Wrap(db)}
 	check(t, healthy.Set(ctx, "k", []byte("original"), time.Hour))
 	for _, fault := range []string{"disconnect", "lock timeout", "statement timeout", "cancel"} {
 		t.Run(fault, func(t *testing.T) {
 			conn, err := db.Acquire(ctx)
 			check(t, err)
 			defer conn.Release()
-			store := cache.Postgres{DB: conn}
+			store := cache.Store{DB: pg.Wrap(conn)}
 			work, cancel := context.WithCancel(ctx)
 			defer cancel()
 			var code string
@@ -116,7 +115,7 @@ func TestPostgresCacheFailures(t *testing.T) {
 	}
 }
 
-func cacheFailure(t *testing.T, ctx context.Context, p cache.Postgres, kind cache.EventKind) error {
+func cacheFailure(t *testing.T, ctx context.Context, p cache.Store, kind cache.EventKind) error {
 	t.Helper()
 	switch kind {
 	case cache.Exists:
@@ -215,14 +214,14 @@ func TestLostCounterReply(t *testing.T) {
 	var events []cache.Event
 	work := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) { events = append(events, e) })
 	drop.Store(true)
-	n, err := (cache.Postgres{DB: conn}).Increment(work, "hits", time.Hour)
+	n, err := (cache.Store{DB: pg.Wrap(conn)}).Increment(work, "hits", time.Hour)
 	if drop.Load() || err == nil || n != 0 || !conn.IsClosed() {
 		t.Fatal("lost reply", n, err)
 	}
 	if len(events) != 1 || events[0].Kind != cache.Increment || !events[0].Failed || events[0].Affected != 0 {
 		t.Fatal(events)
 	}
-	value, hit, err := (cache.Postgres{DB: db}).ReadCounter(ctx, "hits")
+	value, hit, err := (cache.Store{DB: pg.Wrap(db)}).ReadCounter(ctx, "hits")
 	if err != nil || !hit || value != 1 {
 		t.Fatal("committed counter", value, hit, err)
 	}

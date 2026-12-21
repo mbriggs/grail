@@ -95,3 +95,13 @@ func DeriveKey(secret []byte, salt string) ([]byte, error) {
 	}
 	return g.state.derive(salt, 32)
 }
+
+// Verifier derives a 32-byte key for salt and builds a SHA256 verifier
+// scoped to purpose. Use a separate salt for each application key.
+func (g KeyGenerator) Verifier[T any](salt, purpose string) (*Verifier[T], error) {
+	key, err := g.GenerateKey(salt, 32)
+	if err != nil {
+		return nil, err
+	}
+	return New[T](purpose, key)
+}

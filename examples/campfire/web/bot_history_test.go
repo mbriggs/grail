@@ -18,7 +18,7 @@ func TestBotHistory(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
@@ -26,7 +26,7 @@ func TestBotHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestBotHistory(t *testing.T) {
 	}
 	get(api+"?before=43", true, 404)
 	get(api+"?after=43", true, 404)
-	if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+	if resetBotKeyErr := accounts.ResetBotKey(ctx, records, 1, 3); resetBotKeyErr != nil {
 		t.Fatal(resetBotKeyErr)
 	}
 	get(api, true, 302)

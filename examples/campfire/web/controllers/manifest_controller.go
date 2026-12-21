@@ -3,18 +3,18 @@ package controllers
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
 
 type ManifestController struct {
 	web.Controller
-	DB *sql.DB
+	DB record.DB
 }
 
 func (c *ManifestController) Show(ctx context.Context) (web.Response, error) {

@@ -57,7 +57,7 @@ func (c *SearchesController) Index(ctx context.Context) (results, error) {
 	if err != nil {
 		return results{}, err
 	}
-	page.Recent, err = accounts.RecentSearches(ctx, c.Records(), c.UserID)
+	page.Recent, err = accounts.RecentSearches(ctx, c.DB, c.UserID)
 	return page, err
 }
 
@@ -67,14 +67,14 @@ func (c *SearchesController) Create(ctx context.Context) (web.Response, error) {
 		return web.InvalidInput(err)
 	}
 	query := chat.SearchQuery(raw)
-	if err := accounts.RecordSearch(ctx, c.Records(), c.UserID, query); err != nil {
+	if err := accounts.RecordSearch(ctx, c.DB, c.UserID, query); err != nil {
 		return nil, err
 	}
 	return c.Redirect(searchPath+"?q="+url.QueryEscape(query), 302), nil
 }
 
 func (c *SearchesController) Clear(ctx context.Context) (web.Response, error) {
-	if err := accounts.ClearSearches(ctx, c.Records(), c.UserID); err != nil {
+	if err := accounts.ClearSearches(ctx, c.DB, c.UserID); err != nil {
 		return nil, err
 	}
 	return c.Redirect(searchPath, 302), nil

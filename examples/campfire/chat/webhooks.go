@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
@@ -17,7 +18,7 @@ import (
 
 const hooks sqlitejob.Queue[int64] = "bots.webhook"
 
-func (m Message) enqueueWebhooks(ctx context.Context, tx *sqlite.Tx, direct bool, refs []string) error {
+func (m Message) enqueueWebhooks(ctx context.Context, tx record.Tx, direct bool, refs []string) error {
 	var jobs []int64
 	var err error
 	if direct {
@@ -93,9 +94,9 @@ func loadWebhook(ctx context.Context, db record.DB, id int64) (webhookRequest, e
 	return req, nil
 }
 
-func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) (job.Poll, error) {
+func Webhooks(db record.DB, limit AttachmentLimit, render AppendPost) (job.Poll, error) {
 	return hooks.Handle(func(ctx context.Context, _ int64, id int64) error {
-		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, sqlite.Wrap(reader), id) })
+		req, err := sqlite.Snapshot(ctx, db, func(reader record.DB) (webhookRequest, error) { return loadWebhook(ctx, reader, id) })
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -115,12 +116,12 @@ func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) (job.Poll, e
 
 // Consume the delivery and publish the reply together. A cancellation
 // during HTTP or a redelivery after commit leaves no row to consume.
-func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render AppendPost) error {
+func finishWebhook(ctx context.Context, db record.DB, id int64, d Draft, render AppendPost) error {
 	file, err := d.attachment()
 	if err != nil {
 		return err
 	}
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		delivery, err := consumeWebhook(ctx, tx, id)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
@@ -131,7 +132,7 @@ func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render Ap
 		if d.File == nil && d.Body == "" {
 			return nil
 		}
-		_, err = d.insert(ctx, tx, delivery.RoomID, delivery.BotID, file, false, render)
+		_, err = d.insert(ctx, events.Write{Tx: tx}, delivery.RoomID, delivery.BotID, file, false, render)
 		return err
 	})
 }

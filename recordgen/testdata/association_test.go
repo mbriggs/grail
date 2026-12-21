@@ -54,8 +54,8 @@ func TestNumericKey(t *testing.T) {
 	amount := price()
 	key := Prices.Key(amount)
 	scope := Prices.Quotes.For(&Price{Amount: amount})
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := Prices.Touch(ctx, pg.Wrap(tx), amount); err != nil {
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		if _, err := Prices.Touch(ctx, tx, amount); err != nil {
 			return err
 		}
 		amount.Int.SetInt64(225)
@@ -100,8 +100,8 @@ func TestRetainedArrayKeys(t *testing.T) {
 	key := Routes.Key(path)
 	otherRoutes := record.RelationOf(Routes.Collection).Excluding(Route{Path: path})
 	stops := Routes.Stops.For(&Route{Path: path})
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := Routes.Touch(ctx, pg.Wrap(tx), path); err != nil {
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		if _, err := Routes.Touch(ctx, tx, path); err != nil {
 			return err
 		}
 		path[0] = 3
@@ -649,8 +649,8 @@ func TestTemporalKeys(t *testing.T) {
 			t.Errorf("missing appointment for %v: %v", missing, err)
 		}
 	}
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		_, err := a.Touch(ctx, pg.Wrap(tx), clock, clock, instant, slots, 0)
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		_, err := a.Touch(ctx, tx, clock, clock, instant, slots, 0)
 		return err
 	})
 	if err != nil {
@@ -737,9 +737,9 @@ func TestFloatKeyTouch(t *testing.T) {
 	nan := math.Float64frombits(0xfff8000000000002)
 	xs, ys := []float32{float32(nan), 0}, []float64{1, nan}
 	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		err := pg.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
-			rows, err := s.TouchWhere(ctx, pg.Wrap(child), s.Where(s.LockVersion.Eq(0)))
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		err := tx.Transaction(ctx, func(child record.Tx) error {
+			rows, err := s.TouchWhere(ctx, child, s.Where(s.LockVersion.Eq(0)))
 			if err == nil && len(rows) != 2 {
 				t.Fatal(rows)
 			}
@@ -748,7 +748,7 @@ func TestFloatKeyTouch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = s.Touch(ctx, pg.Wrap(tx), float32(nan), nan, xs, ys, 1, record.TouchOptions[Sample]{Time: &at})
+		_, err = s.Touch(ctx, tx, float32(nan), nan, xs, ys, 1, record.TouchOptions[Sample]{Time: &at})
 		return err
 	})
 	if err != nil {
@@ -782,18 +782,18 @@ func TestNumericTouch(t *testing.T) {
 	if err != nil || stored.Amount.Exp == n.Exp {
 		t.Fatal("expected different stored scale", stored, err)
 	}
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		rows, err := r.TouchWhere(ctx, pg.Wrap(tx), r.Where(r.Amount.Eq(n)))
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		rows, err := r.TouchWhere(ctx, tx, r.Where(r.Amount.Eq(n)))
 		if err != nil {
 			return err
 		}
 		if len(rows) != 1 || rows[0].LockVersion != 1 {
 			t.Fatal(rows)
 		}
-		if _, err := r.Touch(ctx, pg.Wrap(tx), stored.Amount, 1); err != nil {
+		if _, err := r.Touch(ctx, tx, stored.Amount, 1); err != nil {
 			return err
 		}
-		if _, err := r.Touch(ctx, pg.Wrap(tx), n, 0); !errors.Is(err, record.ErrStale) {
+		if _, err := r.Touch(ctx, tx, n, 0); !errors.Is(err, record.ErrStale) {
 			t.Fatal("stale version accepted", err)
 		}
 		return nil
@@ -1029,9 +1029,9 @@ func TestIntervalKeyTouch(t *testing.T) {
 	pool := pg.Wrap(conn)
 	days := pgtype.Interval{Days: 30, Valid: true}
 	breaks := []pgtype.Interval{{Days: -1, Microseconds: 86400000000 - 1, Valid: true}}
-	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		err := pg.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
-			rows, err := Terms.TouchWhere(ctx, pg.Wrap(child), Terms.Where(Terms.Duration.Eq(days)))
+	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
+		err := tx.Transaction(ctx, func(child record.Tx) error {
+			rows, err := Terms.TouchWhere(ctx, child, Terms.Where(Terms.Duration.Eq(days)))
 			if err == nil && len(rows) != 1 {
 				t.Fatal(rows)
 			}
@@ -1040,7 +1040,7 @@ func TestIntervalKeyTouch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = Terms.Touch(ctx, pg.Wrap(tx), days, breaks, 1)
+		_, err = Terms.Touch(ctx, tx, days, breaks, 1)
 		return err
 	})
 	if err != nil {

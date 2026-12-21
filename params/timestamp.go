@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mbriggs/grail/internal/formvalue"
 )
 
 // A datetime-local input can omit seconds. Require an explicit T and
@@ -37,7 +39,7 @@ func setTimestamp(dst any, v value) error {
 		return errInvalidScalar
 	}
 	p, nullable := dst.(**time.Time)
-	if nullable && (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || len(v.form) == 1 && v.form[0] == "") {
+	if nullable && (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || formvalue.Blank(v.form)) {
 		*p = nil
 		return nil
 	}

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package sqlitejob
 
 import (
@@ -8,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -18,20 +16,20 @@ func postgresDeferred(t *testing.T, want string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	db := testdb.Postgres(t, job.Migrations())
-	q := deferredQueue[pgx.Tx]{
-		root:   func(f func(pgx.Tx) error) error { return pg.TransactionFunc(ctx, db, f) },
-		nested: func(tx pgx.Tx, f func(pgx.Tx) error) error { return pg.TransactionFunc(ctx, tx, f) },
-		scope:  func(tx pgx.Tx) pg.TransactionCallbacks { return pg.Callbacks(tx) },
-		bulk: func(ctx context.Context, tx pgx.Tx, entries []job.Entry[int]) error {
-			return job.Queue[int]("labels").EnqueueBatch(ctx, pg.WrapTx(tx), entries)
+	q := deferredQueue[record.Tx]{
+		root:   func(f func(record.Tx) error) error { return pg.Wrap(db).Transaction(ctx, f) },
+		nested: func(tx record.Tx, f func(record.Tx) error) error { return tx.Transaction(ctx, f) },
+		scope:  func(tx record.Tx) record.TransactionCallbacks { return tx.Callbacks() },
+		bulk: func(ctx context.Context, tx record.Tx, entries []job.Entry[int]) error {
+			return job.Queue[int]("labels").EnqueueBatch(ctx, tx, entries)
 		},
-		priorities: func(tx pgx.Tx) string {
+		priorities: func(tx record.Tx) string {
 			var rows string
-			mustOK(t, tx.QueryRow(ctx, "SELECT coalesce(string_agg(priority::text,',' ORDER BY id),'') FROM grail_jobs.pending").Scan(&rows))
+			mustOK(t, record.ScanRow(ctx, tx, "SELECT coalesce(string_agg(priority::text,',' ORDER BY id),'') FROM grail_jobs.pending", nil, &rows))
 			return rows
 		},
 		send: func(e job.Entry[int], hook func(int32) error) error {
-			p := job.Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, v *job.Entry[int], next job.Next) error {
+			p := job.Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ record.Tx, v *job.Entry[int], next job.Next) error {
 				if err := hook(v.Options.Priority); err != nil {
 					return err
 				}

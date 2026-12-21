@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -20,7 +21,8 @@ func TestRestockReporting(t *testing.T) {
 	for _, mode := range []string{"unavailable", "unknown", "panic"} {
 		t.Run(mode, func(t *testing.T) {
 			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
-			sub := enqueueRestockMail(t, db, "private-product", "private-buyer@example.org")
+			records := pg.Open(db)
+			sub := enqueueRestockMail(t, records, "private-product", "private-buyer@example.org")
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 			ctx := job.WithObserver(t.Context(), job.LogEvents(logger))
@@ -43,7 +45,7 @@ func TestRestockReporting(t *testing.T) {
 			}
 			for i := 1; i <= attempts; i++ {
 				logs.Reset()
-				worked, err := m.DeliverOne(ctx, db)
+				worked, err := pollRestock(ctx, records, m)
 				if !worked || err == nil || errors.Is(err, ErrMailUnavailable) != (mode == "unavailable") {
 					t.Fatal("wrong retry class")
 				}

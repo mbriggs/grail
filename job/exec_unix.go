@@ -5,7 +5,6 @@ package job
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -17,14 +16,21 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/mbriggs/grail/record"
 )
 
 const childEnv = "GRAIL_JOB_CHILD"
 
-// RunSQLite re-executes one child per service. Each invocation must open
-// the same SQLite file. The parent synchronizes static tasks before launch.
-func (s ExecSupervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Process) error {
-	return s.runExec(ctx, sqliteProcesses{db}, children)
+// Run supervises each service in a separate Unix process. INT and TERM
+// drain children. QUIT kills them immediately. Every invocation must
+// open the same database, which must be file-backed for SQLite.
+func (s ExecSupervisor) Run(ctx context.Context, db record.DB, children ...Process) error {
+	store, err := processDatabase(db)
+	if err != nil {
+		return err
+	}
+	return s.runExec(ctx, store, children)
 }
 
 func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children []Process) error {
@@ -277,16 +283,10 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 	}
 }
 
-// Check validates the PostgreSQL group and child deadlines without
+// Check validates the service group and child deadlines without
 // registering signal handlers or starting any processes.
 func (s ExecSupervisor) Check(children ...Process) error {
-	_, err := s.settings(false, children)
-	return err
-}
-
-// CheckSQLite validates the SQLite group and Unix deadlines without opening the file.
-func (s ExecSupervisor) CheckSQLite(children ...Process) error {
-	_, err := s.settings(true, children)
+	_, err := s.settings(usesSQLite(children), children)
 	return err
 }
 

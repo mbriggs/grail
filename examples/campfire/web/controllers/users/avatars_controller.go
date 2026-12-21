@@ -27,12 +27,12 @@ func (c AvatarsController) actions() web.Actions {
 }
 
 func (c *AvatarsController) Destroy(ctx context.Context) (web.Response, error) {
-	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.Records())
+	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
 	return c.Redirect(paths.ProfilePath, 302), err
 }
 
 func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
-	p, err := accounts.PortraitFor(ctx, c.Records(), c.Request.PathValue("token"))
+	p, err := accounts.PortraitFor(ctx, c.DB, c.Request.PathValue("token"))
 	if err != nil {
 		return nil, err
 	}

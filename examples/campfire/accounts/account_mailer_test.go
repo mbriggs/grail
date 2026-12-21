@@ -24,7 +24,7 @@ func accountPoll(t *testing.T, db *sql.DB, links MailLinks, sent *[]mailer.Messa
 		Origin: "https://campfire.example", From: "team@example.org",
 		Deliver: func(_ context.Context, m mailer.Message) error { *sent = append(*sent, m); return nil },
 	}
-	poll, err := worker.Poll(db, links)
+	poll, err := worker.Poll(sqlite.Wrap(db), links)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,13 @@ func accountPoll(t *testing.T, db *sql.DB, links MailLinks, sent *[]mailer.Messa
 
 func TestAccountMailRecovery(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,21 +82,22 @@ func TestAccountMailRecovery(t *testing.T) {
 			t.Fatal("expected redelivery to the same recipient with the same ID and subject prefix", subject)
 		}
 	}
-	replay(RequestReset(ctx, db, "ada@example.org"), "", "Reset your password")
-	replay(RequestReset(ctx, db, "ada@example.org"), "UPDATE users SET email_address='other@example.org' WHERE id=1", "")
-	replay(RequestVerification(ctx, db, invite.Code, "pat@example.org"), "UPDATE users SET email_address='pat@example.org' WHERE id=2", "You already have an account on ")
-	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE accounts SET verify_email_addresses=0", "")
+	replay(RequestReset(ctx, records, "ada@example.org"), "", "Reset your password")
+	replay(RequestReset(ctx, records, "ada@example.org"), "UPDATE users SET email_address='other@example.org' WHERE id=1", "")
+	replay(RequestVerification(ctx, records, invite.Code, "pat@example.org"), "UPDATE users SET email_address='pat@example.org' WHERE id=2", "You already have an account on ")
+	replay(RequestVerification(ctx, records, invite.Code, "new@example.org"), "UPDATE accounts SET verify_email_addresses=0", "")
 	exec("UPDATE accounts SET verify_email_addresses=1")
-	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
+	replay(RequestVerification(ctx, records, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
 }
 
 func TestVerificationRecipient(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Sole(ctx, sqlite.Wrap(db))
+	invite, err := Invitations.Sole(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,14 +111,14 @@ func TestVerificationRecipient(t *testing.T) {
 	address := strings.Repeat("a", 980-len(domain)) + domain
 	// Lowercasing U+023A expands each letter from two to three bytes.
 	for _, raw := range []string{"bad\xff" + domain, strings.Repeat("Ⱥ", 323) + domain, "a" + address} {
-		if err := RequestVerification(ctx, db, invite.Code, raw); err == nil {
+		if err := RequestVerification(ctx, records, invite.Code, raw); err == nil {
 			t.Fatal("accepted invalid recipient")
 		}
 	}
 	if worked, err := poll(ctx); err != nil || worked {
 		t.Fatal("unexpected delivery job", err)
 	}
-	if err := RequestVerification(ctx, db, invite.Code, " "+strings.ToUpper(address)+" "); err != nil {
+	if err := RequestVerification(ctx, records, invite.Code, " "+strings.ToUpper(address)+" "); err != nil {
 		t.Fatal(err)
 	}
 	if worked, err := poll(ctx); err != nil || !worked || len(sent) != 1 {
@@ -140,6 +142,7 @@ func TestDelayedAccountMail(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, _ := presenceDB(t)
+		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		links, err := NewMailLinks(strings.Repeat("ab", 32))
 		if err != nil {
@@ -150,7 +153,7 @@ func TestDelayedAccountMail(t *testing.T) {
 			Origin: "https://campfire.example", From: "team@example.org",
 			Deliver: func(_ context.Context, m mailer.Message) error { sent = m; return nil },
 		}
-		poll, err := worker.Poll(db, links)
+		poll, err := worker.Poll(records, links)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -179,22 +182,22 @@ func TestDelayedAccountMail(t *testing.T) {
 			}
 		}
 
-		if requestResetErr := RequestReset(ctx, db, "ada@example.org"); requestResetErr != nil {
+		if requestResetErr := RequestReset(ctx, records, "ada@example.org"); requestResetErr != nil {
 			t.Fatal(requestResetErr)
 		}
 		check("/session/password_resets/", resetLifetime, func(token string) bool {
-			email, resetEmailErr := links.ResetEmail(ctx, db, token)
+			email, resetEmailErr := links.ResetEmail(ctx, records, token)
 			return resetEmailErr == nil && email == "ada@example.org"
 		})
 
 		if _, execErr := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
 			t.Fatal(execErr)
 		}
-		invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
+		invite, err := Invitations.Find(ctx, records, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := RequestVerification(ctx, db, invite.Code, "new@example.org"); err != nil {
+		if err := RequestVerification(ctx, records, invite.Code, "new@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		check("?verification_token=", 24*time.Hour, func(token string) bool {
@@ -206,12 +209,13 @@ func TestDelayedAccountMail(t *testing.T) {
 // Replay the same address change as testdata/grail_account_mail_test.rb.
 func TestAccountMailAddressChange(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,15 +224,15 @@ func TestAccountMailAddressChange(t *testing.T) {
 	}
 	const old, current = "ada@example.org", "new@example.org"
 	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org", "Ada <ada@example.org>"} {
-		if err := RequestVerification(ctx, db, invite.Code, raw); !errors.Is(err, ErrRegistration) {
+		if err := RequestVerification(ctx, records, invite.Code, raw); !errors.Is(err, ErrRegistration) {
 			t.Fatalf("expected invalid verification recipient, got %v", err)
 		}
 	}
-	if err := RequestReset(ctx, db, old); err != nil {
+	if err := RequestReset(ctx, records, old); err != nil {
 		t.Fatal(err)
 	}
 	for _, address := range []string{" Ada@example.org ", "NEW@example.org"} {
-		if err := RequestVerification(ctx, db, invite.Code, address); err != nil {
+		if err := RequestVerification(ctx, records, invite.Code, address); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -261,6 +265,7 @@ func TestAccountMailAddressChange(t *testing.T) {
 
 func TestAccountMailLayout(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
@@ -268,18 +273,18 @@ func TestAccountMailLayout(t *testing.T) {
 	}
 	var sent []mailer.Message
 	poll := accountPoll(t, db, links, &sent)
-	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
+	if err := RequestReset(ctx, records, "ada@example.org"); err != nil {
 		t.Fatal(err)
 	}
 	for _, address := range []string{"ada@example.org", "new@example.org"} {
-		if err := RequestVerification(ctx, db, invite.Code, address); err != nil {
+		if err := RequestVerification(ctx, records, invite.Code, address); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -310,12 +315,13 @@ func TestResetDeliveryChange(t *testing.T) {
 		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
 			db, _ := presenceDB(t)
+			records := sqlite.Wrap(db)
 			links, err := NewMailLinks(strings.Repeat("ab", 32))
 			if err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {
-				if requestResetErr := RequestReset(ctx, db, "ada@example.org"); requestResetErr != nil {
+				if requestResetErr := RequestReset(ctx, records, "ada@example.org"); requestResetErr != nil {
 					t.Fatal(requestResetErr)
 				}
 			}
@@ -325,11 +331,11 @@ func TestResetDeliveryChange(t *testing.T) {
 				Deliver: func(ctx context.Context, m mailer.Message) error {
 					// The first message is in flight when the credentials change.
 					sent = append(sent, m)
-					_, updateErr := Users.Update(ctx, sqlite.Wrap(db), 1, change)
+					_, updateErr := Users.Update(ctx, records, 1, change)
 					return updateErr
 				},
 			}
-			poll, err := worker.Poll(db, links)
+			poll, err := worker.Poll(records, links)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -346,7 +352,7 @@ func TestResetDeliveryChange(t *testing.T) {
 			if !ok || token == "" {
 				t.Fatal("missing reset link")
 			}
-			if email, err := links.ResetEmail(ctx, db, strings.TrimSpace(token)); email != "" || !errors.Is(err, signed.ErrInvalid) {
+			if email, err := links.ResetEmail(ctx, records, strings.TrimSpace(token)); email != "" || !errors.Is(err, signed.ErrInvalid) {
 				t.Fatal("in-flight reset link survived credential change", err)
 			}
 		})

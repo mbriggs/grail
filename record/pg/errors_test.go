@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 	pgdb "github.com/mbriggs/grail/record/pg"
-	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -33,7 +35,7 @@ func TestUniqueConflict(t *testing.T) {
 			t.Fatal("matched different constraint")
 		}
 		failed := errors.New("cleanup")
-		for _, err := range []error{nil, failed, errors.Join(duplicate, failed), &pgdb.RollbackError{OpErr: failed, RollbackErr: duplicate}, &pgdb.RollbackError{OpErr: duplicate, RollbackErr: failed}} {
+		for _, err := range []error{nil, failed, errors.Join(duplicate, failed), &record.RollbackError{OpErr: failed, RollbackErr: duplicate}, &record.RollbackError{OpErr: duplicate, RollbackErr: failed}} {
 			if conflict(err, "stock_items", sku) {
 				t.Fatalf("masked failure: %v", err)
 			}
@@ -46,7 +48,7 @@ func TestUniqueConflict(t *testing.T) {
 		}
 		_, duplicate := db.Exec(t.Context(), one)
 		_, composite := db.Exec(t.Context(), many)
-		check(t, pgdb.UniqueConflict, duplicate, composite)
+		check(t, record.IsUniqueConflict, duplicate, composite)
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
@@ -63,6 +65,16 @@ func TestUniqueConflict(t *testing.T) {
 		}
 		_, duplicate := db.ExecContext(t.Context(), one)
 		_, composite := db.ExecContext(t.Context(), many)
-		check(t, sqlite.UniqueConflict, duplicate, composite)
+		check(t, record.IsUniqueConflict, duplicate, composite)
 	})
+}
+
+func TestPoolIdentity(t *testing.T) {
+	var p *pgxpool.Pool
+	if pgdb.Open(p) != nil || pgdb.Wrap(nil) != nil {
+		t.Fatal("nil pool wrapped")
+	}
+	if !pgdb.Open(&pgxpool.Pool{}).(interface{ IsPool() bool }).IsPool() {
+		t.Fatal("pool not recognized")
+	}
 }

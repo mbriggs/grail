@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -20,7 +21,7 @@ import (
 // outside the room. Target 0 requests an open room.
 func TestRoomMatrix(t *testing.T) {
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
+	if _, err := accounts.SetUp(t.Context(), sqlite.Wrap(db), accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,email_address,password_digest) VALUES('B','b@example.com','b'),('C','c@example.com','c')"); err != nil {
@@ -78,7 +79,7 @@ func checkRoomChange(t *testing.T, db *sql.DB, kind string, start, actor, target
 		wantType, want = chat.Closed, target
 	}
 	before := roomHeads(t, db)
-	_, err := change.Save(t.Context(), db, int64(actor), 1)
+	_, err := change.Save(t.Context(), events.Store{DB: sqlite.Wrap(db)}, int64(actor), 1)
 	var got int
 	var gotType string
 	if e := db.QueryRowContext(t.Context(), `SELECT r.type,coalesce(sum(1<<(user_id-1)),0)
@@ -108,7 +109,7 @@ type roomDelivery struct{ refresh, disconnect int64 }
 
 func roomHeads(t *testing.T, db *sql.DB) [3]roomDelivery {
 	t.Helper()
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: sqlite.Wrap(db)}
 	head := func(topic string) int64 {
 		pos, err := log.Head(t.Context(), topic)
 		if err != nil {

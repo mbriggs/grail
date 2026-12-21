@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -106,7 +106,7 @@ type RemovePost func(int64) ([]byte, error)
 
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
-func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, render AppendPost) ([]byte, error) {
+func (d Draft) Publish(ctx context.Context, store events.Store, room, user int64, render AppendPost) ([]byte, error) {
 	if user == 0 {
 		return nil, accounts.ErrUnauthorized
 	}
@@ -114,13 +114,14 @@ func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, rend
 	if err != nil {
 		return nil, err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		change, err := d.insert(ctx, tx, room, user, file, true, render)
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) ([]byte, error) {
+		change, err := d.insert(ctx, store.In(tx), room, user, file, true, render)
 		return change.payload, err
 	})
 }
 
-func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render AppendPost) (renderedPost, error) {
+func (d Draft) insert(ctx context.Context, w events.Write, room, user int64, file MessageFile, notifyBots bool, render AppendPost) (renderedPost, error) {
+	tx := w.Tx
 	clientID := d.ClientMessageID
 	if clientID == "" {
 		clientID = rand.Text()
@@ -143,7 +144,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return renderedPost{}, err
 	}
-	if markUnreadErr := m.markUnread(ctx, tx, direct); markUnreadErr != nil {
+	if markUnreadErr := m.markUnread(ctx, w, direct); markUnreadErr != nil {
 		return renderedPost{}, markUnreadErr
 	}
 	if enqueuePushErr := m.enqueuePush(ctx, tx); enqueuePushErr != nil {
@@ -163,12 +164,12 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 		AuthorBio: bio, ClientID: clientID, Body: body.display,
 	}
 	post.setFile(&file)
-	return post.broadcast(ctx, tx, render)
+	return post.broadcast(ctx, w, render)
 }
 
 // Live posts and backdated imports share storage and indexing. Only live
 // posts mark rooms unread and schedule notifications.
-func (d Draft) persist(ctx context.Context, tx *sqlite.Tx, room, user int64, clientID string, created int64, body preparedBody, file *MessageFile) (Message, error) {
+func (d Draft) persist(ctx context.Context, tx record.Tx, room, user int64, clientID string, created int64, body preparedBody, file *MessageFile) (Message, error) {
 	m, err := Messages.Create(ctx, tx, Messages.RoomID.Set(room), Messages.CreatorID.Set(user),
 		Messages.ClientMessageID.Set(clientID), Messages.Body.Set(body.markup), Messages.CreatedAt.Set(created))
 	if err != nil {
@@ -195,9 +196,9 @@ type History struct {
 	Before, After int64
 }
 
-func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		return h.readPage(ctx, sqlite.Wrap(db), false)
+func (h History) Page(ctx context.Context, db record.DB) ([]Post, error) {
+	return sqlite.Snapshot(ctx, db, func(db record.DB) ([]Post, error) {
+		return h.readPage(ctx, db, false)
 	})
 }
 
@@ -310,7 +311,7 @@ func (ref MessageRef) lookup(ctx context.Context, db record.DB) (MessageDetail, 
 
 // Find returns the authorized card with ErrBody when only the stored
 // text is unreadable. Callers that need the actual body must reject it.
-func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+func (ref MessageRef) Find(ctx context.Context, db record.DB) (MessageDetail, error) {
 	detail, err := ref.Card(ctx, db)
 	if err == nil && detail.Post.Unreadable {
 		return detail, ErrBody
@@ -320,9 +321,8 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 
 // Card preserves an authorized message with an unreadable-text placeholder.
 // Call Find when the caller requires a readable body.
-func (ref MessageRef) Card(ctx context.Context, db *sql.DB) (MessageDetail, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
-		records := sqlite.Wrap(db)
+func (ref MessageRef) Card(ctx context.Context, db record.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(records record.DB) (MessageDetail, error) {
 		detail, source, err := ref.lookup(ctx, records)
 		if err != nil {
 			return MessageDetail{}, err
@@ -336,9 +336,8 @@ func (ref MessageRef) Card(ctx context.Context, db *sql.DB) (MessageDetail, erro
 
 // Editor checks permission before reading rich text. File messages offer
 // only a delete button, even if an imported caption cannot be rendered.
-func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, error) {
-	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
-		records := sqlite.Wrap(db)
+func (ref MessageRef) Editor(ctx context.Context, db record.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(records record.DB) (MessageDetail, error) {
 		detail, source, err := ref.lookup(ctx, records)
 		if err != nil {
 			return MessageDetail{}, err
@@ -364,13 +363,13 @@ func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, er
 	})
 }
 
-func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render ReplacePost) ([]byte, error) {
+func (ref MessageRef) Update(ctx context.Context, store events.Store, d Draft, render ReplacePost) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
 	}
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		edit, err := ref.update(ctx, tx, d, file, render)
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) ([]byte, error) {
+		edit, err := ref.update(ctx, store.In(tx), d, file, render)
 		return edit.payload, err
 	})
 }
@@ -386,7 +385,8 @@ func (d Draft) keepCaption() bool {
 	return d.Body == "" && !d.ClearCaption
 }
 
-func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) (renderedPost, error) {
+func (ref MessageRef) update(ctx context.Context, w events.Write, d Draft, file MessageFile, render ReplacePost) (renderedPost, error) {
+	tx := w.Tx
 	detail, source, err := ref.lookup(ctx, tx)
 	if err != nil {
 		return renderedPost{}, err
@@ -421,24 +421,25 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 			return renderedPost{}, err
 		}
 	}
-	return p.broadcast(ctx, tx, render)
+	return p.broadcast(ctx, w, render)
 }
 
-func (p Post) broadcast(ctx context.Context, tx *sqlite.Tx, render func(Post) ([]byte, error)) (renderedPost, error) {
+func (p Post) broadcast(ctx context.Context, w events.Write, render func(Post) ([]byte, error)) (renderedPost, error) {
 	payload, err := render(p)
 	if err != nil {
 		return renderedPost{}, err
 	}
-	return renderedPost{post: p, payload: payload}, broadcastChange(ctx, tx, p.RoomID, payload)
+	return renderedPost{post: p, payload: payload}, broadcastChange(ctx, w, p.RoomID, payload)
 }
 
-func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		return ref.destroy(ctx, tx, render)
+func (ref MessageRef) Destroy(ctx context.Context, store events.Store, render RemovePost) ([]byte, error) {
+	return record.Transaction(ctx, store.DB, func(tx record.Tx) ([]byte, error) {
+		return ref.destroy(ctx, store.In(tx), render)
 	})
 }
 
-func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render RemovePost) ([]byte, error) {
+func (ref MessageRef) destroy(ctx context.Context, w events.Write, render RemovePost) ([]byte, error) {
+	tx := w.Tx
 	allowed, err := ref.CanEdit(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -457,15 +458,16 @@ func (ref MessageRef) destroy(ctx context.Context, tx *sqlite.Tx, render RemoveP
 	if err != nil {
 		return nil, err
 	}
-	return payload, broadcastChange(ctx, tx, ref.Room, payload)
+	return payload, broadcastChange(ctx, w, ref.Room, payload)
 }
 
 // Only direct conversations are sorted by recent activity.
-func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []byte) error {
+func broadcastChange(ctx context.Context, w events.Write, room int64, payload []byte) error {
+	tx := w.Tx
 	if _, err := Rooms.Where(Rooms.ID.Eq(room), Rooms.Type.Eq(Direct)).UpdateAll(ctx, tx, Rooms.UpdatedAt.Set(time.Now().UnixMicro())); err != nil {
 		return err
 	}
-	_, err := (cable.SQLite{DB: tx}).Broadcast(ctx, Topic(room), payload)
+	_, err := w.Log().Broadcast(ctx, Topic(room), payload)
 	return err
 }
 
@@ -508,7 +510,7 @@ func readPosts(rows []postRow, err error) ([]Post, []string, error) {
 	return posts, sources, nil
 }
 
-func (ref MessageRef) restoreCaption(ctx context.Context, tx *sqlite.Tx, p *Post, source string) error {
+func (ref MessageRef) restoreCaption(ctx context.Context, tx record.Tx, p *Post, source string) error {
 	bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
 	if err != nil {
 		return err

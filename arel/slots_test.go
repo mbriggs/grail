@@ -92,7 +92,7 @@ func TestSQLiteGroupedReference(t *testing.T) {
 
 func TestGroupedExpressionRechecks(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	day := sqlcore.SQLiteDateColumn[item]("day")
+	day := arel.SQLiteDateColumn[item]("day")
 	owner := group.Expr()
 	other := arel.Ref[item]("other", group)
 	// Count only the outer condition. A joined alias cannot appear there,

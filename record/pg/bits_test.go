@@ -20,8 +20,8 @@ func TestBitChanges(t *testing.T) {
 			b := pgtype.Bits{Valid: true, Len: n, Bytes: make([]byte, len(a.Bytes))}
 			b.Bytes[bit/8] = 128 >> (bit % 8)
 			var d record.Diff[row]
-			pgdb.Compare(&d, flags, a, b)
-			pgdb.Compare(&d, masks, []pgtype.Bits{a, a}, []pgtype.Bits{a, b})
+			record.Compare(&d, flags, a, b, pgdb.Equal)
+			record.Compare(&d, masks, []pgtype.Bits{a, a}, []pgtype.Bits{a, b}, pgdb.Equal)
 			if d.Changed(flags) != (bit < int(n)) || d.Changed(masks) != (bit < int(n)) {
 				t.Fatalf("length %d bit %d: %v", n, bit, d.Names())
 			}
@@ -40,7 +40,7 @@ func TestBitChanges(t *testing.T) {
 		{pgtype.Bits{Valid: true, Len: 9, Bytes: []byte{0}}, pgtype.Bits{Valid: true, Len: 9, Bytes: []byte{1}}, true},
 	} {
 		var d record.Diff[row]
-		pgdb.Compare(&d, flags, tc.a, tc.b)
+		record.Compare(&d, flags, tc.a, tc.b, pgdb.Equal)
 		if d.Any() != tc.changed {
 			t.Fatal(tc)
 		}

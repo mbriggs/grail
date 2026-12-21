@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 const (
@@ -415,7 +416,7 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 		}
 	})
 	if len(sources) > 0 {
-		runner := migrate.Runner{URL: dbURL, Environment: "test", Sources: sources}
+		runner := migrate.Runner{Connect: migratepg.Connect, URL: dbURL, Environment: "test", Sources: sources}
 		if err := runner.Migrate(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -682,7 +683,7 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 		}
 	}()
 	tmplURL := databaseURL(base, name)
-	runner := migrate.Runner{URL: tmplURL, Environment: "test", Sources: mp.sources}
+	runner := migrate.Runner{Connect: migratepg.Connect, URL: tmplURL, Environment: "test", Sources: mp.sources}
 	if migrateErr := runner.Migrate(ctx); migrateErr != nil {
 		return migrateErr
 	}
@@ -782,7 +783,7 @@ func (mp *migrationPool) rebuildDatabase(ctx context.Context, conn *pgx.Conn, en
 		return false
 	}
 
-	runner := migrate.Runner{URL: entry.url, Environment: "test", Sources: mp.sources}
+	runner := migrate.Runner{Connect: migratepg.Connect, URL: entry.url, Environment: "test", Sources: mp.sources}
 	if err := runner.Migrate(ctx); err != nil {
 		return false
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
@@ -42,7 +43,8 @@ func TestInlineLabels(t *testing.T) {
 func TestSuggestionCasefold(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	records := sqlite.Wrap(db)
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, query string }{
@@ -57,7 +59,7 @@ func TestSuggestionCasefold(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "UPDATE users SET name=? WHERE id=1", tc.name); err != nil {
 			t.Fatal(err)
 		}
-		page, err := (UserSearch{Query: tc.query}).Suggestions(ctx, db, 1)
+		page, err := (UserSearch{Query: tc.query}).Suggestions(ctx, records, 1)
 		if err != nil || len(page.Users) != 1 || page.Users[0].ID != 1 {
 			t.Errorf("search for %q in %q returned %d users, %v", tc.query, tc.name, len(page.Users), err)
 		} else if got := page.Users[0].Name; got != string([]rune(tc.name)) {
@@ -94,8 +96,9 @@ func TestRoomMentions(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string) {
@@ -108,10 +111,10 @@ func TestRoomMentions(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES(1,2);
  INSERT INTO rooms(name,type,creator_id) VALUES('Closed','Rooms::Closed',1);
  INSERT INTO memberships(room_id,user_id) VALUES(2,1)`)
-	if _, err := (UserSearch{RoomID: 1}).Suggestions(ctx, db, 3); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := (UserSearch{RoomID: 1}).Suggestions(ctx, records, 3); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("nonmember lookup", err)
 	}
-	list, err := (UserSearch{RoomID: 1, Query: "дав"}).Suggestions(ctx, db, 1)
+	list, err := (UserSearch{RoomID: 1, Query: "дав"}).Suggestions(ctx, records, 1)
 	if err != nil || len(list.Users) != 1 || list.Users[0].Name != "Давид" {
 		t.Fatalf("suggestions: %v %v", list, err)
 	}
@@ -130,14 +133,14 @@ func TestRoomMentions(t *testing.T) {
 		body string
 		room int64
 	}{{room: 2, body: tag}, {room: 1, body: tampered}, {room: 1, body: missing}} {
-		if _, publishErr := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(publishErr, ErrBody) {
+		if _, publishErr := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, store, bad.room, 1, render); !errors.Is(publishErr, ErrBody) {
 			t.Fatal("invalid reference", publishErr)
 		}
 	}
 	if ok, existsErr := Messages.Exists(ctx, records); existsErr != nil || ok {
 		t.Fatal("rejected post persisted", existsErr)
 	}
-	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
+	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, store, 1, 1, render)
 	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" title="Давид" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
 		t.Fatal(string(live), err)
 	}
@@ -149,7 +152,7 @@ func TestRoomMentions(t *testing.T) {
 	checkSearch := func() {
 		t.Helper()
 		for _, query := range []string{"Давид", "New", "sgid", "impostor"} {
-			if hits, searchMessagesErr := SearchMessages(ctx, db, 1, query, ""); searchMessagesErr != nil || len(hits) != 0 {
+			if hits, searchMessagesErr := SearchMessages(ctx, records, 1, query, ""); searchMessagesErr != nil || len(hits) != 0 {
 				t.Fatal(query, hits, searchMessagesErr)
 			}
 		}
@@ -170,11 +173,11 @@ func TestRoomMentions(t *testing.T) {
 		t.Fatal(detail.Editor)
 	}
 	exec("UPDATE users SET status='banned' WHERE id=2")
-	list, err = (UserSearch{RoomID: 1}).Suggestions(ctx, db, 1)
+	list, err = (UserSearch{RoomID: 1}).Suggestions(ctx, records, 1)
 	if err != nil || len(list.Users) != 1 || list.Users[0].Name != "Ada" {
 		t.Fatal("inactive or outsider offered", list, err)
 	}
-	history, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
+	history, err := (History{Viewer: 1, Room: 1}).Page(ctx, records)
 	if err != nil || len(history) != 1 || string(history[0].Body.HTML) != "Hello @someone" {
 		t.Fatal("banned", history, err)
 	}
@@ -183,14 +186,14 @@ func TestRoomMentions(t *testing.T) {
 	if err != nil || detail.Editor != "Hello @someone" {
 		t.Fatal("revoked", detail, err)
 	}
-	if err := ReindexMessages(ctx, db); err != nil {
+	if err := ReindexMessages(ctx, records); err != nil {
 		t.Fatal(err)
 	}
 	checkSearch()
-	if hits, err := SearchMessages(ctx, db, 1, "hello", ""); err != nil || len(hits) != 1 || hits[0].Body.Text != "Hello @someone" {
+	if hits, err := SearchMessages(ctx, records, 1, "hello", ""); err != nil || len(hits) != 1 || hits[0].Body.Text != "Hello @someone" {
 		t.Fatal(hits, err)
 	}
-	if _, err := ref.Update(ctx, db, Draft{Body: "replay " + tag}, render); !errors.Is(err, ErrBody) {
+	if _, err := ref.Update(ctx, store, Draft{Body: "replay " + tag}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("stale edit", err)
 	}
 }
@@ -198,8 +201,10 @@ func TestRoomMentions(t *testing.T) {
 func TestEmojiAttachments(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string) {
@@ -212,34 +217,34 @@ func TestEmojiAttachments(t *testing.T) {
  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20)
  INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'04','image/png' FROM n`)
 	for query, count := range map[string]int{"": 20, " \u00a0": 20, " camp": 0, "_": 1, "%": 0} {
-		list, err := EmojiSuggestions(ctx, db, query)
+		list, err := EmojiSuggestions(ctx, records, query)
 		if err != nil || len(list) != count {
 			t.Fatal(query, len(list), err)
 		}
 	}
-	list, err := EmojiSuggestions(ctx, db, "CAMP")
+	list, err := EmojiSuggestions(ctx, records, "CAMP")
 	if err != nil || len(list) != 2 || list[0].Name != "campfire" || list[1].Name != "basecamp" {
 		t.Fatal(list, err)
 	}
 	tag := func(token string) string {
 		return `<action-text-attachment sgid="` + token + `" content-type="application/vnd.campfire.mention" content="impostor"></action-text-attachment>`
 	}
-	matches, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 1)
+	matches, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, records, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal(matches, err)
 	}
 	input := tag(matches.Users[0].Token) + " " + tag(list[0].Token)
-	code, err := messageBodies(ctx, sqlite.Wrap(db), 1, []string{"<code>" + input + "</code>"}, "")
+	code, err := messageBodies(ctx, records, 1, []string{"<code>" + input + "</code>"}, "")
 	if err != nil || code[0].content.HTML != "<code>Ada :campfire:</code>" {
 		t.Fatal(code, err)
 	}
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
 	for _, forged := range []string{"emoji." + matches.Users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
-		if _, publishErr := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(publishErr, ErrBody) {
+		if _, publishErr := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, store, 1, 1, render); !errors.Is(publishErr, ErrBody) {
 			t.Fatal("swapped attachment type", publishErr)
 		}
 	}
-	live, err := (Draft{Body: input, ClientMessageID: "mixed"}).Publish(ctx, db, 1, 1, render)
+	live, err := (Draft{Body: input, ClientMessageID: "mixed"}).Publish(ctx, store, 1, 1, render)
 	if err != nil || string(live) != "Ada :campfire:" {
 		t.Fatal(string(live), err)
 	}
@@ -255,7 +260,7 @@ func TestEmojiAttachments(t *testing.T) {
 		strings.Count(markup, "<img") != 1 || !strings.Contains(markup, `<img src="`+matches.Users[0].Avatar+`"`) {
 		t.Fatal(detail, err)
 	}
-	if _, err := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
+	if _, err := ref.Update(ctx, store, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
 		t.Fatal("replayed deleted emoji", err)
 	}
 }
@@ -263,23 +268,24 @@ func TestEmojiAttachments(t *testing.T) {
 func TestMovedMention(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	reader, take := testdb.SQLiteQueries(t, db)
 	bodies, err := messageBodies(ctx, sqlite.Wrap(reader), 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
 	if reads := take(); err != nil || reads != 0 || len(bodies) != 1 || len(bodies[0].labels) != 0 {
 		t.Fatal("ordinary body", reads, err)
 	}
-	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, records, 1)
 	if err != nil || len(list.Users) != 1 {
 		t.Fatal(list, err)
 	}
 	d := Draft{Body: `Hey <action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`}
-	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("sent"), nil }); err != nil {
+	if _, err := d.Publish(ctx, events.Store{DB: records}, 1, 1, func(Post) ([]byte, error) { return []byte("sent"), nil }); err != nil {
 		t.Fatal(err)
 	}
 	check := func(room int64, want string) {
 		t.Helper()
 		ref := MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-		detail, err := ref.Find(ctx, db)
+		detail, err := ref.Find(ctx, records)
 		if err != nil || detail.Post.Body.Text != "Hey "+want {
 			t.Fatal(detail.Post.Body.Text, err)
 		}
@@ -304,7 +310,8 @@ func TestMovedMention(t *testing.T) {
 func TestChatDirectory(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Zoe", Email: "zoe@example.org", Password: "secret"}); err != nil {
+	records := sqlite.Wrap(db)
+	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Zoe", Email: "zoe@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO users(name,status,password_digest) VALUES
@@ -316,7 +323,7 @@ func TestChatDirectory(t *testing.T) {
 	pool, calls := testdb.SQLiteQueries(t, db)
 	for _, room := range []int64{0, 1} {
 		calls()
-		page, err := (UserSearch{RoomID: room}).Suggestions(ctx, pool, 1)
+		page, err := (UserSearch{RoomID: room}).Suggestions(ctx, sqlite.Wrap(pool), 1)
 		if n := calls(); n != 2 {
 			t.Errorf("room %d used %d reads, want signing key and authorized directory", room, n)
 		}
@@ -324,12 +331,12 @@ func TestChatDirectory(t *testing.T) {
 			t.Fatalf("room %d expected Ada with photo version 17 and Zoe, got %d suggestions, %v", room, len(page.Users), err)
 		}
 		for _, viewer := range []int64{3, 4} {
-			if _, err := (UserSearch{RoomID: room}).Suggestions(ctx, db, viewer); !errors.Is(err, sql.ErrNoRows) {
+			if _, err := (UserSearch{RoomID: room}).Suggestions(ctx, records, viewer); !errors.Is(err, sql.ErrNoRows) {
 				t.Errorf("inactive viewer %d in room %d: %v", viewer, room, err)
 			}
 		}
 		for _, kind := range []string{Open, Closed} {
-			people, err := roomPeople(ctx, sqlite.Wrap(db), 1, room, kind)
+			people, err := roomPeople(ctx, records, 1, room, kind)
 			if err != nil || len(people) != 2 {
 				t.Fatalf("%s room %d expected two active people, got %d, %v", kind, room, len(people), err)
 			}
@@ -345,7 +352,8 @@ func TestChatDirectory(t *testing.T) {
 func TestMentionPortraits(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, db, 1)
+	records := sqlite.Wrap(db)
+	list, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, records, 1)
 	if err != nil || len(list.Users) != 1 {
 		t.Fatal(err)
 	}
@@ -382,7 +390,7 @@ func TestMentionPortraits(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,zeroblob(128),17)")
-	bodies, err := messageBodies(ctx, sqlite.Wrap(db), 1, []string{`<a href="https://example.org/">` + tag + `</a>`}, "")
+	bodies, err := messageBodies(ctx, records, 1, []string{`<a href="https://example.org/">` + tag + `</a>`}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

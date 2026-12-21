@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 func packInput(index int, field string) string {
@@ -23,10 +24,10 @@ func barcodeInput(pack, index int, field string) string {
 func packShop(t *testing.T) (locationsClient, *countedDB) {
 	t.Helper()
 	ctx, db := catalog(t)
-	if _, err := db.ExecContext(ctx, "INSERT INTO packs(product_id,label,units) VALUES(1,'Pair',2),(1,'Tray',6),(2,'Other',8)"); err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO packs(product_id,label,units) VALUES(1,'Pair',2),(1,'Tray',6),(2,'Other',8)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "INSERT INTO barcodes(pack_id,code) VALUES(1,'001'),(2,'002'),(3,'003')"); err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO barcodes(pack_id,code) VALUES(1,'001'),(2,'002'),(3,'003')"); err != nil {
 		t.Fatal(err)
 	}
 	return newLocationsClient(t, Stock{LabelAt: new(time.Time)}.Locations(db.DB)), db
@@ -78,9 +79,9 @@ func TestRailsPacks(t *testing.T) {
 		status := []int{409, 400, 422, 303, 303, 409, 409, 400, 422, 303, 303, 303, 303}[i]
 		c.post(v, status)
 		var rows []byte
-		if err := db.QueryRowContext(t.Context(), `SELECT json_group_array(json_array(product_id,label,units,
+		if err := record.ScanRow(t.Context(), db, `SELECT json_group_array(json_array(product_id,label,units,
  json((SELECT json_group_array(code ORDER BY code) FROM barcodes WHERE pack_id=packs.id)))
- ORDER BY product_id,label) FROM packs`).Scan(&rows); err != nil {
+ ORDER BY product_id,label) FROM packs`, nil, &rows); err != nil {
 			t.Fatal(err)
 		}
 		results = append(results, []any{status, json.RawMessage(rows)})
@@ -127,21 +128,21 @@ func TestPackEdits(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		var got string
-		err := db.QueryRowContext(ctx, `SELECT printf('%d/%d/%s/%d/%d/%s',inventory_count,lock_version,
+		err := record.ScanRow(ctx, db, `SELECT printf('%d/%d/%s/%d/%d/%s',inventory_count,lock_version,
  (SELECT aisle FROM placements WHERE id=1),(SELECT count(*) FROM grail_jobs_pending),
  (SELECT count(*) FROM grail_cable_messages),(SELECT group_concat(label||units,',' ORDER BY id) FROM packs))
- FROM products WHERE id=1`).Scan(&got)
+ FROM products WHERE id=1`, nil, &got)
 		if err != nil || got != want {
 			t.Fatal(got, err)
 		}
 	}
 	check("4/0/4/0/0/Pair2,Tray6,Other8")
-	if _, err := db.ExecContext(ctx, "CREATE TRIGGER blocked BEFORE INSERT ON packs BEGIN SELECT RAISE(ABORT,'blocked'); END"); err != nil {
+	if _, err := db.Exec(ctx, "CREATE TRIGGER blocked BEFORE INSERT ON packs BEGIN SELECT RAISE(ABORT,'blocked'); END"); err != nil {
 		t.Fatal(err)
 	}
 	c.post(v, 500)
 	check("4/0/4/0/0/Pair2,Tray6,Other8")
-	if _, err := db.ExecContext(ctx, "DROP TRIGGER blocked"); err != nil {
+	if _, err := db.Exec(ctx, "DROP TRIGGER blocked"); err != nil {
 		t.Fatal(err)
 	}
 	c.post(v, 303)
@@ -173,7 +174,7 @@ func TestPackLimit(t *testing.T) {
 	v.Add(packInput(31, "_destroy"), "1")
 	c.post(v, 303)
 	var n, sum, version int
-	err := db.QueryRowContext(ctx, "SELECT count(*),sum(units),(SELECT lock_version FROM products WHERE id=1) FROM packs").Scan(&n, &sum, &version)
+	err := record.ScanRow(ctx, db, "SELECT count(*),sum(units),(SELECT lock_version FROM products WHERE id=1) FROM packs", nil, &n, &sum, &version)
 	if err != nil || n != 31 || sum != 496 || version != 2 {
 		t.Fatal(n, sum, version, err)
 	}
@@ -186,10 +187,10 @@ func TestBarcodeEdits(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		var got string
-		err := db.QueryRowContext(ctx, `SELECT printf('%d/%d/%d/%d/%s/%s', inventory_count,lock_version,
+		err := record.ScanRow(ctx, db, `SELECT printf('%d/%d/%d/%d/%s/%s', inventory_count,lock_version,
  (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages),
  (SELECT group_concat(label,',' ORDER BY id) FROM packs),
- (SELECT group_concat(pack_id||':'||code,',' ORDER BY id) FROM barcodes)) FROM products WHERE id=1`).Scan(&got)
+ (SELECT group_concat(pack_id||':'||code,',' ORDER BY id) FROM barcodes)) FROM products WHERE id=1`, nil, &got)
 		if err != nil || got != want {
 			t.Fatal(got, err)
 		}
@@ -231,12 +232,12 @@ func TestBarcodeEdits(t *testing.T) {
 	}
 	check(unchanged)
 	v.Set(barcodeInput(1, sparse, "code"), "0005")
-	if _, err := db.ExecContext(ctx, "CREATE TRIGGER reject_code BEFORE INSERT ON barcodes BEGIN SELECT RAISE(ABORT,'blocked'); END"); err != nil {
+	if _, err := db.Exec(ctx, "CREATE TRIGGER reject_code BEFORE INSERT ON barcodes BEGIN SELECT RAISE(ABORT,'blocked'); END"); err != nil {
 		t.Fatal(err)
 	}
 	c.post(v, 500)
 	check(unchanged)
-	if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_code"); err != nil {
+	if _, err := db.Exec(ctx, "DROP TRIGGER reject_code"); err != nil {
 		t.Fatal(err)
 	}
 	c.post(v, 303)
@@ -266,8 +267,8 @@ func TestBarcodeLimit(t *testing.T) {
 	v.Set(barcodeInput(1, 91, "code"), "90")
 	c.post(v, 303)
 	var total, version, jobs, messages int
-	err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM barcodes),lock_version,
- (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages) FROM products WHERE id=1`).Scan(&total, &version, &jobs, &messages)
+	err := record.ScanRow(t.Context(), db, `SELECT (SELECT count(*) FROM barcodes),lock_version,
+ (SELECT count(*) FROM grail_jobs_pending),(SELECT count(*) FROM grail_cable_messages) FROM products WHERE id=1`, nil, &total, &version, &jobs, &messages)
 	if err != nil || total != maxBarcodes+3 || version != 2 || jobs != 0 || messages != 0 {
 		t.Fatal(total, version, jobs, messages, err)
 	}

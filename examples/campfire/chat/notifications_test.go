@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -27,6 +28,7 @@ func TestRoomPush(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -39,7 +41,7 @@ func TestRoomPush(t *testing.T) {
  UPDATE memberships SET involvement='everything' WHERE user_id=2`)
 	var mu sync.Mutex
 	var sent []notification
-	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, p []byte) error {
+	poll, registerErr := PushMessages(records, func(ctx context.Context, s accounts.PushSubscription, p []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if s.UserID != 1 {
@@ -78,16 +80,16 @@ func TestRoomPush(t *testing.T) {
 	render := func(Post) ([]byte, error) { return []byte("post"), nil }
 	post := func(room int64, text string) {
 		t.Helper()
-		if _, err := (Draft{Body: text}).Publish(ctx, db, room, 2, render); err != nil {
+		if _, err := (Draft{Body: text}).Publish(ctx, store, room, 2, render); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fail := errors.New("render failed")
-	if _, err := (Draft{Body: "rollback"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
+	if _, err := (Draft{Body: "rollback"}).Publish(ctx, store, 1, 2, func(Post) ([]byte, error) { return nil, fail }); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
 	drain(false, 0)
-	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, records, 2)
 	if err != nil || len(list.Users) != 1 {
 		t.Fatal(err)
 	}
@@ -119,7 +121,7 @@ func TestRoomPush(t *testing.T) {
 	}
 	for _, tc := range []struct{ caption, want string }{{"", "Grace: report.txt"}, {"<b>Report</b>", "Grace: Report"}} {
 		draft := Draft{Body: tc.caption, File: upload("report.txt", []byte("confidential"))}
-		if _, publishErr := draft.Publish(ctx, db, 1, 2, render); publishErr != nil {
+		if _, publishErr := draft.Publish(ctx, store, 1, 2, render); publishErr != nil {
 			t.Fatal(publishErr)
 		}
 		drain(true, 2)
@@ -128,12 +130,12 @@ func TestRoomPush(t *testing.T) {
 		}
 	}
 	post(1, "read")
-	visit, err := Enter(ctx, db, token, 1)
+	visit, err := Enter(ctx, store, token, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	drain(true, 0)
-	if absentErr := visit.Absent(ctx, db); absentErr != nil {
+	if absentErr := visit.Absent(ctx, records); absentErr != nil {
 		t.Fatal(absentErr)
 	}
 	post(1, "back")
@@ -142,7 +144,7 @@ func TestRoomPush(t *testing.T) {
 	exec("UPDATE users SET status='banned' WHERE id=1")
 	drain(true, 0)
 	exec("UPDATE users SET status='active' WHERE id=1")
-	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +175,7 @@ func TestRoomPush(t *testing.T) {
 func TestDeviceExpiry(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	s := accounts.PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "key", AuthKey: "auth"}
 	check := func(err error) {
@@ -184,18 +187,18 @@ func TestDeviceExpiry(t *testing.T) {
 	publicAnswer := func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
-	check(s.Register(ctx, db, token, publicAnswer))
+	check(s.Register(ctx, records, token, publicAnswer))
 	_, err := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET updated_at=1")
 	check(err)
 	var attempts atomic.Int32
-	poll, registerErr := PushMessages(db, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
+	poll, registerErr := PushMessages(records, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
 		var n notification
 		if decodeErr := json.Unmarshal(p, &n); decodeErr != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
 			t.Error("test payload", n, decodeErr)
 		}
 		if attempts.Add(1) == 1 {
 			// The same device can resync while its old delivery is in flight.
-			if registerErr := s.Register(ctx, db, token, publicAnswer); registerErr != nil {
+			if registerErr := s.Register(ctx, records, token, publicAnswer); registerErr != nil {
 				t.Error(registerErr)
 			}
 		}
@@ -205,7 +208,7 @@ func TestDeviceExpiry(t *testing.T) {
 		t.Fatal(registerErr)
 	}
 	// A queued test must observe the same account suspension as a room post.
-	check(TestNotification(ctx, db, 1, 1))
+	check(TestNotification(ctx, records, 1, 1))
 	_, err = db.ExecContext(t.Context(), "UPDATE users SET status='banned' WHERE id=1")
 	check(err)
 	if ok, pollErr := poll(ctx); !ok || pollErr != nil || attempts.Load() != 0 {
@@ -214,11 +217,11 @@ func TestDeviceExpiry(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), "UPDATE users SET status='active' WHERE id=1")
 	check(err)
 	for _, keep := range []bool{true, false} {
-		check(TestNotification(ctx, db, 1, 1))
+		check(TestNotification(ctx, records, 1, 1))
 		if ok, err := poll(ctx); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
-		if any, err := accounts.PushSubscriptions.Exists(ctx, sqlite.Wrap(db)); err != nil || any != keep {
+		if any, err := accounts.PushSubscriptions.Exists(ctx, records); err != nil || any != keep {
 			t.Fatal("stale device deletion", any, err)
 		}
 	}
@@ -281,7 +284,7 @@ func checkFanout(t *testing.T, recipients int) int64 {
 	}
 	pool, takeCount := testdb.SQLiteQueries(t, db)
 	takeCount()
-	if _, err := (Draft{Body: "Hello"}).Publish(ctx, pool, 1, 1, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+	if _, err := (Draft{Body: "Hello"}).Publish(ctx, events.Store{DB: sqlite.Wrap(pool)}, 1, 1, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
 		t.Fatal(err)
 	}
 	calls := takeCount()
@@ -301,7 +304,7 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 	seen := make(map[int64]bool)
 	last := int64(recipients + 1)
 	revoke := recipients > pushConcurrency
-	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
+	poll, registerErr := PushMessages(sqlite.Wrap(db), func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(seen) == 0 && revoke {
@@ -332,6 +335,7 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 func TestPushRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
 		_, err := roomDevices(t.Context(), sqlite.Wrap(reader), 1, 1, 11, 2, []string{"1"}, 1, 1, pushConcurrency)
 		return err
@@ -347,12 +351,12 @@ func TestPushRevocation(t *testing.T) {
  SELECT id,CASE WHEN id=1 THEN 3 ELSE 1 END,'device-'||id,'key','auth','agent',1,1 FROM devices`); err != nil {
 		t.Fatal(err)
 	}
-	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, db, 2)
+	list, err := (UserSearch{RoomID: 1, Query: "Ada"}).Suggestions(ctx, records, 2)
 	if err != nil || len(list.Users) != 1 {
 		t.Fatal(err)
 	}
 	tag := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
-	if _, err := (Draft{Body: tag + " and " + tag}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+	if _, err := (Draft{Body: tag + " and " + tag}).Publish(ctx, events.Store{DB: records}, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -361,7 +365,7 @@ func TestPushRevocation(t *testing.T) {
 	var remove sync.Once
 	var mu sync.Mutex
 	seen := make(map[int64]string)
-	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
+	poll, registerErr := PushMessages(records, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
 		remove.Do(func() {
 			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 				t.Error(err)
@@ -398,11 +402,12 @@ func TestPushRevocation(t *testing.T) {
 func TestPushWorkerShutdown(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := TestNotification(ctx, db, 1, 1); err != nil {
+	if err := TestNotification(ctx, records, 1, 1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -411,7 +416,7 @@ func TestPushWorkerShutdown(t *testing.T) {
 	parent, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	started := false
-	interrupted, registerErr := PushMessages(db, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
+	interrupted, registerErr := PushMessages(records, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
 		started = true
 		stop()
 		<-work.Done()
@@ -440,7 +445,7 @@ func TestPushWorkerShutdown(t *testing.T) {
 	// A provider deadline while the worker is healthy is a device failure.
 	// Retrying that failure would also replay successful devices.
 	calls := 0
-	restarted, registerErr := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error {
+	restarted, registerErr := PushMessages(records, func(context.Context, accounts.PushSubscription, []byte) error {
 		calls++
 		return context.DeadlineExceeded
 	})
@@ -458,6 +463,7 @@ func TestPushDeviceFailures(t *testing.T) {
 	for _, mode := range []string{"same error", "panic", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			db, _ := presenceDB(t)
+			records := sqlite.Wrap(db)
 			if _, err := db.ExecContext(t.Context(), `UPDATE memberships SET involvement='everything';
 INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
 VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'ok','key','auth','agent',1,1)`); err != nil {
@@ -470,10 +476,10 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 				}
 				failures.Add(1)
 			})
-			if _, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+			if _, err := (Draft{Body: "hello"}).Publish(ctx, events.Store{DB: records}, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
 				t.Fatal(err)
 			}
-			poll, registerErr := PushMessages(db, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
+			poll, registerErr := PushMessages(records, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
 				if s.Endpoint == "ok" {
 					successful.Add(1)
 					return nil
@@ -497,7 +503,7 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 			if successful.Load() != 1 {
 				t.Fatalf("successful deliveries %d", successful.Load())
 			}
-			devices, err := accounts.Devices(1).All(ctx, sqlite.Wrap(db))
+			devices, err := accounts.Devices(1).All(ctx, records)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -515,7 +521,9 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 func TestPushPayloadSize(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
+	pair, err := (RoomChange{Type: Direct, Users: []int64{2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +551,7 @@ func TestPushPayloadSize(t *testing.T) {
 		return nil
 	}
 	var got notification
-	poll, registerErr := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
+	poll, registerErr := PushMessages(records, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
 		err := sender.Send(ctx, services, webpush.Notification{
 			Endpoint: "https://web.push.apple.com/one", P256dh: public, Auth: "AAAAAAAAAAAAAAAAAAAAAA", Payload: payload,
 		})
@@ -561,7 +569,7 @@ func TestPushPayloadSize(t *testing.T) {
 	check := func(room int64, body, title, want string) {
 		t.Helper()
 		got = notification{}
-		if _, err := (Draft{Body: body}).Publish(ctx, db, room, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+		if _, err := (Draft{Body: body}).Publish(ctx, store, room, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
 			t.Fatal(err)
 		}
 		if ok, err := poll(ctx); !ok || err != nil {
@@ -590,6 +598,7 @@ func TestPushPayloadSize(t *testing.T) {
 // See testdata/grail_push_test.rb for the provider-side comparison.
 func TestPushProviderResponses(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
 VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
@@ -599,10 +608,10 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		ctx := report.WithSubscriber(t.Context(), "provider", func(_ context.Context, e report.Event) {
 			reports = append(reports, e.Err)
 		})
-		if err := TestNotification(ctx, db, 1, 1); err != nil {
+		if err := TestNotification(ctx, records, 1, 1); err != nil {
 			t.Fatal(err)
 		}
-		poll, registerErr := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error { return result })
+		poll, registerErr := PushMessages(records, func(context.Context, accounts.PushSubscription, []byte) error { return result })
 		if registerErr != nil {
 			t.Fatal(registerErr)
 		}
@@ -610,7 +619,7 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 			t.Fatal(result, worked, err)
 		}
 		keep := !errors.Is(result, webpush.ErrExpired)
-		if exists, err := accounts.PushSubscriptions.Exists(ctx, sqlite.Wrap(db)); err != nil || exists != keep {
+		if exists, err := accounts.PushSubscriptions.Exists(ctx, records); err != nil || exists != keep {
 			t.Fatal(result, exists, err)
 		}
 		if keep && (len(reports) != 1 || !errors.Is(reports[0], result)) || !keep && len(reports) != 0 {

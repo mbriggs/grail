@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -14,24 +12,29 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestCacheEvents(t *testing.T) {
 	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
-		exerciseEvents(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}.Local())
+		exerciseEvents(t, cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))})
 	})
-	t.Run("sqlite", func(t *testing.T) { a, _ := sqliteStores(t); exerciseEvents(t, a.Local()) })
+	t.Run("sqlite", func(t *testing.T) { a, _ := sqliteStores(t); exerciseEvents(t, a) })
 	t.Run("sharded", func(t *testing.T) {
 		a, _ := sqliteStores(t)
 		b, _ := sqliteStores(t)
-		p, err := cache.NewSharded(map[string]cache.SQLite{"node1": a, "node2": b})
+		p, err := cache.NewSharded(map[string]cache.Store{"node1": a, "node2": b})
 		check(t, err)
-		exerciseEvents(t, p.Local())
+		exerciseEvents(t, p)
 	})
 }
 
-func exerciseEvents(t *testing.T, p cache.Local) {
+func exerciseEvents(t *testing.T, store interface {
+	counters
+	Local() cache.Local
+}) {
+	p := store.Local()
 	var events []cache.Event
 	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
 	expect := func(want ...cache.EventKind) []cache.Event {
@@ -58,9 +61,9 @@ func exerciseEvents(t *testing.T, p cache.Local) {
 	if ok, err := p.Exists(ctx, "3"); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	_, err := p.Increment(ctx, "counter", time.Minute)
+	_, err := store.Increment(ctx, "counter", time.Minute)
 	check(t, err)
-	_, err = p.Decrement(ctx, "counter", time.Minute)
+	_, err = store.Decrement(ctx, "counter", time.Minute)
 	check(t, err)
 	e := expect(cache.Write, cache.WriteMulti, cache.Write, cache.Exists, cache.Increment, cache.Decrement)
 	if e[1].Count != 2 || e[2].Affected != 0 || e[3].Hits != 1 {
@@ -182,7 +185,7 @@ func TestStaleLeaseWait(t *testing.T) {
 	t.Parallel()
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
-		p := cache.Postgres{DB: db}
+		p := cache.Store{DB: pg.Wrap(db)}
 		exerciseWait(t, p.Local(), p.Local(), func() {
 			_, err := db.Exec(t.Context(), "UPDATE grail_cache.entries SET expires_at=now()")
 			check(t, err)
@@ -191,7 +194,7 @@ func TestStaleLeaseWait(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
 		a, b := sqliteStores(t)
 		exerciseWait(t, a.Local(), b.Local(), func() {
-			_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+			_, err := a.DB.Exec(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
 			check(t, err)
 		})
 	})
@@ -224,7 +227,7 @@ func exerciseWait(t *testing.T, writer, reader cache.Local, expire func()) {
 
 func TestFetchMultiLeaseLoss(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
-		checkMultiLease(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())})
+		checkMultiLease(t, cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))})
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		store, _ := sqliteStores(t)

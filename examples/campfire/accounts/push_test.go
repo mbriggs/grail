@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -87,7 +88,7 @@ func TestPushRegistration(t *testing.T) {
 		}
 	}
 	for range 2 {
-		go func() { results <- s.Register(ctx, db, token, lookup) }()
+		go func() { results <- s.Register(ctx, records, token, lookup) }()
 	}
 	for range 2 {
 		select {
@@ -106,7 +107,7 @@ func TestPushRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.UserAgent = "second"
-	if err := s.Register(ctx, db, token, publicAnswer); err != nil {
+	if err := s.Register(ctx, records, token, publicAnswer); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := PushSubscriptions.All(ctx, records)
@@ -116,16 +117,16 @@ func TestPushRegistration(t *testing.T) {
 	// The logout must finish inside the resolver, before the save. The same
 	// request must neither touch the old endpoint nor add a new one.
 	stale := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
-		if signOutErr := SignOut(ctx, db, token, ""); signOutErr != nil {
+		if signOutErr := SignOut(ctx, events.Store{DB: records}, token, ""); signOutErr != nil {
 			t.Fatal(signOutErr)
 		}
 		return publicAnswer(ctx, network, host)
 	}
-	if registerErr := s.Register(ctx, db, token, stale); !errors.Is(registerErr, ErrUnauthorized) {
+	if registerErr := s.Register(ctx, records, token, stale); !errors.Is(registerErr, ErrUnauthorized) {
 		t.Fatal(registerErr)
 	}
 	s.Endpoint += "/other"
-	if registerErr := s.Register(ctx, db, token, publicAnswer); !errors.Is(registerErr, ErrUnauthorized) {
+	if registerErr := s.Register(ctx, records, token, publicAnswer); !errors.Is(registerErr, ErrUnauthorized) {
 		t.Fatal(registerErr)
 	}
 	after, err := PushSubscriptions.All(ctx, records)
@@ -138,46 +139,47 @@ func TestPushRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	s := PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "public", AuthKey: "auth"}
-	if err := s.Register(ctx, db, token, publicAnswer); err != nil {
+	if err := s.Register(ctx, records, token, publicAnswer); err != nil {
 		t.Fatal(err)
 	}
 	s.Endpoint += "/two"
-	if err := s.Register(ctx, db, token, publicAnswer); err != nil {
+	if err := s.Register(ctx, records, token, publicAnswer); err != nil {
 		t.Fatal(err)
 	}
-	if err := SignOut(ctx, db, token, s.Endpoint); err != nil {
+	if err := SignOut(ctx, store, token, s.Endpoint); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := PushSubscriptions.All(ctx, records)
 	if err != nil || len(rows) != 1 || rows[0].Endpoint == s.Endpoint {
 		t.Fatal("device logout", err)
 	}
-	token, err = SignIn(ctx, db, "ada@example.org", "secret", "")
+	token, err = SignIn(ctx, records, "ada@example.org", "secret", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := UpdateProfile(ctx, db, 1, token, ProfileEdit{Password: "new secret", Challenge: "secret"})
+	next, err := UpdateProfile(ctx, store, 1, token, ProfileEdit{Password: "new secret", Challenge: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if any, err := PushSubscriptions.Exists(ctx, records); err != nil || any {
 		t.Fatal("password rotation", err)
 	}
-	if err := s.Register(ctx, db, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
+	if err := s.Register(ctx, records, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("revoked device registered", err)
 	}
-	if err := s.Register(ctx, db, next, publicAnswer); err != nil {
+	if err := s.Register(ctx, records, next, publicAnswer); err != nil {
 		t.Fatal("new session could not register", err)
 	}
-	if err := SignOut(ctx, db, next, s.Endpoint); err != nil {
+	if err := SignOut(ctx, store, next, s.Endpoint); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://web.push.apple.com/x','key','auth','test',1,1)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := Deactivate(ctx, db, 1, 2); err != nil {
+	if err := Deactivate(ctx, store, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	if any, err := PushSubscriptions.Exists(ctx, records); err != nil || any {
@@ -205,7 +207,7 @@ func TestPushDuringValidation(t *testing.T) {
 		}
 		return publicAnswer(ctx, network, host)
 	}
-	if registerErr := s.Register(ctx, db, token, foreign); registerErr != nil {
+	if registerErr := s.Register(ctx, records, token, foreign); registerErr != nil {
 		t.Fatal(registerErr)
 	}
 	rows, err := PushSubscriptions.All(ctx, records)
@@ -214,12 +216,12 @@ func TestPushDuringValidation(t *testing.T) {
 	}
 	s.Endpoint += "/new"
 	logout := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
-		if err := SignOut(ctx, db, token, ""); err != nil {
+		if err := SignOut(ctx, events.Store{DB: records}, token, ""); err != nil {
 			t.Fatal(err)
 		}
 		return publicAnswer(ctx, network, host)
 	}
-	if err := s.Register(ctx, db, token, logout); !errors.Is(err, ErrUnauthorized) {
+	if err := s.Register(ctx, records, token, logout); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
 	if count, err := PushSubscriptions.Count(ctx, records); err != nil || count != 1 {

@@ -63,8 +63,8 @@ func TestDeliveryWorker(t *testing.T) {
 	t.Setenv("STORE_MAIL_URL", provider.URL)
 	t.Setenv("STORE_MAIL_ORIGIN", "https://store.example.org")
 	t.Setenv("STORE_MAIL_FROM", "alerts@shop.example.net")
-	check(t, runWorker(ctx, db, "work", provider.Client().Transport))
-	messages, err := deliveries.All(ctx, db)
+	check(t, runWorker(ctx, records, "work", provider.Client().Transport))
+	messages, err := deliveries.All(ctx, records)
 	check(t, err)
 	if len(replies) != 1 || len(messages) != 0 {
 		t.Fatal("expected queued message to reach only the provider")
@@ -74,9 +74,9 @@ func TestDeliveryWorker(t *testing.T) {
 	if !strings.HasSuffix(reply, "@shop.example.net") {
 		t.Fatal("reply address does not use the configured domain")
 	}
-	_, err = mailbox.Receive(ctx, db, []byte("To: "+reply+"\r\n\r\nStop"))
+	_, err = mailbox.Receive(ctx, records, []byte("To: "+reply+"\r\n\r\nStop"))
 	check(t, err)
-	check(t, runWorker(ctx, db, "work", provider.Client().Transport))
+	check(t, runWorker(ctx, records, "work", provider.Client().Transport))
 	var remaining int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM subscribers").Scan(&remaining))
 	if remaining != 0 {

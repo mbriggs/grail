@@ -112,3 +112,21 @@ func BenchmarkFormSelection(b *testing.B) {
 		}
 	}
 }
+
+func TestTaggedControlValidation(t *testing.T) {
+	for name, err := range map[string]error{
+		"not text": params.Tagged[struct {
+			Count int `form:"count" control:"email"`
+		}]("item").Err(),
+		"unknown": params.Tagged[struct {
+			Title string `form:"title" control:"bogus"`
+		}]("item").Err(),
+		"bad textarea": params.Tagged[struct {
+			Enabled bool `form:"enabled" control:"textarea"`
+		}]("item").Err(),
+	} {
+		if err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+}

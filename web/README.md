@@ -12,25 +12,32 @@ hooks after the server for application-owned connections, as in
 `web.Serve(ctx, server, sockets.Shutdown)`. The hooks run concurrently
 with HTTP shutdown and share its ten-second deadline.
 
-Return `web.App{}.Handler(mux)` for browser routes. It assigns request IDs,
-sets nosniff and denies framing, checks forms before method
-dispatch and scopes error reporting to the matched route. Mount public
-files, health probes and webhooks separately.
+Build the handler once at startup. The generated `web/routes.go` passes
+`os.Getenv` to read deployment settings and enables local health probes.
+Use a separate mux for public endpoints that bypass form protection.
 
 ```go
+public := http.NewServeMux()
+public.Handle("GET /assets/{name}", assets)
 return web.App{
-    Hosts: []string{"shop.example.com"},
-    TrustedProxies: "192.0.2.0/24",
+    Env: os.Getenv,
+    Health: true,
+    Public: public,
     Scripts: &web.ScriptPolicy{},
 }.Handler(mux)
 ```
 
-An empty host list leaves filtering to the front end. When configured,
-each host must match exactly. An entry with a port accepts only that port.
-Only configure trusted proxies once. The generated `ServerHandler` already
-calls `TrustProxies` for the deployment. Leave Scripts nil to set your own
-policy. Check the returned error before serving. Pass the assembled
-handler to `web.Serve`. An empty address lets Grail use `GRAIL_ADDR`.
+The app assigns request IDs, reports errors and sets security headers
+for all routes. GET and HEAD on `/up` and `/up.json` run before deployment
+checks so local probes can omit forwarding headers. Set `GRAIL_ALLOWED_HOSTS`
+to a comma-separated list of exact host names. An entry with a port accepts
+only that port. Set `GRAIL_TRUSTED_PROXIES` to the proxy CIDRs. With
+`GRAIL_ENV=production`, both settings and HTTPS are required. Leave Env
+nil in isolated tests to accept any host and trust no proxies.
+
+Check the returned error before serving. Set `http.Server.Addr` from
+`os.Getenv("GRAIL_ADDR")` in main. An empty address defaults to
+`127.0.0.1:3000`.
 
 ## Restrict page scripts
 
@@ -184,7 +191,7 @@ authorize before reading and handle read errors. See
 
 ## Resource routes
 
-Register routes in the application's `web/routes.go`. Use explicit
+Register resources in the application's `web/resources.go`. Use explicit
 actions and let the route determine the parent IDs. Check the association
 in the query as well as the route. See
 [nested resources](../examples/guides/web/content/nested-routes.md).
@@ -242,7 +249,7 @@ and other methods default to 303. To override the status, use
 `c.Redirect(path, http.StatusTemporaryRedirect)`.
 
 Use `web.WithID((*ProductsController).Show)` for a route with `{id}`.
-For a named parameter such as `{room}`, call `web.PathID(c.Request, "room")` inside the action.
+For a named parameter such as `{room}`, use `web.WithPathID("room", (*RoomsController).Show)`.
 
 ### Browser compatibility
 
@@ -251,9 +258,23 @@ browser features. Check authorization independently.
 
 ## HTML pages
 
-A page binds a concrete data type and view receiver. Compile the set
-before serving. The compiler, formatter and linter share tag syntax.
+A page binds a concrete data type and view receiver. Use a logical name like
+`products/show` for `products/show.html.grail`. Call `page.WithLayout("print")`
+to select `layouts/print.html.grail`. Compile the set before serving.
+The compiler, formatter and linter share tag syntax.
 Pass data explicitly to partials. A wrapper renders its block at yield.
+
+When an action might redirect or return different templates, declare each
+entry with its controller and data type. Register `edit.WithLayout("application")`
+in the view set. Render with the same entry after validation.
+
+```go
+const edit web.View[*ProductsController, ProductForm] = "products/edit"
+
+func (c *ProductsController) invalid(form ProductForm) web.Response {
+    return web.Render(c, edit, form, http.StatusUnprocessableEntity)
+}
+```
 
 ### Template handlers
 
@@ -262,7 +283,9 @@ in escaped data, outside template source.
 
 ### Development reloads
 
-In an application using `web.MustLoadApplicationViews`, run `bin/grail server`
+Pass `""` as the second argument to `web.MustLoadApplicationViews` to use
+embedded templates. Have application startup pass `"web/views"` when
+`GRAIL_RELOAD_VIEWS=1` to enable reloads. Run `bin/grail server`
 and refresh after editing a file under `web/views`. Grail checks pages,
 partials and layouts together. A rejected edit prints the error in the
 server terminal and leaves the last working snapshot available.
@@ -294,8 +317,9 @@ for database-backed entries. See [cards](../examples/guides/web/content/cards.md
 
 ## Private conditional responses
 
-Authorize before evaluating validators. Use `ServePrivate` to derive an ETag
-from rendered bytes. To skip rendering on a cache hit, pass every input
+Authorize before evaluating validators. Return `web.RenderPrivate(c, sidebar, data)`
+for an HTML view with a content-derived ETag. Use `ServePrivate` for bytes
+that are already available. To skip rendering on a cache hit, pass every input
 that can change the response in the version for `Controller.Revalidate`.
 
 ## Modification dates and public responses
@@ -310,12 +334,12 @@ writing headers. Vary shared caches by the negotiated format.
 
 ## Request IDs
 
-Wrap reporting with `RequestIDs` and propagate the request context to
+`App` installs `RequestIDs` around reporting. Propagate the request context to
 domain operations and jobs. See [reporting](../examples/guides/web/content/reporting.md).
 
 ## Request failures
 
-Use `ReportErrors` to notify subscribers and `Failure` to map errors to
+`App` installs `ReportErrors` to notify subscribers. Use `Failure` to map errors to
 HTTP responses. Handle application validation failures before rendering.
 
 ### Browser error pages
@@ -324,8 +348,9 @@ Set `App.NotFound` and `App.InternalServerError` to trusted static HTML
 that works without the database or view set. An empty field keeps the plain
 text fallback. Matched handlers retain control of their own 404 responses.
 
-For overlapping browser and independently authenticated API routes, use
-`app.Routes(api, root, fallback)`. Browser groups match in order. A form
+Set `app.API` to an independently authenticated mux. Pass a browser
+`*http.ServeMux` or `root.Handler(fallback)` to `app.Handler`. Public routes
+match first, followed by browser groups in order and then API routes. A form
 method override can reach only browser routes. Host restrictions, trusted proxies,
 request IDs and error reporting apply to both stacks.
 

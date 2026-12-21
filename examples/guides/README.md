@@ -51,7 +51,7 @@ them like any executable code. It builds the blog, shop and depot in
 separate directories. Allow several minutes for compilation.
 
 ```sh
-GRAIL_BROWSER_CHANNEL=chromium go test -timeout=20m -count=1 -v ./web -run '^TestBrowserTutorial$'
+GRAIL_BROWSER_CHANNEL=chromium go test -timeout=20m -count=1 -v ../../tools/verify -run '^TestBrowserTutorial$'
 ```
 
 Set `GRAIL_TEST_URL` to a dedicated PostgreSQL test server where the
@@ -87,7 +87,9 @@ python3 -m http.server 4000 --bind 127.0.0.1 --directory "$out/public"
 
 Build with `go build -o guides .`. The binary embeds the content, views
 and assets. Launch it with `GRAIL_ADDR=127.0.0.1:3000 ./guides` behind
-a TLS proxy. Leave development reload disabled. Check `/up` for health and
+a TLS proxy. In production set `GRAIL_ENV=production`, `GRAIL_ALLOWED_HOSTS`
+to the public host names and `GRAIL_TRUSTED_PROXIES` to the proxy CIDRs.
+Leave development reload disabled. Check `/up` for health and
 `/sitemap.xml` for the canonical page list. The binary needs no database.
 It renders the catalog once at startup. Pages can be cached for a minute.
 The authoring directory is trusted source.

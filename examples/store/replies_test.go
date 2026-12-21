@@ -32,7 +32,7 @@ func TestReplyWorker(t *testing.T) {
 	_, err = input.Save(ctx, records, item.ID)
 	check(t, err)
 	check(t, run([]string{"work"}, io.Discard))
-	messages, err := deliveries.All(ctx, db)
+	messages, err := deliveries.All(ctx, records)
 	check(t, err)
 	if len(messages) != 1 || !strings.HasPrefix(messages[0].ReplyTo.Address, "stop+") {
 		t.Fatal("missing reply address")
@@ -53,13 +53,13 @@ func TestReplyWorker(t *testing.T) {
 		}
 	}
 	t.Setenv("STORE_RELAY_PASSWORD", "")
-	disabled, err := storeHandler(db)
+	disabled, err := storeHandler(records)
 	check(t, err)
 	const direct = "https://shop.example.org/inbound"
 	const proxy = "http://shop.example.org/inbound"
 	post(disabled, direct, "192.0.2.2:443", 404)
 	t.Setenv("STORE_RELAY_PASSWORD", "local")
-	handler, err := storeHandler(db)
+	handler, err := storeHandler(records)
 	check(t, err)
 	post(handler, proxy, "192.0.2.2:443", 404)
 	post(handler, proxy, "192.0.2.1:443", 204)

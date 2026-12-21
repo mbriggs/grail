@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -7,8 +5,9 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresBatch(t *testing.T) {
-	exerciseBatch(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())})
+	exerciseBatch(t, cache.Store{DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))})
 }

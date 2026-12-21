@@ -10,13 +10,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestMemory(t *testing.T) {
 	t.Parallel()
-	c := cache.NewMemory[template.HTML](1000)
+	c := memory.New[template.HTML](1000)
 	for _, k := range []string{"a", "b", "c", "d"} {
 		if !c.Set(k, "x", 0) {
 			t.Fatal(k)
@@ -72,7 +72,7 @@ func TestMemoryPrune(t *testing.T) {
 		reads := append(slices.Clone(keys), "") // Also exercise eviction without a read.
 		for mask := range 16 {
 			for read, key := range reads {
-				c := cache.NewMemory[string](1000)
+				c := memory.New[string](1000)
 				var live []string
 				for i, k := range keys {
 					ttl := time.Minute
@@ -113,7 +113,7 @@ func TestMemoryPrune(t *testing.T) {
 func TestMemorySuccessiveExpiries(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := cache.NewMemory[string](1000)
+		c := memory.New[string](1000)
 		c.Set("a", "a", 0)
 		c.Set("b", "b", 0)
 		c.Set("c", "c", 2*time.Minute)
@@ -133,7 +133,7 @@ func TestMemorySuccessiveExpiries(t *testing.T) {
 }
 
 func TestMemoryInvalidTTL(t *testing.T) {
-	base := cache.NewMemory[string](1000)
+	base := memory.New[string](1000)
 	one := base.WithVersion("one")
 	if !one.Set("a", "original", 0) || base.WithVersion("two").Set("a", "invalid", -time.Second) {
 		t.Fatal("unexpected write result")
@@ -146,7 +146,7 @@ func TestMemoryInvalidTTL(t *testing.T) {
 func TestMemoryDeleteMatched(t *testing.T) {
 	t.Parallel()
 	// Four one-byte keys and values, each with a one-byte revision.
-	c := cache.NewMemory[string](4 * 243)
+	c := memory.New[string](4 * 243)
 	old, next := c.WithVersion("1"), c.WithVersion("2")
 	for _, k := range []string{"a", "b", "c", "d"} {
 		if !old.Set(k, k, 0) {
@@ -220,7 +220,7 @@ end
 		t.Fatal(err, string(out))
 	}
 	keys := strings.Fields("foo fu foo/bar fu/baz FOOD bar/foo")
-	c := cache.NewMemory[string](4096)
+	c := memory.New[string](4096)
 	var trace []string
 	for _, pattern := range []string{"oo", "^fo", "(?i)OO"} {
 		for _, k := range keys {

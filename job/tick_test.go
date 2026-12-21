@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -63,7 +61,7 @@ func TestSchedulerPages(t *testing.T) {
 		check(t, err)
 		s.Static = append(s.Static, task)
 	}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2025-01-01 00:00:00+00'")
 	check(t, err)
 	counted := &scheduleQueries{DB: db}
@@ -80,7 +78,7 @@ func TestSchedulerPages(t *testing.T) {
 			check(t, execErr)
 		}
 	})
-	n, err := s.Tick(observed, counted)
+	n, err := s.Tick(observed, pg.Wrap(counted))
 	check(t, err)
 	if n != 22 || counted.writes != 22 || !slices.Equal(counted.pages, []int{7, 7, 7, 7}) || len(keys) != 22 {
 		t.Fatal(n, counted, keys)
@@ -95,7 +93,7 @@ func TestSchedulerPages(t *testing.T) {
 	if advanced != 22 {
 		t.Fatal(advanced)
 	}
-	if n, err := s.Tick(ctx, db); err != nil || n != 23 {
+	if n, err := s.Tick(ctx, pg.Wrap(db)); err != nil || n != 23 {
 		t.Fatal(n, err)
 	}
 }
@@ -108,8 +106,8 @@ func TestSchedulerSyncPagesAtomic(t *testing.T) {
 	check(t, err)
 	b, err := Recurring("b", "@daily", Queue[int]("dynamic"), 2, Options{})
 	check(t, err)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return b.Schedule(ctx, tx) }))
-	if err = (Scheduler{CatchUp: true, Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, db); err == nil {
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return b.Schedule(ctx, pg.WrapTx(tx)) }))
+	if err = (Scheduler{CatchUp: true, Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, pg.Wrap(db)); err == nil {
 		t.Fatal("dynamic conflict")
 	}
 	tasks, err := jobadmin.RecurringTasks(ctx, pg.Wrap(db))
@@ -130,7 +128,7 @@ func TestSchedulerCommitError(t *testing.T) {
  CREATE CONSTRAINT TRIGGER reject_enqueue AFTER INSERT ON grail_jobs.pending
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.queue='invalid') EXECUTE FUNCTION fail_enqueue()`)
 	check(t, err)
-	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, db)
+	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, pg.Wrap(db))
 	if n != 1 || err == nil {
 		t.Fatal(n, err)
 	}
@@ -160,7 +158,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 	var counts [3]int
 	var errs [3]error
 	for i := range counts {
-		group.Go(func() { counts[i], errs[i] = s.Tick(ctx, db) })
+		group.Go(func() { counts[i], errs[i] = s.Tick(ctx, pg.Wrap(db)) })
 	}
 	group.Wait()
 	check(t, errors.Join(errs[:]...))
@@ -194,14 +192,14 @@ func TestSchedulerIndependentEnqueues(t *testing.T) {
 	fast, err := Recurring("fast", "@daily", Queue[int]("mail"), 2, Options{})
 	check(t, err)
 	s := Scheduler{CatchUp: true, Static: []Task{slow, fast}, Concurrency: 2}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
 	check(t, Queue[int]("mail").EnqueueWith(ctx, pg.WrapTx(tx), 0, Options{Concurrency: key}))
-	if _, err := s.Tick(ctx, tx); err == nil {
+	if _, err := s.Tick(ctx, pg.WrapTx(tx)); err == nil {
 		t.Fatal("shared a transaction across goroutines")
 	}
 	started := make(chan Event, 2)
@@ -212,7 +210,7 @@ func TestSchedulerIndependentEnqueues(t *testing.T) {
 		}
 	})
 	go func() {
-		n, err := s.Tick(observed, db)
+		n, err := s.Tick(observed, pg.Wrap(db))
 		if err == nil && n != 2 {
 			err = fmt.Errorf("enqueued %d jobs", n)
 		}
@@ -253,7 +251,7 @@ func TestSchedulerStalePage(t *testing.T) {
 			check(t, execErr)
 		}
 	})
-	n, err := (Scheduler{CatchUp: true}).Tick(observed, db)
+	n, err := (Scheduler{CatchUp: true}).Tick(observed, pg.Wrap(db))
 	check(t, err)
 	if n != 2 || len(got) != 4 || !got[1].Skipped || !got[2].Skipped || got[3].Skipped {
 		t.Fatal(n, got)
@@ -263,7 +261,7 @@ func TestSchedulerStalePage(t *testing.T) {
 	if payload != 4 {
 		t.Fatal("stale payload", payload)
 	}
-	if n, err := (Scheduler{CatchUp: true}).Tick(ctx, db); n != 2 || err != nil {
+	if n, err := (Scheduler{CatchUp: true}).Tick(ctx, pg.Wrap(db)); n != 2 || err != nil {
 		t.Fatal(n, err)
 	}
 }
@@ -279,7 +277,7 @@ func TestSchedulerSavepoint(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, tx)
+	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, pg.WrapTx(tx))
 	checkKinds(t, *events, EnqueueRecurring, EnqueueRecurring, ThreadError, EnqueueRecurring)
 	if err == nil || n != 2 || (*events)[2].TaskKey != "2" || !errors.Is(err, (*events)[2].Err) {
 		t.Fatal(n, err, *events)
@@ -315,10 +313,10 @@ func TestSchedulerCancelBetweenTasks(t *testing.T) {
 		}
 	})
 	s := Scheduler{CatchUp: true, BatchSize: 2}
-	if n, err := s.Tick(observed, db); n != 1 || !errors.Is(err, context.Canceled) {
+	if n, err := s.Tick(observed, pg.Wrap(db)); n != 1 || !errors.Is(err, context.Canceled) {
 		t.Fatal(n, err)
 	}
-	if n, err := s.Tick(t.Context(), db); n != 4 || err != nil {
+	if n, err := s.Tick(t.Context(), pg.Wrap(db)); n != 4 || err != nil {
 		t.Fatal(n, err)
 	}
 }
@@ -350,7 +348,7 @@ func TestSchedulerSparsePages(t *testing.T) {
 		return n
 	}
 	before := visits()
-	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, tx)
+	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, pg.WrapTx(tx))
 	check(t, err)
 	if n != 10 {
 		t.Fatal(n)

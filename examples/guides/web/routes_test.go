@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
@@ -256,6 +255,7 @@ func TestGuideSummary(t *testing.T) {
 	}
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserReading(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("GRAIL_RELOAD_VIEWS", "0")
@@ -263,7 +263,7 @@ func TestBrowserReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(web.WithHealth(site))
+	server := httptest.NewServer(site)
 	defer server.Close()
 	cmd := testcases.Node(t.Context(), "testdata/read.mjs", server.URL)
 	if out, runErr := cmd.CombinedOutput(); runErr != nil {

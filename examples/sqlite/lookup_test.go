@@ -7,7 +7,7 @@ import (
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -17,22 +17,23 @@ func TestPlacementLookup(t *testing.T) {
 	p, w := inv.Placements, inv.Warehouses
 	match := w.Placements.For(&inv.Warehouse{Region: "ca", Code: "A"}).Where(p.ProductID.Eq(3))
 	lookup := record.Lookup[inv.Placement]{Match: match.CreateWith(p.Aisle.Set("8"), p.WarehouseCode.Set("B")), UniqueIndex: "product_at_warehouse"}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.pool.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer testcases.Rollback(t, tx)
-	created, ok, err := inv.Placements.CreateOrFind(ctx, sqlite.Wrap(tx), lookup)
+	records := sqlite.Wrap(tx)
+	created, ok, err := inv.Placements.CreateOrFind(ctx, records, lookup)
 	if err != nil || !ok || created.Region != "ca" || created.WarehouseCode != "A" || created.ProductID != 3 || created.Aisle != "8" {
 		t.Fatal(created, ok, err)
 	}
 	lookup.Match = match.CreateWith(p.Aisle.Set("9"))
-	existing, ok, err := inv.Placements.CreateOrFind(ctx, sqlite.Wrap(tx), lookup)
+	existing, ok, err := inv.Placements.CreateOrFind(ctx, records, lookup)
 	if err != nil || ok || existing.ID != created.ID || existing.Aisle != "8" {
 		t.Fatal(existing, ok, err)
 	}
 	lookup.Match = match.Where(p.Aisle.Eq("9"))
-	if _, ok, err := inv.Placements.FindOrCreate(ctx, sqlite.Wrap(tx), lookup); ok || !errors.Is(err, sql.ErrNoRows) {
+	if _, ok, err := inv.Placements.FindOrCreate(ctx, records, lookup); ok || !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(ok, err)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -46,13 +47,13 @@ func TestPlacementLookup(t *testing.T) {
 func TestConcurrentFindOrCreate(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
-	db.SetMaxOpenConns(2)
-	a, err := db.Conn(ctx)
+	db.pool.SetMaxOpenConns(2)
+	a, err := db.pool.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, a)
-	b, err := db.Conn(ctx)
+	b, err := db.pool.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

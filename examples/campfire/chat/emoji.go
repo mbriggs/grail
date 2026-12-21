@@ -2,13 +2,11 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"regexp"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -59,7 +57,7 @@ func emojiImage(data []byte) ([]byte, string, error) {
 	return nil, "", ErrEmojiImage
 }
 
-func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []byte) error {
+func AddEmoji(ctx context.Context, db record.DB, actor int64, name string, data []byte) error {
 	name = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), ":", "")
 	if !emojiName.MatchString(name) {
 		return ErrEmojiName
@@ -70,7 +68,7 @@ func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []
 	}
 	// Validate the image outside the writer lock, then recheck permissions
 	// and let only the unique name constraint identify a duplicate.
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		allowed, err := accounts.CanAddEmoji(ctx, tx, actor)
 		if err != nil {
 			return err
@@ -86,8 +84,8 @@ func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []
 	})
 }
 
-func RemoveEmoji(ctx context.Context, db *sql.DB, actor, id int64) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func RemoveEmoji(ctx context.Context, db record.DB, actor, id int64) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		allowed, err := canRemoveEmoji(ctx, tx, actor, id)
 		if err != nil {
 			return err

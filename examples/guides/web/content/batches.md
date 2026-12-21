@@ -22,18 +22,17 @@ import (
 	"github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestWarehouseReview(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	const summaries sqlitejob.Queue[job.BatchResult] = "stock.summary"
 	opts := sqlitejob.BatchOptions{
 		Description: "Evening stock check",
 		OnFinish: sqlitejob.BatchCallback{Queue: summaries},
 	}
-	id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), opts, func(tx record.Tx, id job.BatchID) error {
+	id, err := sqlitejob.StartBatch(ctx, db, opts, func(tx record.Tx, id job.BatchID) error {
 		normal := job.Options{Batch: id, Priority: 10}
 		if err := Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 7}, normal); err != nil {
 			return err
@@ -45,7 +44,7 @@ func TestWarehouseReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	later := job.Options{At: time.Now().Add(24 * time.Hour)}
-	if err := Restocks.SubmitWith(ctx, sqlite.Wrap(db), Restock{ProductID: 9}, later); err != nil {
+	if err := Restocks.SubmitWith(ctx, db, Restock{ProductID: 9}, later); err != nil {
 		t.Fatal(err)
 	}
 
@@ -70,11 +69,11 @@ func TestWarehouseReview(t *testing.T) {
 		t.Fatal(stats, err)
 	}
 
-	batch, err := admin.SQLiteBatch(ctx, db, id)
+	batch, err := admin.Batch(ctx, db, id)
 	if err != nil || batch.Pending != 0 || batch.Completed != 2 || batch.FinishedAt != nil {
 		t.Fatal("before maintenance", batch, err)
 	}
-	if worked, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil || !worked {
+	if worked, err := (sqlitejob.Dispatcher{}).BatchMaintenance(db)(ctx); err != nil || !worked {
 		t.Fatal("finish the batch", worked, err)
 	}
 	var summary job.BatchResult
@@ -124,6 +123,6 @@ The test uses 24 elapsed hours. To schedule the same local time tomorrow, follow
 
 ## Keep the group moving {#operations}
 
-Poll the work queue and the summary queue. Run batch maintenance too, either through the dispatcher’s default maintenance or a shared maintenance poller. Choose `OnSuccess` instead of `OnFinish` if a failure should prevent the notification. Check [BatchStatus](https://pkg.go.dev/github.com/mbriggs/grail/job/admin#SQLiteBatch) when a summary is late and investigate [parked failures](/guides/recovery).
+Poll the work queue and the summary queue. Run batch maintenance too, either through the dispatcher’s default maintenance or a shared maintenance poller. Choose `OnSuccess` instead of `OnFinish` if a failure should prevent the notification. Check [BatchStatus](https://pkg.go.dev/github.com/mbriggs/grail/job/admin#Batch) when a summary is late and investigate [parked failures](/guides/recovery).
 
 The summary is itself a job. A retry can repeat its external effect. Use the batch ID to deduplicate the warehouse notification.

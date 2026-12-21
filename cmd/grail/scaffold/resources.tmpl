@@ -1,0 +1,14 @@
+package web
+
+import (
+ "net/http"
+
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web"
+)
+
+// registerResources collects scaffolded browser routes and their form policy.
+func registerResources(mux *http.ServeMux,db record.DB)(web.FormProtection,error){
+ // grail:resources
+ return web.FormProtection{},nil
+}

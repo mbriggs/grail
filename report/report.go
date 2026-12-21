@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
 	"reflect"
 	"runtime/debug"
 	"slices"
@@ -84,6 +83,7 @@ type settings struct {
 	fields      Fields
 	subscribers []registration
 	middleware  []Middleware
+	debugErrors bool
 }
 type configKey struct{}
 type scopeKey struct{}
@@ -288,12 +288,23 @@ func Record(ctx context.Context, err error) error {
 	return err
 }
 
+// WithEnvironment configures Log for the supplied environment. Only
+// GRAIL_ENV=development with GRAIL_DEBUG_ERRORS=1 enables raw error text
+// and database codes. These can contain secrets.
+func WithEnvironment(ctx context.Context, getenv func(string) string) context.Context {
+	cfg := config(ctx)
+	debug := getenv != nil && getenv("GRAIL_ENV") == "development" && getenv("GRAIL_DEBUG_ERRORS") == "1"
+	if cfg.debugErrors == debug {
+		return ctx
+	}
+	cfg.debugErrors = debug
+	return context.WithValue(ctx, configKey{}, cfg)
+}
+
 // Log emits the error type, source, disposition and explicitly allowed fields.
-// grail server --debug-errors enables error text and database codes locally.
-// Raw errors can contain secrets. Enable this only for private development.
+// See WithEnvironment for private development diagnostics.
 func Log(logger *slog.Logger, keys ...string) Subscriber {
 	keys = slices.Clone(keys)
-	debugErrors := os.Getenv("GRAIL_ENV") == "development" && os.Getenv("GRAIL_DEBUG_ERRORS") == "1"
 	return func(ctx context.Context, e Event) {
 		l := logger
 		if l == nil {
@@ -309,7 +320,7 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 			// Keep the default, also used for unknown levels.
 		}
 		attrs := []slog.Attr{slog.String("source", e.Source), slog.Bool("handled", e.Handled), slog.String("error_type", fmt.Sprintf("%T", e.Err))}
-		if debugErrors && e.Err != nil {
+		if config(ctx).debugErrors && e.Err != nil {
 			attrs = append(attrs, slog.String("error", e.Err.Error()))
 			attrs = appendDatabaseCode(attrs, e.Err)
 		}

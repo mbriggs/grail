@@ -13,7 +13,7 @@ import (
 )
 
 // View is a typed entry for a standalone render or a helper called from Go.
-// Its path includes the format and handler, for example products/_card.html.grail.
+// Use a logical name such as products/_card or its full .html.grail path.
 type View[C, D any] = view.Entry[C, D]
 type ViewSet = view.Set
 type ViewSnapshot = view.Snapshot
@@ -24,15 +24,14 @@ type PinnedViews = view.Pinned
 
 type ViewBinding = view.Binding
 
-// MustLoadApplicationViews loads the embedded views directory and
-// panics on startup errors. With GRAIL_RELOAD_VIEWS=1, grail server
-// loads web/views from disk and logs rejected edits. Before the first
-// successful compilation, controllers using the set respond with 503.
-func MustLoadApplicationViews(files fs.FS, entries ...ViewBinding) *ViewSet {
+// MustLoadApplicationViews loads the embedded views directory and panics on
+// startup errors. A nonempty devDir selects live templates from that directory.
+// Rejected edits are logged. Controllers return 503 until compilation succeeds.
+func MustLoadApplicationViews(files fs.FS, devDir string, entries ...ViewBinding) *ViewSet {
 	var views *ViewSet
 	var err error
-	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
-		views, err = view.WatchApplication(os.DirFS("web/views"), func(err error) {
+	if devDir != "" {
+		views, err = view.WatchApplication(os.DirFS(devDir), func(err error) {
 			slog.Error("view reload: template rejected", "error", err)
 		}, entries...)
 	} else {
@@ -57,9 +56,11 @@ func LoadViews(files fs.FS, entries ...ViewBinding) (*ViewSet, error) {
 // Pass the controller directly to Renderer, standalone entries and fragments.
 func (c *Controller) ViewSnapshot() *ViewSnapshot { return c.snapshot }
 
+type pageBinding = view.Page
+
 // PageAction binds an action to its validated HTML page.
 type PageAction[P controller, D any] struct {
-	view.Page
+	pageBinding
 	action  func(P, context.Context) (D, error)
 	frameID func(D) string
 	entry   View[P, D]
@@ -69,21 +70,21 @@ type PageAction[P controller, D any] struct {
 // LoadViews and bind its Run method with BindActions.
 func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.Context) (D, error)) PageAction[P, D] {
 	entry := View[P, D](view.HTMLName(name))
-	binding := view.WithLayout(entry, ".", view.ControllerLayout[C, Controller])
-	return PageAction[P, D]{Page: binding, entry: entry, action: action}
+	binding := view.WithLayout(entry, ".", controllerLayout[C])
+	return PageAction[P, D]{pageBinding: binding, entry: entry, action: action}
 }
 
 // WithLayout requires a specific layout for this page, including on reload.
-// Use a path from the template root without the .html.grail suffix.
+// Use a name under layouts/ or a path from the template root without .html.grail.
 func (p PageAction[P, D]) WithLayout(name string) PageAction[P, D] {
-	p.Page = namedLayout(p.entry, name)
+	p.pageBinding = view.NamedLayout(p.entry, name)
 	return p
 }
 
 // WithoutLayout returns a copy that renders just the action template.
 // Register the copy with LoadViews to skip layout discovery on every reload.
 func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
-	p.Page = view.WithLayout(p.Page, ".", func(func(string) error) (string, error) { return "", nil })
+	p.pageBinding = view.WithLayout(p.entry, ".", func(func(string) error) (string, error) { return "", nil })
 	return p
 }
 
@@ -120,11 +121,7 @@ func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
 // Render applies the page's layout and frame rules without running the action.
 // Use it to redisplay a submitted form with a validation error.
 func (p PageAction[P, D]) Render(c P, data D, status int) Response {
-	if p.frameID == nil {
-		return RenderView(c, p.entry, data, status)
-	}
-	id := p.frameID(data)
-	return renderHTML(c, string(p.entry), data, status, &id)
+	return renderHTML(c, p.entry, data, status, p.frameID)
 }
 
 // Renderer binds a standalone HTML view to one template revision for a job
@@ -159,47 +156,46 @@ func turboHeader(w http.ResponseWriter, status int) {
 	w.WriteHeader(status)
 }
 
-// RenderView responds with a registered HTML entry. The entry fixes the
+// Render responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
-func RenderView[C controller, D any](c C, entry View[C, D], data D, status int) Response {
-	return renderHTML(c, string(entry), data, status, nil)
+func Render[C controller, D any](c C, entry View[C, D], data D, status int) Response {
+	return renderHTML(c, entry, data, status, nil)
 }
 
-func renderHTML(c controller, path string, data any, status int, frameID *string) Response {
+// RenderPrivate renders an authorized HTML view with a content-derived ETag.
+// The client may retain the response but must revalidate it before reuse.
+func RenderPrivate[C controller, D any](c C, entry View[C, D], data D) Response {
+	snapshot := c.ViewSnapshot()
+	return func(w http.ResponseWriter) error {
+		var body bytes.Buffer
+		if err := view.ExecuteHTML(snapshot, &body, entry, c, data, true); err != nil {
+			return err
+		}
+		ServePrivate(w, c.currentRequest(), "text/html; charset=utf-8", body.Bytes())
+		return nil
+	}
+}
+
+func renderHTML[C controller, D any](c C, entry View[C, D], data D, status int, frameID func(D) string) Response {
+	var id string
+	if frameID != nil {
+		id = frameID(data)
+	}
 	snapshot := c.ViewSnapshot()
 	return func(w http.ResponseWriter) error {
 		if snapshot == nil {
 			return errors.New("web: no views for this request")
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if frameID != nil && wantsFrame(w, c.currentRequest(), *frameID) {
-			w.WriteHeader(status)
-			return view.ExecuteBody(snapshot, w, path, c, data)
-		}
+		layout := frameID == nil || !wantsFrame(w, c.currentRequest(), id)
 		w.WriteHeader(status)
-		return snapshot.Execute(w, path, c, data)
+		return view.ExecuteHTML(snapshot, w, entry, c, data, layout)
 	}
 }
 
 // ViewContent holds the title and named sections for one page render.
 // Embed it on a fresh receiver for each render.
 type ViewContent = view.Content
-
-// WithLayout binds a standalone HTML view to a required layout. Pass a
-// logical path from the template root, without the .html.grail suffix.
-// Register the binding in LoadViews and render through the original entry.
-func WithLayout[C, D any](entry View[C, D], name string) ViewBinding {
-	return namedLayout(entry, name)
-}
-
-func namedLayout[C, D any](entry View[C, D], name string) view.Page {
-	return view.WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
-		if name == "." || !fs.ValidPath(name) {
-			return "", errors.New("web: invalid layout path " + name)
-		}
-		return name, lookup(name)
-	})
-}
 
 // Fragment caches an HTML entry rendered with a stateless helper.
 // Revision identifies the application and its helper behavior. The caller

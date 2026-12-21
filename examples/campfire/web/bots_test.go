@@ -24,7 +24,7 @@ func TestBotAdministration(t *testing.T) {
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestBotAdministration(t *testing.T) {
 func TestBotPartialEdit(t *testing.T) {
 	db, admin, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestBotPartialEdit(t *testing.T) {
 func TestBrowserBots(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll, registerErr := chat.Webhooks(db, 1<<20, web.LoadMessageStreams().Append)
+	poll, registerErr := chat.Webhooks(sqlite.Wrap(db), 1<<20, web.LoadMessageStreams().Append)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -25,21 +26,22 @@ func TestRoomSettingsSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	room, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (RoomSettings, error) {
+	room, err := sqlite.Snapshot(ctx, sqlite.Wrap(db), func(reader record.DB) (RoomSettings, error) {
 		probe.DB = reader
-		return roomSettings(ctx, sqlite.Wrap(probe), 2, 1, Closed)
+		return roomSettings(ctx, probe, 2, 1, Closed)
 	})
 	if err != nil || probe.reads != 3 || room.CanAdminister || room.Name != "Before removal" || len(room.People) != 2 || !room.People[1].Selected {
 		t.Fatalf("%d reads: %+v, %v", probe.reads, room, err)
 	}
 	reader, queries := testdb.SQLiteQueries(t, db)
+	readerRecords := sqlite.Wrap(reader)
 	// BEGIN, access, avatar key, people, COMMIT. A rejected editor
 	// should never reach the participant list.
-	current, err := RoomForEdit(ctx, reader, 1, 1, Closed)
+	current, err := RoomForEdit(ctx, readerRecords, 1, 1, Closed)
 	if n := queries(); err != nil || n != 5+snapshotPragmas || current.Name != "After removal" || !current.CanAdminister || len(current.People) != 2 || current.People[1].Selected {
 		t.Fatalf("administrator after removal: %d calls, %+v, %v", n, current, err)
 	}
-	_, err = RoomForEdit(ctx, reader, 2, 1, Closed)
+	_, err = RoomForEdit(ctx, readerRecords, 2, 1, Closed)
 	if n := queries(); !errors.Is(err, sql.ErrNoRows) || n != 3+snapshotPragmas {
 		t.Fatalf("former member: %d calls, %v", n, err)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -21,13 +22,12 @@ import (
 func TestProductInputPaths(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
-	records := pg.Wrap(db)
-	b := browser{handler: web.Routes(records)}
+	b := browser{handler: web.Routes(db)}
 	input := inventory.ProductInput{Name: "Tea"}
 	for range 2 {
-		p, err := input.Save(ctx, records, 0)
+		p, err := input.Save(ctx, db, 0)
 		check(t, err)
-		check(t, inventory.Subscribe(ctx, records, p.ID, "buyer@example.org"))
+		check(t, inventory.Subscribe(ctx, db, p.ID, "buyer@example.org"))
 	}
 	b.request(t, "GET", "/products/1/edit", nil, 200)
 	for _, key := range []string{"product[name]", "product[inventory_count]"} {
@@ -55,7 +55,7 @@ func TestProductInputPaths(t *testing.T) {
 		}
 		b.request(t, "POST", "/products/1", form, step.status)
 		input.Name, input.InventoryCount = step.name, 1
-		_, err := input.SaveIfCurrent(ctx, records, 2, 0)
+		_, err := input.SaveIfCurrent(ctx, db, 2, 0)
 		switch step.status {
 		case 422:
 			var invalid model.Errors[inventory.Product]
@@ -70,10 +70,10 @@ func TestProductInputPaths(t *testing.T) {
 			check(t, err)
 		}
 		for _, id := range []int64{1, 2} {
-			p, err := inventory.Products.Find(ctx, records, id)
+			p, err := inventory.Products.Find(ctx, db, id)
 			check(t, err)
 			var jobs int
-			check(t, db.QueryRow(ctx, `SELECT count(*) FROM grail_jobs.pending WHERE (payload->>'ProductID')::bigint=$1`, id).Scan(&jobs))
+			check(t, record.ScanRow(ctx, db, `SELECT count(*) FROM grail_jobs.pending WHERE (payload->>'ProductID')::bigint=$1`, []any{id}, &jobs))
 			if step.status == 422 {
 				if p.Name != "Tea" || p.InventoryCount != 0 || p.LockVersion != 0 || jobs != 0 {
 					t.Fatal(step, p, jobs)
@@ -140,34 +140,33 @@ func TestProductFormRedisplay(t *testing.T) {
 func TestStaleRestockForm(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
-	records := pg.Wrap(db)
 	p := inventory.Products
-	old, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, records, 0)
+	old, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, records, old.ID, "tea@example.org"))
+	check(t, inventory.Subscribe(ctx, db, old.ID, "tea@example.org"))
 	path := fmt.Sprintf("/products/%d", old.ID)
-	b := browser{handler: web.Routes(records)}
+	b := browser{handler: web.Routes(db)}
 	b.request(t, "GET", path+"/edit", nil, 200)
-	_, err = p.Update(ctx, records, old.ID, old.LockVersion, p.Name.Set("Green Tea"))
+	_, err = p.Update(ctx, db, old.ID, old.LockVersion, p.Name.Set("Green Tea"))
 	check(t, err)
 	form := url.Values{"_method": {"PATCH"}, "version": {"0"}, "product[name]": {"Green Tea"}}
 	for _, n := range []string{"0", "5"} {
 		form.Set("product[inventory_count]", n)
 		b.request(t, "POST", path, form, 409)
 	}
-	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+	if worked, deliverRestockErr := pollRestock(ctx, db, inventory.RestockMailer{}); deliverRestockErr != nil || worked {
 		t.Fatal(worked, deliverRestockErr)
 	}
 	form.Set("version", "1")
 	b.request(t, "POST", path, form, 303)
 	b.request(t, "POST", path, form, 409)
-	saved, err := p.Find(ctx, records, old.ID)
+	saved, err := p.Find(ctx, db, old.ID)
 	check(t, err)
 	if saved.Name != "Green Tea" || saved.InventoryCount != 5 || saved.LockVersion != 2 {
 		t.Fatal(saved)
 	}
 	for _, want := range []bool{true, false} {
-		if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked != want {
+		if worked, err := pollRestock(ctx, db, inventory.RestockMailer{}); err != nil || worked != want {
 			t.Fatal(worked, err)
 		}
 	}

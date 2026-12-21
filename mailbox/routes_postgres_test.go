@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -8,8 +6,9 @@ import (
 	"net/mail"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestMailboxHandlers(t *testing.T) {
@@ -22,12 +21,12 @@ func TestMailboxHandlers(t *testing.T) {
 	for i, tc := range routeCases {
 		h := tc.header
 		raw := []byte(h + "\r\n\r\nreply")
-		if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+		if fresh, err := Receive(ctx, pg.Wrap(db), raw); err != nil || !fresh {
 			t.Fatal(fresh, err)
 		}
 		if i == 0 {
 			abort := errors.New("retry")
-			worked, err := r.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+			worked, err := r.ProcessOne(ctx, pg.Wrap(db), func(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 				if err := routeMessage(ctx, tx, msg); err != nil {
 					return err
 				}
@@ -37,7 +36,7 @@ func TestMailboxHandlers(t *testing.T) {
 				t.Fatal(worked, err)
 			}
 		}
-		if worked, err := r.ProcessOne(ctx, db, routeMessage); err != nil || !worked {
+		if worked, err := r.ProcessOne(ctx, pg.Wrap(db), routeMessage); err != nil || !worked {
 			t.Fatal(worked, err)
 		}
 		var got string

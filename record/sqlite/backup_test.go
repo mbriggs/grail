@@ -27,14 +27,14 @@ func TestBackupPublication(t *testing.T) {
 	path := filepath.Join(dir, "items.db")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if backupErr := Backup(ctx, db, path); !errors.Is(backupErr, context.Canceled) {
+	if backupErr := Backup(ctx, Wrap(db), path); !errors.Is(backupErr, context.Canceled) {
 		t.Fatal(backupErr)
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("canceled copy left %v: %v", files, err)
 	}
-	if backupErr := Backup(t.Context(), db, path); backupErr != nil {
+	if backupErr := Backup(t.Context(), Wrap(db), path); backupErr != nil {
 		t.Fatal(backupErr)
 	}
 	info, err := os.Stat(path)
@@ -44,7 +44,7 @@ func TestBackupPublication(t *testing.T) {
 	if info.Mode().Perm()&0077 != 0 || info.Size() == 0 {
 		t.Fatal(info)
 	}
-	if backupErr := Backup(t.Context(), db, path); !errors.Is(backupErr, os.ErrExist) {
+	if backupErr := Backup(t.Context(), Wrap(db), path); !errors.Is(backupErr, os.ErrExist) {
 		t.Fatal(backupErr)
 	}
 	files, err = os.ReadDir(dir)
@@ -100,14 +100,14 @@ func TestBackupFaults(t *testing.T) {
 				return fault
 			}})
 			defer testcases.Close(t, failing)
-			backupErr := Backup(t.Context(), failing, target)
+			backupErr := Backup(t.Context(), Wrap(failing), target)
 			if !errors.Is(backupErr, fault) || errors.Is(backupErr, os.ErrNotExist) != errors.Is(fault, syscall.EACCES) {
 				t.Fatalf("lost backup failure or cleanup cause: %v", backupErr)
 			}
 			if files, listErr := os.ReadDir(dir); listErr != nil || len(files) != 0 {
 				t.Fatal("partial backup survived", files, listErr)
 			}
-			if retryErr := Backup(t.Context(), source, target); retryErr != nil {
+			if retryErr := Backup(t.Context(), Wrap(source), target); retryErr != nil {
 				t.Fatal("retry after interrupted backup", retryErr)
 			}
 		})
@@ -153,7 +153,7 @@ func TestBackupStaleWAL(t *testing.T) {
 		before: func() error { return root.WriteFile("backup.db-wal", wal, 0600) },
 	})
 	defer testcases.Close(t, reader)
-	if backupErr := Backup(ctx, reader, target); !errors.Is(backupErr, os.ErrExist) {
+	if backupErr := Backup(ctx, Wrap(reader), target); !errors.Is(backupErr, os.ErrExist) {
 		t.Fatalf("published beside a stale WAL: %v", backupErr)
 	}
 	got, err := root.ReadFile("backup.db-wal")

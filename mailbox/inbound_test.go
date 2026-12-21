@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package mailbox
 
 import (
@@ -14,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web"
 )
@@ -37,7 +35,7 @@ func TestRelay(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), database(t)
 	const source = "To: abc@example.org\r\n\r\nbody"
-	relay := Relay{DB: db, Password: "secret", MaxBytes: int64(len(source))}
+	relay := Relay{DB: pg.Wrap(db), Password: "secret", MaxBytes: int64(len(source))}
 	send := func(handler http.Handler, password, kind, body string, want int, change func(*http.Request)) {
 		t.Helper()
 		reader := strings.NewReader(body)
@@ -107,7 +105,7 @@ func TestRelay(t *testing.T) {
 func TestRelayHeaderMultiplicity(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), database(t)
-	server := httptest.NewTLSServer(Relay{DB: db, Password: "secret", MaxBytes: 256})
+	server := httptest.NewTLSServer(Relay{DB: pg.Wrap(db), Password: "secret", MaxBytes: 256})
 	defer server.Close()
 	for _, tc := range []struct {
 		header, extra string
@@ -166,7 +164,7 @@ func TestRelayCommitReply(t *testing.T) {
 			}
 			defer pool.Close()
 			const source = "To: ada@example.org\r\n\r\nhello"
-			relay := Relay{DB: pool, Password: "secret", MaxBytes: 256}
+			relay := Relay{DB: pg.Wrap(pool), Password: "secret", MaxBytes: 256}
 			post := func(status, want int) {
 				t.Helper()
 				r := httptest.NewRequestWithContext(ctx, "POST", "https://example.org/", strings.NewReader(source))
@@ -210,34 +208,34 @@ func TestReceiptLifecycle(t *testing.T) {
 			raw, valid := tc.source()
 			receive := func(want bool) {
 				t.Helper()
-				if fresh, err := Receive(ctx, db, raw); err != nil || fresh != want {
+				if fresh, err := Receive(ctx, pg.Wrap(db), raw); err != nil || fresh != want {
 					t.Fatal(fresh, err)
 				}
 			}
 			purge := func(before time.Time, want int64) {
 				t.Helper()
-				if n, err := Purge(ctx, db, before); err != nil || n != want {
+				if n, err := Purge(ctx, pg.Wrap(db), before); err != nil || n != want {
 					t.Fatal(n, err)
 				}
 			}
 			future := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 			receive(true)
 			router := Router{Attempts: tc.attempts, Wait: job.Fixed(0, 0)}
-			if worked, err := router.ProcessOne(ctx, db, nil); worked || err == nil {
+			if worked, err := router.ProcessOne(ctx, pg.Wrap(db), nil); worked || err == nil {
 				t.Fatal("missing handler", worked, err)
 			}
 			for i, cause := range tc.results {
 				receive(false)
 				purge(future, 0)
 				called := false
-				worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
+				worked, err := router.ProcessOne(ctx, pg.Wrap(db), func(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 					called = true
 					body, err := io.ReadAll(msg.Body)
 					if err != nil || string(body) != "hello" {
 						t.Fatal(string(body), err)
 					}
 					var status string
-					if err := tx.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails").Scan(&status); err != nil || status != "processing" {
+					if err := record.ScanRow(ctx, tx, "SELECT status FROM grail_mailbox.inbound_emails", nil, &status); err != nil || status != "processing" {
 						t.Fatal(status, err)
 					}
 					// A different session sees only the committed pending receipt.
@@ -256,7 +254,7 @@ func TestReceiptLifecycle(t *testing.T) {
 					t.Fatal(worked, err, called)
 				}
 			}
-			if worked, err := router.ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error {
+			if worked, err := router.ProcessOne(ctx, pg.Wrap(db), func(context.Context, record.Tx, *mail.Message) error {
 				t.Fatal("unexpected redelivery")
 				return nil
 			}); worked || err != nil {
@@ -289,11 +287,11 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			raw := []byte("Message-ID: <same@example.org>\r\n\r\nhello")
-			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+			if fresh, err := Receive(ctx, pg.Wrap(db), raw); err != nil || !fresh {
 				t.Fatal(fresh, err)
 			}
-			handle := func(context.Context, pgx.Tx, *mail.Message) error { return nil }
-			if worked, err := router.ProcessOne(ctx, db, handle); err != nil || !worked {
+			handle := func(context.Context, record.Tx, *mail.Message) error { return nil }
+			if worked, err := router.ProcessOne(ctx, pg.Wrap(db), handle); err != nil || !worked {
 				t.Fatal(worked, err)
 			}
 			tx, err := db.Begin(ctx)
@@ -301,7 +299,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer testdb.Rollback(t, tx)
-			if n, purgeErr := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 1 {
+			if n, purgeErr := Purge(ctx, pg.Wrap(tx), time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 1 {
 				t.Fatal(n, purgeErr)
 			}
 			conn, err := db.Acquire(ctx)
@@ -315,7 +313,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				fresh, receiveErr = Receive(ctx, conn, raw)
+				fresh, receiveErr = Receive(ctx, pg.Wrap(conn), raw)
 			}()
 			defer func() { cancel(); <-done }()
 			testdb.WaitForBlock(t, ctx, tx, pid, done)
@@ -332,7 +330,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			if receiveErr != nil || fresh != commit {
 				t.Fatal(fresh, receiveErr)
 			}
-			if worked, processOneErr := router.ProcessOne(ctx, db, handle); processOneErr != nil || worked != commit {
+			if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), handle); processOneErr != nil || worked != commit {
 				t.Fatal(worked, processOneErr)
 			}
 			var receipts, jobs int
@@ -368,22 +366,22 @@ func TestTerminalRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			raw := []byte("To: ada@example.org\r\n\r\nhello")
-			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
+			if fresh, err := Receive(ctx, pg.Wrap(db), raw); err != nil || !fresh {
 				t.Fatal(fresh, err)
 			}
 			cause := tc.cause
-			handle := func(ctx context.Context, tx pgx.Tx, _ *mail.Message) error {
+			handle := func(ctx context.Context, tx record.Tx, _ *mail.Message) error {
 				if _, err := tx.Exec(ctx, "INSERT INTO effects VALUES(1)"); err != nil {
 					return err
 				}
 				return cause
 			}
 			if tc.fault == "failed" {
-				if worked, err := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(err, cause) {
+				if worked, err := router.ProcessOne(ctx, pg.Wrap(db), handle); !worked || !errors.Is(err, cause) {
 					t.Fatal(worked, err)
 				}
 			}
-			worked, err := router.ProcessOne(ctx, db, handle)
+			worked, err := router.ProcessOne(ctx, pg.Wrap(db), handle)
 			if !worked || !errors.Is(err, cause) || !pg.Constraint(err, pg.CheckViolation, "terminal_fault") {
 				t.Fatal(worked, err)
 			}
@@ -392,25 +390,25 @@ func TestTerminalRecovery(t *testing.T) {
 			if err != nil || len(failures) != 1 || !strings.Contains(failures[0].LastError, "terminal_fault") {
 				t.Fatal(failures, err)
 			}
-			if n, purgeErr := Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 0 {
+			if n, purgeErr := Purge(ctx, pg.Wrap(db), time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 0 {
 				t.Fatal(n, purgeErr)
 			}
-			if fresh, receiveErr := Receive(ctx, db, raw); receiveErr != nil || fresh {
+			if fresh, receiveErr := Receive(ctx, pg.Wrap(db), raw); receiveErr != nil || fresh {
 				t.Fatal(fresh, receiveErr)
 			}
-			if worked, processOneErr := router.ProcessOne(ctx, db, handle); worked || processOneErr != nil {
+			if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), handle); worked || processOneErr != nil {
 				t.Fatal(worked, processOneErr)
 			}
 			if _, execErr := db.Exec(ctx, "ALTER TABLE grail_mailbox.inbound_emails DROP CONSTRAINT terminal_fault"); execErr != nil {
 				t.Fatal(execErr)
 			}
-			if n, retryErr := admin.Retry(ctx, db, failures[0].ID); n != 1 || retryErr != nil {
+			if n, retryErr := admin.Retry(ctx, pg.Wrap(db), failures[0].ID); n != 1 || retryErr != nil {
 				t.Fatal(n, retryErr)
 			}
 			if tc.fault == "failed" {
 				cause = nil // the handler has recovered along with the database
 			}
-			if worked, processOneErr := router.ProcessOne(ctx, db, handle); !worked || processOneErr != nil {
+			if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), handle); !worked || processOneErr != nil {
 				t.Fatal(worked, processOneErr)
 			}
 			var got string

@@ -34,7 +34,7 @@ func TestGroupedWritesRecheckLocalSpecialPredicates(t *testing.T) {
 }
 
 func TestExcludedSQLiteDateComparisonUsesCalendarDay(t *testing.T) {
-	day := sqlcore.SQLiteDateColumn[item]("day")
+	day := arel.SQLiteDateColumn[item]("day")
 	at := time.Date(2026, 12, 19, 13, 4, 0, 0, time.UTC)
 	sql, args, err := arel.Update[item]("", "items").Set(score.Set(1)).Where(day.Excluded().Eq(at)).BuildFor(arel.SQLite)
 	must(t, err)

@@ -14,8 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 )
@@ -40,7 +39,7 @@ func TestProductGallery(t *testing.T) {
 	a.attach(t, 2, original)
 	figure := func(id int64, caption string) string {
 		t.Helper()
-		row, findErr := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(a.DB), id)
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, id)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -79,7 +78,7 @@ func TestProductGallery(t *testing.T) {
 	}
 	check := func(version int64, want string) {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+		row, findErr := inventory.Products.Find(ctx, b.DB, 1)
 		if findErr != nil || row.LockVersion != version {
 			t.Fatal(row, findErr)
 		}
@@ -141,12 +140,12 @@ func TestProductGallery(t *testing.T) {
 	// The two source tables enforce uniqueness independently.
 	t.Run("ambiguous source", func(t *testing.T) {
 		ctx := t.Context()
-		row, err := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(a.DB), 2)
+		row, err := inventory.ProductPhotos.Find(ctx, a.DB, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
 		f := inventory.GalleryPhotos
-		_, err = f.Create(ctx, sqlite.Wrap(a.DB), f.AccessToken.Set(row.AccessToken), f.ProductID.Set(1), f.BlobKey.Set("other"), f.Filename.Set("other.png"))
+		_, err = f.Create(ctx, a.DB, f.AccessToken.Set(row.AccessToken), f.ProductID.Set(1), f.BlobKey.Set("other"), f.Filename.Set("other.png"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +174,7 @@ func TestRailsProductGallery(t *testing.T) {
 	a.attach(t, 2, photo)
 	var figures []string
 	for i, caption := range []string{"removed", " ", "茶 & <cake>"} {
-		row, findErr := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(a.DB), int64(i%2+1))
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -198,7 +197,7 @@ func TestRailsProductGallery(t *testing.T) {
 	if saveErr := g.Save(ctx, 1, 0, ruby[0]); saveErr != nil {
 		t.Fatal(saveErr)
 	}
-	row, err := inventory.Products.Find(ctx, sqlite.Wrap(a.DB), 1)
+	row, err := inventory.Products.Find(ctx, a.DB, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +233,7 @@ func TestBrowserProductGallery(t *testing.T) {
 	defer server.Close()
 	var figures []string
 	for i, caption := range []string{"remove", "middle", "last"} {
-		row, findErr := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(a.DB), int64(i%2+1))
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -250,7 +249,7 @@ func TestBrowserProductGallery(t *testing.T) {
 	}
 	roundTrip := func(mode string, version int64, want string) string {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+		row, findErr := inventory.Products.Find(ctx, b.DB, 1)
 		if findErr != nil || row.LockVersion != version || strings.Contains(row.Gallery, "/photos/") {
 			t.Fatal(row, findErr)
 		}
@@ -269,7 +268,7 @@ func TestBrowserProductGallery(t *testing.T) {
 		if saveErr := g.Save(ctx, 1, version, string(data)); saveErr != nil {
 			t.Fatalf("%v: %s", saveErr, data)
 		}
-		saved, findErr := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+		saved, findErr := inventory.Products.Find(ctx, b.DB, 1)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -287,7 +286,7 @@ func TestBrowserProductGallery(t *testing.T) {
 	}
 	roundTrip("revoked", 3, "Before tea\nAfter")
 
-	row, err := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(a.DB), 1)
+	row, err := inventory.ProductPhotos.Find(ctx, a.DB, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +307,7 @@ func TestBrowserProductGallery(t *testing.T) {
 	if strings.Contains(old, "<blockquote>") || strings.Count(old, "attachment-gallery--2") != 2 {
 		t.Fatal(old)
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 2); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := g.Save(ctx, 1, 6, old); !errors.Is(err, record.ErrStale) {
@@ -381,7 +380,7 @@ func TestGalleryEditorAttachment(t *testing.T) {
 	}
 	g := Gallery{Photos: shop, References: refs, Visible: func(int64) bool { return true }}
 	shop.attach(t, 1, shop.upload(t, 32))
-	photo, err := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(shop.DB), 1)
+	photo, err := inventory.ProductPhotos.Find(ctx, shop.DB, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

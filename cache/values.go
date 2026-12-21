@@ -10,11 +10,10 @@ import (
 
 type valueStore interface {
 	Stats(context.Context) (Stats, error)
-	insertEntry(context.Context, string, []byte, time.Time) (bool, error)
+	insert(context.Context, string, []byte, insertion) (bool, error)
 	refreshStore
 	read(context.Context, []string, map[string]string) (map[string][]byte, error)
 	Set(context.Context, string, []byte, time.Duration) error
-	SetIfAbsent(context.Context, string, []byte, time.Duration) (bool, error)
 	SetMulti(context.Context, map[string][]byte, time.Duration) error
 	SetVersions(context.Context, map[string]Versioned[[]byte], time.Duration) error
 	Delete(context.Context, string) (bool, error)
@@ -25,7 +24,7 @@ type valueStore interface {
 // Values is a typed view of a byte store. Configure a copy before sharing it.
 // Size limits apply to serialized bytes before compression.
 type Values[T any] struct {
-	store             Store
+	store             Backend
 	codec             Codec[T]
 	Compressor        Compressor // Defaults to Zlib.
 	ring              *Keyring
@@ -36,10 +35,10 @@ type Values[T any] struct {
 	formatID          uint8
 }
 
-// Typed accepts a Postgres, SQLite, Sharded or Local store. Keep typed data in its own
+// Typed accepts a Store, Sharded or Local store. Keep typed data in its own
 // namespace. A nil codec selects JSON. The compression threshold defaults
 // to 1 KiB and the uncompressed size limit defaults to 16 MiB.
-func Typed[T any, S Store](store S, codec Codec[T]) Values[T] {
+func Typed[T any, S Backend](store S, codec Codec[T]) Values[T] {
 	if codec == nil {
 		codec = JSON[T]{}
 	}
@@ -135,7 +134,7 @@ func (v Values[T]) SetIfAbsent(ctx context.Context, key string, value T, ttl tim
 	if err != nil {
 		return false, err
 	}
-	return v.store.SetIfAbsent(ctx, key, data, ttl)
+	return v.store.insert(ctx, key, data, insertion{ttl: ttl})
 }
 
 func (v Values[T]) SetMulti(ctx context.Context, values map[string]T, ttl time.Duration) (failure error) {

@@ -18,7 +18,7 @@ file. For example, `production` uses `db/production.sqlite3`. Set
 persistent volume or an existing file. It takes precedence.
 
 Build the SQLite-only server and worker with
-`go build -tags=grail_sqlite -o bin/ . ./cmd/worker`.
+`go build -o bin/ . ./cmd/worker`.
 Check their linked modules with `go version -m bin/campfire bin/worker`.
 
 One terminal runs HTTP, Cable and the [worker](cmd/worker/main.go).
@@ -47,7 +47,8 @@ go run ./cmd/generate-secrets "$HOME/campfire.env"
 
 Transfer the values to your deployment secret store. Set
 `GRAIL_ENV=production` and supply the same `SECRET_KEY_BASE` to every
-web process. For push notifications, give both processes
+web process. Set `GRAIL_ALLOWED_HOSTS` to the public host names and
+`GRAIL_TRUSTED_PROXIES` to the TLS proxy CIDRs. For push notifications, give both processes
 `VAPID_PUBLIC_KEY` and give only the worker `VAPID_PRIVATE_KEY` and
 `VAPID_CONTACT`. Leave both VAPID keys unset when push is disabled.
 Campfire reads environment variables. It never loads the file itself.

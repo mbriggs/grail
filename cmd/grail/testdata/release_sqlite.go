@@ -9,7 +9,6 @@ import (
 
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
@@ -24,17 +23,18 @@ func TestUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	records := sqlite.Wrap(db)
 	const q sqlitejob.Queue[string] = "shop.print"
 	env := job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto", RequestID: "shop-print"}
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
 		const receipts sqlitejob.Queue[string] = "shop.receipts"
-		if err := receipts.Submit(ctx, sqlite.Wrap(db), "Coffee"); err != nil {
+		if err := receipts.Submit(ctx, records, "Coffee"); err != nil {
 			t.Fatal(err)
 		}
-		receiptsPoll, registerErr := receipts.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
-			return deliveries.CaptureSQLite(ctx, tx, id, receipt(name))
-		}).Poll(db)
+		receiptsPoll, registerErr := receipts.HandleTx(func(ctx context.Context, tx record.Tx, id int64, name string) error {
+			return deliveries.Capture(ctx, tx, id, receipt(name))
+		}).Poll(records)
 		if registerErr != nil {
 			t.Fatal(registerErr)
 		}
@@ -47,7 +47,7 @@ func TestUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		scheduler := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}
-		if err := scheduler.Sync(ctx, db); err != nil {
+		if err := scheduler.Sync(ctx, records); err != nil {
 			t.Fatal(err)
 		}
 		// Advance the fixture without sleeping until the next business day.
@@ -60,7 +60,7 @@ func TestUpgrade(t *testing.T) {
 		}
 		var scheduled []job.Event
 		submit = job.WithObserver(submit, func(_ context.Context, e job.Event) { scheduled = append(scheduled, e) })
-		if n, err := scheduler.Tick(submit, db); err != nil || n != 1 {
+		if n, err := scheduler.Tick(submit, records); err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
 		if len(scheduled) != 1 || scheduled[0].Kind != job.EnqueueRecurring || scheduled[0].JobID == 0 || scheduled[0].TaskKey != "print.daily" || scheduled[0].InTransaction {
@@ -72,7 +72,7 @@ func TestUpgrade(t *testing.T) {
 		}}
 		retryPoll, registerErr := runner.Handle(func(context.Context, int64, string) error {
 			return offline
-		}).Poll(db)
+		}).Poll(records)
 		if registerErr != nil {
 			t.Fatal(registerErr)
 		}
@@ -81,21 +81,21 @@ func TestUpgrade(t *testing.T) {
 				t.Fatal(worked, err)
 			}
 		}
-		checkStocktake(t, db)
+		checkStocktake(t, records)
 		return
 	}
-	captured, err := deliveries.AllSQLite(ctx, db)
+	captured, err := deliveries.All(ctx, records)
 	checkReceipt(t, captured, err)
-	checkStocktake(t, db)
+	checkStocktake(t, records)
 	const check sqlitejob.Queue[int] = "shop.check"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.audit"
-	id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
+	id, err := sqlitejob.StartBatch(ctx, records, sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
 		return check.EnqueueWith(ctx, tx, 1, job.Options{Priority: -10, Concurrency: limit, Batch: id})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats, err := check.Stats(ctx, db); err != nil || stats.Blocked != 1 {
+	if stats, err := check.Stats(ctx, records); err != nil || stats.Blocked != 1 {
 		t.Fatal(stats, err)
 	}
 	var trace []job.Event
@@ -105,7 +105,7 @@ func TestUpgrade(t *testing.T) {
 		}
 	})
 	checked := false
-	poll, err := sqlitejob.Select(db, nil,
+	poll, err := sqlitejob.Select(records, nil,
 		sqlitejob.Runner[int]{Queue: check}.Handle(func(ctx context.Context, _ int64, want int) error {
 			if job.CurrentEnvironment(ctx) != (job.Environment{}) {
 				return errors.New("printer environment leaked into stock check")
@@ -120,7 +120,7 @@ func TestUpgrade(t *testing.T) {
 			checked = true
 			return nil
 		}),
-		sqlitejob.Runner[string]{Queue: q}.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, name string) error {
+		sqlitejob.Runner[string]{Queue: q}.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, name string) error {
 			if job.CurrentEnvironment(ctx) != env {
 				return errors.New("lost printer environment on replay")
 			}
@@ -135,7 +135,7 @@ func TestUpgrade(t *testing.T) {
 			t.Fatal(worked, err)
 		}
 	}
-	if worked, err := sqlitejob.BatchMaintenance(db)(ctx); !worked || err != nil {
+	if worked, err := (sqlitejob.Dispatcher{}).BatchMaintenance(records)(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	if len(trace) != 4 || trace[0].Kind != job.Completed || trace[1].Kind != job.BatchProgress || trace[1].CompletedJobs != 1 || trace[2].Kind != job.FinishBatch || trace[2].CompletedJobs != 1 || trace[3].Affected != 1 {
@@ -146,7 +146,7 @@ func TestUpgrade(t *testing.T) {
 			return errors.New("wrong print audit")
 		}
 		return nil
-	}).Poll(db)
+	}).Poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -164,14 +164,14 @@ func TestUpgrade(t *testing.T) {
 
 // The first module version checkpoints one product. The next version must
 // resume from the same job and only then enqueue the audit.
-func checkStocktake(t *testing.T, db *sql.DB) {
+func checkStocktake(t *testing.T, records record.DB) {
 	t.Helper()
 	ctx := t.Context()
 	first := os.Getenv("SHOP_STAGE") == "enqueue"
 	const q sqlitejob.Queue[string] = "shop.stocktake"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.stocktake.audit"
 	if first {
-		_, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
+		_, err := sqlitejob.StartBatch(ctx, records, sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
 			return q.EnqueueWith(ctx, tx, "Coffee", job.Options{Batch: id, Concurrency: job.Concurrency{Key: "warehouse"}})
 		})
 		if err != nil {
@@ -179,7 +179,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 		}
 	}
 	r := sqlitejob.Runner[string]{Queue: q, Attempts: 1, Resume: &sqlitejob.ResumePolicy[string]{Wait: job.Fixed(0, 0)}}
-	stocktakePoll, registerErr := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
+	stocktakePoll, registerErr := r.HandleTx(func(ctx context.Context, tx record.Tx, id int64, name string) error {
 		return job.RunCursor(ctx, job.Step{Name: "stocktake"}, int64(0), func(c *job.Cursor[int64]) error {
 			if first {
 				if _, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1)); err != nil {
@@ -191,7 +191,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 				return errors.New("missing stocktake checkpoint")
 			}
 			var n int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM products WHERE name=?", name).Scan(&n); err != nil {
+			if err := record.ScanRow(ctx, tx, "SELECT count(*) FROM products WHERE name=?", []any{name}, &n); err != nil {
 				return err
 			}
 			if n != 1 {
@@ -199,7 +199,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 			}
 			return nil
 		})
-	}).Poll(db)
+	}).Poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -207,16 +207,16 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if done, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil || done == first {
+	if done, err := (sqlitejob.Dispatcher{}).BatchMaintenance(records)(ctx); err != nil || done == first {
 		t.Fatal(done, err)
 	}
 	// Polling even the audit queue dispatches all due schedules. Leave
 	// the checkpoint for the upgraded CLI to admit.
 	if first {
-		if stats, err := audit.Stats(ctx, db); err != nil || stats != (jobadmin.Stats{}) {
+		if stats, err := audit.Stats(ctx, records); err != nil || stats != (job.Stats{}) {
 			t.Fatal(stats, err)
 		}
-		if stats, err := q.Stats(ctx, db); err != nil || stats.Scheduled != 1 {
+		if stats, err := q.Stats(ctx, records); err != nil || stats.Scheduled != 1 {
 			t.Fatal(stats, err)
 		}
 		return
@@ -226,7 +226,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 			return errors.New("wrong stocktake counts")
 		}
 		return nil
-	}).Poll(db)
+	}).Poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}

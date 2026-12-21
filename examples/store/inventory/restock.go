@@ -6,14 +6,11 @@ import (
 	"errors"
 	"net/mail"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/pg"
 )
 
 type restock struct {
@@ -25,9 +22,9 @@ type restock struct {
 
 const restocks job.Queue[restock] = "stockroom.restock"
 
-func (e *restock) resolve(ctx context.Context, db pg.DB) error {
+func (e *restock) resolve(ctx context.Context, db record.DB) error {
 	return e.Subscriber.Resolve(func(id int64) (Subscriber, error) {
-		sub, err := Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(e.ProductID)).ForShare().First(ctx, pg.Wrap(db))
+		sub, err := Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(e.ProductID)).ForShare().First(ctx, db)
 		if err != nil {
 			return Subscriber{}, err
 		}
@@ -35,32 +32,25 @@ func (e *restock) resolve(ctx context.Context, db pg.DB) error {
 	})
 }
 
-// DeliverRestock checks that the subscription still exists before capturing mail.
-func DeliverRestock(ctx context.Context, db pg.DB) (bool, error) {
+// captureRestock checks that the subscription still exists before capturing mail.
+func captureRestock() job.Handler {
 	runner := job.Runner[restock]{
 		Queue: restocks,
-		Resolve: func(ctx context.Context, tx pgx.Tx, event *restock) error {
+		Resolve: func(ctx context.Context, tx record.Tx, event *restock) error {
 			return event.resolve(ctx, tx)
 		},
 		Rules: []job.Rule[restock]{
 			{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
-			{Name: "contention", Report: true, Attempts: 3, Wait: job.Polynomial(.15), Match: func(err error) bool {
-				var violation *pgconn.PgError
-				return errors.As(err, &violation) && (violation.Code == "40001" || violation.Code == "40P01")
-			}},
+			{Name: "contention", Report: true, Attempts: 3, Wait: job.Polynomial(.15), Match: record.IsRetryable},
 		},
 	}
-	poll, pollErr := runner.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, event restock) error {
+	return runner.HandleTx(func(ctx context.Context, tx record.Tx, id int64, event restock) error {
 		msg, err := (RestockMailer{}).message(event, "")
 		if err != nil {
 			return err
 		}
 		return deliveries.Capture(ctx, tx, id, msg)
-	}).Poll(db)
-	if pollErr != nil {
-		return false, pollErr
-	}
-	return poll(ctx)
+	})
 }
 
 type restockFailure struct {
@@ -70,26 +60,22 @@ type restockFailure struct {
 
 const failures job.Queue[job.BatchNotification[restockFailure]] = "stockroom.restock_failed"
 
-// RestockCallbacks gives a full delivery outage priority over partial failures.
-func RestockCallbacks(db pg.DB) (job.Poll, error) {
-	producer := failures.WithEnqueueHook(func(ctx context.Context, _ pgx.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
+// RestockCallback gives a full delivery outage priority over partial failures.
+func RestockCallback() job.CallbackProducer {
+	producer := failures.WithEnqueueHook(func(ctx context.Context, _ record.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
 		if e.Value.Failed == e.Value.Total {
 			e.Options.Priority = -5
 		}
 		return next(ctx)
 	})
-	return job.BatchCallbacks(db, job.ForCallbacks(producer))
+	return job.ForCallbacks(producer)
 }
 
-// DeliverRestockFailure captures the original batch outcome even after manual retries.
-func DeliverRestockFailure(ctx context.Context, db pg.DB) (bool, error) {
-	poll, pollErr := failures.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, b job.BatchNotification[restockFailure]) error {
+// RestockFailureHandler captures the original batch outcome even after manual retries.
+func RestockFailureHandler() job.Handler {
+	return failures.HandleTx(func(ctx context.Context, tx record.Tx, id int64, b job.BatchNotification[restockFailure]) error {
 		return deliveries.Capture(ctx, tx, id, failureNotice(ctx, b))
-	}).Poll(db)
-	if pollErr != nil {
-		return false, pollErr
-	}
-	return poll(ctx)
+	})
 }
 
 func failureNotice(ctx context.Context, b job.BatchNotification[restockFailure]) mailer.Message {

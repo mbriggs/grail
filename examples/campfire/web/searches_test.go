@@ -17,6 +17,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -115,10 +116,12 @@ func BenchmarkRichMessagePages(b *testing.B) {
 }
 
 func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections, count int) (*web.Application, string) {
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	db.SetMaxOpenConns(connections)
 	db.SetMaxIdleConns(connections)
 	ctx := b.Context()
-	room, err := (chat.RoomChange{Type: chat.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "All Talk", Users: []int64{1, 2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -128,11 +131,11 @@ func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections, count 
 		if rich {
 			draft.Body = richPost(draft.Body)
 		}
-		if _, publishErr := draft.Publish(ctx, db, room.ID, 1, streams.Append); publishErr != nil {
+		if _, publishErr := draft.Publish(ctx, store, room.ID, 1, streams.Append); publishErr != nil {
 			b.Fatal(publishErr)
 		}
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -261,7 +264,8 @@ func reportLatency(b *testing.B, path string, elapsed []time.Duration) {
 // index and a second reader. See testdata/grail_search_test.rb for Once.
 func TestRichMessageText(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +276,7 @@ func TestRichMessageText(t *testing.T) {
 	author.Post(path, fields, 303)
 	check := func(query, markup, text string) {
 		t.Helper()
-		posts, err := chat.SearchMessages(t.Context(), db, 2, query, "")
+		posts, err := chat.SearchMessages(t.Context(), records, 2, query, "")
 		if err != nil || len(posts) != 1 || posts[0].ID != 1 || string(posts[0].Body.HTML) != markup || posts[0].Body.Text != text {
 			t.Fatalf("search %q: %+v, %v", query, posts, err)
 		}
@@ -287,22 +291,24 @@ func TestRichMessageText(t *testing.T) {
 	fields.Set("message[body]", caption)
 	author.Post(path+"/1", fields, 302)
 	check("delivered", caption, "[Delivered]")
-	if posts, err := chat.SearchMessages(t.Context(), db, 2, "plan ship", ""); err != nil || len(posts) != 0 {
+	if posts, err := chat.SearchMessages(t.Context(), records, 2, "plan ship", ""); err != nil || len(posts) != 0 {
 		t.Fatalf("old words after edit: %+v, %v", posts, err)
 	}
 }
 
 func TestDirectSearchCards(t *testing.T) {
 	db, first, second := twoReaders(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
-	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, execErr := db.ExecContext(ctx, "UPDATE users SET bio='Tools & support' WHERE id=1"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	live, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, db, room.ID, 1, web.LoadMessageStreams().Append)
+	live, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, store, room.ID, 1, web.LoadMessageStreams().Append)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +316,7 @@ func TestDirectSearchCards(t *testing.T) {
 	if !bytes.Contains(live, []byte(titleAttr)) {
 		t.Fatal("missing author bio in live message")
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,8 +350,9 @@ func TestDirectSearchCards(t *testing.T) {
 func TestSearches(t *testing.T) {
 	db, _, token := twoReaders(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +365,7 @@ func TestSearches(t *testing.T) {
 	page := reader.Get("/searches", 200)
 	csrf := webtest.Token(t, page)
 	streams := web.LoadMessageStreams()
-	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, db, 1, 1, streams.Append); err != nil {
+	if _, err := (chat.Draft{Body: "Hello world!"}).Publish(ctx, store, 1, 1, streams.Append); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(reader.Get("/searches?q=hello", 200).Body.String(), "Hello world!") {
@@ -369,7 +376,7 @@ func TestSearches(t *testing.T) {
 			t.Fatalf("unexpected results for %q", word)
 		}
 	}
-	if _, err := (chat.Draft{Body: "Salt and pepper"}).Publish(ctx, db, 1, 1, streams.Append); err != nil {
+	if _, err := (chat.Draft{Body: "Salt and pepper"}).Publish(ctx, store, 1, 1, streams.Append); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ raw, heading string }{
@@ -431,7 +438,8 @@ func TestSearches(t *testing.T) {
 // A saved query can contain punctuation even though new submissions normalize it.
 func TestSearchDocuments(t *testing.T) {
 	db, _, token := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +450,7 @@ func TestSearchDocuments(t *testing.T) {
 	}
 	const term = `a ?&+#"</h2>`
 	for _, query := range []string{"tea", term} {
-		if err := accounts.RecordSearch(t.Context(), sqlite.Wrap(db), 2, query); err != nil {
+		if err := accounts.RecordSearch(t.Context(), records, 2, query); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -452,7 +460,7 @@ func TestSearchDocuments(t *testing.T) {
 	published := 0
 	for _, hits := range []int{0, 1, 40} {
 		for ; published < hits; published++ {
-			if _, err := (chat.Draft{Body: "a h2"}).Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
+			if _, err := (chat.Draft{Body: "a h2"}).Publish(t.Context(), events.Store{DB: records}, 1, 1, streams.Append); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -477,15 +485,17 @@ func TestSearchDocuments(t *testing.T) {
 func TestBrowserSearch(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
 	if _, err := db.ExecContext(ctx, `UPDATE users SET bio='Tools & "support"' WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
-	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private" + strings.Repeat(" planning", 14), Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private" + strings.Repeat(" planning", 14), Users: []int64{1, 2}}).Save(ctx, store, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	picker, err := (chat.UserSearch{RoomID: room.ID}).Suggestions(ctx, db, 1)
+	picker, err := (chat.UserSearch{RoomID: room.ID}).Suggestions(ctx, records, 1)
 	if err != nil || len(picker.Users) != 2 {
 		t.Fatal("expected both room members", err)
 	}
@@ -497,7 +507,7 @@ func TestBrowserSearch(t *testing.T) {
 				body += ` <action-text-attachment sgid="` + user.Token + `"></action-text-attachment>`
 			}
 		}
-		if _, err := (chat.Draft{Body: body}).Publish(ctx, db, room.ID, 1, streams.Append); err != nil {
+		if _, err := (chat.Draft{Body: body}).Publish(ctx, store, room.ID, 1, streams.Append); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -512,7 +522,8 @@ func TestBrowserSearch(t *testing.T) {
 
 func TestSearchLength(t *testing.T) {
 	db, _, token := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -528,7 +539,7 @@ func TestSearchLength(t *testing.T) {
 	if got := save.Header().Get("Location"); got != path {
 		t.Fatal("redirect lost the query", got)
 	}
-	recent, err := accounts.RecentSearches(t.Context(), sqlite.Wrap(db), 2)
+	recent, err := accounts.RecentSearches(t.Context(), records, 2)
 	if err != nil || len(recent) != 1 || recent[0].Query != query {
 		t.Fatal("history lost the query", len(recent), err)
 	}
@@ -536,7 +547,8 @@ func TestSearchLength(t *testing.T) {
 
 func TestBlankSearchHistory(t *testing.T) {
 	db, _, token := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +570,7 @@ func TestBlankSearchHistory(t *testing.T) {
 			t.Fatalf("wrong input, heading or hits for %q", raw)
 		}
 	}
-	history, err := accounts.RecentSearches(t.Context(), sqlite.Wrap(db), 2)
+	history, err := accounts.RecentSearches(t.Context(), records, 2)
 	if err != nil || len(history) != 3 || history[0].Query != "   " || history[1].Query != "" || history[2].Query != " " {
 		t.Fatalf("wrong history after repeating punctuation: %+v, %v", history, err)
 	}

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -12,13 +10,16 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestMemoryVersions(t *testing.T) {
 	t.Parallel()
-	base := cache.NewMemory[string](248)
+	base := memory.New[string](248)
 	one, two := base.WithVersion(""), base.WithVersion("two")
 	if !one.Set("k", "first", 0) {
 		t.Fatal("no space")
@@ -54,7 +55,7 @@ func TestVersionedEntries(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	base := cache.Postgres{DB: db}
+	base := cache.Store{DB: pg.Wrap(db)}
 	one, two := base.WithVersion(""), base.WithVersion("two\x00")
 	check(t, one.Set(ctx, "a", []byte("v1"), 0))
 	if _, hit, err := two.Get(ctx, "a"); err != nil || hit {
@@ -101,7 +102,7 @@ func TestRefreshVersionIsolation(t *testing.T) {
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	base := cache.Postgres{DB: db}
+	base := cache.Store{DB: pg.Wrap(db)}
 	old, newer := base.WithVersion("1"), base.WithVersion("2")
 	check(t, old.Set(ctx, "k", []byte("old"), 0))
 	opts := cache.FetchOptions{StaleFor: time.Hour}
@@ -155,7 +156,7 @@ func TestBulkFetchVersions(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx := t.Context()
-	c := cache.Postgres{DB: db}
+	c := cache.Store{DB: pg.Wrap(db)}
 	var calls []string
 	load := func(ctx context.Context, key string) ([]byte, error) {
 		calls = append(calls, key)
@@ -200,17 +201,17 @@ func TestVersionMigration(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t)
 	ctx := t.Context()
-	runner := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{cache.Migrations()}}
+	runner := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{cache.Migrations()}}
 	check(t, runner.Forward(ctx, 2))
 	_, err := db.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,expires_at) VALUES ('',decode('006b','hex'),'old','infinity')`)
 	check(t, err)
 	check(t, runner.Forward(ctx, 1))
-	store := cache.Postgres{DB: db}.WithVersion("one")
+	store := cache.Store{DB: pg.Wrap(db)}.WithVersion("one")
 	if got, ok, err := store.Get(ctx, "k"); err != nil || !ok || string(got) != "old" {
 		t.Fatal(string(got), ok, err)
 	}
 	check(t, store.Set(ctx, "k", nil, 0))
-	check(t, (cache.Postgres{DB: db}).Set(ctx, "legacy", []byte("keep"), 0))
+	check(t, (cache.Store{DB: pg.Wrap(db)}).Set(ctx, "legacy", []byte("keep"), 0))
 	check(t, runner.Rollback(ctx, 1))
 	var n int
 	check(t, db.QueryRow(ctx, "select count(*) from grail_cache.entries").Scan(&n))

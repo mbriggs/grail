@@ -56,7 +56,7 @@ func TestEncryptedLog(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer testcases.Close(t, db)
-		exerciseEncryption(t, SQLite{DB: sqlite.Wrap(db)})
+		exerciseEncryption(t, Log{DB: sqlite.Wrap(db)})
 	})
 }
 
@@ -151,7 +151,8 @@ func exerciseEncryption[S interface {
 	if _, broadcastErr := db.Broadcast(ctx, "copy", raw[0].Payload); broadcastErr != nil {
 		t.Fatal(broadcastErr)
 	}
-	l := (Stream{Source: after}).Shared()
+	l := &Listener{Source: after}
+	l.init()
 	if l.db == nil {
 		t.Fatal("lost shared batch reads")
 	}

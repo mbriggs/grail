@@ -76,14 +76,17 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 	}
 	g.collectionCursors(t, model)
 	fmt.Fprintln(&g.body, "})")
-	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Collection[%s]\n%s}\nvar %s = table%s{Collection:store%s.Collection,\n%s}\n", model, model, fields, name, model, model, values)
+	fmt.Fprintf(&g.body, "type table%s struct {\n%s}\nvar %s = table%s{\n%s}\n", model, fields, name, model, values)
 	if view {
 		return nil
 	}
 	g.imports["context"] = true
 	g.diff(t, model, name)
 	g.newRecord(t, model)
-	g.unkeyedWrites(model)
+	if len(t.PrimaryKey) == 0 {
+		return nil
+	}
+
 	return g.keyedWrites(t, model, policy)
 }
 

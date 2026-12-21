@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -11,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 // The earliest timestamp only proves that a queue might have work.
@@ -54,7 +53,7 @@ func upgradeCycle(t *testing.T, db *pgxpool.Pool, verify func()) {
 	next := fstest.MapFS{"999_extend_pending.sql": {Data: []byte(`ALTER TABLE grail_jobs.pending ADD COLUMN dispatch_note text;
 ---- create above / drop below ----
 ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations(), next}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations(), next}}
 	for range 2 {
 		check(t, r.Migrate(ctx))
 		if verify != nil {
@@ -69,7 +68,7 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 
 func refuseUninstall(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	if err := r.To(t.Context(), 0); err == nil || !strings.Contains(err.Error(), "Drain and archive job data") {
 		t.Fatalf("expected nonempty schema protection, got %v", err)
 	}
@@ -79,7 +78,7 @@ func TestJobBaseline(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	files, err := r.Status(ctx)
 	check(t, err)
 	names := []string{"job_baseline", "capacity", "reservations", "expiry", "shrink"}

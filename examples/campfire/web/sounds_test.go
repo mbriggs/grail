@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestMessageSounds(t *testing.T) {
@@ -57,7 +59,7 @@ func TestMessageSounds(t *testing.T) {
 	} {
 		want := input == "<p>/play <strong>bell</strong></p>" || input == " /play bell "
 		draft := chat.Draft{Body: input}
-		body, err := draft.Publish(t.Context(), db, 1, 1, render)
+		body, err := draft.Publish(t.Context(), events.Store{DB: sqlite.Wrap(db)}, 1, 1, render)
 		if err != nil || bytes.Contains(body, []byte("<message-sound ")) != want {
 			t.Fatalf("%q: %s %v", input, body, err)
 		}

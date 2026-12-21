@@ -1,9 +1,8 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -59,7 +59,7 @@ func TestLeasedExecution(t *testing.T) {
 		if pingErr := worker.Ping(ctx); pingErr != nil {
 			return pingErr
 		}
-		if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+		if _, takeErr := take(ctx, pg.Wrap(db), string(q), 0); !errors.Is(takeErr, sql.ErrNoRows) {
 			t.Fatalf("claim already held: %v", takeErr)
 		}
 		return nil
@@ -68,7 +68,7 @@ func TestLeasedExecution(t *testing.T) {
 	if !worked {
 		t.Fatal("no work")
 	}
-	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := take(ctx, pg.Wrap(db), string(q), 0); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("acknowledged job visible", err)
 	}
 }
@@ -79,31 +79,31 @@ func TestExpiredClaim(t *testing.T) {
 	ctx := t.Context()
 	q := Queue[string]("crash")
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "recover") }))
-	first, err := take(ctx, db, string(q), 0)
+	first, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	expire := func() {
 		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, execErr)
 	}
-	check(t, first.renew(ctx, db))
-	if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+	check(t, first.renew(ctx, pg.Wrap(db)))
+	if _, takeErr := take(ctx, pg.Wrap(db), string(q), 0); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatal("renewal failed", takeErr)
 	}
 	expire()
-	if renewErr := first.renew(ctx, db); !errors.Is(renewErr, ErrClaimLost) {
+	if renewErr := first.renew(ctx, pg.Wrap(db)); !errors.Is(renewErr, ErrClaimLost) {
 		t.Fatal("revived expired lease", renewErr)
 	}
-	next, err := take(ctx, db, string(q), 0)
+	next, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
 	if first.id != next.id || next.attempt != 2 || first.token == next.token {
 		t.Fatal(first, next)
 	}
-	for _, err := range []error{first.apply(ctx, db, resolution{}), first.apply(ctx, db, resolution{action: park, cause: errors.New("late")}), first.renew(ctx, db)} {
+	for _, err := range []error{first.apply(ctx, pg.Wrap(db), resolution{}), first.apply(ctx, pg.Wrap(db), resolution{action: park, cause: errors.New("late")}), first.renew(ctx, pg.Wrap(db))} {
 		if !errors.Is(err, ErrClaimLost) {
 			t.Fatal("stale worker", err)
 		}
 	}
-	check(t, next.apply(ctx, db, resolution{}))
+	check(t, next.apply(ctx, pg.Wrap(db), resolution{}))
 }
 
 func TestFailures(t *testing.T) {
@@ -114,7 +114,7 @@ func TestFailures(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "bad") }))
 	var id int64
 	for i := 1; i <= maxAttempts; i++ {
-		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx pgx.Tx, key int64, v string) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx record.Tx, key int64, v string) error {
 			id = key
 			_, err := tx.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,'x','x','x')", id)
 			check(t, err)
@@ -133,7 +133,7 @@ func TestFailures(t *testing.T) {
 		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, err)
 	}
-	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := take(ctx, pg.Wrap(db), string(q), 0); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	failures, err := q.Failures(ctx, pg.Wrap(db), 0, 1)
@@ -142,7 +142,7 @@ func TestFailures(t *testing.T) {
 		t.Fatal(failures)
 	}
 	for _, want := range []int64{1, 0} {
-		n, retryErr := q.Retry(ctx, db, failures[0].ID)
+		n, retryErr := q.Retry(ctx, pg.Wrap(db), failures[0].ID)
 		if retryErr != nil || n != want {
 			t.Fatal(n, retryErr)
 		}

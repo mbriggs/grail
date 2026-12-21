@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/migrate"
 )
 
 // Give each component its own version range in one shared application history.
@@ -141,7 +140,7 @@ func postgresDeferred(ctx context.Context, db *pgxpool.Pool) deferredJobs {
 		},
 		stats: func() (queueStats, error) { return queueAdmin(queue).Stats(ctx, postgresDB(db)) },
 		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
-			poll, pollErr := job.Select(db, nil, worker.Handle(handler))
+			poll, pollErr := job.Select(jobPool(db), nil, worker.Handle(handler))
 			if pollErr != nil {
 				return false, pollErr
 			}
@@ -152,7 +151,7 @@ func postgresDeferred(ctx context.Context, db *pgxpool.Pool) deferredJobs {
 			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
 				return fmt.Errorf("parked job %+v: %v", failures, err)
 			}
-			n, err := queueAdmin(queue).Retry(ctx, db, failures[0].ID)
+			n, err := queueAdmin(queue).Retry(ctx, postgresDB(db), failures[0].ID)
 			if err != nil || n != 1 {
 				return fmt.Errorf("retried %d jobs: %v", n, err)
 			}
@@ -184,7 +183,7 @@ func TestPostgresUpgrade(t *testing.T) {
 	migrations := scripts(t)
 	// Advisory locks need a direct backend. The read-only history check and
 	// all subsequent application work may use transaction pooling.
-	runner := migrate.Runner{URL: url, Sources: []fs.FS{migrations}}
+	runner := migrationRunner(url, migrations)
 	check(runner.Migrate(ctx))
 	if pool := os.Getenv("GRAIL_UPGRADE_POOL"); pool != "" {
 		url = pool
@@ -200,14 +199,14 @@ func TestPostgresUpgrade(t *testing.T) {
 	check(err)
 	ring, err := cache.NewKeyring(key)
 	check(err)
-	values := cache.Typed(cache.Postgres{DB: db}, cache.Text[string]{}).Encrypted(ring)
-	log := cable.Postgres{DB: postgresDB(db)}
+	values := cache.Typed(postgresCache(db), cache.Text[string]{}).Encrypted(ring)
+	log := postgresLog{DB: postgresDB(db)}
 	const queue job.Queue[string] = "orders"
 	write := func(id string) {
 		t.Helper()
 		check(values.Set(ctx, id, id, 0))
 		check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			pos, err := (cable.Postgres{DB: postgresDB(tx)}).Broadcast(ctx, "orders", []byte(id))
+			pos, err := (postgresLog{DB: postgresDB(tx)}).Broadcast(ctx, "orders", []byte(id))
 			if err != nil {
 				return err
 			}
@@ -275,7 +274,7 @@ func TestPostgresUpgrade(t *testing.T) {
 			stats, err := queueAdmin(queue).Stats(ctx, postgresDB(db))
 			check(err)
 			checkReservations(t, stats, want, i)
-			poll, pollErr := job.Select(db, nil, job.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
+			poll, pollErr := job.Select(jobPool(db), nil, job.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
 				if got != id {
 					return fmt.Errorf("got %q want %q", got, id)
 				}

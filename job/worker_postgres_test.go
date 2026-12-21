@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job_test
 
 import (
@@ -12,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -33,7 +31,7 @@ func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var calls []int
-	poll, err := job.Select(db, nil, r.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, n int) error {
+	poll, err := job.Select(pg.Wrap(db), nil, r.HandleTx(func(_ context.Context, _ record.Tx, _ int64, n int) error {
 		calls = append(calls, n)
 		switch n {
 		case 1:
@@ -57,7 +55,7 @@ func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
 		t.Fatal(calls, failures)
 	}
 	stats, err := q.Stats(t.Context(), pg.Wrap(db))
-	if err != nil || stats != (jobadmin.Stats{Failed: 1, Scheduled: 1}) {
+	if err != nil || stats != (job.Stats{Failed: 1, Scheduled: 1}) {
 		t.Fatal(stats, err)
 	}
 }

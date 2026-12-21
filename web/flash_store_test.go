@@ -16,39 +16,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
-func TestFlashMessages(t *testing.T) {
-	var f flashMessages[string]
-	f.Update(map[string]string{"notice": "saved", "alert": "low", "extra": "delete"})
-	f.Delete("extra")
-	f.Now("alert", "invalid")
-	f.Discard("notice")
-	f.Set("notice", "updated")
-	delete(f.All(), "alert")
-	if !maps.Equal(f.All(), map[string]string{"notice": "updated", "alert": "invalid"}) {
-		t.Fatal(f.All())
-	}
-	if !maps.Equal(f.next, map[string]string{"notice": "updated"}) {
-		t.Fatal(f.next)
-	}
-	f.Discard()
-	f.Keep("alert", "missing")
-	if !maps.Equal(f.next, map[string]string{"alert": "invalid"}) {
-		t.Fatal(f.next)
-	}
-	f.Keep()
-	if !maps.Equal(f.All(), f.next) {
-		t.Fatal(f.next)
-	}
-	f.Replace(map[string]string{"empty": ""})
-	if v, ok := f.Get("empty"); !ok || v != "" || len(f.All()) != 1 || len(f.next) != 1 {
-		t.Fatal(f)
-	}
-	f.Clear()
-	if len(f.All()) != 0 || len(f.next) != 0 {
-		t.Fatal(f)
-	}
-}
-
 func TestFlashStore(t *testing.T) {
 	key := bytes.Repeat([]byte{1}, 32)
 	newKey := bytes.Repeat([]byte{2}, 32)
@@ -70,54 +37,42 @@ func TestFlashStore(t *testing.T) {
 		}
 		return r
 	}
-	commit := func(s *FlashStore[string], r *http.Request, f *flashMessages[string]) []*http.Cookie {
+	save := func(s *FlashStore[string], r *http.Request) *http.Cookie {
 		t.Helper()
 		w := httptest.NewRecorder()
-		if err := s.commit(w, r, f); err != nil {
+		if err := s.Redirect(r, "/products", 0, "saved")(w); err != nil {
 			t.Fatal(err)
 		}
-		return w.Result().Cookies()
+		return w.Result().Cookies()[0]
 	}
 	r := request(nil)
-	f := old.load(r)
-	f.Now("alert", "invalid")
-	if len(commit(old, r, f)) != 0 {
-		t.Fatal("current-only message sent a cookie")
-	}
-	f.Set("notice", "saved")
-	f.Set("other", "once")
-	c := commit(old, r, f)[0]
+	c := save(old, r)
 	if strings.Contains(c.Value, "saved") || !c.Secure || c.Name != "__Host-flash" || c.Expires.IsZero() {
 		t.Fatal(c)
 	}
 	r = request(c)
-	f = both.load(r)
-	if !maps.Equal(f.All(), map[string]string{"notice": "saved", "other": "once"}) {
-		t.Fatal(f)
+	if msg, ok := both.Take(httptest.NewRecorder(), r); !ok || msg != "saved" {
+		t.Fatal("could not read old key")
 	}
-	f.Keep("notice")
-	f.Now("other", "now")
-	rotated := commit(both, r, f)
-	if len(rotated) != 1 || !rotated[0].Secure || !rotated[0].HttpOnly || rotated[0].SameSite != http.SameSiteLaxMode {
+	rotated := save(both, r)
+	if !rotated.Secure || !rotated.HttpOnly || rotated.SameSite != http.SameSiteLaxMode {
 		t.Fatal("lost flash cookie attributes during rotation", rotated)
 	}
-	r = request(rotated[0])
-	f = current.load(r)
-	if !maps.Equal(f.All(), map[string]string{"notice": "saved"}) || len(old.load(r).All()) != 0 {
-		t.Fatal("rotation", f)
+	r = request(rotated)
+	w := httptest.NewRecorder()
+	if msg, ok := current.Take(w, r); !ok || msg != "saved" || len(old.load(r)) != 0 {
+		t.Fatal("rotation", msg)
 	}
-	if gone := commit(current, r, f)[0]; gone.MaxAge != -1 {
+	if gone := w.Result().Cookies()[0]; gone.MaxAge != -1 {
 		t.Fatal("not expired", gone)
 	}
 	r = request(nil)
-	r.Header.Set("Cookie", rotated[0].Name+"="+rotated[0].Value+"x")
-	f = current.load(r)
-	if len(f.All()) != 0 || commit(current, r, f)[0].MaxAge != -1 {
+	r.Header.Set("Cookie", rotated.Name+"="+rotated.Value+"x")
+	if _, ok := current.Take(httptest.NewRecorder(), r); ok {
 		t.Fatal("tampered")
 	}
-	f.Set("notice", strings.Repeat("x", 4096))
-	w := httptest.NewRecorder()
-	if err := current.commit(w, r, f); !errors.Is(err, ErrCookieOverflow) || len(w.Result().Cookies()) != 0 {
+	w = httptest.NewRecorder()
+	if err := current.Redirect(r, "/products", 0, strings.Repeat("x", 4096))(w); !errors.Is(err, ErrCookieOverflow) || len(w.Result().Cookies()) != 0 {
 		t.Fatal("overflow", err)
 	}
 }
@@ -137,7 +92,7 @@ func TestFlashFromRailsSessionValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.AddCookie(w.Result().Cookies()[0])
-	if f := store.load(r); !maps.Equal(f.All(), map[string]string{"greeting": "Hello"}) || len(f.next) > 0 {
+	if f := store.load(r); !maps.Equal(f, map[string]string{"greeting": "Hello"}) {
 		t.Fatal(f)
 	}
 }
@@ -147,62 +102,37 @@ func TestRailsFlashLifecycle(t *testing.T) {
 	out := testcases.RailsFixture(t, []string{"activesupport", "actionpack"}, nil, "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
 klass = ActionDispatch::Flash::FlashHash
 flash = klass.new
-actions = [
-  ->(f) { f.notice = "saved"; f.now.alert = "now"; f["extra"] = "old" },
-  ->(f) { f.keep(:notice); f.discard(:extra); f.update(extra: "new"); f.now[:hint] = "here" },
-  ->(f) { f.discard; f.keep; f.delete(:extra); f.alert = "warning" },
-  ->(f) { f.replace("one" => "1", "two" => "2"); f.discard(:one) },
-  ->(f) { f.now[:two] = "updated"; f.keep(:two) },
-  ->(f) {},
-  ->(f) {}
-]
-puts JSON.generate(actions.map { |action|
-  action.call(flash)
-  result = flash.to_hash
-  flash = klass.from_session_value(flash.to_session_value)
-  result
-})`)
-	var want []map[string]string
-	if decodeErr := json.Unmarshal(out, &want); decodeErr != nil {
-		t.Fatal(decodeErr, string(out))
+flash["/products"] = "saved"
+following = klass.from_session_value(flash.to_session_value)
+puts JSON.generate([flash.to_session_value, following.to_hash, klass.from_session_value(following.to_session_value).to_hash])`)
+	var want []json.RawMessage
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != 3 {
+		t.Fatal(err, string(out))
 	}
-	actions := []func(*flashMessages[string]){
-		func(f *flashMessages[string]) { f.Set("notice", "saved"); f.Now("alert", "now"); f.Set("extra", "old") },
-		func(f *flashMessages[string]) {
-			f.Keep("notice")
-			f.Discard("extra")
-			f.Update(map[string]string{"extra": "new"})
-			f.Now("hint", "here")
-		},
-		func(f *flashMessages[string]) { f.Discard(); f.Keep(); f.Delete("extra"); f.Set("alert", "warning") },
-		func(f *flashMessages[string]) { f.Replace(map[string]string{"one": "1", "two": "2"}); f.Discard("one") },
-		func(f *flashMessages[string]) { f.Now("two", "updated"); f.Keep("two") },
-		func(*flashMessages[string]) {}, func(*flashMessages[string]) {},
-	}
-	if len(actions) != len(want) {
-		t.Fatal(want)
+	var stored flashValue[string]
+	var visible, expired map[string]string
+	if json.Unmarshal(want[0], &stored) != nil || json.Unmarshal(want[1], &visible) != nil || json.Unmarshal(want[2], &expired) != nil {
+		t.Fatal(string(out))
 	}
 	store, err := NewFlashStore[string]("flash", time.Minute, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
-	for i, action := range actions {
-		f := store.load(r)
-		action(f)
-		if !maps.Equal(f.All(), want[i]) {
-			t.Fatalf("step %d got %v want %v", i, f.All(), want[i])
-		}
-		w := httptest.NewRecorder()
-		if err := store.commit(w, r, f); err != nil {
-			t.Fatal(err)
-		}
-		r = httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
-		for _, cookie := range w.Result().Cookies() {
-			if cookie.MaxAge >= 0 {
-				r.AddCookie(cookie)
-			}
-		}
+	w := httptest.NewRecorder()
+	post := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
+	if err = store.Redirect(post, "/products", 0, "saved")(w); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/products", nil)
+	r.AddCookie(w.Result().Cookies()[0])
+	got, err := store.cookie.Get(r)
+	if err != nil || len(got.Discard) != len(stored.Discard) || !maps.Equal(got.Flashes, stored.Flashes) {
+		t.Fatal(got, stored)
+	}
+	response := httptest.NewRecorder()
+	msg, ok := store.Take(response, r)
+	if !ok || msg != visible["/products"] || response.Result().Cookies()[0].MaxAge >= 0 || len(expired) != 0 {
+		t.Fatal(msg, string(out))
 	}
 }
 
@@ -213,10 +143,8 @@ func TestFlashClockSkew(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil)
-		f := store.load(req)
-		f.Set("notice", "saved")
 		w := httptest.NewRecorder()
-		if commitErr := store.commit(w, req, f); commitErr != nil {
+		if commitErr := store.Redirect(req, "/", 0, "saved")(w); commitErr != nil {
 			t.Fatal(commitErr)
 		}
 		cookies := w.Result().Cookies()
@@ -233,7 +161,7 @@ func TestFlashClockSkew(t *testing.T) {
 		}
 		// On the server, two real minutes of elapsed time still invalidate it.
 		req.AddCookie(got[0])
-		if _, ok := store.load(req).Get("notice"); ok {
+		if _, ok := store.Take(httptest.NewRecorder(), req); ok {
 			t.Fatal("expired flash replayed")
 		}
 		time.Sleep(time.Minute)
@@ -269,7 +197,7 @@ func TestFlashDestination(t *testing.T) {
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, nil)
 		r.AddCookie(cookie)
-		if got := s.load(r).All(); !maps.Equal(got, map[string]int{path: 0}) {
+		if got := s.load(r); !maps.Equal(got, map[string]int{path: 0}) {
 			t.Fatal(got)
 		}
 		w := httptest.NewRecorder()

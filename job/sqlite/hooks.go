@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/job"
@@ -14,9 +13,9 @@ import (
 
 // Hook wraps one submission or decoded attempt. Edit the value before
 // calling next. An external handler has no transaction.
-type Hook[T any] func(context.Context, *sqlite.Tx, *T, job.Next) error
+type Hook[T any] func(context.Context, record.Tx, *T, job.Next) error
 
-func (h Hook[T]) run(ctx context.Context, tx *sqlite.Tx, value *T, next job.Next) error {
+func (h Hook[T]) run(ctx context.Context, tx record.Tx, value *T, next job.Next) error {
 	if h == nil {
 		return next(ctx)
 	}
@@ -72,11 +71,8 @@ func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts
 }
 
 func writeTransaction(ctx context.Context, db record.DB, run func(*sqlite.Tx) error) error {
-	if db == nil {
-		return record.ErrUnmanagedTransaction
-	}
-	if db.Dialect() != arel.SQLite {
-		return record.ErrDialectMismatch
+	if err := checkDatabase(db); err != nil {
+		return err
 	}
 	return db.Transaction(ctx, func(scope record.Tx) error {
 		tx, checkErr := writerTx(scope)
@@ -87,7 +83,7 @@ func writeTransaction(ctx context.Context, db record.DB, run func(*sqlite.Tx) er
 	})
 }
 
-func (r Runner[T]) perform(ctx context.Context, tx *sqlite.Tx, id int64, value *T, fn func(context.Context, *sqlite.Tx, int64, T) error) error {
+func (r Runner[T]) perform(ctx context.Context, tx record.Tx, id int64, value *T, fn func(context.Context, record.Tx, int64, T) error) error {
 	if r.Resolve == nil && r.AroundPerform == nil {
 		return fn(ctx, tx, id, *value)
 	}

@@ -282,7 +282,7 @@ func TestQueryTypeErrors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(data), "pgtype.LtreeCodec{}") || strings.Contains(string(data), "conn.LoadTypes(") {
+		if !strings.Contains(string(data), `pg.RegisterTypes(ctx, conn, map[string]string{"ltree": "Paths"})`) {
 			t.Fatal("a scalar extension needs only its base codec lookup")
 		}
 		rejectInvalidCalls(t, data)
@@ -377,7 +377,7 @@ func TestCounterEligibility(t *testing.T) {
 		}
 		table.Columns = append(table.Columns, number("votes"))
 		source, err = target.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
-		if err != nil || !strings.Contains(string(source), "func (opsRole) UpdateCounters(") || !strings.Contains(string(source), "func (opsRole) UpdateCountersWhere(") {
+		if err != nil || !strings.Contains(string(source), "func (opsRole) UpdateCounters(") || strings.Contains(string(source), "func (opsRole) UpdateCountersWhere(") {
 			t.Fatal("missing counter operations", target, err)
 		}
 	}

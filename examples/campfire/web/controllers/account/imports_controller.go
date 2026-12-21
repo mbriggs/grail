@@ -22,7 +22,7 @@ type ImportsController struct {
 func (c ImportsController) actions() web.Actions {
 	c.Paths, c.Heading = paths.EditAccount, "Bring your past conversations"
 	newPage := web.Page("account/imports/new", (*ImportsController).Alert)
-	c.LoadViews(newPage, web.WithLayout(importProgress, "layouts/application"))
+	c.LoadViews(newPage, importProgress.WithLayout("application"))
 	return web.BindActions(c, web.Methods[*ImportsController]{
 		New: newPage.Run, Create: (*ImportsController).Create, Show: web.WithID((*ImportsController).Show),
 		Custom: web.Custom[*ImportsController]{"Retry": web.WithID((*ImportsController).Retry)},
@@ -37,7 +37,7 @@ func (*ImportsController) Filters() web.Filters[*ImportsController] {
 }
 
 func (c *ImportsController) running(ctx context.Context) (web.Response, error) {
-	run, err := chat.RunningImport(ctx, c.Records())
+	run, err := chat.RunningImport(ctx, c.DB)
 	if err != nil || run == nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (c *ImportsController) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *ImportsController) Retry(ctx context.Context, id int64) (web.Response, error) {
-	return c.progress(chat.RetryImport(ctx, c.DB, c.UserID, id))
+	return c.progress(chat.RetryImport(ctx, c.Store, c.UserID, id))
 }
 
 func (c *ImportsController) progress(id int64, err error) (web.Response, error) {
@@ -78,12 +78,12 @@ func (c *ImportsController) progress(id int64, err error) (web.Response, error) 
 }
 
 func (c *ImportsController) Show(ctx context.Context, id int64) (web.Response, error) {
-	run, err := chat.ImportProgress(ctx, c.Records(), id)
+	run, err := chat.ImportProgress(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
 	}
 	if run.Status == "completed" {
-		path, err := controllers.RoomPath(chat.FirstRoom(ctx, c.Records(), c.UserID))
+		path, err := controllers.RoomPath(chat.FirstRoom(ctx, c.DB, c.UserID))
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +93,7 @@ func (c *ImportsController) Show(ctx context.Context, id int64) (web.Response, e
 	if run.Failure == "" {
 		c.Header().Set("Refresh", "60")
 	}
-	return web.RenderView(c, importProgress, run, 200), nil
+	return web.Render(c, importProgress, run, 200), nil
 }
 
 func (c *ImportsController) RetryPath(id int64) string { return importPaths.Show(id) + "/retry" }

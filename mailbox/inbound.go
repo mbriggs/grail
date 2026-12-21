@@ -14,15 +14,15 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/forwarded"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/web"
 )
 
 const route job.Queue[int64] = "grail.mailbox.route"
 
 func serveRelay(w http.ResponseWriter, r *http.Request, configured bool, secret string, maxBytes int64, receive func(context.Context, []byte) (bool, error)) {
-	if !configured || secret == "" || maxBytes <= 0 || !web.IsHTTPS(r) {
+	if !configured || secret == "" || maxBytes <= 0 || !forwarded.IsHTTPS(r) {
 		http.NotFound(w, r)
 		return
 	}

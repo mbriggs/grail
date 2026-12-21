@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
@@ -39,21 +40,21 @@ func TestSQLiteDeliveryAck(t *testing.T) {
  WHEN EXISTS (SELECT 1 FROM grail_jobs_deliveries WHERE job_id=OLD.id)
  BEGIN SELECT RAISE(ABORT,'ack fault'); END`)
 	recipient := "rollback@example.org"
-	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, subject string) error {
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, subject string) error {
 		m := mailer.Message{To: []mail.Address{{Address: recipient}}, Subject: subject}
-		if err := deliveries.CaptureSQLite(ctx, tx, id, m); err != nil {
+		if err := deliveries.Capture(ctx, tx, id, m); err != nil {
 			return err
 		}
 		m.Subject = "duplicate"
-		return deliveries.CaptureSQLite(ctx, tx, id, m)
-	}).Poll(db)
+		return deliveries.Capture(ctx, tx, id, m)
+	}).Poll(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
 	if _, err := poll(ctx); err == nil || !strings.Contains(err.Error(), "ack fault") {
 		t.Fatal(err)
 	}
-	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 0 {
+	if got, err := deliveries.All(ctx, sqlite.Wrap(db)); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 	run("DROP TRIGGER lose_ack")
@@ -69,7 +70,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	want := []mailer.Message{{To: []mail.Address{{Address: recipient}}, Subject: "first"}, {To: []mail.Address{{Address: recipient}}, Subject: "second"}}
-	if got, err := deliveries.AllSQLite(ctx, db); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := deliveries.All(ctx, sqlite.Wrap(db)); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
 }
@@ -92,9 +93,9 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
-		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
-	}).Poll(db)
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, n int) error {
+		return deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
+	}).Poll(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -109,13 +110,13 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	}
 	m := ticketReply()
 	m.Headers = []mailer.Header{{Name: "X-Desk", Value: "support"}}
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.CaptureSQLite(ctx, tx, 2, m) }); err != nil {
+	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 16); err == nil || !strings.Contains(err.Error(), "empty = 1") {
 		t.Fatalf("expected header rollback guard, got %v", err)
 	}
-	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 2 || got[0].Headers != nil || !reflect.DeepEqual(got[1], m) {
+	if got, err := deliveries.All(ctx, sqlite.Wrap(db)); err != nil || len(got) != 2 || got[0].Headers != nil || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(got, err)
 	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_deliveries"); err != nil {
@@ -152,9 +153,9 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	}
 	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
-	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
-		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
-	}).Poll(db)
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, item string) error {
+		return deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
+	}).Poll(sqlite.Wrap(db))
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -166,7 +167,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 			t.Fatal(ok, pollErr)
 		}
 	}
-	messages, err := deliveries.AllSQLite(ctx, db)
+	messages, err := deliveries.All(ctx, sqlite.Wrap(db))
 	if err != nil || len(messages) != 4 {
 		t.Fatal(messages, err)
 	}
@@ -193,9 +194,9 @@ func TestSQLiteCapture(t *testing.T) {
 		ctx := t.Context()
 		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 		captureMessages(t, want, func(id int64, m mailer.Message) error {
-			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.CaptureSQLite(ctx, tx, id, m) })
+			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 		})
-		got, err := deliveries.AllSQLite(ctx, db)
+		got, err := deliveries.All(ctx, sqlite.Wrap(db))
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(got, err)
 		}
@@ -203,10 +204,10 @@ func TestSQLiteCapture(t *testing.T) {
 		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_deliveries SET attachments='[1]' WHERE job_id=2"); err != nil {
 			t.Fatal(err)
 		}
-		if partial, err := deliveries.AllSQLite(ctx, db); err == nil || partial != nil {
+		if partial, err := deliveries.All(ctx, sqlite.Wrap(db)); err == nil || partial != nil {
 			t.Fatal(partial, err)
 		}
-		if err := deliveries.WriteMailboxSQLite(ctx, db, &preview); err != nil {
+		if err := deliveries.WriteMailbox(ctx, sqlite.Wrap(db), &preview); err != nil {
 			t.Fatal(err)
 		}
 		if reference != "" && preview.String() != reference || !strings.Contains(preview.String(), "[HTML only]") || strings.Contains(preview.String(), "private") || strings.Contains(preview.String(), "archive@example.org") {

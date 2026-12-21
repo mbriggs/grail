@@ -3,11 +3,10 @@ package accounts
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 type verification struct{ Address, Code string }
@@ -39,10 +38,10 @@ func VerificationAddress(raw string) (string, error) {
 	return address, nil
 }
 
-func RequestVerification(ctx context.Context, db *sql.DB, code, raw string) error {
+func RequestVerification(ctx context.Context, db record.DB, code, raw string) error {
 	address, err := VerificationAddress(raw)
 	if err != nil {
 		return err
 	}
-	return verifications.Submit(ctx, sqlite.Wrap(db), verificationDelivery{verification{address, code}, rand.Text()})
+	return verifications.Submit(ctx, db, verificationDelivery{verification{address, code}, rand.Text()})
 }

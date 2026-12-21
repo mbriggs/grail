@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,10 +14,31 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func TestGalleryBucketDatabaseIdentity(t *testing.T) {
+	photos, other := photoShop(t)
+	g := Gallery{Photos: photos}
+	galleryStorage(t, &g)
+	authorize := func(*http.Request, int64) string { return "staff" }
+	g.Bucket.DB = other.DB
+	if _, err := g.UploadForm(make([]byte, 32), authorize); !errors.Is(err, errInvalidPhoto) {
+		t.Fatalf("accepted different database handles: %v", err)
+	}
+	// A record.DB decorator can contain slices, making interface equality unsafe.
+	type taggedDB struct {
+		record.DB
+		tags []string
+	}
+	g.DB = taggedDB{DB: photos.DB, tags: []string{"gallery"}}
+	g.Bucket.DB = g.DB
+	if _, err := g.UploadForm(make([]byte, 32), authorize); !errors.Is(err, errInvalidPhoto) {
+		t.Fatalf("could not establish database identity: %v", err)
+	}
+}
 
 // Stand in for a provider signer and enforce its contract across origins.
 func galleryStorage(t *testing.T, g *Gallery) *bucket {
@@ -147,7 +169,7 @@ func TestRemoteGalleryChangeDuringVerification(t *testing.T) {
 	b := galleryStorage(t, &g)
 	// Simulate a second editor committing between HEAD and GET.
 	g.Bucket.Transport = beforeRead{g.Bucket.Transport, func() error {
-		_, err := other.DB.ExecContext(ctx, "UPDATE products SET lock_version=lock_version+1 WHERE id=1")
+		_, err := other.DB.Exec(ctx, "UPDATE products SET lock_version=lock_version+1 WHERE id=1")
 		return err
 	}}
 	h, err := g.UploadForm(make([]byte, 32), func(*http.Request, int64) string { return "staff" })
@@ -180,7 +202,7 @@ func TestRemoteGalleryChangeDuringVerification(t *testing.T) {
 	}
 	c.request("POST", galleryPath+"/verify", "staff", "application/x-www-form-urlencoded", []byte("token="+grant.ID), 409)
 	var empty bool
-	if err := other.DB.QueryRowContext(ctx, "SELECT preview IS NULL FROM original_uploads").Scan(&empty); err != nil || !empty {
+	if err := record.ScanRow(ctx, other.DB, "SELECT preview IS NULL FROM original_uploads", nil, &empty); err != nil || !empty {
 		t.Fatal(empty, err)
 	}
 	if err := g.Bucket.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {

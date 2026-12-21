@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -22,6 +23,8 @@ import (
 func TestBrowserPushDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	check := func(err error) {
@@ -30,21 +33,21 @@ func TestBrowserPushDelivery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ada, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	ada, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	check(err)
-	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	check(err)
-	pat, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
+	pat, err := (accounts.MailLinks{}).Join(ctx, records, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
 	check(err)
-	_, err = (chat.RoomChange{Type: chat.Open, Name: "Designers"}).Save(ctx, db, 1, 0)
+	_, err = (chat.RoomChange{Type: chat.Open, Name: "Designers"}).Save(ctx, store, 1, 0)
 	check(err)
-	check(chat.ChangeInvolvement(ctx, db, 1, 2, "everything"))
+	check(chat.ChangeInvolvement(ctx, store, 1, 2, "everything"))
 	public, private, err := webpush.GenerateKey()
 	check(err)
 	push, err := newProvider(public+"=", private+"=", "mailto:ops@example.org")
 	check(err)
 	t.Setenv("VAPID_PUBLIC_KEY", public+"=")
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	check(err)
 	server := httptest.NewServer(app)
 	defer server.Close()
@@ -74,7 +77,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 		}
 		return nil
 	}
-	poll, registerErr := push.poll(db)
+	poll, registerErr := push.poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}

@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -60,7 +60,7 @@ func browserGalleryUpload(t *testing.T, remote bool) {
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	row, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+	row, err := inventory.Products.Find(ctx, b.DB, 1)
 	if err != nil || row.LockVersion != 2 || strings.Contains(row.Gallery, "upload:") || strings.Contains(row.Gallery, "/preview/") {
 		t.Fatal(row, err)
 	}
@@ -124,7 +124,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	}
 	rows := func(want int) []inventory.GalleryPhoto {
 		t.Helper()
-		list, allErr := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, sqlite.Wrap(b.DB))
+		list, allErr := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, b.DB)
 		if allErr != nil || len(list) != want {
 			t.Fatal(list, allErr)
 		}
@@ -185,7 +185,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	if sweepErr := b.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
 		t.Fatal(sweepErr)
 	}
-	product, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
+	product, err := inventory.Products.Find(ctx, b.DB, 1)
 	if err != nil || product.LockVersion != 2 || strings.Contains(product.Gallery, grant.ID) {
 		t.Fatal(product, err)
 	}
@@ -212,7 +212,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	if _, err := b.Files.Stat(row.BlobKey); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
-	if _, err := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(b.DB), 1); err != nil {
+	if _, err := inventory.ProductPhotos.Find(ctx, b.DB, 1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -228,18 +228,18 @@ func TestGalleryMigration(t *testing.T) {
 	defer testcases.Close(t, db)
 	m := migrate.Runner{SQLitePath: path, Sources: []fs.FS{migrations}}
 	const version = 20261216060000
-	if _, err := db.ExecContext(ctx, `INSERT INTO products(name,inventory_count) VALUES('Tea',1);
+	if _, err := db.Exec(ctx, `INSERT INTO products(name,inventory_count) VALUES('Tea',1);
  INSERT INTO gallery_photos(access_token,product_id,blob_key,filename) VALUES('token',1,'key','tea.png')`); err != nil {
 		t.Fatal(err)
 	}
 	const previews = 20261216070000
-	if _, err := db.ExecContext(ctx, "UPDATE gallery_photos SET preview=x'01'"); err != nil {
+	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET preview=x'01'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Down(ctx, previews); err == nil || !strings.Contains(err.Error(), "remote_photos_must_be_empty") {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE gallery_photos SET preview=NULL"); err != nil {
+	if _, err := db.Exec(ctx, "UPDATE gallery_photos SET preview=NULL"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Down(ctx, previews); err != nil {
@@ -248,10 +248,10 @@ func TestGalleryMigration(t *testing.T) {
 	if err := m.Down(ctx, version); err == nil || !strings.Contains(err.Error(), "gallery_must_be_empty") {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT 1 FROM gallery_photos WHERE access_token='token'").Scan(new(int)); err != nil {
+	if err := record.ScanRow(ctx, db, "SELECT 1 FROM gallery_photos WHERE access_token='token'", nil, new(int)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "DELETE FROM products WHERE id=1"); err != nil {
+	if _, err := db.Exec(ctx, "DELETE FROM products WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Down(ctx, version); err != nil {
@@ -260,7 +260,7 @@ func TestGalleryMigration(t *testing.T) {
 	if err := m.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).Exists(ctx, sqlite.Wrap(db)); err != nil || ok {
+	if ok, err := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).Exists(ctx, db); err != nil || ok {
 		t.Fatal(ok, err)
 	}
 }

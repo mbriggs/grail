@@ -2,12 +2,13 @@ package web
 
 import (
  "net/http"
+ "os"
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
+ "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/web"
 )
 
-func Routes(db <%if .SQLite%>*sql.DB<%else%>pg.DB<%end%>)(http.Handler,error){
+func Routes(db record.DB)(http.Handler,error){
  mux:=http.NewServeMux()
  <%if .Table%>mux.Handle("GET /{$}",http.RedirectHandler("/<%.Table%>",http.StatusSeeOther))<%else%>
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){
@@ -15,14 +16,7 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>pg.DB<%end%>)(http.Handler,error){
  _,_=w.Write([]byte(`<!doctype html><html lang="en"><title>Grail</title><main><h1>Welcome to Grail</h1><p>Edit <code>web/routes.go</code> to change this page.</p></main></html>`))
  })
  <%end%>
- // grail:resources
- return web.App{Scripts: &web.ScriptPolicy{}}.Handler(mux)
-}
-
-func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>pg.DB<%end%>,trusted string)(http.Handler,error){
- routes,err:=Routes(db)
+ forms,err:=registerResources(mux,db)
  if err!=nil{return nil,err}
- handler,err:=web.TrustProxies(routes,trusted)
- if err!=nil{return nil,err}
- return web.WithHealth(handler),nil
+ return web.App{Env:os.Getenv, Health:true, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)
 }

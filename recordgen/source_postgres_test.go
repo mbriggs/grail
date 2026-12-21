@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package recordgen_test
 
 import (
@@ -9,6 +7,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
+	schemapg "github.com/mbriggs/grail/schema/pg"
 )
 
 // Compile the actual generated source in a separate Go invocation. The second
@@ -163,7 +162,7 @@ second', enabled boolean NOT NULL DEFAULT true,
  SET TIME ZONE 'Asia/Kathmandu'`); execErr != nil {
 		t.Fatal(execErr)
 	}
-	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
+	tables, err := schemapg.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +220,7 @@ func TestExtensionIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tables, err := schema.Inspect(ctx, conn.Conn(), "app")
+	tables, err := schemapg.Inspect(ctx, conn.Conn(), "app")
 	if err != nil || len(tables) != 5 {
 		t.Fatal(err, len(tables))
 	}
@@ -241,7 +240,7 @@ func TestExtensionIdentity(t *testing.T) {
 				if table.Columns[0].TypeExtension != "citext" || table.Name == "valid" && table.Functions[0].Arguments[0].TypeExtension != "citext" {
 					t.Fatal("missing extension owner", table)
 				}
-				if err != nil || !strings.Contains(string(src), "pgtype.TextCodec{}") || strings.Contains(string(src), "conn.LoadTypes(") != (table.Name == "aliases") {
+				if err != nil || !strings.Contains(string(src), `"citext": "pg_catalog"`) || strings.Contains(string(src), "pg_catalog._citext") != (table.Name == "aliases") {
 					t.Fatalf("wrong registration: %v", err)
 				}
 			}

@@ -24,6 +24,7 @@ func TestSecurityPackageClassifiers(t *testing.T) {
 		"github.com/mbriggs/grail/job",
 		"github.com/mbriggs/grail/job/sqlite",
 		"github.com/mbriggs/grail/record/sqlite",
+		"github.com/mbriggs/grail/testdb/pg",
 		"github.com/mbriggs/grail/cmd/grail",
 	} {
 		if !frameworkSQLPackage(path) {

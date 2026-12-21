@@ -7,10 +7,10 @@ The packing team needs to identify a product from a label and see which items ar
 In the [shop](/guides/shop), open the products controller and find the body of `Index`. The scaffold orders rows by ID so the first product stays first between requests. Each result is a [product you can edit](/guides/records#changes).
 
 ```go
-return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.Records())
+return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
 ```
 
-Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a collection that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `c.Records()` wraps the controller’s database handle as a `record.DB`. `All` runs the query on that handle and returns a slice of products and an error.
+Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a collection that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. The application wraps its database pool once at startup and passes that `record.DB` to each controller as `c.DB`. `All` runs the query on that handle and returns a slice of products and an error.
 
 ## Match a label to one product {#one}
 

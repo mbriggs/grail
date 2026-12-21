@@ -99,11 +99,10 @@ func TestMultipartForms(t *testing.T) {
 
 func TestMultipartControls(t *testing.T) {
 	type product struct {
-		Name   string `db:"name"`
-		Active bool   `db:"active"`
+		Name   string `db:"name" form:"name" label:"Name"`
+		Active bool   `db:"active" form:"active" label:"Active"`
 	}
-	const active = model.Field[product, bool]("active")
-	const name = model.Field[product, string]("name")
+	bind := web.RecordForm[product, product]("product")
 	submitted := url.Values{"product[active]": {"0", "1"}, "product[name]": {"Tea"}}
 	for _, tc := range []struct{ key, rejected string }{
 		{"", ""}, {"photo", ""}, {"product[other][]", ""},
@@ -115,9 +114,7 @@ func TestMultipartControls(t *testing.T) {
 		if key != "" {
 			parts = &multipart.Form{File: map[string][]*multipart.FileHeader{key: {{Filename: "notes"}}}}
 		}
-		f := web.Bind(params.Permit(active, name).Must(), "/products", 0, &http.Request{PostForm: submitted, MultipartForm: parts})
-		web.Checkbox(&f, active, "Active", false)
-		web.Text(&f, name, "Name", "")
+		f, _ := bind(web.Paths("/products").Form(0), product{}, &http.Request{PostForm: submitted, MultipartForm: parts})
 		for range 2 {
 			if f.Valid(model.Errors[product]{}) != (tc.rejected == "") {
 				t.Fatal(key, f)
@@ -136,8 +133,8 @@ func TestMultipartControls(t *testing.T) {
 
 func TestMultipartEdit(t *testing.T) {
 	type item struct {
-		Name   string `db:"name"`
-		Active bool   `db:"active"`
+		Name   string `db:"name" form:"name" label:"Name"`
+		Active bool   `db:"active" form:"active" label:"Active"`
 	}
 	const name = model.Field[item, string]("name")
 	const active = model.Field[item, bool]("active")
@@ -180,10 +177,8 @@ func TestMultipartEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer cleanupForm(t, r.MultipartForm)
-		f := web.Bind(selection, "/items", 1, r)
-		title := web.Text(&f, name, "Name", old.Name)
-		flag := web.Checkbox(&f, active, "Active", old.Active)
-
+		f, controls := web.RecordForm[item, item]("item")(web.Paths("/items").Form(1), old, r)
+		title, flag := controls.Name, controls.Active
 		got, err := selection.ApplyMultipart(old, r.MultipartForm)
 		if edited, editErr := web.Edit(r, selection)(old); edited != got || (editErr == nil) != (err == nil) {
 			t.Fatalf("form edit = %+v, %v, want %+v, %v", edited, editErr, got, err)
@@ -716,7 +711,7 @@ func TestJSONOrFormEdit(t *testing.T) {
 
 func TestParamInt64(t *testing.T) {
 	r := httptest.NewRequestWithContext(t.Context(), "POST", "/?version=5", nil)
-	for _, values := range [][]string{nil, {"0", "1"}, {" 0"}, {"private"}, {"9223372036854775808"}} {
+	for _, values := range [][]string{nil, {"0", "1"}, {" "}, {"private"}, {"9223372036854775808"}} {
 		r.PostForm = url.Values{"version": values}
 		if n, err := web.ParamInt64(r, "version"); err == nil || n != 0 || strings.Contains(err.Error(), "private") {
 			t.Fatal(values, n, err)

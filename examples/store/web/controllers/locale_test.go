@@ -94,7 +94,7 @@ func regionalPages(t *testing.T) string {
 		{locales: []string{"fr", "en"}, variants: []string{"watch"}, want: "en[FRfr:A&amp;B]"},
 	} {
 		source := localizedHTML(regionalSource(), tc.locales, tc.variants...)
-		views, err := web.LoadViews(source, web.WithLayout(editor, "layouts/application"))
+		views, err := web.LoadViews(source, editor.WithLayout("application"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func (p pausedLayout) Open(name string) (fs.File, error) {
 }
 
 func TestRegionalReload(t *testing.T) {
-	binding := web.WithLayout(editor, "layouts/application")
+	binding := editor.WithLayout("application")
 	fr := []string{"fr-CA", "fr", "en"}
 	french, err := web.LoadViews(localizedHTML(regionalSource(), fr, "phone"), binding)
 	if err != nil {

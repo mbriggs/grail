@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package actioncable_test
 
 import (
@@ -18,18 +16,17 @@ import (
 
 func TestRemotePostgres(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	exerciseRemote(t, cable.Postgres{DB: pg.Wrap(db)})
+	exerciseRemote(t, cable.Log{DB: pg.Wrap(db)})
 }
 
 func TestRemoteInterruptsAction(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	log := cable.Postgres{DB: pg.Wrap(db)}
-	listener := cable.Stream{Source: log, PollInterval: 10 * time.Millisecond}.Shared()
+	log := cable.Log{DB: pg.Wrap(db)}
+	listener := &cable.Listener{Source: log, PollInterval: 10 * time.Millisecond}
 	const target actioncable.RemoteID = "session:12"
 	entered, closed := make(chan struct{}), make(chan struct{})
-	s := &actioncable.Server{Connect: func(r *http.Request) (actioncable.Connection, error) {
-		sub, err := target.Subscribe(r.Context(), listener)
-		return actioncable.Connection{Remote: sub, Close: func() { close(closed) }, Channels: map[string]actioncable.Subscribe{
+	s := &actioncable.Server{Listener: listener, Connect: func(r *http.Request) (actioncable.Connection, error) {
+		return actioncable.Connection{Remote: target, Close: func() { close(closed) }, Channels: map[string]actioncable.Subscribe{
 			"Slow": func(context.Context, json.RawMessage) (actioncable.Channel, error) {
 				return actioncable.Channel{Actions: map[string]actioncable.Action{
 					"wait": func(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -39,7 +36,7 @@ func TestRemoteInterruptsAction(t *testing.T) {
 					},
 				}}, nil
 			},
-		}}, err
+		}}, nil
 	}}
 	c := open(t, s)
 	c.expect("welcome", "")
@@ -57,7 +54,7 @@ func TestRemoteInterruptsAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testdb.Rollback(t, tx)
-	if err := target.Disconnect(c.ctx, cable.Postgres{DB: pg.Wrap(tx)}, true); err != nil {
+	if err := target.Disconnect(c.ctx, cable.Log{DB: pg.Wrap(tx)}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(c.ctx); err != nil {

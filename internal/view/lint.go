@@ -12,18 +12,16 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
-
-	"github.com/mbriggs/grail/internal/lint"
 )
 
 // Lint checks the part of the view language that does not depend on Go types.
 func Lint(name, src string) error {
-	return LintFile(name, src, "")
+	return LintFile(name, src, "", nil)
 }
 
 // LintFile also checks partial names against a conventional web/views tree.
 // Keep the caller's diagnostic name separate from the editor buffer's path.
-func LintFile(name, src, filename string) error {
+func LintFile(name, src, filename string, check func(ast.Node, func(token.Pos, string))) error {
 	c := compiler{name: name, src: src, plain: strings.HasSuffix(name, ".text.grail")}
 	names := lintScope{"data": true, "view": true}
 	var frames [][]string
@@ -51,8 +49,8 @@ func LintFile(name, src, filename string) error {
 			}
 			yielded = true
 		}
-		if t.expr != nil {
-			lint.CheckSQL(t.expr, func(_ token.Pos, message string) { report(message) })
+		if check != nil && t.expr != nil {
+			check(t.expr, func(_ token.Pos, message string) { report(message) })
 		}
 		if err := names.check(&c, t); err != nil {
 			problems = append(problems, err)

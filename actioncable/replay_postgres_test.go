@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package actioncable_test
 
 import (
@@ -11,5 +9,5 @@ import (
 )
 
 func postgresReplay(t *testing.T, bundle string) {
-	replay(t, bundle, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
+	replay(t, bundle, cable.Log{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }

@@ -5,12 +5,10 @@ import (
 	"reflect"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func TestTextCodec(t *testing.T) {
-	for _, typ := range []reflect.Type{reflect.TypeFor[string](), reflect.TypeFor[*string](), reflect.TypeFor[pgtype.Numeric](), reflect.TypeFor[*pgtype.Numeric](), reflect.TypeFor[sql.NullString]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[string](), reflect.TypeFor[*string](), reflect.TypeFor[*sql.NullString](), reflect.TypeFor[sql.NullString]()} {
 		if !Accepts("decimal", typ) {
 			t.Errorf("rejected %v", typ)
 			continue
@@ -26,7 +24,7 @@ func TestTextCodec(t *testing.T) {
 			t.Fatal("did not clear", typ)
 		}
 	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[int](), reflect.TypeFor[time.Time](), reflect.TypeFor[**string](), reflect.TypeFor[pgtype.UUID](), reflect.TypeFor[sql.NullInt64]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[int](), reflect.TypeFor[time.Time](), reflect.TypeFor[**string](), reflect.TypeFor[sql.NullInt64]()} {
 		if Accepts("decimal", typ) {
 			t.Fatal(typ)
 		}

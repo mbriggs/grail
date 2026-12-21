@@ -28,12 +28,12 @@ func passwordRecovery(t *testing.T, target string) {
 	t.Setenv("RESET_KEY", secret)
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pool, queries := testdb.SQLiteStatements(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func passwordRecovery(t *testing.T, target string) {
 	}
 	var delivery mailer.Message
 	worker := accounts.AccountMailer{Origin: "https://campfire.example", From: "Campfire <noreply@example.org>", Deliver: func(ctx context.Context, m mailer.Message) error { delivery = m; return nil }}
-	poll, err := worker.Poll(db, links)
+	poll, err := worker.Poll(records, links)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func passwordRecovery(t *testing.T, target string) {
 	}
 	t.Run("mail disabled with outstanding link", func(t *testing.T) {
 		t.Setenv("SMTP_ENABLED", "false")
-		disabled, err := web.Routes(db)
+		disabled, err := web.Routes(records)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +164,7 @@ func passwordRecovery(t *testing.T, target string) {
 	if !strings.Contains(client.Get(newPath, 200).Body.String(), "expired") {
 		t.Fatal("missing expiry notice")
 	}
-	if _, err := accounts.SignIn(ctx, db, "ada@example.org", "new passphrase", ""); err != nil {
+	if _, err := accounts.SignIn(ctx, records, "ada@example.org", "new passphrase", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -189,8 +189,9 @@ func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path
 func TestResetAccess(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	t.Setenv("RESET_KEY", "")
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,13 +201,13 @@ func TestResetAccess(t *testing.T) {
 	secret := strings.Repeat("ac", 32)
 	t.Setenv("RESET_KEY", secret)
 	t.Setenv("SMTP_ENABLED", "false")
-	app, err = web.Routes(db)
+	app, err = web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	webtest.New(t, app, origin).Get(path+"/new", 404)
 	t.Setenv("SMTP_ENABLED", "")
-	app, err = web.Routes(db)
+	app, err = web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +215,7 @@ func TestResetAccess(t *testing.T) {
 	if client.Get(path+"/new", 302).Header().Get("Location") != "/first_run" {
 		t.Fatal("expected first run")
 	}
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "initial secret"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "initial secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,10 +233,10 @@ func TestResetAccess(t *testing.T) {
 		if got := browser.Get(sidebar, 302).Header().Get("Location"); got != "/session/new?return_to="+url.QueryEscape(sidebar) {
 			t.Fatalf("%s redirected to %q", change, got)
 		}
-		if _, err := accounts.Resume(ctx, sqlite.Wrap(db), token); !errors.Is(err, accounts.ErrUnauthorized) {
+		if _, err := accounts.Resume(ctx, records, token); !errors.Is(err, accounts.ErrUnauthorized) {
 			t.Fatal("session still usable", change)
 		}
-		if err := accounts.RequestReset(ctx, db, "ada@example.org"); err != nil {
+		if err := accounts.RequestReset(ctx, records, "ada@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='active',role='member'"); err != nil {

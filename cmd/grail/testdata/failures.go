@@ -64,13 +64,13 @@ func TestShopRejection(t *testing.T) {
 				}
 				handler := web.ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					ctx := r.Context()
-					err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+					err := pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
 						if status == 422 {
 							_, err := tx.Exec(ctx, "INSERT INTO members VALUES ('ada@example.org', 1)")
 							return err
 						}
 						tag, err := tx.Exec(ctx, "UPDATE members SET version=2 WHERE version=1")
-						if err == nil && tag.RowsAffected() == 0 {
+						if err == nil && tag == 0 {
 							return record.ErrStale
 						}
 						return err
@@ -88,7 +88,7 @@ func TestShopRejection(t *testing.T) {
 				w := httptest.NewRecorder()
 				handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", "/members", nil))
 				if broken {
-					var failure *pg.RollbackError
+					var failure *record.RollbackError
 					if w.Code != 500 || len(events) != 1 || events[0].Handled ||
 						!errors.As(events[0].Err, &failure) || !rejected(failure.OpErr) || rejected(events[0].Err) ||
 						!errors.Is(events[0].Err, context.Canceled) {

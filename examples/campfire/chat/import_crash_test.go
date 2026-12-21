@@ -22,7 +22,7 @@ func importUntilKill(t *testing.T, path, phase string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlite.OpenPool(ctx, path)
+	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func importUntilKill(t *testing.T, path, phase string) {
 	default:
 		t.Fatalf("unexpected phase %q", phase)
 	}
-	if _, err = db.ExecContext(ctx, trigger); err != nil {
+	if _, err = db.Exec(ctx, trigger); err != nil {
 		t.Fatal(err)
 	}
 	poll, err := ImportJobs(db, 1024)
@@ -60,8 +60,9 @@ func TestImportCrash(t *testing.T) {
 	for _, phase := range []string{"message", "archive", "acknowledgement"} {
 		t.Run(phase, func(t *testing.T) {
 			ctx := t.Context()
-			db := exportHistory(t, "discord").db
-			id, err := StartImport(ctx, db, 1, importArchive(t))
+			db := exportHistory(t, "discord").pool
+			records := sqlite.Wrap(db)
+			id, err := StartImport(ctx, records, 1, importArchive(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +80,7 @@ func TestImportCrash(t *testing.T) {
 				checkHistory(t, db, map[string]int{"messages": 5, "import_parts": 0, "import_runs WHERE status='completed' AND attempt=1": 1})
 				attempts = 1
 			}
-			poll, err := ImportJobs(db, 1024)
+			poll, err := ImportJobs(records, 1024)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +95,7 @@ func TestImportCrash(t *testing.T) {
 					t.Fatalf("after expiry: worked=%t, want %t, error=%v", worked, want, pollErr)
 				}
 			}
-			run, err := ImportProgress(ctx, sqlite.Wrap(db), id)
+			run, err := ImportProgress(ctx, records, id)
 			if err != nil || run.Status != "completed" || run.Attempt != attempts || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 				t.Fatalf("resume: %+v, %v", run, err)
 			}

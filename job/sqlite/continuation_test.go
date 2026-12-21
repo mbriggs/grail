@@ -123,11 +123,11 @@ func TestContinuationAtomicity(t *testing.T) {
 	r := Runner[int]{Queue: q, Attempts: 2, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
 	broken := errors.New("paper jam")
 	calls := 0
-	printPage := func(ctx context.Context, tx *sqlite.Tx, _ int64, total int) error {
+	printPage := func(ctx context.Context, tx record.Tx, _ int64, total int) error {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
 			calls++
 			page := c.Value()
-			if _, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", page); execErr != nil {
+			if _, execErr := tx.Exec(ctx, "INSERT INTO printed VALUES(?)", page); execErr != nil {
 				return execErr
 			}
 			if calls == 2 {
@@ -152,12 +152,12 @@ func TestContinuationAtomicity(t *testing.T) {
 		if n != max(1, attempt-1) {
 			t.Fatal(attempt, n)
 		}
-		if done, batchMaintenanceErr := BatchMaintenance(other)(ctx); done != (attempt == 8) || batchMaintenanceErr != nil {
+		if done, batchMaintenanceErr := (Dispatcher{}).BatchMaintenance(sqlite.Wrap(other))(ctx); done != (attempt == 8) || batchMaintenanceErr != nil {
 			t.Fatal(attempt, done, batchMaintenanceErr)
 		}
 		db, other = other, db
 	}
-	b, err := jobadmin.SQLiteBatch(ctx, db, id)
+	b, err := jobadmin.Batch(ctx, sqlite.Wrap(db), id)
 	if err != nil || b.Total != 1 || b.Completed != 1 || b.FinishedAt == nil || b.Failed != 0 {
 		t.Fatal(b, err)
 	}
@@ -175,7 +175,7 @@ func TestContinuationShutdown(t *testing.T) {
 	defer stop()
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
 	calls := 0
-	handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+	handle := func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, int64(0), func(c *job.Cursor[int64]) error {
 			calls++
 			if !c.Resumed() {
@@ -206,8 +206,9 @@ func TestContinuationLimits(t *testing.T) {
 		}
 	})
 	db, other := openQueue(t)
+	records := sqlite.Wrap(db)
 	const q Queue[int] = "print"
-	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 7))
+	mustOK(t, q.Submit(ctx, records, 7))
 	priority := int32(-99)
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{MaxResumptions: 1, Queue: "resume", Priority: &priority, Wait: job.Fixed(0, 0)}}
 	broken := errors.New("lost connection")
@@ -236,11 +237,11 @@ func TestContinuationLimits(t *testing.T) {
 	if ok, err := r.Handle(handle).mustPoll(t, other)(ctx); !ok || !errors.Is(err, job.ErrResumeLimit) {
 		t.Fatal(ok, err)
 	}
-	fs, err := r.Queue.Failures(ctx, db, 0, 1)
+	fs, err := r.Queue.Failures(ctx, records, 0, 1)
 	if err != nil || len(fs) != 1 || fs[0].Attempts != 2 {
 		t.Fatal(fs, err)
 	}
-	if ok, err := r.Queue.Retry(ctx, db, fs[0].FailureID); !ok || err != nil {
+	if ok, err := r.Queue.Retry(ctx, records, fs[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if ok, err := r.Queue.Handle(func(context.Context, int64, int) error { t.Fatal("lost checkpoint"); return nil }).mustPoll(t, db)(ctx); !ok || !errors.Is(err, job.ErrInvalidStep) {
@@ -258,9 +259,9 @@ func TestCheckpointFencing(t *testing.T) {
  CREATE TRIGGER reject_checkpoint BEFORE UPDATE OF continuation ON grail_jobs_pending
  BEGIN SELECT RAISE(ABORT,'checkpoint refused'); END`)
 	mustOK(t, err)
-	ok, err := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+	ok, err := r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
-			if _, execErr := tx.ExecContext(ctx, "INSERT INTO copied VALUES(0)"); execErr != nil {
+			if _, execErr := tx.Exec(ctx, "INSERT INTO copied VALUES(0)"); execErr != nil {
 				return execErr
 			}
 			return c.Pause(1)

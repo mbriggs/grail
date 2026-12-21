@@ -128,7 +128,7 @@ work. Both paths check the token in the DELETE. A rollback leaves the
 old link usable. Existing mail still contains the old link. A subsequent
 restock loads the current token.
 
-On Unix you can run delivery and maintenance as [separate supervised processes](../../job/README.md#separate-worker-processes). From this directory, with DATABASE_URL set and migrations applied, run the following commands.
+On Unix you can run the worker and dispatcher as [separate supervised processes](../../job/README.md#separate-worker-processes). From this directory, with DATABASE_URL set and migrations applied, run the following commands.
 
 ```sh
 go build -o ./stockroom .
@@ -163,7 +163,7 @@ It uses synthetic data and needs no database or mail service.
 
 From this directory run `go run . preview > restock.eml` to inspect a
 synthetic message without a database or a transport. The default worker
-[captures](../../mailer/deliveries/capture_postgres.go) both alternatives per job in PostgreSQL.
+[captures](../../mailer/deliveries/store.go) both alternatives per job in PostgreSQL.
 The mailbox command prints the plain part. Local capture, preview and
 delivery render the same [paired templates](inventory/restock_mailer)
 through [mailer.LoadViews](../../mailer/README.md#paired-templates).
@@ -273,7 +273,7 @@ A replay after purge can run the handler again. Stockroom checks the
 subscription token so an old reply cannot cancel a new subscription.
 
 The [maintenance poll](retention.go) runs at the first opportunity in
-`work`, `worker` and the maintenance process of `workers`. It uses
+`work`, `worker` and the worker process of `workers`. It uses
 one PostgreSQL timestamp per sweep. The worker resumes after the last
 deleted processing time and receipt ID so it passes a locked backlog
 once per sweep. Apply the receipt order migration before deploying the

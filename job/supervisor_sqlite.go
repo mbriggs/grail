@@ -8,21 +8,17 @@ import (
 	"os"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
+	"github.com/mbriggs/grail/record"
 )
 
 // SQLiteProcess connects a SQLite scheduler or dispatcher to the supervisor.
 // Use the service's Process method when configuring workers.
-func SQLiteProcess(name string, s jobrun.SQLiteService) Process {
+func SQLiteProcess(name string, s SQLiteService) Process {
 	return Process{name: name, kind: s.Kind(), concurrency: 1, validate: s.Check, sqlite: &s, dispatcher: s.Dispatcher,
 		serve: func(ctx context.Context, db processStore) error { return s.Loop(ctx, db.(sqliteProcesses).pool) }}
-}
-
-// RunSQLite registers workers, dispatchers and at most one scheduler.
-// Worker polls capture their own database handles.
-func (s Supervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Process) error {
-	return s.run(ctx, sqliteProcesses{db}, children)
 }
 
 func (s Supervisor) registerSQLiteGroup(ctx context.Context, db *sql.DB, children []Process, group, host string, registrations []*registration) error {
@@ -94,7 +90,13 @@ func (db sqliteProcesses) registerOne(ctx context.Context, s Supervisor, p Proce
 }
 
 func (db sqliteProcesses) prune(ctx context.Context, n int) (int64, error) {
-	return jobrun.SQLitePruneProcesses(ctx, db.pool, n)
+	return jobrun.SQLitePruneProcesses(ctx, func(ctx context.Context, query string, args ...any) (int64, error) {
+		result, err := db.pool.ExecContext(ctx, query, args...)
+		if err != nil {
+			return 0, err
+		}
+		return result.RowsAffected()
+	}, n)
 }
 
 func (db sqliteProcesses) remove(ctx context.Context, r *registration) error {
@@ -128,4 +130,16 @@ func (db sqliteProcesses) prepareChildren(ctx context.Context, children []Proces
 func (db sqliteProcesses) reap(ctx context.Context, group, name string, pid int) error {
 	_, err := db.pool.ExecContext(ctx, "DELETE FROM grail_jobs_processes WHERE supervisor=? AND name=? AND pid=?", group, name, pid)
 	return err
+}
+
+func sqlitePool(db record.DB) (*sql.DB, error) {
+	if db != nil && db.Dialect() != arel.SQLite {
+		return nil, record.ErrDialectMismatch
+	}
+	if native, ok := db.(interface{ SQLitePool() *sql.DB }); ok {
+		if pool := native.SQLitePool(); pool != nil {
+			return pool, nil
+		}
+	}
+	return nil, errors.New("job: expected a SQLite pool")
 }

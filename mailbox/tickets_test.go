@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -19,7 +20,7 @@ CREATE TABLE ticket_parts(
 // shop. The relay separately caps raw bytes, including headers and framing.
 func (m ticketsMailbox) Process(ctx context.Context) error {
 	var id int64
-	if err := m.Tx.QueryRow(ctx, "INSERT INTO tickets DEFAULT VALUES RETURNING id").Scan(&id); err != nil {
+	if err := record.ScanRow(ctx, m.Tx, "INSERT INTO tickets DEFAULT VALUES RETURNING id", nil, &id); err != nil {
 		return err
 	}
 	return m.storeParts(ctx, id)

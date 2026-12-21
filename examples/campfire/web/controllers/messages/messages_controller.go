@@ -14,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -33,8 +33,8 @@ type messageInput[F any] struct {
 	ClientID   string  `form:"client_message_id"`
 }
 
-var messageFields = params.Tagged[messageInput[*multipart.FileHeader]]("message").Must()
-var messageTextFields = params.Tagged[messageInput[*string]]("message").Must()
+var messageFields = params.Tagged[messageInput[*multipart.FileHeader]]("message").WithBlankStrings().Must()
+var messageTextFields = params.Tagged[messageInput[*string]]("message").WithBlankStrings().Must()
 
 // An empty URL-encoded attachment clears the file on update. An unselected
 // multipart picker leaves it alone, even when editing the caption.
@@ -50,7 +50,7 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 	return input, false, err
 }
 
-var messageList = web.View[*MessagesController, []chat.Post]("messages/index.html.grail")
+var messageList = web.View[*MessagesController, []chat.Post]("messages/index")
 
 const missingRoom web.View[*MessagesController, string] = "messages/unavailable.html.grail"
 const missingRoomStream web.View[helpers.MessageHelper, string] = "messages/unavailable_stream.html.grail"
@@ -120,14 +120,7 @@ func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
 	if len(posts) == 0 {
 		return web.Head(204), nil
 	}
-	body, err := messageList.Render(c, c, posts)
-	if err != nil {
-		return nil, err
-	}
-	return func(w http.ResponseWriter) error {
-		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(body))
-		return nil
-	}, nil
+	return web.RenderPrivate(c, messageList, posts), nil
 }
 
 func (c *MessagesController) Show(ctx context.Context) (chat.MessageDetail, error) {
@@ -142,8 +135,8 @@ func (c *MessagesController) Edit(ctx context.Context) (web.Response, error) {
 	return controllers.PermissionResult(editMessage.Run(c, ctx))
 }
 
-func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
-	allowed, err := ref.CanEdit(ctx, sqlite.Wrap(db))
+func authorizeEdit(ctx context.Context, db record.DB, ref chat.MessageRef) (web.Response, error) {
+	allowed, err := ref.CanEdit(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +172,7 @@ func (c *MessagesController) withDraft(ctx context.Context, save controllers.Sav
 		return web.Head(400), nil
 	}
 	if r.Method == http.MethodPost {
-		member, err := chat.Member(ctx, c.Records(), c.UserID, c.RoomID)
+		member, err := chat.Member(ctx, c.DB, c.UserID, c.RoomID)
 		if err != nil {
 			return nil, err
 		}
@@ -196,7 +189,7 @@ func (c *MessagesController) Create(ctx context.Context) (web.Response, error) {
 
 func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	payload, err := draft.Publish(ctx, c.DB, c.RoomID, c.UserID, web.Renderer(c, helpers.AppendPost))
+	payload, err := draft.Publish(ctx, c.Store, c.RoomID, c.UserID, web.Renderer(c, helpers.AppendPost))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.unavailable()
 	}
@@ -206,13 +199,9 @@ func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web
 func (c *MessagesController) unavailable() (web.Response, error) {
 	const notice = "This room was deleted or you no longer have access."
 	if c.format == web.TurboStream {
-		body, err := web.Renderer(c, missingRoomStream)(notice)
-		if err != nil {
-			return nil, err
-		}
-		return web.RenderTurboStream(body, 404), nil
+		return controllers.TurboError(c, missingRoomStream, notice, 404)
 	}
-	return web.RenderView(c, missingRoom, notice, 404), nil
+	return web.Render(c, missingRoom, notice, 404), nil
 }
 
 func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
@@ -223,7 +212,7 @@ func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
+	payload, err := c.ref.Update(ctx, c.Store, draft, web.Renderer(c, helpers.ReplacePost))
 	if c.format == web.HTML && errors.Is(err, chat.ErrBody) {
 		detail, editorErr := c.editor(ctx)
 		if editorErr != nil {
@@ -237,7 +226,7 @@ func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web
 }
 
 func (c *MessagesController) Destroy(ctx context.Context) (web.Response, error) {
-	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c, helpers.RemovePost))
+	payload, err := c.ref.Destroy(ctx, c.Store, web.Renderer(c, helpers.RemovePost))
 	return c.respond(payload, err, c.Redirect(paths.Room(c.RoomID)))
 }
 

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache
 
 import (
@@ -16,6 +14,8 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -32,7 +32,7 @@ func freshPostgres(t testing.TB) *pgxpool.Pool {
 	return db
 }
 
-func freshSQLite(t testing.TB) SQLite {
+func freshSQLite(t testing.TB) Store {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "labels.db")
 	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
@@ -50,7 +50,7 @@ func freshSQLite(t testing.TB) SQLite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return SQLite{DB: db, Namespace: "labels"}
+	return Store{DB: sqlite.Wrap(db), Namespace: "labels"}
 }
 
 // A periodic maintenance pass through a warm cache should have little work.
@@ -77,7 +77,7 @@ func BenchmarkPruneFresh(b *testing.B) {
 			})
 		}
 	}
-	b.Run("postgres", func(b *testing.B) { run(b, Postgres{DB: freshPostgres(b), Namespace: "labels"}.Prune) })
+	b.Run("postgres", func(b *testing.B) { run(b, Store{DB: pg.Wrap(freshPostgres(b)), Namespace: "labels"}.Prune) })
 	b.Run("sqlite", func(b *testing.B) { run(b, freshSQLite(b).Prune) })
 }
 
@@ -151,7 +151,7 @@ func TestPruneAgeOverflow(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SELECT id FROM grail_cache.entries WHERE id=1 FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}
-	store := Postgres{DB: p, Namespace: "labels"}
+	store := Store{DB: pg.Wrap(p), Namespace: "labels"}
 	if n, err := store.Prune(ctx, Limits{MaxAge: time.Hour}, 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -163,7 +163,11 @@ func TestPruneAgeOverflow(t *testing.T) {
 
 func TestSQLitePruneAgePlan(t *testing.T) {
 	s := freshSQLite(t)
-	lite := appdb.SQLitePlan(t, s.DB, sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
+	pool, err := sqlite.UnwrapPool(s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lite := appdb.SQLitePlan(t, pool, sqlitePruneAge, s.Namespace, sqliteNow{}, time.Hour.Microseconds(), 100)
 	if !strings.Contains(lite, "grail_cache_age") || !strings.Contains(lite, "grail_cache_expiry") || strings.Contains(lite, "SCAN grail_cache_entries") {
 		t.Fatalf("expected indexed age and TTL checks:\n%s", lite)
 	}
@@ -187,11 +191,11 @@ func BenchmarkPruneWriting(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			benchmarkWriter(b, Postgres{DB: db, Namespace: "labels"}, tc.limit)
+			benchmarkWriter(b, Store{DB: pg.Wrap(db), Namespace: "labels"}, tc.limit)
 		})
 		b.Run("sqlite/"+tc.name, func(b *testing.B) {
 			store := freshSQLite(b)
-			_, err := store.DB.ExecContext(b.Context(), `UPDATE grail_cache_entries SET value=zeroblob(id%257),
+			_, err := store.DB.Exec(b.Context(), `UPDATE grail_cache_entries SET value=zeroblob(id%257),
  expires_at=CASE WHEN id=19998 THEN 0 ELSE 9223372036854775807 END,
  refresh_token=CASE WHEN id%101=1 THEN 'busy' END,
  refresh_until=CASE WHEN id%101=1 THEN 9223372036854775807 END`)

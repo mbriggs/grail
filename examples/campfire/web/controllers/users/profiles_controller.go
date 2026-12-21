@@ -33,26 +33,26 @@ const (
 
 func (c ProfilesController) actions() web.Actions {
 	c.Paths = "/"
-	c.LoadViews(web.WithLayout(ProfileView, "layouts/application"), avatarFrame)
+	c.LoadViews(ProfileView.WithLayout("application"), avatarFrame)
 	return web.BindActions(c, web.Methods[*ProfilesController]{Show: (*ProfilesController).Show, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }
 
 func (c *ProfilesController) Show(ctx context.Context) (web.Response, error) {
-	profile, err := c.Viewer.Profile(ctx, c.Records())
+	profile, err := c.Viewer.Profile(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}
 	data := profilePage{Profile: profile, Feedback: c.Feedback()}
 	if c.WantsFrame("profile-avatar") {
-		return web.RenderView(c, avatarFrame, data, 200), nil
+		return web.Render(c, avatarFrame, data, 200), nil
 	}
 	c.Heading = profile.Name
-	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.Records(), c.UserID)
+	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
 	data.Transfer, err = c.TransferLink(ctx, c.UserID)
-	return web.RenderView(c, ProfileView, data, 200), err
+	return web.Render(c, ProfileView, data, 200), err
 }
 
 func (p profilePage) AvatarControl() helpers.PhotoControl {
@@ -75,7 +75,7 @@ type profileText = model.Field[profileInput, string]
 var profileFields = controllers.UserFieldsWithAvatar(
 	profileText("name"), profileText("email_address"), profileText("bio"),
 	profileText("password"), profileText("password_challenge"),
-)
+).WithBlankStrings()
 
 func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)
@@ -95,7 +95,7 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	if response, readAvatarErr := c.ReadAvatar(ctx, input.Photo, &edit.Avatar, paths.ProfilePath); response != nil || readAvatarErr != nil {
 		return response, readAvatarErr
 	}
-	token, err := accounts.UpdateProfile(ctx, c.DB, c.UserID, controllers.SessionCookie.Token(c.Request), edit)
+	token, err := accounts.UpdateProfile(ctx, c.Store, c.UserID, controllers.SessionCookie.Token(c.Request), edit)
 	if err != nil {
 		return c.rejected(edit, err)
 	}

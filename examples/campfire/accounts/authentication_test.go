@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -31,6 +32,7 @@ func TestSessionCredentialFence(t *testing.T) {
 			ctx := t.Context()
 			db, previous := presenceDB(t)
 			records := sqlite.Wrap(db)
+			store := events.Store{DB: records}
 			checked, err := Users.Find(ctx, records, 2)
 			if err != nil {
 				t.Fatal(err)
@@ -39,23 +41,23 @@ func TestSessionCredentialFence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if email, resetEmailErr := links.ResetEmail(ctx, db, link); resetEmailErr != nil || email != checked.Email() {
+			if email, resetEmailErr := links.ResetEmail(ctx, records, link); resetEmailErr != nil || email != checked.Email() {
 				t.Fatal("expected a working reset link before the change", resetEmailErr)
 			}
 			if _, updateErr := Users.Update(ctx, records, 2, change); updateErr != nil {
 				t.Fatal(updateErr)
 			}
-			if email, resetEmailErr := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(resetEmailErr, signed.ErrInvalid) {
+			if email, resetEmailErr := links.ResetEmail(ctx, records, link); email != "" || !errors.Is(resetEmailErr, signed.ErrInvalid) {
 				t.Fatal("stale link still revealed an address", resetEmailErr)
 			}
-			if token, resetErr := links.Reset(ctx, db, link, "new password"); token != "" || !errors.Is(resetErr, signed.ErrInvalid) {
+			if token, resetErr := links.Reset(ctx, store, link, "new password"); token != "" || !errors.Is(resetErr, signed.ErrInvalid) {
 				t.Fatal("accepted a stale reset link", resetErr)
 			}
-			if token, startSessionErr := startSession(ctx, db, checked, previous); token != "" || !errors.Is(startSessionErr, ErrUnauthorized) {
+			if token, startSessionErr := startSession(ctx, records, checked, previous); token != "" || !errors.Is(startSessionErr, ErrUnauthorized) {
 				t.Fatal("accepted stale credentials", startSessionErr)
 			}
-			err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-				return changePassword(ctx, db, tx, checked, "stale reset")
+			err = records.Transaction(ctx, func(tx record.Tx) error {
+				return changePassword(ctx, store, tx, checked, "stale reset")
 			})
 			if !errors.Is(err, signed.ErrInvalid) {
 				t.Fatal("reset overwrote newer credentials or account status", err)
@@ -159,7 +161,7 @@ func TestViewerProfile(t *testing.T) {
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	viewer, err := CurrentViewer(ctx, db, token)
+	viewer, err := CurrentViewer(ctx, records, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +183,7 @@ func TestViewerProfile(t *testing.T) {
 func TestProfilePartialUpdate(t *testing.T) {
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	ctx := t.Context()
 	earlier, err := Users.Find(ctx, records, 1)
 	if err != nil {
@@ -192,15 +195,16 @@ func TestProfilePartialUpdate(t *testing.T) {
 	}
 	bio, email := "Sailing", " ADA@example.org "
 	pool, queries := testdb.SQLiteQueries(t, db)
+	poolStore := events.Store{DB: sqlite.Wrap(pool)}
 	edit := ProfileEdit{Bio: &bio, Email: &email}
-	if next, err := UpdateProfile(ctx, pool, 1, token, edit); err != nil || next != "" {
+	if next, err := UpdateProfile(ctx, poolStore, 1, token, edit); err != nil || next != "" {
 		t.Fatal("bio edit touched unrelated fields", err)
 	}
 	// Load, begin, check the session and credentials, save, commit.
 	if n := queries(); n != 5 {
 		t.Fatalf("bio edit used %d statements", n)
 	}
-	if _, err := UpdateProfile(ctx, pool, 1, token, edit); err != nil || queries() != 4 {
+	if _, err := UpdateProfile(ctx, poolStore, 1, token, edit); err != nil || queries() != 4 {
 		t.Fatal("unchanged profile should skip the write", err)
 	}
 	if user, err := Users.Find(ctx, records, 1); err != nil || user.Bio != bio || user.Name != "Ada" || user.Email() != "ada@example.org" {
@@ -210,7 +214,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	earlier.Name = "Ada Lovelace"
-	if _, err := earlier.saveProfile(ctx, db, token, nil); err != nil {
+	if _, err := earlier.saveProfile(ctx, store, token, nil); err != nil {
 		t.Fatal(err)
 	}
 	if user, err := Users.Find(ctx, records, 1); err != nil || user.Bio != bio || user.Name != earlier.Name {
@@ -219,7 +223,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 	if _, err := Users.Update(ctx, records, 1, Users.EmailAddress.Set("changed@example.org")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := earlier.saveProfile(ctx, db, token, nil); !errors.Is(err, ErrUnauthorized) {
+	if _, err := earlier.saveProfile(ctx, store, token, nil); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("stale credentials accepted", err)
 	}
 }
@@ -227,13 +231,14 @@ func TestProfilePartialUpdate(t *testing.T) {
 func TestProfileRotation(t *testing.T) {
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
 	var failures int
 	ctx := report.WithSubscriber(t.Context(), "disconnect", func(_ context.Context, e report.Event) {
 		if e.Source == "session.disconnect" {
 			failures++
 		}
 	})
-	other, err := SignIn(ctx, db, "ada@example.org", "secret", "")
+	other, err := SignIn(ctx, records, "ada@example.org", "secret", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +256,7 @@ func TestProfileRotation(t *testing.T) {
 	late.Name = "Stale edit"
 	late.PasswordDigest = "superseded digest"
 	edit := ProfileEdit{Password: "new secret", Challenge: "secret"}
-	if next, updateProfileErr := UpdateProfile(ctx, db, 1, token, edit); next != "" || !errors.Is(updateProfileErr, ErrUnauthorized) {
+	if next, updateProfileErr := UpdateProfile(ctx, store, 1, token, edit); next != "" || !errors.Is(updateProfileErr, ErrUnauthorized) {
 		t.Fatal("issued a session for a superseded password", updateProfileErr)
 	}
 	for _, session := range []string{token, other} {
@@ -263,11 +268,11 @@ func TestProfileRotation(t *testing.T) {
  CREATE TRIGGER cable_offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END`); execErr != nil {
 		t.Fatal(execErr)
 	}
-	next, err := UpdateProfile(ctx, db, 1, token, edit)
+	next, err := UpdateProfile(ctx, store, 1, token, edit)
 	if err != nil || failures != 1 {
 		t.Fatal("rotation during disconnect failure", err, failures)
 	}
-	if stale, err := late.saveProfile(ctx, db, other, nil); !errors.Is(err, ErrUnauthorized) || stale != "" {
+	if stale, err := late.saveProfile(ctx, store, other, nil); !errors.Is(err, ErrUnauthorized) || stale != "" {
 		t.Fatal("second rotation succeeded from a stale snapshot", err)
 	}
 	if _, err := Resume(ctx, records, next); err != nil {
@@ -288,6 +293,7 @@ func TestProfileRotation(t *testing.T) {
 func TestSessionSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	exec := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {
@@ -296,21 +302,21 @@ func TestSessionSnapshot(t *testing.T) {
 	}
 	exec("ALTER TABLE sessions ADD COLUMN extra TEXT; ALTER TABLE users ADD COLUMN extra TEXT")
 	exec("INSERT INTO users(name,password_digest,status) VALUES('Banned','x','banned')")
-	admin, err := CurrentViewer(ctx, db, token)
+	admin, err := CurrentViewer(ctx, records, token)
 	if err != nil || !admin.Administrator {
 		t.Fatal(admin, err)
 	}
 	check := func(viewer Viewer) {
 		t.Helper()
-		settings, accountSettingsErr := viewer.AccountSettings(ctx, db)
+		settings, accountSettingsErr := viewer.AccountSettings(ctx, records)
 		if accountSettingsErr != nil || settings.Admin {
 			t.Error("admin controls", settings.Admin, accountSettingsErr)
 		}
-		person, accountSettingsErr := viewer.Person(ctx, db, 2)
+		person, accountSettingsErr := viewer.Person(ctx, records, 2)
 		if accountSettingsErr != nil || person.Email != "" || person.CanBan || person.CanTransfer {
 			t.Error("privileged profile", person.Email != "", person.CanBan, person.CanTransfer, accountSettingsErr)
 		}
-		page, accountSettingsErr := viewer.People(ctx, db, 1, true)
+		page, accountSettingsErr := viewer.People(ctx, records, 1, true)
 		if accountSettingsErr != nil || len(page.Members) == 0 {
 			t.Fatal(accountSettingsErr)
 		}
@@ -322,13 +328,13 @@ func TestSessionSnapshot(t *testing.T) {
 	}
 	exec("UPDATE users SET role='member' WHERE id=1")
 	check(admin)
-	member, err := CurrentViewer(ctx, db, token)
+	member, err := CurrentViewer(ctx, records, token)
 	if err != nil || member.Administrator {
 		t.Fatal(member, err)
 	}
 	exec("BEGIN; DELETE FROM sessions; UPDATE users SET role='administrator' WHERE id=1; COMMIT")
 	check(member)
-	if _, err := CurrentViewer(ctx, db, token); !errors.Is(err, ErrUnauthorized) {
+	if _, err := CurrentViewer(ctx, records, token); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
 }

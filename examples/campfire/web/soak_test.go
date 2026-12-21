@@ -23,6 +23,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -31,7 +32,7 @@ import (
 func TestSoak(t *testing.T) {
 	const jobs queues.Queue[int] = "soak"
 	if path := os.Getenv("GRAIL_KILL_CHAT_WORKER"); path != "" {
-		pool, openErr := sqlite.OpenPool(t.Context(), path)
+		pool, openErr := sqlite.Open(t.Context(), path)
 		if openErr != nil {
 			t.Fatal(openErr)
 		}
@@ -40,8 +41,8 @@ func TestSoak(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		poll, registerErr := jobs.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
-			if _, err := (cable.SQLite{DB: tx}).Broadcast(ctx, "soak", []byte("uncommitted")); err != nil {
+		poll, registerErr := jobs.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
+			if _, err := (cable.Log{DB: tx}).Broadcast(ctx, "soak", []byte("uncommitted")); err != nil {
 				return err
 			}
 			return testcases.AwaitKill(ctx)
@@ -53,7 +54,8 @@ func TestSoak(t *testing.T) {
 		t.Fatalf("worker exited before crash: ran=%t err=%v", ran, err)
 	}
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +96,7 @@ func TestSoak(t *testing.T) {
 		}
 		return readCable(ctx, ws, "", id)
 	}
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	log := cable.Log{DB: records}
 	path := testdb.SQLitePath(t, db)
 	var sequence, crashes int
 	poll, registerErr := jobs.Handle(func(ctx context.Context, _ int64, value int) error {
@@ -109,7 +111,7 @@ func TestSoak(t *testing.T) {
 			return fmt.Errorf("topic position %d, want %d", position, value)
 		}
 		return nil
-	}).Poll(db)
+	}).Poll(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -119,7 +121,7 @@ func TestSoak(t *testing.T) {
 	}
 	work := func(ctx context.Context, _ string) error {
 		sequence++
-		if err := jobs.Submit(ctx, sqlite.Wrap(db), sequence); err != nil {
+		if err := jobs.Submit(ctx, records, sequence); err != nil {
 			return err
 		}
 		if sequence%3000 == 1 {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 type importPhoto struct{ channel, url string }
@@ -43,7 +43,7 @@ func (h history) avatars(ctx context.Context, photos importPhotos) error {
 		return nil
 	}
 	prefix := h.plan.Source + "/user/"
-	pending, err := accounts.PendingAvatars(ctx, sqlite.Wrap(h.db), prefix, slices.Collect(maps.Keys(photos)))
+	pending, err := accounts.PendingAvatars(ctx, h.db, prefix, slices.Collect(maps.Keys(photos)))
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (h history) attachPhoto(ctx context.Context, p accounts.PendingAvatar, phot
 	if err != nil {
 		return err
 	}
-	return h.change(ctx, func(tx *sqlite.Tx) error {
+	return h.change(ctx, func(tx record.Tx) error {
 		return p.Attach(ctx, tx, image)
 	})
 }

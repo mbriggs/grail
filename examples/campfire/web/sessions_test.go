@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -20,6 +21,7 @@ import (
 )
 
 func signInForTest(t *testing.T, db *sql.DB) string {
+	records := sqlite.Wrap(db)
 	t.Helper()
 	ctx := t.Context()
 	const email = "customer@example.org"
@@ -27,10 +29,10 @@ func signInForTest(t *testing.T, db *sql.DB) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = accounts.Users.Create(ctx, sqlite.Wrap(db), accounts.Users.EmailAddress.Set(email), accounts.Users.PasswordDigest.Set(string(hash))); err != nil {
+	if _, err = accounts.Users.Create(ctx, records, accounts.Users.EmailAddress.Set(email), accounts.Users.PasswordDigest.Set(string(hash))); err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SignIn(ctx, db, email, "test password", "")
+	token, err := accounts.SignIn(ctx, records, email, "test password", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,9 @@ func responseCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *ht
 
 func TestForwardedSignIn(t *testing.T) {
 	db, _, _ := twoReaders(t)
-	app, err := web.ServerHandler(db, "10.0.0.0/8")
+	records := sqlite.Wrap(db)
+	t.Setenv("GRAIL_TRUSTED_PROXIES", "10.0.0.0/8")
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +93,7 @@ func TestForwardedSignIn(t *testing.T) {
 		responseCookie(t, signedIn, csrf).MaxAge >= 0 || responseCookie(t, signedIn, saved).MaxAge >= 0 {
 		t.Fatal("sign-in did not rotate cookies")
 	}
-	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), sqlite.Wrap(db))
+	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), records)
 	if err != nil || started.IPAddress != "192.0.2.9" {
 		t.Fatal("wrong client address", started.IPAddress, err)
 	}
@@ -114,15 +118,15 @@ func TestSessions(t *testing.T) {
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if signOutErr := accounts.SignOut(ctx, db, token, ""); signOutErr != nil {
+	if signOutErr := accounts.SignOut(ctx, events.Store{DB: records}, token, ""); signOutErr != nil {
 		t.Fatal(signOutErr)
 	}
 
-	handler, err := web.Routes(db)
+	handler, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +249,7 @@ func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, r
 
 func TestFormMetadata(t *testing.T) {
 	db, _, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

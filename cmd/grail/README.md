@@ -169,7 +169,7 @@ To associate reviews with products, run
 pointing to `products.id` and an integer input labeled Product ID.
 `:belongs_to` is an alias. Use a parent with a generated 64-bit ID.
 
-The controller calls `in.Save(ctx, c.Records(), id)`. The input accepts a
+The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.
 Call `in.SaveTx(ctx, tx, id)` to join an existing `record.Tx`. Both return a validation error on
 `product_id` if the parent is missing. PostgreSQL holds a key-share lock
@@ -185,7 +185,7 @@ create a product in the test and submit its ID as `review[product_id]`.
 Start with `web/controllers/products/products_controller.go`. The `products.Actions`
 function uses `web.BindPages` to register the four read pages and bind the
 three writes. `ProductsController` looks for a product layout before the application
-layout. See `web/routes.go` for the URL. Run `go test ./web -run '^TestProducts$'`
+layout. See `web/resources.go` for the URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
 
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
@@ -201,15 +201,18 @@ file and save to start both commands. If a later build fails, the previous
 binaries keep serving. Use
 `bin/grail server --no-reload` to disable automatic reloads. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
 
-Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
+Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/resources.go`. Keep the marker on its own line inside `registerResources`. The generator leaves `web/routes.go` alone so you can configure `web.App` and add your own routes there. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the adapter in `internal/boot/database.go` before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
 If a scaffold write fails, Grail attempts to remove the files it created and reports cleanup errors. Fix the cause and retry. Empty directories can remain. Avoid concurrent edits to the same files during generation.
 
-The first scaffold puts `requestDB(t)` in `web/application_test.go`.
+At startup, `main.go` calls `boot.Wrap(pool)` once. Both `web.Routes`
+and `ApplicationController.DB` use that same `record.DB`. The first
+scaffold puts `requestDB(t)` in `web/application_test.go` so tests can
+pass a single `record.DB` to both the router and the models.
 SQLite tests use a temporary database with the shop’s migrations applied.
 PostgreSQL tests can render an anonymous form and reject invalid input
 offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated test database
-to exercise writes. [PostgresTx](../../testdb/README.md#roll-back-a-request-test)
+to exercise writes. [pgtest.Tx](../../testdb/README.md#roll-back-a-request-test)
 rolls back each test’s writes. PostgreSQL sequences still advance.
 
 Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
@@ -217,9 +220,8 @@ submit the rendered form token and check redirects with the same handler
 as the server. The generated resource and authentication tests use it.
 
 Use `testapp.Records(t)` to give a generated model a private `record.DB`.
-When a worker needs committed rows, call `testapp.Database(t)` from
-the generated `internal/testapp` package. Each call gives you a private
-database. SQLite runs the embedded migrations once per test process
+When a worker needs committed rows, pass the same `record.DB` to the worker
+and the models. Each call to `testapp.Records(t)` gives you a private database. SQLite runs the embedded migrations once per test process
 and copies the result for each call. On PostgreSQL, the role in
 `GRAIL_APP_TEST_URL` needs `CREATEDB` for this helper. The
 [mail delivery test](../../testdb/README.md) shows how to use a
@@ -268,10 +270,10 @@ in deployment and configure trusted proxies.
 
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
-marker and the default `return web.App{}.Handler(mux)` in `web/routes.go`.
-It preserves keyed app settings, refuses to overwrite custom `Forms`
-configuration and
-binds form tokens to the session cookie and adds the sign-in filter to
+marker in `web/resources.go` and a `web.FormProtection` literal in the final
+return statement of `registerResources`. It binds form tokens to the
+session cookie, preserves other form settings, and refuses to overwrite
+an existing `SessionCookie`. It adds the sign-in filter to
 `web/controllers/application_controller.go`. Each controller that embeds
 `ApplicationController` inherits the filter. The public exceptions are in
 `web/controllers/sessions_controller.go` and
@@ -354,8 +356,7 @@ original HTTPS link for deployed accounts.
 
 To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
-`web.App` puts `web.RequestIDs` outside `web.ReportErrors` so error reports
-include the ID.
+`web.App` assigns the ID before handling a request so error reports include it.
 
 For SMTP, unset `RESET_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
 [check the compiled worker](../../examples/guides/web/content/deployment.md).

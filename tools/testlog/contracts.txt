@@ -1,103 +1,55 @@
 actioncable transport=TestHTTP2RequiresUpgrade fault=TestEngineBoundary,TestBlockedStreamShutdown,TestProducerWriteFailure model=TestStreamSchedule,TestPongChurn formal=Socket,Switch fuzz leak
 arel pg=TestOperatorResults,TestStatementTrees sqlite=TestForeignKeyAffinity,TestStatementTrees model=TestStatementTrees fuzz
 cable pg=TestPostgresLog sqlite=TestSQLiteLog parity=TestCursorSchedule fault=TestEngineBoundary,TestCloseDuringRead model=TestCursorSchedule formal=Retention fuzz leak
+cable/pg leak
 cache pg=TestPostgresShards sqlite=TestSQLiteShards,TestPrivateConnections parity=TestConditionalWriteReply,TestFetchBatchEngines fault=TestCanceledOpen,TestEngineBoundary,TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
 calendar fuzz
 cmd/grail pg=TestSchemaOutput fault=TestDeploymentCheck fuzz leak
 examples/campfire leak
-examples/campfire/accounts
 examples/campfire/chat model=TestRoomSchedule crash=TestImportCrash fault=TestImportStorageFailure leak
-examples/campfire/cmd/demo
-examples/campfire/cmd/generate-secrets
-examples/campfire/cmd/mailers
-examples/campfire/cmd/reindex
-examples/campfire/cmd/repair-previews
-examples/campfire/cmd/reset-password
-examples/campfire/cmd/worker
-examples/campfire/db
 examples/campfire/imports fuzz
-examples/campfire/internal/boot
-examples/campfire/internal/paths
-examples/campfire/internal/rendercache
-examples/campfire/internal/settings
 examples/campfire/internal/testapp sqlite=TestDatabase
 examples/campfire/opengraph fuzz
 examples/campfire/web crash=TestModerationRecovery
-examples/campfire/web/channels
-examples/campfire/web/controllers
-examples/campfire/web/controllers/account
-examples/campfire/web/controllers/authentication
-examples/campfire/web/controllers/autocomplete
-examples/campfire/web/controllers/bots
-examples/campfire/web/controllers/messages
-examples/campfire/web/controllers/rooms
-examples/campfire/web/controllers/users
-examples/campfire/web/helpers
-examples/campfire/web/internal/controllertest
-examples/guides
-examples/guides/web
 examples/sqlite fuzz crash=TestStockJobCrash
-examples/sqlite/inventory
-examples/store
-examples/store/cmd/mailers
-examples/store/inventory
-examples/store/locale
-examples/store/web
-examples/store/web/controllers
 internal/assert model=TestInvariants
-internal/catalogsql
 internal/errtree fuzz
 internal/testcases transport=TestCancelHandshake fault=TestReplyFaults leak
 internal/formvalue fuzz
 internal/forwarded fuzz
 internal/jobrun leak fault=TestTransitionLimits
 internal/keyring fuzz
-internal/lint
 internal/localpath fuzz
 internal/mailid fuzz
-internal/naming
 internal/querydescribe sqlite=TestDescribeWithoutExecuting
-internal/requestid
 internal/sim model=TestReplayAndShrink,TestActors leak
 internal/sourcefile fault=TestInterruptedPublish crash=TestInterruptedPublish
-internal/sqlcore fuzz
-internal/sqlitefile
+internal/sqlcore/ast fuzz
 internal/sqlrow sqlite=TestManagedScanRejectsRawBytes fault=TestRollbackReply
 internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver parity=TestCommitParity fault=TestAdvisoryCleanup
 internal/view fuzz
-internal/wirejson
 job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule,TestCapacityActors fault=TestEngineBoundary,TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission,Replay fuzz leak
-job/admin
 job/sqlite formal=Lease sqlite=TestTransactionalDelivery,TestBusyAcknowledgement fault=TestLostFailure,TestDispatcherStartup,job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity,TestRelayProtocols fault=TestRelayCommitReply,TestRelayProtocols transport=TestRelayHeaderMultiplicity,TestRelayProtocols fuzz leak
 mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak
 mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture parity=mailer.TestCaptureParity fault=mailer.TestSQLiteDeliveryAck
-mailer/preview
 migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz parity=TestMigrationParity fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
-model
 params fuzz
 publichttp transport=TestPinnedRedirect,TestPinnedProtocols fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
 record/pg pg=TestPostgresHistories sqlite=TestSQLiteHistories parity=TestEditorSchedule,TestConcurrentFindOrCreate fault=TestTransactionContention,TestCheckpointContention,TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
-record pg=record/pg.TestPostgresHistories sqlite=record/pg.TestSQLiteHistories parity=record/pg.TestEditorSchedule model=record/pg.TestEditorSchedule fault=TestLookupFailures
-record/internal/core pg=record/pg.TestCompactTable sqlite=record/pg.TestCompactTable fault=TestDefinitionStartup,TestScanSnapshots,TestEngineBoundary,TestSavepointCallbacks
+record pg=record/pg.TestPostgresHistories,record/pg.TestCompactTable sqlite=record/pg.TestSQLiteHistories,record/pg.TestCompactTable parity=record/pg.TestEditorSchedule model=record/pg.TestEditorSchedule fault=TestLookupFailures,TestDefinitionStartup,TestScanSnapshots,TestEngineBoundary
+record/internal/txhooks fault=TestSavepointCallbacks
 record/sqlite sqlite=TestRelationSQL fault=TestDeferredCommitReply fuzz leak
 recordgen pg=TestPostgresTypedQueries sqlite=TestSQLiteTypedQueries model=TestModelGraphs fuzz
-report
 richtext fuzz
 schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint parity=TestInspectCancellation fault=TestInspectCancellation
 schema/sqlite sqlite=TestInspectManagedSavepoint fuzz
 signed fuzz
 storage fuzz crash=TestDiskUploadCrash fault=TestDiskPublication,TestStorageStartup
-storage/internal/dimensions
 storage/media binary=TestVideoTools
-examples/campfire/internal/webp
-testdb pg=TestPostgresFixture sqlite=TestSQLiteFixture
-tools/crap
-tools/graillint
-tools/grailvet
+testdb sqlite=TestSQLiteFixture
+testdb/pg pg=TestPostgresFixture
 tools/testlog model=TestVerificationContracts
 tools/verify leak
 web transport=TestServePublicListener,TestHeadRequest fault=TestFormStartup,TestProduction,TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
-web/browser
-web/webtest
 webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak

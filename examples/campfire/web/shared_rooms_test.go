@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
@@ -36,7 +37,7 @@ func staleRoom(t *testing.T, client *webtest.Session, path string) {
 
 func TestStaleRoomLinks(t *testing.T) {
 	db, _, member := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestBrowserLastRoom(t *testing.T) {
 
 func TestWelcome(t *testing.T) {
 	db, _, member := twoReaders(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,8 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 	t.Helper()
 	ctx := t.Context()
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,14 +166,14 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 		}
 		return signedIn(t, app, token)
 	}
-	admin := session(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
-	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	admin := session(accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var links accounts.MailLinks
 	join := func(name string) *webtest.Session {
-		return session(links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
+		return session(links.Join(ctx, records, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"}))
 	}
 	return db, admin, join("grace"), join("pat")
 }
@@ -180,7 +182,8 @@ func TestRoomBroadcasts(t *testing.T) {
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)
 	records := sqlite.Wrap(db)
-	log := cable.SQLite{DB: sqlite.Wrap(db)}
+	store := events.Store{DB: records}
+	log := cable.Log{DB: records}
 	heads := func() (positions [3]int64) {
 		t.Helper()
 		for i := range positions {
@@ -229,12 +232,12 @@ func TestRoomBroadcasts(t *testing.T) {
 
 	// Lifting a ban doesn't add memberships for rooms created during it.
 	// Only a transition to open grants everyone access again.
-	if err := accounts.SetBan(ctx, db, 1, 3, true); err != nil {
+	if err := accounts.SetBan(ctx, store, 1, 3, true); err != nil {
 		t.Fatal(err)
 	}
 	original := [3]int64{1, 1, 0}
 	save(admin, "POST", "/rooms/opens", "New", "/rooms/4", original)
-	if err := accounts.SetBan(ctx, db, 1, 3, false); err != nil {
+	if err := accounts.SetBan(ctx, store, 1, 3, false); err != nil {
 		t.Fatal(err)
 	}
 	save(admin, "PATCH", "/rooms/opens/4", "New name", "/rooms/4", original)
@@ -251,6 +254,7 @@ func TestRoomBroadcasts(t *testing.T) {
 func TestStalePingSelection(t *testing.T) {
 	ctx := t.Context()
 	db, admin, _, _ := roomActors(t)
+	store := events.Store{DB: sqlite.Wrap(db)}
 	const path = "/rooms/directs"
 	ping := func(ids ...string) url.Values {
 		t.Helper()
@@ -291,17 +295,17 @@ func TestStalePingSelection(t *testing.T) {
 			t.Fatal("inactive participant disappeared from the group identity", got)
 		}
 	}
-	if err := accounts.SetBan(ctx, db, 1, 2, true); err != nil {
+	if err := accounts.SetBan(ctx, store, 1, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	reject()
-	if err := accounts.SetBan(ctx, db, 1, 2, false); err != nil {
+	if err := accounts.SetBan(ctx, store, 1, 2, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := admin.Post(path, stale, 302).Header().Get("Location"); got != group {
 		t.Fatal("lost the group after unban", got)
 	}
-	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
+	if err := accounts.Deactivate(ctx, store, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	reject()
@@ -427,7 +431,7 @@ func TestRoomManagement(t *testing.T) {
 	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {admin.GetToken("/account/edit")}, "account[restrict_room_creation]": {"0", "1"}}, 302)
 	menu(creator, "/rooms/1", false)
 	menu(admin, "/rooms/1", true)
-	if _, err := (chat.RoomChange{Type: chat.Open, Name: "Stale"}).Save(ctx, db, 2, 0); !errors.Is(err, accounts.ErrForbidden) {
+	if _, err := (chat.RoomChange{Type: chat.Open, Name: "Stale"}).Save(ctx, events.Store{DB: records}, 2, 0); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatalf("stale permission at insert: %v", err)
 	}
 	creator.Get(open+"/new", 403)
@@ -444,7 +448,7 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal(got)
 	}
 	staleRoom(t, creator, "/rooms/4")
-	poll, registerErr := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(records)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -490,7 +494,8 @@ func TestRoomManagement(t *testing.T) {
 
 func TestRoomSelfRemoval(t *testing.T) {
 	db, admin, member := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +534,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 		}
 	}
 	staleRoom(t, owner, "/rooms/2")
-	room, err := chat.Rooms.Find(t.Context(), sqlite.Wrap(db), 2)
+	room, err := chat.Rooms.Find(t.Context(), records, 2)
 	if err != nil || room.Name != "Just us" || room.Type != chat.Closed {
 		t.Fatal(room, err)
 	}

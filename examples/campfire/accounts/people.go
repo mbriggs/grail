@@ -2,10 +2,9 @@ package accounts
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 type Person struct {
@@ -31,12 +30,12 @@ type PeoplePage struct {
 	Page, Next      int64
 }
 
-func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmins bool) (PeoplePage, error) {
+func (v Viewer) People(ctx context.Context, db record.DB, page int32, includeAdmins bool) (PeoplePage, error) {
 	const size = 500
 	// Count only members towards the page size. Read both groups from one
 	// snapshot so a concurrent role change cannot duplicate or hide a user.
 	result := PeoplePage{Page: int64(page)}
-	err := directoryPage(ctx, sqlite.Wrap(db), v.Administrator, v.UserID, size+1, int64(page-1)*size, includeAdmins, func(row directoryPageRow) error {
+	err := directoryPage(ctx, db, v.Administrator, v.UserID, size+1, int64(page-1)*size, includeAdmins, func(row directoryPageRow) error {
 		if len(result.Members) == size {
 			result.Next = result.Page + 1
 			return nil
@@ -61,10 +60,10 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmin
 	return result, nil
 }
 
-func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error) {
+func (v Viewer) Person(ctx context.Context, db record.DB, id int64) (Person, error) {
 	// A retained message still links to its author. Departed users and
 	// bots have a portrait but no contact details or account controls.
-	row, err := directoryPerson(ctx, sqlite.Wrap(db), v.Administrator, v.UserID, id)
+	row, err := directoryPerson(ctx, db, v.Administrator, v.UserID, id)
 	if err != nil {
 		return Person{}, err
 	}

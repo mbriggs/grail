@@ -12,6 +12,8 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestReplyMaintenance(t *testing.T) {
@@ -42,7 +44,7 @@ func TestReplyMaintenance(t *testing.T) {
 	count := func(want int) {
 		t.Helper()
 		var n int
-		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_mailbox.inbound_emails").Scan(&n))
+		check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM grail_mailbox.inbound_emails", nil, &n))
 		if n != want {
 			t.Fatalf("receipts %d, want %d", n, want)
 		}
@@ -56,13 +58,13 @@ func TestReplyMaintenance(t *testing.T) {
 		t.Fatal("missing receipt")
 	}
 	router := mailbox.Router{Attempts: 1}
-	worked, err := router.ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return errors.New("offline") })
+	worked, err := router.ProcessOne(ctx, db, func(context.Context, record.Tx, *mail.Message) error { return errors.New("offline") })
 	check(t, err)
 	if !worked {
 		t.Fatal("no failure")
 	}
 	var id int64
-	check(t, db.QueryRow(ctx, "UPDATE grail_mailbox.inbound_emails SET processed_at=now()-interval '31 days' WHERE status='failed' RETURNING id").Scan(&id))
+	check(t, record.ScanRow(ctx, db, "UPDATE grail_mailbox.inbound_emails SET processed_at=now()-interval '31 days' WHERE status='failed' RETURNING id", nil, &id))
 	retried, err := mailbox.Retry(ctx, db, id)
 	check(t, err)
 	if !retried {
@@ -70,7 +72,7 @@ func TestReplyMaintenance(t *testing.T) {
 	}
 	run(0, false, false)
 	count(1)
-	worked, err = router.ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil })
+	worked, err = router.ProcessOne(ctx, db, func(context.Context, record.Tx, *mail.Message) error { return nil })
 	check(t, err)
 	if !worked {
 		t.Fatal("missing retry")
@@ -109,7 +111,8 @@ func (*sweepQueries) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 // one-shot drain after a long outage.
 func TestReplyBacklog(t *testing.T) {
 	t.Parallel()
-	ctx, db := t.Context(), storeDB(t)
+	ctx, db := t.Context(), storeConn(t)
+	records := pg.Wrap(db)
 	_, err := db.Exec(ctx, `INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
  SELECT n::text::bytea,'receipt','delivered',now()-interval '31 days'
  FROM generate_series(1,20001) n`)
@@ -122,7 +125,7 @@ func TestReplyBacklog(t *testing.T) {
 	check(t, err)
 	defer testcases.CloseContext(t, cleanup)
 	start := func() job.Poll {
-		poll, replyMaintenanceErr := replyMaintenance(cleanup, "30", time.Now)
+		poll, replyMaintenanceErr := replyMaintenance(pg.Wrap(cleanup), "30", time.Now)
 		check(t, replyMaintenanceErr)
 		return poll
 	}
@@ -139,14 +142,14 @@ func TestReplyBacklog(t *testing.T) {
 	}
 	// Restart with no in-memory progress. Put a real inbound job behind
 	// the first page and route it before the last page.
-	fresh, err := mailbox.Receive(ctx, db, []byte("To: stock@example.org\r\n\r\nstop"))
+	fresh, err := mailbox.Receive(ctx, records, []byte("To: stock@example.org\r\n\r\nstop"))
 	check(t, err)
 	if !fresh {
 		t.Fatal("missing receipt")
 	}
 	routed := false
 	delivery := func(ctx context.Context) (bool, error) {
-		return (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error {
+		return (mailbox.Router{}).ProcessOne(ctx, records, func(context.Context, record.Tx, *mail.Message) error {
 			if n := count(); n != 19002 {
 				t.Fatalf("delivery saw %d receipts, want 19001 expired and one processing", n)
 			}
@@ -169,7 +172,8 @@ func TestReplyBacklog(t *testing.T) {
 // thousand. Keep both transactions open across the entire catch-up run.
 func TestReplyLockedBacklog(t *testing.T) {
 	t.Parallel()
-	db := storeDB(t)
+	db := storeConn(t)
+	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	_, err := db.Exec(ctx, `INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
@@ -203,7 +207,7 @@ func TestReplyLockedBacklog(t *testing.T) {
 	operator := begin()
 	var id int64
 	check(t, operator.QueryRow(ctx, `SELECT id FROM grail_mailbox.inbound_emails WHERE digest='10001'`).Scan(&id))
-	ok, err := mailbox.Retry(ctx, operator, id)
+	ok, err := mailbox.Retry(ctx, pg.Wrap(operator), id)
 	check(t, err)
 	if !ok {
 		t.Fatal("retry missed failed receipt")
@@ -217,7 +221,7 @@ func TestReplyLockedBacklog(t *testing.T) {
 		check(t, sweep.QueryRow(ctx, `SELECT seq_tup_read+idx_tup_fetch FROM pg_stat_xact_user_tables WHERE relid='grail_mailbox.inbound_emails'::regclass`).Scan(&n))
 		return n
 	}
-	poll, err := replyMaintenance(sweep, "30", time.Now)
+	poll, err := replyMaintenance(pg.Wrap(sweep), "30", time.Now)
 	check(t, err)
 	before := visits()
 	for i := range 21 {
@@ -241,7 +245,7 @@ func TestReplyLockedBacklog(t *testing.T) {
 	}
 	check(t, audit.Rollback(ctx))
 	// Restart immediately. The retry is now pending and has no expiry.
-	restart, err := replyMaintenance(db, "30", time.Now)
+	restart, err := replyMaintenance(records, "30", time.Now)
 	check(t, err)
 	check(t, (job.Worker{Queues: []job.Poll{restart}}).Drain(ctx))
 	var remaining int64
@@ -250,7 +254,7 @@ func TestReplyLockedBacklog(t *testing.T) {
 	if n != 1 || remaining != id || status != "pending" {
 		t.Fatal(n, remaining, status)
 	}
-	worked, err := (mailbox.Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil })
+	worked, err := (mailbox.Router{}).ProcessOne(ctx, records, func(context.Context, record.Tx, *mail.Message) error { return nil })
 	check(t, err)
 	if !worked {
 		t.Fatal("missing retry job")

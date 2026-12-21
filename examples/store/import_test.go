@@ -25,14 +25,15 @@ func TestSubscriberImport(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"global", "email-only", "guarded", "owner-key"} {
 		t.Run(mode, func(t *testing.T) {
-			ctx, db := t.Context(), storeDB(t)
+			ctx, db := t.Context(), storeConn(t)
+			records := pg.Wrap(db)
 			p, s := inv.Products, inv.Subscribers
-			a, err := inv.Products.Create(ctx, pg.Wrap(db), p.Name.Set("Tea"))
+			a, err := inv.Products.Create(ctx, records, p.Name.Set("Tea"))
 			check(t, err)
-			b, err := inv.Products.Create(ctx, pg.Wrap(db), p.Name.Set("Coffee"))
+			b, err := inv.Products.Create(ctx, records, p.Name.Set("Coffee"))
 			check(t, err)
 			scope := p.Subscribers.For(&a)
-			original, err := scope.Create(ctx, pg.Wrap(db), s.Email.Set("old@example.org"), s.Token.Set("moved"))
+			original, err := scope.Create(ctx, records, s.Email.Set("old@example.org"), s.Token.Set("moved"))
 			check(t, err)
 			batch := []record.Row[inv.Subscriber]{
 				{s.Email.Set("new@example.org"), s.Token.Set("fresh")},
@@ -53,7 +54,7 @@ func TestSubscriberImport(t *testing.T) {
 			hold, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.Rollback(t, hold)
-			_, err = inv.Subscribers.Update(ctx, pg.Wrap(hold), original.ID, s.ProductID.Set(b.ID))
+			_, err = inv.Subscribers.Update(ctx, pg.WrapTx(hold), original.ID, s.ProductID.Set(b.ID))
 			check(t, err)
 			tokens, err := blockedImport(t, hold, batch, opts)
 			want := []string{"fresh", "moved"}
@@ -71,9 +72,9 @@ func TestSubscriberImport(t *testing.T) {
 			if !slices.Equal(tokens, want) {
 				t.Fatalf("returned %v, want %v", tokens, want)
 			}
-			saved, err := inv.Subscribers.Find(ctx, pg.Wrap(db), original.ID)
+			saved, err := inv.Subscribers.Find(ctx, records, original.ID)
 			check(t, err)
-			n, err := scope.Count(ctx, pg.Wrap(db))
+			n, err := scope.Count(ctx, records)
 			check(t, err)
 			wantOwner, wantEmail, wantCount := b.ID, original.Email, int64(2)
 			switch mode {
@@ -84,7 +85,7 @@ func TestSubscriberImport(t *testing.T) {
 			case "guarded":
 				wantCount = 0
 			case "owner-key":
-				replacement, err := scope.Where(s.Email.Eq(original.Email)).Sole(ctx, pg.Wrap(db))
+				replacement, err := scope.Where(s.Email.Eq(original.Email)).Sole(ctx, records)
 				check(t, err)
 				if replacement.ID == original.ID || replacement.Token != "replacement" {
 					t.Fatal(replacement)
@@ -112,8 +113,8 @@ func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber]
 	done := make(chan error, 1)
 	var tokens []string
 	workers.Go(func() {
-		done <- pg.TransactionFunc(ctx, other, func(tx pgx.Tx) error {
-			rows, upsertAllErr := inv.Subscribers.UpsertAll(ctx, pg.Wrap(tx), batch, opts)
+		done <- pg.Wrap(other).Transaction(ctx, func(tx record.Tx) error {
+			rows, upsertAllErr := inv.Subscribers.UpsertAll(ctx, tx, batch, opts)
 			if upsertAllErr != nil {
 				return upsertAllErr
 			}
@@ -134,12 +135,12 @@ func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber]
 }
 
 func TestRailsSubscriberImport(t *testing.T) {
-	railsSubscribers(t, storeDB(t), "import.rb")
+	railsSubscribers(t, storeConn(t), "import.rb")
 }
 
 func TestSubscriberToken(t *testing.T) {
 	t.Parallel()
-	ctx, records := t.Context(), pg.Wrap(storeDB(t))
+	ctx, records := t.Context(), storeDB(t)
 	p, err := inv.Products.Create(ctx, records, inv.Products.Name.Set("Tea"))
 	check(t, err)
 	subs := inv.Products.Subscribers.For(&p)
@@ -163,7 +164,7 @@ func TestSubscriberToken(t *testing.T) {
 }
 
 func TestRailsSubscriberToken(t *testing.T) {
-	ctx, db := t.Context(), storeDB(t)
+	ctx, db := t.Context(), storeConn(t)
 	records := pg.Wrap(db)
 	out := railsSubscribers(t, db, "subscriber_token.rb")
 	var tokens struct {

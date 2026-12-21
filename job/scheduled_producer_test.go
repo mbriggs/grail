@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -13,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -24,10 +23,10 @@ func TestScheduledProducer(t *testing.T) {
 	after := errors.New("reject after insert")
 	var calls, commits []int
 	at := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
-	p := Producer[int]{Queue: q, AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
+	p := Producer[int]{Queue: q, AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[int], next Next) error {
 		i := e.Value
 		calls = append(calls, i)
-		check(t, pg.AfterCommit(tx, func() { commits = append(commits, i) }))
+		check(t, record.AfterCommit(tx, func() { commits = append(commits, i) }))
 		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", i)
 		if err != nil || i == 1 {
 			return err
@@ -49,15 +48,15 @@ func TestScheduledProducer(t *testing.T) {
 		task, err := Recurring(key, "@daily", q, i+1, Options{Priority: 3})
 		check(t, err)
 		if i == 3 {
-			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return task.Schedule(ctx, tx) }))
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return task.Schedule(ctx, pg.WrapTx(tx)) }))
 		} else {
 			s.Static = append(s.Static, task)
 		}
 	}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err := db.Exec(ctx, "CREATE TABLE audit(n integer);UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
-	n, err := s.Tick(ctx, db)
+	n, err := s.Tick(ctx, pg.Wrap(db))
 	if !errors.Is(err, after) || n != 2 || !slices.Equal(calls, []int{4, 1, 2, 3}) || !slices.Equal(commits, []int{4, 3}) {
 		t.Fatal(n, err, calls, commits)
 	}
@@ -77,7 +76,7 @@ func TestScheduledProducer(t *testing.T) {
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks t SET next_at=r.run_at FROM grail_jobs.recurring_executions r WHERE t.task_key=r.task_key`)
 	check(t, err)
 	calls = nil
-	n, err = s.Tick(ctx, db)
+	n, err = s.Tick(ctx, pg.Wrap(db))
 	if !errors.Is(err, after) || n != 0 || !slices.Equal(calls, []int{2}) {
 		t.Fatal(n, err, calls)
 	}
@@ -89,7 +88,7 @@ func TestScheduledProducerConcurrency(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	var calls atomic.Int64
-	p := Producer[int]{Queue: "work", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[int], next Next) error {
+	p := Producer[int]{Queue: "work", AroundEnqueue: func(ctx context.Context, _ record.Tx, _ *Entry[int], next Next) error {
 		calls.Add(1)
 		return next(ctx)
 	}}
@@ -101,7 +100,7 @@ func TestScheduledProducerConcurrency(t *testing.T) {
 	var counts [3]int
 	var errs [3]error
 	for i := range counts {
-		wg.Go(func() { counts[i], errs[i] = s.Tick(ctx, db) })
+		wg.Go(func() { counts[i], errs[i] = s.Tick(ctx, pg.Wrap(db)) })
 	}
 	wg.Wait()
 	check(t, errors.Join(errs[:]...))
@@ -132,7 +131,7 @@ func TestScheduledProducerCommit(t *testing.T) {
  CREATE CONSTRAINT TRIGGER reject_enqueue AFTER INSERT ON grail_jobs.pending
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.priority=1) EXECUTE FUNCTION fail_enqueue()`)
 	check(t, err)
-	p := Producer[struct{}]{Queue: "reports", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[struct{}], next Next) error {
+	p := Producer[struct{}]{Queue: "reports", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[struct{}], next Next) error {
 		o, ok := CurrentOccurrence(ctx)
 		if !ok || o.Queue != "reports" || o.ScheduledAt.IsZero() {
 			t.Fatal(o)
@@ -141,14 +140,14 @@ func TestScheduledProducerCommit(t *testing.T) {
 		case "before":
 			panic("before")
 		case "after":
-			check(t, pg.AfterCommit(tx, func() { panic("after") }))
+			check(t, record.AfterCommit(tx, func() { panic("after") }))
 		case "deferred":
 			e.Options.Priority = 1
 		}
 		return next(ctx)
 	}}
 	s := Scheduler{Producers: []ScheduledProducer{p.Scheduled()}}
-	n, err := s.Tick(ctx, db)
+	n, err := s.Tick(ctx, pg.Wrap(db))
 	if n != 2 || err == nil {
 		t.Fatal(n, err)
 	}
@@ -175,25 +174,25 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	opts := Options{Concurrency: Concurrency{Key: "one", DiscardOnConflict: true}}
 	task, err := Recurring("limited", "@daily", q, struct{}{}, opts)
 	check(t, err)
-	p := Producer[struct{}]{Queue: q, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[struct{}], next Next) error {
+	p := Producer[struct{}]{Queue: q, AroundEnqueue: func(ctx context.Context, _ record.Tx, e *Entry[struct{}], next Next) error {
 		e.Options.Priority = 7
 		return next(ctx)
 	}}
 	s := Scheduler{Static: []Task{task}, Producers: []ScheduledProducer{p.Scheduled()}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at=now()-interval '2 days',payload='{"new":42}'`)
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	n, err := s.Tick(ctx, tx)
+	n, err := s.Tick(ctx, pg.WrapTx(tx))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	check(t, tx.Rollback(ctx))
 	for _, want := range []int{1, 0} {
-		n, err = s.Tick(ctx, db)
+		n, err = s.Tick(ctx, pg.Wrap(db))
 		check(t, err)
 		if n != want {
 			t.Fatal(n, want)
@@ -219,7 +218,7 @@ func TestScheduledProducerStalePage(t *testing.T) {
  SELECT n::text,false,'@daily',now(),'work',to_jsonb(n),0,false FROM generate_series(1,5)n`)
 	check(t, err)
 	var calls []int
-	p := Producer[int]{Queue: "work", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
+	p := Producer[int]{Queue: "work", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[int], next Next) error {
 		calls = append(calls, e.Value)
 		if e.Value == 1 {
 			_, execErr := tx.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET schedule='@hourly' WHERE task_key='2';
@@ -236,7 +235,7 @@ func TestScheduledProducerStalePage(t *testing.T) {
 		return next(ctx)
 	}}
 	s := Scheduler{Producers: []ScheduledProducer{p.Scheduled()}}
-	n, err := s.Tick(ctx, db)
+	n, err := s.Tick(ctx, pg.Wrap(db))
 	if !errors.Is(err, ErrInvalidPayload) || n != 2 || !slices.Equal(calls, []int{1, 55}) {
 		t.Fatal(n, err, calls)
 	}

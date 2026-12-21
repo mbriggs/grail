@@ -60,7 +60,7 @@ func (f FormTarget) EditorPath() string {
 // Valid rejects repeated scalars, nested or component keys, invalid UTF-8
 // and NUL in those fields.
 type Form[T any] struct {
-	key        func(model.Attribute[T]) (string, bool)
+	localize   func(model.Issue) string
 	submitted  url.Values
 	files      map[string][]*multipart.FileHeader
 	validation model.Errors[T]
@@ -72,7 +72,6 @@ type Form[T any] struct {
 	Version int64 // Optimistic lock value for versioned edit forms.
 	Stale   bool  // AfterSave rejected this edit because the record changed.
 	partial bool
-	denied  bool
 }
 
 // Method is the intended submission method before HTML method override.
@@ -120,17 +119,7 @@ func formValues(r *http.Request) url.Values {
 
 func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Field {
 	name := col.FieldName(nil)
-	var key string
-	if f.key != nil {
-		var ok bool
-		key, ok = f.key(col)
-		if !ok {
-			f.denied = true
-			return nil
-		}
-	} else {
-		key = f.scope + "[" + name + "]"
-	}
+	key := f.scope + "[" + name + "]"
 	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display})
 	field := &f.Fields[len(f.Fields)-1]
 	if formvalue.Alternates(f.scope, f.submitted, nil, name)[name] {
@@ -143,9 +132,6 @@ func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Fi
 // Like other complete form fields, a missing control invalidates the form.
 func checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, initial bool) bool {
 	field := f.field(col, label, "checkbox", "1")
-	if field == nil {
-		return false
-	}
 	field.Checked = initial
 	if f.submitted != nil && (!f.partial || f.submitted.Has(field.Name)) {
 		var err error
@@ -159,10 +145,6 @@ func checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 
 func bindField[T any, V string | int | int16 | int32 | int64 | float64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
 	field := f.field(col, label, kind, display)
-	if field == nil {
-		var zero V
-		return zero
-	}
 	value := initial
 	if f.submitted != nil && (!f.partial || f.submitted.Has(field.Name)) {
 		raw := f.submitted[field.Name]
@@ -261,15 +243,12 @@ func (f *Form[T]) AddErrors(errs model.Errors[T]) {
 	f.OK()
 }
 
-// Valid replaces Issues with the permission error, parsing failures in
+// Valid replaces Issues with parsing failures in
 // control order and model issues in validation order. A rejected raw value
 // takes precedence over validation of the resulting zero value.
 func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 	f.validation = errs
 	f.Issues = nil
-	if f.denied {
-		f.Issues = append(f.Issues, model.Issue{Code: "unpermitted", Message: "Field is not permitted."})
-	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
 		if len(f.files[field.Name]) > 0 || formvalue.Alternates(f.scope, f.files, nil, field.column)[field.column] {
@@ -284,7 +263,7 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 			f.Issues = append(f.Issues, issue)
 		}
 	}
-	f.Localize(nil)
+	f.Localize(f.localize)
 	return len(f.Issues) == 0
 }
 
@@ -300,8 +279,9 @@ func (f *Form[T]) parseFailed(name string) bool {
 
 // Localize rebuilds field errors and the summary from the last Valid call.
 // Return an empty string to use the original message. A nil function restores
-// all defaults. Issues and submitted values are unchanged.
+// all defaults. Later validations reuse this localizer.
 func (f *Form[T]) Localize(message func(model.Issue) string) {
+	f.localize = message
 	f.Summary = nil
 	for i := range f.Fields {
 		f.Fields[i].Error = ""

@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // Constraint matches a specific PostgreSQL integrity violation through wrapped errors.
@@ -20,14 +19,3 @@ const (
 	ForeignKeyViolation = "23503"
 	CheckViolation      = "23514"
 )
-
-// UniqueConflict matches an individual write rejected by a single-column
-// :uniq index created by Grail. It requires the table and generated index
-// name and declines joined failures and failed rollbacks.
-func UniqueConflict(err error, table string, column interface{ Name() string }) bool {
-	if table == "" || column == nil || !errtree.Single(err, nil) {
-		return false
-	}
-	pg, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pg != nil && pg.Code == UniqueViolation && pg.TableName == table && pg.ConstraintName == "index_"+table+"_on_"+column.Name()
-}

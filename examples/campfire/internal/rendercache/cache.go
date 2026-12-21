@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 )
 
 // New gives one store half the configured MiB, including half of an odd MiB.
-func New() *cache.Memory[template.HTML] {
+func New() *memory.Store[template.HTML] {
 	mb := 64
 	if value, ok := os.LookupEnv("CAMPFIRE_RESPONSE_CACHE_MB"); ok {
 		n, err := strconv.Atoi(strings.TrimSpace(value))
@@ -22,5 +22,5 @@ func New() *cache.Memory[template.HTML] {
 		}
 		mb = n
 	}
-	return cache.NewMemory[template.HTML](mb * (1 << 19))
+	return memory.New[template.HTML](mb * (1 << 19))
 }

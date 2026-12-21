@@ -65,8 +65,9 @@ also logs the error message and, when available, the PostgreSQL `sqlstate`
 or SQLite `error_code`. The server enables it for the app and its worker
 only in development. Other fields still require explicit selection and the
 stack stays out of the log. Messages may include credentials or user data,
-so keep this output out of shared logs. To debug a standalone process,
-set both `GRAIL_ENV=development` and `GRAIL_DEBUG_ERRORS=1` for that run.
+so keep this output out of shared logs. For a standalone process, pass
+`report.WithEnvironment(ctx, os.Getenv)` to the worker at startup. To
+enable diagnostics set both `GRAIL_ENV=development` and `GRAIL_DEBUG_ERRORS=1` for that run.
 
 ## Handling a rejection
 

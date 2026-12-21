@@ -78,9 +78,19 @@ func TestPageSnapshot(t *testing.T) {
 	}
 }
 func TestRenderContract(t *testing.T) {
+	t.Run("localized page", func(t *testing.T) {
+		files := fstest.MapFS{"catalog/new.fr.html.grail": {Data: []byte("nouveau")}}
+		page := web.Page("catalog/new.fr", (*catalogController).New)
+		if _, err := web.LoadViews(files, page); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("typed entry with layout", func(t *testing.T) {
-		const form web.View[*catalogController, string] = "catalog/new.html.grail"
-		views, err := web.LoadViews(catalogFiles("a"), web.WithLayout(form, "layouts/application"))
+		const form web.View[*catalogController, string] = "catalog/new"
+		if _, err := web.LoadViews(catalogFiles("a"), form, web.View[*catalogController, string]("catalog/new.html.grail")); err == nil || !strings.Contains(err.Error(), "duplicate binding") {
+			t.Fatalf("logical and full names should share a binding, got %v", err)
+		}
+		views, err := web.LoadViews(catalogFiles("a"), form.WithLayout("application"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +98,7 @@ func TestRenderContract(t *testing.T) {
 		c.Views = views
 		w := httptest.NewRecorder()
 		err = web.Dispatch(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
-			return web.RenderView(c, form, "<bad>", 422), nil
+			return web.Render(c, form, "<bad>", 422), nil
 		})
 		if err != nil || w.Code != 422 || w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Body.String() != "a<main><form>&lt;bad&gt;</form></main>" {
 			t.Fatal(err, w)
@@ -114,7 +124,7 @@ func TestRenderContract(t *testing.T) {
 			return func(w http.ResponseWriter) error {
 				w.Header().Add("Set-Cookie", "notice=1")
 				w.Header().Set("Location", "/private")
-				return web.RenderView(c, web.View[*catalogController, any](tc.name+".html.grail"), tc.data, 422)(w)
+				return web.Render(c, web.View[*catalogController, any](tc.name+".html.grail"), tc.data, 422)(w)
 			}, nil
 		})
 		if tc.valid {
@@ -142,11 +152,11 @@ func TestStandaloneLayout(t *testing.T) {
 		"layouts/post.html.grail": {Data: []byte(`<title>{{ view.PageTitle() }}</title>{{ data }}{{ view.Section("footer") }}`)},
 	}
 	for _, name := range []string{"", ".", "layouts/../layouts/post", "layouts/missing"} {
-		if _, err := web.LoadViews(files, web.WithLayout(page, name)); err == nil {
+		if _, err := web.LoadViews(files, page.WithLayout(name)); err == nil {
 			t.Fatalf("accepted layout %q", name)
 		}
 	}
-	set, err := web.LoadViews(files, web.WithLayout(page, "layouts/post"))
+	set, err := web.LoadViews(files, page.WithLayout("post"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,6 +399,14 @@ func TestPrivateView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	missing := web.View[*catalogController, string]("catalog/missing")
+	failed := httptest.NewRecorder()
+	err = web.Dispatch(failed, httptest.NewRequestWithContext(t.Context(), "GET", "/price", nil), catalogController{Controller: web.Controller{Views: views}}, func(c *catalogController, _ context.Context) (web.Response, error) {
+		return web.RenderPrivate(c, missing, "<private>"), nil
+	})
+	if err == nil || failed.Header().Get("ETag") != "" || failed.Body.Len() != 0 {
+		t.Fatal("failed private render published a representation", err, failed)
+	}
 	render := func(method, tag, price string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequestWithContext(t.Context(), method, "/price", nil)
@@ -397,11 +415,7 @@ func TestPrivateView(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		err := web.Dispatch(w, r, catalogController{Controller: web.Controller{Views: views}}, func(c *catalogController, _ context.Context) (web.Response, error) {
-			body, err := entry.Render(c, c, price)
-			if err != nil {
-				return nil, err
-			}
-			return func(w http.ResponseWriter) error { web.ServePrivate(w, c.Request, web.HTML, []byte(body)); return nil }, nil
+			return web.RenderPrivate(c, entry, price), nil
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -410,7 +424,7 @@ func TestPrivateView(t *testing.T) {
 	}
 	first := render("GET", "", "<10")
 	tag := first.Header().Get("ETag")
-	if first.Code != 200 || first.Body.String() != "Price &lt;10" || tag == "" || first.Header().Get("Cache-Control") != "private, no-cache" {
+	if first.Code != 200 || first.Header().Get("Content-Type") != "text/html; charset=utf-8" || first.Body.String() != "Price &lt;10" || tag == "" || first.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatal(first)
 	}
 	if w := render("HEAD", "", "<10"); w.Code != 200 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {

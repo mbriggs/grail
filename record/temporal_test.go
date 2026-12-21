@@ -1,10 +1,11 @@
 package record_test
 
 import (
-	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestTemporalDiff(t *testing.T) {

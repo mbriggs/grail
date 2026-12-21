@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -22,8 +23,18 @@ type occurrence struct {
 
 // Tick tries each due task once. Each occurrence commits independently.
 // A failed occurrence stays due and does not prevent later tasks running.
-// With *sqlite.Tx each occurrence gets a savepoint and the count is provisional.
-func (s Scheduler) Tick(ctx context.Context, db sqlite.DB) (int, error) {
+// With a managed transaction, each occurrence gets a savepoint and the count is provisional.
+func (s Scheduler) Tick(ctx context.Context, handle record.DB) (int, error) {
+	var db sqlite.DB
+	var err error
+	if tx, ok := handle.(record.Tx); ok {
+		db, err = writerTx(tx)
+	} else {
+		db, err = sqlite.UnwrapPool(handle)
+	}
+	if err != nil {
+		return 0, err
+	}
 	return s.tick(ctx, db, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 		return sqlite.Transaction(ctx, db, run)
 	})
@@ -206,7 +217,11 @@ func (s Scheduler) Process(name string) job.Process { return job.SQLiteProcess(n
 // Run syncs once and ticks immediately, then every Interval (default
 // 250 ms). Tick errors go to the reporter and OnError. A nil
 // OnError logs the error type and continues.
-func (s Scheduler) Run(ctx context.Context, db *sql.DB) error {
+func (s Scheduler) Run(ctx context.Context, handle record.DB) error {
+	db, poolErr := sqlite.UnwrapPool(handle)
+	if poolErr != nil {
+		return poolErr
+	}
 	return s.service().Run(ctx, db)
 }
 
@@ -218,7 +233,7 @@ func (s Scheduler) loop(ctx context.Context, db *sql.DB) error {
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		_, err := s.Tick(ctx, db)
+		_, err := s.Tick(ctx, sqlite.Wrap(db))
 		serviceError(ctx, "schedule_tick", err, notify)
 		select {
 		case <-ctx.Done():

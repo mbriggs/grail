@@ -22,7 +22,7 @@ func TestBotBoosts(t *testing.T) {
 	ctx := t.Context()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
@@ -34,7 +34,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 		t.Fatal(execErr)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
-	app, err := web.Routes(pool)
+	app, err := web.Routes(sqlite.Wrap(pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	checkStored()
 	send("DELETE", fmt.Sprintf("%s/%d", api, boost.ID), "", 204)
 	body := &onRead{strings.NewReader("stale"), func() {
-		if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+		if resetBotKeyErr := accounts.ResetBotKey(ctx, records, 1, 3); resetBotKeyErr != nil {
 			t.Fatal(resetBotKeyErr)
 		}
 	}}
@@ -120,11 +120,11 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	if body.before != nil {
 		t.Fatal("did not race key rotation")
 	}
-	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 10)
+	events, err := (cable.Log{DB: records}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 4 || !bytes.Contains(events[0].Payload, []byte("👀")) || !bytes.Contains(events[1].Payload, []byte(`target="boost_2"`)) {
 		t.Fatalf("unexpected boost events (%d): %v", len(events), err)
 	}
-	post, err := (chat.BoostTarget{MessageID: 1, Viewer: 1}).List(ctx, db)
+	post, err := (chat.BoostTarget{MessageID: 1, Viewer: 1}).List(ctx, records)
 	if err != nil || len(post.Boosts) != 1 || post.Boosts[0].Body.Text != "original" {
 		t.Fatal(post, err)
 	}

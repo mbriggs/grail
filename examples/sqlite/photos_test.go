@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
@@ -42,15 +43,15 @@ func photoShop(t testing.TB) (Photos, Photos) {
 		t.Fatal(err)
 	}
 	db := shopDatabase(t)
-	peer, err := sqlite.OpenPool(t.Context(), testdb.SQLitePath(t, db))
+	peer, err := sqlite.Open(t.Context(), testdb.SQLitePath(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { testcases.Close(t, peer) })
-	a := Photos{DB: db, Files: root, Links: links}
+	a := Photos{DB: sqlite.Wrap(db), Files: root, Links: links}
 	b := Photos{DB: peer, Files: root, Links: links}
 	for _, name := range []string{"Tea", "Tea refill"} {
-		if _, err := (inventory.ProductInput{Name: name}).Create(t.Context(), sqlite.Wrap(a.DB)); err != nil {
+		if _, err := (inventory.ProductInput{Name: name}).Create(t.Context(), a.DB); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -77,7 +78,7 @@ func (p Photos) upload(t testing.TB, width int) Photo {
 
 func (p Photos) attach(t testing.TB, id int64, photo Photo) string {
 	t.Helper()
-	row, err := sqlite.Transaction(t.Context(), p.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+	row, err := record.Transaction(t.Context(), p.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
 		return p.Attach(t.Context(), tx, id, photo)
 	})
 	if err != nil {
@@ -191,13 +192,13 @@ func TestSharedProductPhoto(t *testing.T) {
 	get(tea, 0)
 	get(renewed, 256)
 	get(replacement, 0)
-	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(a.DB), 2); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, a.DB, 2); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
 	get(refill, 0)
 	get(renewed, 256)
-	if _, err := inventory.Products.Destroy(ctx, sqlite.Wrap(a.DB), 1, 0); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, a.DB, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
@@ -237,7 +238,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 			t.Fatal(chtimesErr)
 		}
 	}
-	if _, destroyErr := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(a.DB), 1); destroyErr != nil {
+	if _, destroyErr := inventory.ProductPhotos.Destroy(ctx, a.DB, 1); destroyErr != nil {
 		t.Fatal(destroyErr)
 	}
 
@@ -271,7 +272,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	if got, err := b.thumbnail(t.Context(), photo.key); err != nil || !bytes.Equal(got, thumb) {
 		t.Fatal("thumbnail lost", err)
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 2); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
@@ -309,12 +310,12 @@ func TestPhotoCleanup(t *testing.T) {
 	abandoned := a.upload(t, 32)
 	rolledBack := b.upload(t, 16)
 	abort := errors.New("abort product edit")
-	_, err = sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+	_, err = record.Transaction(ctx, a.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
 		row, attachErr := a.Attach(ctx, tx, 1, rolledBack)
 		if attachErr != nil {
 			return row, attachErr
 		}
-		if n, countErr := inventory.ProductPhotos.Count(ctx, sqlite.Wrap(b.DB)); countErr != nil || n != 0 {
+		if n, countErr := inventory.ProductPhotos.Count(ctx, b.DB); countErr != nil || n != 0 {
 			t.Fatalf("dirty read %d %v", n, countErr)
 		}
 		return row, abort
@@ -334,7 +335,7 @@ func TestPhotoCleanup(t *testing.T) {
 	if entries, readDirErr := fs.ReadDir(a.Files.FS(), "."); readDirErr != nil || len(entries) != 0 {
 		t.Fatal(entries, readDirErr)
 	}
-	_, err = sqlite.Transaction(ctx, b.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) { return b.Attach(ctx, tx, 1, abandoned) })
+	_, err = record.Transaction(ctx, b.DB, func(tx record.Tx) (inventory.ProductPhoto, error) { return b.Attach(ctx, tx, 1, abandoned) })
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("attached after purge", err)
 	}
@@ -344,12 +345,12 @@ func TestPhotoPurgeDuringAttach(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	a, b := photoShop(t)
-	if _, err := b.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+	if _, err := b.DB.Exec(ctx, "PRAGMA busy_timeout=0"); err != nil {
 		t.Fatal(err)
 	}
 	photo := a.upload(t, 32)
 	sweep := func() error { return b.Sweep(ctx, time.Now().Add(time.Hour)) }
-	_, err := sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+	_, err := record.Transaction(ctx, a.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
 		row, err := a.Attach(ctx, tx, 1, photo)
 		if err != nil {
 			return row, err
@@ -488,7 +489,7 @@ func TestPhotoPurgeDuringDetach(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	a, b := photoShop(t)
-	if _, err := b.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+	if _, err := b.DB.Exec(ctx, "PRAGMA busy_timeout=0"); err != nil {
 		t.Fatal(err)
 	}
 	photo := a.upload(t, 32)
@@ -499,7 +500,7 @@ func TestPhotoPurgeDuringDetach(t *testing.T) {
 		id             int64
 		rollback, keep bool
 	}{{1, false, true}, {2, true, true}, {2, false, false}} {
-		_, err := sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (int, error) {
+		_, err := record.Transaction(ctx, a.DB, func(tx record.Tx) (int, error) {
 			if _, err := inventory.ProductPhotos.Destroy(ctx, tx, step.id); err != nil {
 				return 0, err
 			}

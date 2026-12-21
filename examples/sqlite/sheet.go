@@ -10,23 +10,22 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for
 // additional copies. Mount on GET /labels inside the inventory application.
-func LabelSheet(shop *sql.DB, labels cache.Store) http.Handler {
+func LabelSheet(shop record.DB, labels cache.Backend) http.Handler {
 	return labelSheet(shop, labels, nil)
 }
 
 // EncryptedLabelSheet requires a dedicated cache namespace and application
 // keys shared across requests. An unreadable label fails the entire sheet.
-func EncryptedLabelSheet(shop *sql.DB, labels cache.Store, keys cache.Keyring) http.Handler {
+func EncryptedLabelSheet(shop record.DB, labels cache.Backend, keys cache.Keyring) http.Handler {
 	return labelSheet(shop, labels, &keys)
 }
 
-func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Handler {
+func labelSheet(shop record.DB, labels cache.Backend, keys *cache.Keyring) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		raw := r.URL.Query()["id"]
@@ -45,7 +44,7 @@ func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Hand
 			order[i] = strconv.FormatInt(id, 10)
 			requested[i] = inventory.Products.Key(id)
 		}
-		products, err := record.RelationOf(inventory.Products).FindMany(ctx, sqlite.Wrap(shop), requested...)
+		products, err := inventory.Products.FindMany(ctx, shop, requested...)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return

@@ -92,20 +92,9 @@ func ParamInt64[B *http.Request | Input](body B, name string) (int64, error) {
 		if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
 			return 0, errors.New("web: unexpected file in integer field")
 		}
-		if len(r.PostForm[name]) != 1 {
-			return 0, errors.New("web: expected one integer field")
-		}
-		return parseInteger(r.PostForm[name][0])
+		return params.Scalar[int64](r.PostForm[name])
 	}
-	return parseInteger(string(in.object[name]))
-}
-
-func parseInteger(raw string) (int64, error) {
-	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return 0, errors.Unwrap(err) // Omit the submitted value from NumError.
-	}
-	return n, nil
+	return params.Scalar[int64]([]string{string(in.object[name])})
 }
 
 // FormIDs reads a repeated field such as "user_ids[]" from the parsed

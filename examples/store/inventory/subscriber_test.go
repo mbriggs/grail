@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -77,17 +77,17 @@ func TestDeferredSubscription(t *testing.T) {
 	} {
 		var committed, rolledBack [2]int
 		var inserted int
-		row, err := pg.Transaction(ctx, db, func(tx pgx.Tx) (Subscriber, error) {
+		row, err := record.Transaction(ctx, records, func(tx record.Tx) (Subscriber, error) {
 			var last Subscriber
 			for i, input := range []Subscriber{{ProductID: tc.product, Email: tc.email}, {ProductID: item.ID, Email: "valid@example.org"}} {
-				saved, err := pg.Transaction(ctx, tx, func(sp pgx.Tx) (Subscriber, error) {
-					if err := pg.AfterCommit(sp, func() { committed[i]++ }); err != nil {
+				saved, err := record.Transaction(ctx, tx, func(sp record.Tx) (Subscriber, error) {
+					if err := record.AfterCommit(sp, func() { committed[i]++ }); err != nil {
 						return Subscriber{}, err
 					}
-					if err := pg.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+					if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
 						return Subscriber{}, err
 					}
-					return Subscribers.Create(ctx, pg.Wrap(sp), s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))
+					return Subscribers.Create(ctx, sp, s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))
 				})
 				if err != nil {
 					return Subscriber{}, err

@@ -1,10 +1,9 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"slices"
@@ -14,8 +13,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
-	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -87,7 +87,7 @@ func TestConcurrencyGroupsAndClearing(t *testing.T) {
 			t.Fatal(q, stats)
 		}
 	}
-	n, err := a.clearReady(ctx, db)
+	n, err := a.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -97,9 +97,9 @@ func TestConcurrencyGroupsAndClearing(t *testing.T) {
 	if stats.Ready != 2 || stats.Blocked != 0 {
 		t.Fatal(stats)
 	}
-	_, err = a.clearReady(ctx, db)
+	_, err = a.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
-	n, err = b.clearReady(ctx, db)
+	n, err = b.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 2 {
 		t.Fatal(n)
@@ -167,7 +167,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 	if stats.Claimed != 3 || stats.Blocked != 13 {
 		t.Fatal(stats)
 	}
-	if worked, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { t.Fatal("over limit"); return nil })); worked || workOneTxErr != nil {
+	if worked, workOneTxErr := pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { t.Fatal("over limit"); return nil })); worked || workOneTxErr != nil {
 		t.Fatal(worked, workOneTxErr)
 	}
 	close(release)
@@ -193,31 +193,31 @@ func TestConcurrencyExpiry(t *testing.T) {
 		check(t, a.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts))
 		return b.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{2, 3}, opts)
 	}))
-	check(t, a.Pause(ctx, db))
+	check(t, a.Pause(ctx, pg.Wrap(db)))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
-	first, err := take(ctx, db, string(b), 0)
+	first, err := take(ctx, pg.Wrap(db), string(b), 0)
 	check(t, err)
 	if string(first.payload) != "2" {
 		t.Fatal(first)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
-	check(t, a.Resume(ctx, db))
-	if _, takeErr := take(ctx, db, string(a), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+	check(t, a.Resume(ctx, pg.Wrap(db)))
+	if _, takeErr := take(ctx, pg.Wrap(db), string(a), 0); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatal("stole live lease", takeErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", first.id)
 	check(t, err)
-	second, err := take(ctx, db, string(a), 0)
+	second, err := take(ctx, pg.Wrap(db), string(a), 0)
 	check(t, err)
 	if string(second.payload) != "1" {
 		t.Fatal(second)
 	}
-	if applyErr := first.apply(ctx, db, resolution{}); !errors.Is(applyErr, ErrClaimLost) {
+	if applyErr := first.apply(ctx, pg.Wrap(db), resolution{}); !errors.Is(applyErr, ErrClaimLost) {
 		t.Fatal("stale owner completed", applyErr)
 	}
-	if renewErr := first.renew(ctx, db); !errors.Is(renewErr, ErrClaimLost) {
+	if renewErr := first.renew(ctx, pg.Wrap(db)); !errors.Is(renewErr, ErrClaimLost) {
 		t.Fatal("stale owner renewed", renewErr)
 	}
 	stats, err := b.Stats(ctx, pg.Wrap(db))
@@ -225,7 +225,7 @@ func TestConcurrencyExpiry(t *testing.T) {
 	if stats.Blocked != 2 || stats.Ready != 0 {
 		t.Fatal(stats)
 	}
-	check(t, second.apply(ctx, db, resolution{}))
+	check(t, second.apply(ctx, pg.Wrap(db), resolution{}))
 	stats, err = b.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Blocked != 1 || stats.Ready != 1 {
@@ -237,7 +237,7 @@ func TestConcurrencyMigration(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	const q Queue[int] = "migrate"
 	opts := Options{Concurrency: Concurrency{Key: "key"}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts) }))
@@ -247,7 +247,7 @@ func TestConcurrencyMigration(t *testing.T) {
 	})
 	check(t, err)
 	refuseUninstall(t, db)
-	n, err := q.clearReady(ctx, db)
+	n, err := q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 2 {
 		t.Fatal("lost queue", n)
@@ -268,7 +268,7 @@ func TestConcurrencyRetries(t *testing.T) {
 	var ids []int
 	run := func(want error) {
 		t.Helper()
-		worked, err := pollOne(ctx, db, r.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, v int) error {
+		worked, err := pollOne(ctx, db, r.HandleTx(func(_ context.Context, _ record.Tx, _ int64, v int) error {
 			ids = append(ids, v)
 			return want
 		}))
@@ -281,7 +281,7 @@ func TestConcurrencyRetries(t *testing.T) {
 		stats, err := q.Stats(ctx, pg.Wrap(db))
 		check(t, err)
 		stats.Latency = 0
-		if stats != (jobadmin.Stats{Ready: ready, Blocked: blocked, Scheduled: scheduled, Failed: failed}) {
+		if stats != (Stats{Ready: ready, Blocked: blocked, Scheduled: scheduled, Failed: failed}) {
 			t.Fatal(stats)
 		}
 	}
@@ -295,7 +295,7 @@ func TestConcurrencyRetries(t *testing.T) {
 	assert(1, 0, 0, 1)
 	page, err := q.Failures(ctx, pg.Wrap(db), 0, 10)
 	check(t, err)
-	n, err := q.Retry(ctx, db, page[0].ID)
+	n, err := q.Retry(ctx, pg.Wrap(db), page[0].ID)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -328,7 +328,7 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	n, err := q.clearReady(ctx, tx)
+	n, err := q.clearReady(ctx, pg.WrapTx(tx))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -346,7 +346,7 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 	}
 	stats, err = q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (jobadmin.Stats{}) {
+	if stats != (Stats{}) {
 		t.Fatal(stats)
 	}
 }
@@ -381,7 +381,7 @@ func TestMixedKeyBatches(t *testing.T) {
 	if stats.Ready != 11 || stats.Blocked != 13 || stats.Scheduled != 8 {
 		t.Fatal(stats)
 	}
-	n, err := q.clearReady(ctx, db)
+	n, err := q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 11 {
 		t.Fatal(n)

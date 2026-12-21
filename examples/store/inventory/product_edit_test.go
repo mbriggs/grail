@@ -164,7 +164,7 @@ func TestProductEditCommit(t *testing.T) {
 		}
 	}
 	for _, want := range []bool{true, false} {
-		worked, err := DeliverRestock(ctx, db)
+		worked, err := pollRestock(ctx, records, RestockMailer{})
 		if err != nil || worked != want {
 			t.Fatal(worked, err)
 		}

@@ -28,10 +28,28 @@ func Run(m *testing.M, cleanup func()) int {
 	// On Darwin the first signal subscription also allocates a permanent pipe.
 	_, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	stop()
-	before := descriptors()
+	before, err := initialDescriptors(descriptors)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	started := goleak.IgnoreCurrent()
 	code := m.Run()
 	return finish(code, started, before, cleanup)
+}
+
+func initialDescriptors(sample func() int) (int, error) {
+	// A transient gap during runtime startup can make a single snapshot
+	// undercount. Require agreement before running any test or cleanup.
+	prev := sample()
+	for range 5 {
+		next := sample()
+		if next == prev {
+			return next, nil
+		}
+		prev = next
+	}
+	return 0, fmt.Errorf("open descriptor count did not stabilize before tests")
 }
 
 func finish(code int, started goleak.Option, before int, cleanup func()) int {
@@ -75,29 +93,35 @@ func checkDescriptors(before int) error {
 func descriptors() int { return descriptorSnapshot(nil) }
 
 // The final check records descriptor numbers and modes without exposing paths.
-// ReadDir closes its own descriptors before we look up the live entries.
+// Read names only. On Darwin, ReadDir can skip a live kqueue when stat
+// returns EBADF. Close the directory before probing the listed slots.
 func descriptorSnapshot(live map[string]fs.FileMode) int {
 	dir := "/proc/self/fd"
 	if runtime.GOOS == "darwin" {
 		dir = "/dev/fd"
 	}
-	files, err := os.ReadDir(dir)
+	directory, err := os.Open(dir)
+	if err != nil {
+		return -1
+	}
+	names, err := directory.Readdirnames(-1)
+	_ = directory.Close()
 	if err != nil {
 		return -1
 	}
 	root := os.DirFS(dir)
 	count := 0
-	for _, file := range files {
-		if !descriptorOpen(file.Name()) {
+	for _, name := range names {
+		if !descriptorOpen(name) {
 			continue
 		}
 		count++
 		if live != nil {
 			var mode fs.FileMode
-			if info, statErr := fs.Stat(root, file.Name()); statErr == nil {
+			if info, statErr := fs.Stat(root, name); statErr == nil {
 				mode = info.Mode()
 			}
-			live[file.Name()] = mode
+			live[name] = mode
 		}
 	}
 	return count

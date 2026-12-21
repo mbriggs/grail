@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -115,14 +113,14 @@ func TestSchedulerRunReports(t *testing.T) {
 			cancel()
 		}
 	}}
-	check(t, scheduler.Run(ctx, db))
+	check(t, scheduler.Run(ctx, pg.Wrap(db)))
 	if callbacks != 2 {
 		t.Fatal(callbacks)
 	}
 	// Startup errors are returned to the caller before the poll loop starts.
 	scheduler.Static = []Task{}
 	ctx = report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
-	if err := scheduler.Run(ctx, db); err == nil || len(events) != 3 || events[2].Fields["operation"] != "schedule_sync" || callbacks != 2 {
+	if err := scheduler.Run(ctx, pg.Wrap(db)); err == nil || len(events) != 3 || events[2].Fields["operation"] != "schedule_sync" || callbacks != 2 {
 		t.Fatal(err, events)
 	}
 }
@@ -158,7 +156,7 @@ func TestSupervisorRegistrationReports(t *testing.T) {
 		cancel()
 		return false, nil
 	}}}
-	err = (Supervisor{}).Run(ctx, db, w.Process("first"), w.Process("reject"))
+	err = (Supervisor{}).Run(ctx, pg.Wrap(db), w.Process("first"), w.Process("reject"))
 	if err == nil || len(got) != 1 || got[0].Fields["operation"] != "startup" || !errors.Is(err, got[0].Err) {
 		t.Fatal(err, got)
 	}

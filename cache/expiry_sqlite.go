@@ -11,7 +11,7 @@ const sqlitePruneAge = `DELETE FROM grail_cache_entries WHERE id IN (
 
 // Prune evicts a bounded batch, preserving live leases. Each delete and
 // its selection of victims run in the same SQLite write statement.
-func (p SQLite) Prune(ctx context.Context, limits Limits, batch int) (affected int64, failure error) {
+func (p Store) sqlitePrune(ctx context.Context, limits Limits, batch int) (affected int64, failure error) {
 	ctx, op := begin(ctx, Prune, 0)
 	defer op.removed(&affected, &failure)
 	if !limits.valid(batch) {
@@ -19,17 +19,17 @@ func (p SQLite) Prune(ctx context.Context, limits Limits, batch int) (affected i
 	}
 	now := sqliteNow{}
 	if limits == (Limits{}) {
-		return p.affected(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
+		return p.DB.Exec(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
  SELECT id FROM grail_cache_entries WHERE namespace=?1 AND expires_at<=?2
  AND (refresh_until IS NULL OR refresh_until<=?2) ORDER BY expires_at LIMIT ?3)`, p.Namespace, now, batch)
 	}
 	if limits.MaxEntries == 0 && limits.MaxBytes == 0 {
-		return p.affected(ctx, sqlitePruneAge, p.Namespace, now, limits.MaxAge.Microseconds(), batch)
+		return p.DB.Exec(ctx, sqlitePruneAge, p.Namespace, now, limits.MaxAge.Microseconds(), batch)
 	}
 	// The writer sees a stable page. Count expired rows in the excess
 	// and deduct them first. LIMIT 0 skips page selection when the
 	// namespace fits. Only one page needs running byte totals.
-	return p.affected(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
+	return p.DB.Exec(ctx, `DELETE FROM grail_cache_entries WHERE id IN (
  WITH eligible AS NOT MATERIALIZED (
  SELECT id, expires_at<=?2 OR (?3>0 AND created_at<=?2-?3) AS expired,
  CASE WHEN ?5>0 THEN length(key)+coalesce(length(value),0)+coalesce(length(version),0) END AS bytes

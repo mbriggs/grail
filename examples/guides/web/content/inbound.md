@@ -15,17 +15,15 @@ Follow one notice through three steps. The relay stores the original message and
 
 ## Give the relay its own endpoint {#endpoint}
 
-In `web/routes.go`, import `"os"` and `"github.com/mbriggs/grail/mailbox"`. In `ServerHandler`, replace the line that calls `web.TrustProxies(routes, trusted)` with the following code.
+In `web/routes.go`, import `"github.com/mbriggs/grail/mailbox"`. Add this code just before `return web.App{` inside `Routes`. Set `Public: public` in the `web.App` literal. The public mux handles the relay before requests reach the browser forms.
 
 ```go
-app := http.NewServeMux()
-app.Handle("/inbound", mailbox.SQLiteRelay{
+public := http.NewServeMux()
+public.Handle("/inbound", mailbox.Relay{
 	DB:       db,
 	Password: os.Getenv("RELAY_PASSWORD"),
 	MaxBytes: 1 << 20,
 })
-app.Handle("/", routes)
-handler, err := web.TrustProxies(app, trusted)
 ```
 
 The browser routes keep their form protection. The relay accepts an HTTPS POST with HTTP Basic authentication and a raw `message/rfc822` body of at most one MiB. Configure the sending relay with username `actionmailbox` and the same password you supply to the server. The test below sets a password for its own process.
@@ -46,12 +44,12 @@ import (
 
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailbox"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 const DockAlerts sqlitejob.Queue[int64] = "stock.dock"
 
-func RouteNotice(ctx context.Context, tx *sqlite.Tx, msg *mail.Message) error {
+func RouteNotice(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 	to, err := mailbox.Recipients(msg.Header)
 	if err != nil {
 		return err
@@ -73,7 +71,7 @@ Returning `mailbox.ErrBounce` rejects the notice silently. Returning a database 
 
 ## Replay the relay request {#duplicate}
 
-Save this in `web/receiving_test.go`. The test starts your shop on a local HTTPS server. The server and worker share the [temporary SQLite file](/guides/testing#isolation) that `requestDB` creates. The test submits the notice twice and then an invoice with the same Message-ID. Predict how many messages the router will see and how many alerts the worker will send.
+Save this in `web/receiving_test.go`. The test starts your shop on a local HTTPS server. The server and worker share the [temporary SQLite file](/guides/testing#isolation) that `testapp.Records` creates. The test submits the notice twice and then an invoice with the same Message-ID. Predict how many messages the router will see and how many alerts the worker will send.
 
 ```go
 package web_test
@@ -89,18 +87,19 @@ import (
 	"time"
 
 	"example.com/shop/domain"
+	"example.com/shop/internal/testapp"
 	"example.com/shop/web"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestDockAlert(t *testing.T) {
 	ctx := t.Context()
-	db := requestDB(t)
+	db := testapp.Records(t)
 	t.Setenv("RELAY_PASSWORD", "local-test")
-	handler, err := web.ServerHandler(db, "")
+	handler, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +130,7 @@ func TestDockAlert(t *testing.T) {
 
 	router := mailbox.Router{}
 	for _, want := range []bool{true, true, false} {
-		worked, err := router.ProcessOneSQLite(ctx, db, domain.RouteNotice)
+		worked, err := router.ProcessOne(ctx, db, domain.RouteNotice)
 		if err != nil || worked != want {
 			t.Fatalf("routed %v, want %v, error %v", worked, want, err)
 		}
@@ -139,14 +138,14 @@ func TestDockAlert(t *testing.T) {
 
 	const team = "stock@example.org"
 	category := mailer.Header{Name: "X-Shop-Notice", Value: "delivery"}
-	capture := func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
+	capture := func(ctx context.Context, tx record.Tx, jobID, receiptID int64) error {
 		alert := mailer.Message{
 			To:      []mail.Address{{Address: team}},
 			Subject: "Check the loading dock",
 			Body:    fmt.Sprintf("Delivery notice %d arrived.", receiptID),
 			Headers: []mailer.Header{category},
 		}
-		return deliveries.CaptureSQLite(ctx, tx, jobID, alert)
+		return deliveries.Capture(ctx, tx, jobID, alert)
 	}
 	poll, err := domain.DockAlerts.HandleTx(capture).Poll(db)
 	if err != nil {
@@ -157,7 +156,7 @@ func TestDockAlert(t *testing.T) {
 			t.Fatalf("handled %v, want %v, error %v", worked, want, err)
 		}
 	}
-	messages, err := deliveries.AllSQLite(ctx, db)
+	messages, err := deliveries.All(ctx, db)
 	if err != nil || len(messages) != 1 || len(messages[0].To) != 1 || messages[0].To[0].Address != team {
 		t.Fatalf("expected one internal alert, error %v", err)
 	}
@@ -166,10 +165,10 @@ func TestDockAlert(t *testing.T) {
 	}
 
 	cutoff := time.Now().Add(time.Hour)
-	if n, err := mailbox.PurgeBatchSQLite(ctx, db, cutoff, 10); err != nil || n != 2 {
+	if n, err := mailbox.PurgeBatch(ctx, db, cutoff, 10); err != nil || n != 2 {
 		t.Fatalf("purged %d, error %v", n, err)
 	}
-	if fresh, err := mailbox.ReceiveSQLite(ctx, db, []byte(notice)); err != nil || !fresh {
+	if fresh, err := mailbox.Receive(ctx, db, []byte(notice)); err != nil || !fresh {
 		t.Fatalf("fresh after purge %v, error %v", fresh, err)
 	}
 }
@@ -199,7 +198,7 @@ If the first POST returns 404, check that the relay has a password and that Grai
 
 ## Set a retention window {#retention}
 
-The test uses a future cutoff to remove both processed receipts. The last call hands the original bytes straight to `ReceiveSQLite`. With the receipt gone, the shop accepts them as new mail.
+The test uses a future cutoff to remove both processed receipts. The last call hands the original bytes straight to `Receive`. With the receipt gone, the shop accepts them as new mail.
 
 In service, use a cutoff in the past and purge in small batches. Keep receipts long enough to cover relay retries and operator investigations. If you need one stock adjustment per shipment, enforce that separately with a verified shipment identifier and a database constraint.
 

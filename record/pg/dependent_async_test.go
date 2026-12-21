@@ -23,6 +23,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -111,46 +112,34 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 	runner := sqlitejob.Runner[destruction]{Queue: name, Rules: []sqlitejob.Rule[destruction]{
 		{Name: "fault", Match: isLineFault, Wait: job.Fixed(0, 0)},
 	}}
-	adapt := func(tx *sqlite.Tx) destructionTx {
-		return destructionTx{
-			exec: func(q string, args ...any) error { _, err := tx.ExecContext(ctx, q, args...); return err },
-			ids: func(q string, args ...any) ([]int, error) {
-				rows, err := tx.QueryContext(ctx, q, args...)
-				if err != nil {
-					return nil, err
-				}
-				defer func() {
-					if closeErr := rows.Close(); closeErr != nil {
-						t.Error(closeErr)
-					}
-				}()
-				var ids []int
-				for rows.Next() {
-					var id int
-					if err := rows.Scan(&id); err != nil {
-						return nil, err
-					}
-					ids = append(ids, id)
-				}
-				return ids, rows.Err()
-			},
-			enqueue: func(batch destruction) error { return runner.Queue.Enqueue(ctx, tx, batch) },
+	run := destructionRunner(ctx, sqlite.Wrap(db), "", runner.Queue.Enqueue, func(fn func(context.Context, record.Tx, int64, destruction) error) (job.Poll, error) {
+		return runner.HandleTx(fn).Poll(sqlite.Wrap(db))
+	})
+	run.sqlite = db
+	return run
+}
+
+func destructionRunner(ctx context.Context, db record.DB, lock string, enqueue func(context.Context, record.Tx, destruction) error, register func(func(context.Context, record.Tx, int64, destruction) error) (job.Poll, error)) destructionRun {
+	adapt := func(tx record.Tx) destructionTx {
+		return destructionTx{forUpdate: lock,
+			exec:    func(q string, args ...any) error { _, err := tx.Exec(ctx, q, args...); return err },
+			ids:     func(q string, args ...any) ([]int, error) { return record.Collect(ctx, tx, q, args, record.RowTo[int]) },
+			enqueue: func(batch destruction) error { return enqueue(ctx, tx, batch) },
 		}
 	}
 	return destructionRun{
-		sqlite: db,
 		begin: func(fn func(destructionTx) error) error {
-			_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, fn(adapt(tx)) })
+			_, err := record.Transaction(ctx, db, func(tx record.Tx) (int, error) { return 0, fn(adapt(tx)) })
 			return err
 		},
 		poll: func(fn func(destructionTx, int64, destruction) error) (bool, error) {
-			registered, registerErr := runner.HandleTx(func(_ context.Context, tx *sqlite.Tx, jobID int64, batch destruction) error {
-				return fn(adapt(tx), jobID, batch)
-			}).Poll(db)
-			if registerErr != nil {
-				return false, registerErr
+			poll, err := register(func(_ context.Context, tx record.Tx, id int64, batch destruction) error {
+				return fn(adapt(tx), id, batch)
+			})
+			if err != nil {
+				return false, err
 			}
-			return registered(ctx)
+			return poll(ctx)
 		},
 	}
 }

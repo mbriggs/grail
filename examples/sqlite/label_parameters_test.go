@@ -13,7 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPermittedLabelRetry(t *testing.T) {
@@ -54,7 +54,7 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 	assertPending := func(want int) {
 		t.Helper()
 		var n int
-		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&n); err != nil || n != want {
+		if err := record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs_pending", nil, &n); err != nil || n != want {
 			t.Fatal(n, err)
 		}
 	}
@@ -95,7 +95,7 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 		var stored int64
 		var payload, environment []byte
 		var attempts int
-		err := db.QueryRowContext(ctx, "SELECT id,payload,environment,attempts FROM grail_jobs_pending WHERE queue=?", string(Labels)).Scan(&stored, &payload, &environment, &attempts)
+		err := record.ScanRow(ctx, db, "SELECT id,payload,environment,attempts FROM grail_jobs_pending WHERE queue=?", []any{string(Labels)}, &stored, &payload, &environment, &attempts)
 		if err != nil || attempts != attempt || attempt > 0 && stored != id {
 			t.Fatal(stored, attempts, err)
 		}
@@ -112,7 +112,7 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 		if attempt == 0 {
 			// A later edit must not change the retry's snapshot.
 			p := inventory.Products
-			if _, err := p.Update(ctx, sqlite.Wrap(db.DB), 1, 1, p.InventoryCount.Set(55)); err != nil {
+			if _, err := p.Update(ctx, db.DB, 1, 1, p.InventoryCount.Set(55)); err != nil {
 				t.Fatal(err)
 			}
 		}

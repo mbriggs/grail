@@ -47,15 +47,8 @@ func TestRecordForm(t *testing.T) {
 	if !f.OK() || in != (input{Name: "Tea", Count: 3}) {
 		t.Fatal(f, in)
 	}
-	if got := web.Text(&f, model.Field[row, string]("name"), "Repeat", ""); got != "Tea" || !f.OK() {
-		t.Fatal("permitted field could not be rebound", got, f.Issues)
-	}
-	for _, name := range []string{"admin", "count"} {
-		submitted, _ := bind(target, old, r)
-		web.Text(&submitted, model.Field[row, string](name), "Other", "")
-		if submitted.OK() || len(submitted.Issues) != 1 || submitted.Issues[0].Code != "unpermitted" {
-			t.Fatal("accepted extra field or incorrect binding type", name, submitted.Issues)
-		}
+	if len(f.Fields) != 2 || f.Fields[0].Name != "item[name]" || f.Fields[1].Name != "item[count]" {
+		t.Fatal("rendered controls outside declared fields", f.Fields)
 	}
 	for _, raw := range [][]string{nil, {"3", "4"}, {"bad"}} {
 		r.PostForm["item[count]"] = raw
@@ -196,5 +189,33 @@ func TestMatchedSlotForm(t *testing.T) {
 	f, input := bind(web.FormTarget{}, slot{}, r)
 	if !f.OK() || input.Name != "Tea" || f.Fields[0].Name != "shop[items][3][name]" {
 		t.Fatal(input, f)
+	}
+}
+
+func TestFormRetainsLocalizerAfterValidation(t *testing.T) {
+	type item struct {
+		Count int `db:"count" form:"count" label:"Count"`
+	}
+	f, _ := web.RecordForm[item, item]("item")(web.FormTarget{}, item{}, formRequest(url.Values{"item[count]": {"bad"}}))
+	if f.OK() {
+		t.Fatal("invalid count")
+	}
+	f.Localize(func(issue model.Issue) string { return "translated " + issue.Field })
+	var issues model.Errors[item]
+	issues.AddBase("invalid", "original")
+	f.AddErrors(issues)
+	if f.OK() || f.Fields[0].Error != "translated count" || len(f.Summary) != 1 || f.Summary[0] != "translated " {
+		t.Fatal(f.Fields, f.Summary)
+	}
+	f.Localize(nil)
+	if f.Fields[0].Error == "translated count" || f.Summary[0] != "original" {
+		t.Fatal(f.Fields, f.Summary)
+	}
+}
+
+func TestFormIntegerWhitespace(t *testing.T) {
+	n, err := web.ParamInt64(formRequest(url.Values{"n": {" -32 "}}), "n")
+	if err != nil || n != -32 {
+		t.Fatal(n, err)
 	}
 }

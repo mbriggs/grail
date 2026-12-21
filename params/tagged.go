@@ -2,9 +2,9 @@ package params
 
 import (
 	"reflect"
-	"time"
 
 	"github.com/mbriggs/grail/internal/formvalue"
+	"github.com/mbriggs/grail/model"
 )
 
 // Tagged selects the directly declared fields of a request struct with
@@ -17,35 +17,27 @@ func Tagged[T any](root string) Selection[T] {
 		s.policy.AddBase("unsupported", "Invalid form definition.")
 		return s
 	}
-	seen := make(map[string]bool)
-	for i := range t.NumField() {
-		f := t.Field(i)
-		name, ok := f.Tag.Lookup("form")
-		if !ok || name == "-" {
-			continue
-		}
-		kind := f.Tag.Get("control")
-		col, assign := binding[T](nil, name, f.Type)
-		switch {
-		case formvalue.Formatted(kind, f.Type):
-			formattedColumn := formvalue.Column[T]{Name: name, Kind: kind}
-			col, assign = binding[T](formattedColumn, name, f.Type)
-		case kind == "timestamp":
-			if f.Type != reflect.TypeFor[time.Time]() && f.Type != reflect.TypeFor[*time.Time]() {
-				s.policy.AddBase("unsupported", "Expected time.Time for "+f.Name+".")
-				continue
+	fields, err := formvalue.Fields(t)
+	if err != nil {
+		s.policy.AddBase("unsupported", err.Error())
+		return s
+	}
+	for _, meta := range fields {
+		f, name, kind := meta.Source, meta.Name, meta.Kind
+		var col model.Attribute[T]
+		var assign setter
+		if meta.Formatted {
+			col, assign = formvalue.Column[T]{Name: name, Kind: kind}, formatted(kind)
+		} else {
+			col, assign = binding[T](nil, name, f.Type)
+			if kind == "timestamp" {
+				assign = setTimestamp
 			}
-			assign = setTimestamp
 		}
-		if !f.IsExported() || f.Anonymous || !formvalue.ValidName(name) || assign == nil {
+		if assign == nil {
 			s.policy.AddBase("unsupported", "Invalid form field "+f.Name+".")
 			continue
 		}
-		if seen[name] {
-			s.policy.AddCode(col, "duplicate", "Field permitted twice.")
-			continue
-		}
-		seen[name] = true
 		s.fields = append(s.fields, field[T]{column: col, name: name, key: root + "[" + name + "]", index: f.Index, assign: assign})
 	}
 	return s

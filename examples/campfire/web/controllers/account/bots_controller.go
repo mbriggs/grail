@@ -75,7 +75,7 @@ func (c *BotsController) New(context.Context) (web.Response, error) {
 
 func (c *BotsController) Edit(ctx context.Context, id int64) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, err := accounts.BotForEdit(ctx, c.Records(), c.UserID, id)
+	edit, err := accounts.BotForEdit(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return botForm{}, err
 	}
@@ -90,7 +90,7 @@ type botInput struct {
 
 type botText = model.Field[botInput, string]
 
-var botFields = controllers.UserFieldsWithAvatar(botText("name"), botText("webhook_url"))
+var botFields = controllers.UserFieldsWithAvatar(botText("name"), botText("webhook_url")).WithBlankStrings()
 
 func (c *BotsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0)
@@ -122,7 +122,7 @@ func (c *BotsController) ResetKey(ctx context.Context, id int64) (web.Response, 
 }
 
 func (c *BotsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.DB, c.UserID, id))
+	return c.moderated(c.BotsPath(), accounts.DeactivateBot(ctx, c.Store, c.UserID, id))
 }
 
 func (*BotsController) BotNameHelp() helpers.Translations {

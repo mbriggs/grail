@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -157,95 +156,20 @@ type Reader interface {
 	Read(context.Context, string, int64, int) ([]Message, error)
 }
 
-// Stream polls committed message history. A Hub can wake a subscriber
-// early on PostgreSQL or SQLite. Lost signals only delay delivery by one poll.
-type Stream struct {
-	Source       Reader
-	Hub          *Hub
-	PollInterval time.Duration
-	BatchSize    int
-}
-
 // Subscription has a single consumer. Close may run concurrently with Next.
 type Subscription struct {
 	lifetime context.Context //nolint:containedctx // Cancel pending reads when this subscription ends.
 	listener *Listener
-	signals  <-chan struct{}
-	stop     func()
-	cancel   context.CancelFunc
-	topic    string
-	stream   Stream
-	pending  []Message
-	after    int64
-	once     sync.Once
+
+	cancel context.CancelFunc
+	topic  string
+
+	pending []Message
+	after   int64
 }
 
-// Subscribe starts after the current committed head.
-func (s Stream) Subscribe(ctx context.Context, topic string) (*Subscription, error) {
-	return subscribe(ctx, s.Resume, topic)
-}
-
-func subscribe(ctx context.Context, resume func(string, int64) (*Subscription, error), topic string) (*Subscription, error) {
-	sub, err := resume(topic, 0)
-	if err != nil {
-		return nil, err
-	}
-	sub.after, err = sub.stream.Source.Head(ctx, topic)
-	if err == nil && sub.after < 0 {
-		err = ErrGap
-	}
-	if err != nil {
-		sub.Close()
-		return nil, err
-	}
-	return sub, nil
-}
-
-func (s Stream) defaults() Stream {
-	if s.PollInterval == 0 {
-		s.PollInterval = 100 * time.Millisecond
-	}
-	if s.BatchSize == 0 {
-		s.BatchSize = 64
-	}
-	return s
-}
-
-var ErrStream = errors.New("cable: invalid stream configuration")
-
-// Check validates the polling configuration without reading history.
-func (s Stream) Check() error {
-	if s.Source == nil || s.PollInterval < 0 || s.BatchSize < 0 {
-		return ErrStream
-	}
-	return nil
-}
-
-// Resume starts after a saved position. Pass zero to read from the beginning.
-func (s Stream) Resume(topic string, after int64) (*Subscription, error) {
-	if err := s.Check(); err != nil {
-		return nil, err
-	}
-	s = s.defaults()
-	if err := validateRead(topic, after, s.BatchSize); err != nil {
-		return nil, err
-	}
-	lifetime, cancel := context.WithCancel(context.Background())
-	sub := &Subscription{stream: s, topic: topic, after: after, lifetime: lifetime, cancel: cancel}
-	if s.Hub != nil {
-		sub.signals, sub.stop = s.Hub.Subscribe(topic)
-	}
-	return sub, nil
-}
-
-func (s *Subscription) Close() {
-	s.once.Do(func() {
-		s.cancel()
-		if s.stop != nil {
-			s.stop()
-		}
-	})
-}
+// Close cancels a pending Next. It is safe to call more than once.
+func (s *Subscription) Close() { s.cancel() }
 
 // Next advances only on delivery. A failed read can be retried on the same
 // subscription. Save the position after processing a message to resume later.
@@ -265,13 +189,7 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 		read, cancel := context.WithCancel(ctx)
 		//nolint:contextcheck // Also cancel the caller's read when the subscription closes.
 		stop := context.AfterFunc(s.lifetime, cancel)
-		var batch []Message
-		var err error
-		if s.listener != nil {
-			batch, err = s.listener.read(read, cursor{s.topic, s.after})
-		} else {
-			batch, err = s.stream.Source.Read(read, s.topic, s.after, s.stream.BatchSize)
-		}
+		batch, err := s.listener.read(read, cursor{s.topic, s.after})
 		stop()
 		cancel()
 		if s.lifetime.Err() != nil {
@@ -280,30 +198,16 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 		if err != nil {
 			return Message{}, err
 		}
-		if len(batch) > 0 {
-			if err = s.queueBatch(batch); err != nil {
-				return Message{}, err
-			}
-			continue
-		}
-		select {
-		case <-s.lifetime.Done():
-			return Message{}, io.EOF
-		case <-ctx.Done():
-			return Message{}, ctx.Err()
-		case <-s.signals:
-		case <-time.After(s.stream.PollInterval):
+		if err = s.queueBatch(batch); err != nil {
+			return Message{}, err
 		}
 	}
 }
 
 func (s *Subscription) takePending() Message {
 	msg := s.pending[0]
-	if s.listener != nil {
-		msg.Payload = bytes.Clone(msg.Payload)
-	} else {
-		s.pending[0] = Message{}
-	}
+	msg.Payload = bytes.Clone(msg.Payload)
+	s.pending[0] = Message{}
 	s.pending = s.pending[1:]
 	if len(s.pending) == 0 {
 		s.pending = nil

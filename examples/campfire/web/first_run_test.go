@@ -19,7 +19,7 @@ import (
 
 func TestFirstRun(t *testing.T) {
 	db := testapp.Database(t)
-	h, err := web.Routes(db)
+	h, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func rejectOversizedAvatar(t *testing.T, client *webtest.Session, path string, f
 
 func TestRegistrationFields(t *testing.T) {
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestRegistrationFields(t *testing.T) {
 
 func TestFirstRunRetry(t *testing.T) {
 	db := testapp.Database(t)
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +164,9 @@ func TestFirstRunRetry(t *testing.T) {
 // gets a cookie, even when other submissions hit preventRepeats.
 func TestFirstRunVisitors(t *testing.T) {
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(5)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestFirstRunVisitors(t *testing.T) {
 		t.Fatal("repeat setup sent a session cookie")
 	}
 	webtest.AssertRedirect(t, late.Get("/", 302), "/session/new")
-	admin, err := accounts.Users.Sole(t.Context(), sqlite.Wrap(db))
+	admin, err := accounts.Users.Sole(t.Context(), records)
 	if err != nil || admin.Role != "administrator" {
 		t.Fatal("expected one administrator", err)
 	}

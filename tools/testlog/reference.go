@@ -71,40 +71,20 @@ func browserTest(name string) bool {
 	return strings.HasPrefix(name, "TestBrowser") || strings.HasPrefix(name, "TestLiveBrowsers")
 }
 
-// Each line names a passing top-level test and every live dependency it
-// must exercise, including comparisons reported from its subtests.
-//
-//go:embed references.txt
-var references string
-
-// Browsers lists cross-engine tests. They use the same reference requirements as Chromium, including
-// the live Rails client on the two WebSocket tests.
-func Browsers() []string {
+// Browsers lists tests marked for all three browser engines.
+func Browsers() ([]string, error) {
+	entries, err := inventory()
+	if err != nil {
+		return nil, err
+	}
 	var names []string
-	for line := range strings.Lines(references) {
-		fields := strings.Fields(line)
-		if len(fields) > 0 && slices.Contains(fields, "cross") {
-			names = append(names, fields[0])
+	for name, entry := range entries {
+		if entry.cross {
+			names = append(names, name)
 		}
 	}
-	return names
-}
-
-func (req *requirements) requireBrowsers() {
-	all := requirements{required: make(map[testKey]bool)}
-	all.requireReferences(true)
-	req.references = make(map[referenceUse]bool)
-	for _, target := range Browsers() {
-		pkg, name, _ := strings.Cut(target, ".")
-		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
-		req.required[key] = true
-		req.references[referenceUse{key, "GRAIL_PLAYWRIGHT"}] = true
-	}
-	for use := range all.references {
-		if req.required[use.testKey] {
-			req.references[use] = true
-		}
-	}
+	slices.Sort(names)
+	return names, nil
 }
 
 // Keep the reviewed floors independent of edits to the inventory. Only
@@ -118,23 +98,23 @@ var referenceMinimum = map[string]int{
 	"GRAIL_PLAYWRIGHT":         72,
 }
 
-func (req *requirements) requireReferences(browser bool) {
+func (req *requirements) requireReferences(browser, cross bool) error {
+	entries, err := inventory()
+	if err != nil {
+		return err
+	}
 	req.references = make(map[referenceUse]bool)
-	for line := range strings.Lines(references) {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
+	for target, entry := range entries {
+		if cross && !entry.cross {
 			continue
 		}
-		pkg, name, _ := strings.Cut(fields[0], ".")
+		pkg, name, _ := strings.Cut(target, ".")
 		if !browser && browserTest(name) {
 			continue
 		}
 		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
-		for _, variable := range fields[1:] {
-			if variable == "cross" {
-				continue
-			}
-			// TestNewApp always runs, with browser subtests when configured.
+		for _, variable := range entry.uses {
+			// TestNewApp also has standalone subtests.
 			if !browser && variable == "GRAIL_PLAYWRIGHT" {
 				continue
 			}
@@ -142,6 +122,7 @@ func (req *requirements) requireReferences(browser bool) {
 			req.references[referenceUse{key, variable}] = true
 		}
 	}
+	return nil
 }
 
 type referenceUse struct {
@@ -181,7 +162,7 @@ func (c *checker) checkReferences() error {
 	}
 	for use := range c.comparisons {
 		if !c.req.references[use] {
-			failures = append(failures, fmt.Sprintf("%s.%s exercised %s but is missing from references.txt",
+			failures = append(failures, fmt.Sprintf("%s.%s exercised %s but is missing from the source inventory",
 				use.Package, use.Test, use.variable))
 		}
 	}

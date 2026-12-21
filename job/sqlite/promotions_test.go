@@ -8,7 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
-	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -39,7 +39,7 @@ func TestAutomaticPromotions(t *testing.T) {
 				var n int64
 				var err error
 				if mode == "page" {
-					n, err = a.ClearReadyInBatches(ctx, db, 1)
+					n, err = a.ClearReadyInBatches(ctx, sqlite.Wrap(db), 1)
 				} else {
 					n, err = a.clearReady(ctx, db)
 				}
@@ -66,7 +66,7 @@ func TestAutomaticPromotions(t *testing.T) {
 				handle := func(context.Context, int64, int) error { return nil }
 				poll := b.Handle(handle).mustPoll(t, db)
 				if mode == "select" {
-					poll, err = Select(db, nil, Runner[int]{Queue: a}.Handle(handle), Runner[int]{Queue: b}.Handle(handle))
+					poll, err = Select(sqlite.Wrap(db), nil, Runner[int]{Queue: a}.Handle(handle), Runner[int]{Queue: b}.Handle(handle))
 					mustOK(t, err)
 				}
 				if ok, err := poll(ctx); err != nil || !ok || len(events) != 5 || events[0].Kind != job.ReleaseBlocked || events[1].Kind != job.Claim || events[1].JobID != id || events[3].JobID == id || events[3].Queue != string(a) {
@@ -75,9 +75,9 @@ func TestAutomaticPromotions(t *testing.T) {
 			case "transaction", "rollback":
 				_, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON;CREATE TABLE parent(id INTEGER PRIMARY KEY);CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
 				mustOK(t, err)
-				ok, err := a.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+				ok, err := a.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 					if mode == "rollback" {
-						_, execErr := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
+						_, execErr := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
 						return execErr
 					}
 					return nil
@@ -89,7 +89,7 @@ func TestAutomaticPromotions(t *testing.T) {
 					if err == nil || len(events) != 3 || events[2].Kind != job.Interrupted {
 						t.Fatal(err, events)
 					}
-					checkCounts(t, other, b, jobadmin.Stats{Blocked: 1})
+					checkCounts(t, other, b, job.Stats{Blocked: 1})
 					return
 				}
 				mustOK(t, err)
@@ -187,9 +187,9 @@ func TestPartialClearPromotions(t *testing.T) {
 	mustOK(t, err)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
-	n, err := q.ClearReadyInBatches(ctx, db, 1)
+	n, err := q.ClearReadyInBatches(ctx, sqlite.Wrap(db), 1)
 	if n != 1 || err == nil || len(events) != 2 || events[0].Kind != job.ReleaseBlocked || events[0].JobID != 2 || events[1].Kind != job.ClearReady || events[1].Affected != 1 || events[1].Err == nil {
 		t.Fatal(n, err, events)
 	}
-	checkCounts(t, other, q, jobadmin.Stats{Ready: 2, Blocked: 1})
+	checkCounts(t, other, q, job.Stats{Ready: 2, Blocked: 1})
 }

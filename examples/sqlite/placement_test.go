@@ -8,6 +8,7 @@ import (
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPlacementDraft(t *testing.T) {
@@ -28,19 +29,19 @@ func placementTrace(t *testing.T) []any {
 		t.Helper()
 		// Open keeps one physical connection. Even an attempted write
 		// during lookup should fail before the editor sees a placement.
-		if _, err := db.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
+		if _, err := db.Exec(ctx, "PRAGMA query_only=ON"); err != nil {
 			t.Fatal(err)
 		}
 		before := len(db.binds)
 		row, err := owner.PlacementFor(ctx, db, 1, suggested)
-		if _, resetErr := db.ExecContext(ctx, "PRAGMA query_only=OFF"); resetErr != nil {
+		if _, resetErr := db.Exec(ctx, "PRAGMA query_only=OFF"); resetErr != nil {
 			t.Fatal(resetErr)
 		}
 		if err != nil || len(db.binds) != before+1 || row.ProductID != 1 || row.Region != owner.Region || row.WarehouseCode != owner.Code || row.Aisle != want || (row.ID == 0) != draft {
 			t.Fatalf("open %q: %+v, %v, queries %d", suggested, row, err, len(db.binds)-before)
 		}
 		var n int
-		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM placements").Scan(&n); err != nil || n != count {
+		if err := record.ScanRow(ctx, db, "SELECT count(*) FROM placements", nil, &n); err != nil || n != count {
 			t.Fatal(n, err)
 		}
 		return row, []any{row.ID == 0, row.ProductID, row.Region, row.WarehouseCode, row.Aisle, n}

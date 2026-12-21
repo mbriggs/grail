@@ -10,8 +10,10 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/channels"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -20,7 +22,8 @@ import (
 func TestRoomReplayAfterRevocation(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
+	records := sqlite.Wrap(db)
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +39,7 @@ func TestRoomReplayAfterRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := channels.NewServer(db, names, "chat_session", nil)
+	server := channels.NewServer(events.Store{DB: records}, names, "chat_session")
 	subscribe := func() error {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
@@ -46,7 +49,7 @@ func TestRoomReplayAfterRevocation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer conn.Remote.Close()
+
 		ch, err := conn.Channels["RoomMessagesChannel"](ctx, id)
 		if err == nil {
 			ch.Close()

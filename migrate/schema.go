@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate
 
 import (
@@ -14,42 +12,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/record"
 )
 
-// Dump writes schema-only SQL and the exact applied set under the migration lock.
-func (r Runner) Dump(ctx context.Context, path string) error {
-	if r.SQLitePath != "" {
-		_, err := r.sqliteDump(ctx, path, false)
-		return err
-	}
-	conn, err := r.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer releaseLock(ctx, conn)
-	return r.dump(ctx, conn, path)
-}
-
-// RefreshSnapshot leaves an existing snapshot untouched when the database
-// has no migration history table yet. Check and dump under the same lock.
-func (r Runner) RefreshSnapshot(ctx context.Context, path string) (bool, error) {
-	if r.SQLitePath != "" {
-		return r.sqliteDump(ctx, path, true)
-	}
+func (r Runner) pgDump(ctx context.Context, path string, onlyInitialized bool) (bool, error) {
 	conn, err := r.acquire(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer releaseLock(ctx, conn)
-	var initialized bool
-	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NOT NULL").Scan(&initialized); err != nil || !initialized {
-		return false, err
+	if onlyInitialized {
+		var initialized bool
+		if err := record.ScanRow(ctx, conn, "SELECT to_regclass('public.schema_migrations') IS NOT NULL", nil, &initialized); err != nil || !initialized {
+			return false, err
+		}
 	}
 	return true, r.dump(ctx, conn, path)
 }
 
-func (r Runner) dump(ctx context.Context, conn *pgx.Conn, path string) error {
+func (r Runner) dump(ctx context.Context, conn Session, path string) error {
 	versions, err := applied(ctx, conn)
 	if err != nil {
 		return err
@@ -77,10 +58,7 @@ func (r Runner) dump(ctx context.Context, conn *pgx.Conn, path string) error {
 }
 
 // Load restores a trusted pg_dump script into a fresh database in one transaction.
-func (r Runner) Load(ctx context.Context, path string) error {
-	if r.SQLitePath != "" {
-		return r.sqliteLoad(ctx, path)
-	}
+func (r Runner) pgLoad(ctx context.Context, path string) error {
 	conn, err := r.acquire(ctx)
 	if err != nil {
 		return err
@@ -89,7 +67,7 @@ func (r Runner) Load(ctx context.Context, path string) error {
 	// pg_dump covers all application schemas. Template databases may already
 	// contain relations installed by extensions.
 	var occupied bool
-	if err := conn.QueryRow(ctx, `SELECT EXISTS (
+	if err := record.ScanRow(ctx, conn, `SELECT EXISTS (
 		SELECT FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
@@ -99,7 +77,7 @@ func (r Runner) Load(ctx context.Context, path string) error {
 			WHERE d.classid = 'pg_catalog.pg_class'::regclass
 			AND d.objid = c.oid AND d.deptype = 'e'
 		)
-	)`).Scan(&occupied); err != nil {
+	)`, nil, &occupied); err != nil {
 		return err
 	}
 	if occupied {

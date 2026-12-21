@@ -100,13 +100,15 @@ func (opts verifyOptions) verify(in io.Reader, diagnostics io.Writer) int {
 	}
 	req.quiet = opts.quiet
 	req.noSkips = opts.noSkips || opts.external || opts.browsers
-	if opts.browsers {
-		req.requireBrowsers()
-	}
-	if opts.external {
-		browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
-		req.requireReferences(browser)
-		req.requireCampfire(browser)
+	if opts.browsers || opts.external {
+		browser := opts.browsers || os.Getenv("GRAIL_PLAYWRIGHT") != ""
+		if err := req.requireReferences(browser, opts.browsers); err != nil {
+			_, _ = fmt.Fprintln(diagnostics, err)
+			return 2
+		}
+		if opts.external {
+			req.requireCampfire(browser)
+		}
 	}
 	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
 		_, _ = fmt.Fprintln(diagnostics, err)

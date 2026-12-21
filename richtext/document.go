@@ -8,6 +8,25 @@ import (
 	"slices"
 )
 
+// slotIDs preserves slot order and repetitions. A verifier runs at most
+// once per token, including tokens rejected with an error or empty ID.
+type slotIDs []string
+type verifiedTokens map[string]string
+
+func (ids slotIDs) bind(i int, token string, verify func(string) (string, error), checked verifiedTokens) bool {
+	id, ok := checked[token]
+	if !ok && token != "" {
+		var err error
+		id, err = verify(token)
+		if err != nil {
+			id = ""
+		}
+		checked[token] = id
+	}
+	ids[i] = id
+	return id != ""
+}
+
 // Document pins each verified ID to its slot in an immutable source.
 // Visibility belongs to the caller and can change between renders.
 type Document struct {
@@ -15,7 +34,7 @@ type Document struct {
 	plain    func(id, label string) string
 	ordinary Content
 	source   string
-	ids      []string
+	ids      slotIDs
 	links    LinkPolicy
 }
 
@@ -80,7 +99,7 @@ func (p LinkPolicy) ScanEach(sources []string, verify func(string) (string, erro
 			yield(Document{}, errors.New("richtext: missing reference verifier"))
 			return
 		}
-		verified := make(map[string]string)
+		verified := make(verifiedTokens)
 		for i, source := range sources {
 			if !yield(p.scanDocument(i, source, verify, verified)) {
 				return
@@ -89,7 +108,7 @@ func (p LinkPolicy) ScanEach(sources []string, verify func(string) (string, erro
 	}
 }
 
-func (p LinkPolicy) scanDocument(i int, source string, verify func(string) (string, error), verified map[string]string) (Document, error) {
+func (p LinkPolicy) scanDocument(i int, source string, verify func(string) (string, error), verified verifiedTokens) (Document, error) {
 	// HTML5 repair can move slots. Bind identities in the final tree's
 	// order and never replay the verifier while repairing the markup.
 	var tokens []string
@@ -107,17 +126,9 @@ func (p LinkPolicy) scanDocument(i int, source string, verify func(string) (stri
 		return Document{links: p, ordinary: out}, nil
 	}
 	d := Document{links: p, source: string(out.HTML)}
-	d.ids = make([]string, len(tokens))
+	d.ids = make(slotIDs, len(tokens))
 	for j, token := range tokens {
-		id, ok := verified[token]
-		if !ok && token != "" {
-			id, err = verify(token)
-			if err != nil {
-				id = ""
-			}
-			verified[token] = id
-		}
-		d.ids[j] = id
+		d.ids.bind(j, token, verify, verified)
 	}
 	return d, nil
 }

@@ -2,7 +2,6 @@ package channels
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/jsontext"
 
 	"github.com/mbriggs/grail/actioncable"
@@ -16,8 +15,8 @@ func (c connection) typingNotificationsChannel(ctx context.Context, room int64) 
 		return actioncable.Channel{}, err
 	}
 	notify := func(typing bool) actioncable.Action {
-		return c.action(func(ctx context.Context, db *sql.DB) error {
-			return chat.NotifyTyping(ctx, db, session, typing)
+		return c.action(func(ctx context.Context) error {
+			return chat.NotifyTyping(ctx, c.Store, session, typing)
 		})
 	}
 	ch.Actions = map[string]actioncable.Action{"start": notify(true), "stop": notify(false)}

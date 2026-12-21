@@ -1,4 +1,4 @@
-//go:build !grail_sqlite && unix
+//go:build unix
 
 package job
 
@@ -112,12 +112,9 @@ func TestExecHelper(t *testing.T) {
 		}
 		return nil
 	}
-	children := []Process{worker.Process("delivery")}
-	if mode == "crash" {
-		children = append(children, Dispatcher{}.Process("dispatch"))
-	}
+	children := []Process{worker.Process("worker")}
 	ctx := WithObserver(t.Context(), func(ctx context.Context, e Event) {
-		if e.ProcessName == "delivery" {
+		if e.ProcessName == "worker" {
 			if e.Kind == ProcessRegistered {
 				if err := boot(ctx); err != nil {
 					t.Error(err)
@@ -128,19 +125,24 @@ func TestExecHelper(t *testing.T) {
 				marker("stopped")
 			}
 		}
-		if e.Kind == ChildReady && e.ChildPID > 0 && e.ProcessName == "delivery" {
+		if e.Kind == ChildReady && e.ChildPID > 0 && e.ProcessName == "worker" {
 			marker("admitted")
 		}
-		if e.Kind == ChildExited && e.ChildPID > 0 && e.ProcessName == "delivery" {
+		if e.Kind == ChildExited && e.ChildPID > 0 && e.ProcessName == "worker" {
 			marker("reaped")
 		}
 	})
+	if mode == "crash" {
+		runtime := Runtime{Worker: worker, Supervisor: s.Supervisor}
+		check(t, runtime.RunProcesses(ctx, pg.Open(db)))
+		return
+	}
 	if mode == "startup" {
-		startup := pausedStartup{postgresProcesses{db}, marker}
+		startup := pausedStartup{postgresProcesses{pg.Wrap(db)}, marker}
 		check(t, s.runExec(ctx, startup, children))
 		return
 	}
-	check(t, s.Run(ctx, db, children...))
+	check(t, s.Run(ctx, pg.Wrap(db), children...))
 }
 
 // Pause exactly after the real startup transaction and before any fork.
@@ -254,7 +256,7 @@ func TestExecSupervisor(t *testing.T) {
 		t.Parallel()
 		f := startExec(t, "crash")
 		rows := waitProcesses(t, f.db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 2 })
-		if rows[0].Name == "dispatch" {
+		if rows[0].Name == "dispatcher" {
 			rows[0], rows[1] = rows[1], rows[0]
 		}
 		old, sibling := rows[0], rows[1]
@@ -267,10 +269,10 @@ func TestExecSupervisor(t *testing.T) {
 		f.enqueue()
 		f.wait("exit-error")
 		restarted := waitProcesses(t, f.db, func(rows []jobadmin.ProcessStatus) bool {
-			return len(rows) == 2 && rows[0].ID == sibling.ID && rows[1].Name == "delivery" && rows[1].PID != old.PID && rows[1].Supervisor == old.Supervisor
+			return len(rows) == 2 && rows[0].ID == sibling.ID && rows[1].Name == "worker" && rows[1].PID != old.PID && rows[1].Supervisor == old.Supervisor
 		})
 		admin := processQueue
-		check(t, admin.Pause(ctx, f.db))
+		check(t, admin.Pause(ctx, pg.Wrap(f.db)))
 		stats, err := admin.Stats(ctx, pg.Wrap(f.db))
 		check(t, err)
 		if stats.Claimed != 1 || stats.Failed != 0 {
@@ -283,12 +285,12 @@ func TestExecSupervisor(t *testing.T) {
 		if !stats.Paused || stats.Expired != 1 {
 			t.Fatal(stats)
 		}
-		cleared, err := admin.clearReady(ctx, f.db)
+		cleared, err := admin.clearReady(ctx, pg.Wrap(f.db))
 		check(t, err)
 		if cleared != 0 {
 			t.Fatal("cleared a leased job", cleared)
 		}
-		check(t, admin.Resume(ctx, f.db))
+		check(t, admin.Resume(ctx, pg.Wrap(f.db)))
 		f.wait("finished")
 		f.signal(syscall.SIGTERM)
 		f.finish(false)
@@ -297,7 +299,7 @@ func TestExecSupervisor(t *testing.T) {
 		var jobs int
 		var pids []int32
 		check(t, f.db.QueryRow(ctx, "SELECT count(DISTINCT job_id), array_agg(pid ORDER BY delivery) FROM effects").Scan(&jobs, &pids))
-		if stats != (jobadmin.Stats{}) || jobs != 1 || len(pids) != 2 || int(pids[0]) != old.PID || int(pids[1]) != restarted[1].PID {
+		if stats != (Stats{}) || jobs != 1 || len(pids) != 2 || int(pids[0]) != old.PID || int(pids[1]) != restarted[1].PID {
 			t.Fatal(stats, jobs, pids, old, restarted)
 		}
 	})
@@ -361,7 +363,7 @@ func TestExecSupervisor(t *testing.T) {
 			f.finish(sig == os.Kill)
 			stats, err := processQueue.Stats(t.Context(), pg.Wrap(f.db))
 			check(t, err)
-			if stats != (jobadmin.Stats{}) {
+			if stats != (Stats{}) {
 				t.Fatal(stats)
 			}
 		})
@@ -397,16 +399,16 @@ func TestExecSupervisorConfiguration(t *testing.T) {
 	db := new(pgxpool.Pool) // No database access should be needed for invalid commands.
 	p := Worker{Queues: []Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("delivery")
 	for _, s := range []ExecSupervisor{{BootTimeout: -1}, {ShutdownTimeout: -1}} {
-		if err := s.Run(t.Context(), db, p); err == nil {
+		if err := s.Run(t.Context(), pg.Wrap(db), p); err == nil {
 			t.Fatal("invalid timeout accepted")
 		}
 	}
 	s := ExecSupervisor{}
-	if err := s.Run(t.Context(), db, p, p); err == nil {
+	if err := s.Run(t.Context(), pg.Wrap(db), p, p); err == nil {
 		t.Fatal("accepted duplicate child")
 	}
 	t.Setenv(childEnv, "other:delivery")
-	if err := s.Run(t.Context(), db, p); err == nil {
+	if err := s.Run(t.Context(), pg.Wrap(db), p); err == nil {
 		t.Fatal("accepted invalid child marker")
 	}
 }

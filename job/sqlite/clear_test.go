@@ -15,7 +15,7 @@ func TestClearAdmissions(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
-	if err := q.Pause(ctx, db); err != nil {
+	if err := q.Pause(ctx, sqlite.Wrap(db)); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string) {
@@ -43,7 +43,7 @@ func TestClearAdmissions(t *testing.T) {
 	if err := q.SubmitWith(ctx, sqlite.Wrap(other), 10, job.Options{At: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := q.ClearReadyInBatches(ctx, other, 1); err != nil || n != 2 {
+	if n, err := q.ClearReadyInBatches(ctx, sqlite.Wrap(other), 1); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	var ids string
@@ -53,7 +53,7 @@ func TestClearAdmissions(t *testing.T) {
 	if n, err := q.clearReady(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	s, err := q.Stats(ctx, other)
+	s, err := q.Stats(ctx, sqlite.Wrap(other))
 	if err != nil || !s.Paused || s.Ready != 0 || s.Expired != 1 || s.Claimed != 1 || s.Failed != 1 || s.Scheduled != 1 {
 		t.Fatal(s, err)
 	}
@@ -61,11 +61,11 @@ func TestClearAdmissions(t *testing.T) {
 
 // clearReady permanently deletes due, unclaimed work in one statement.
 // Failed jobs and all leases, including expired ones, survive.
-func (q Queue[T]) clearReady(ctx context.Context, db sqlite.Execer) (n int64, err error) {
+func (q Queue[T]) clearReady(ctx context.Context, db writer) (n int64, err error) {
 	if q == "" {
 		return 0, errors.New("sqlitejob: expected a queue")
 	}
-	work := func(db sqlite.Execer) (int64, error) {
+	work := func(db writer) (int64, error) {
 		result, execErr := db.ExecContext(ctx, "DELETE"+ready+nowSQL, string(q))
 		if execErr != nil {
 			return 0, execErr

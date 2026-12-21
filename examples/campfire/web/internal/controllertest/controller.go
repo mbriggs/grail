@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -25,7 +27,7 @@ func New(t testing.TB) controllers.ApplicationController {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, err := controllers.NewApplicationController(db, files, static, keys)
+	base, err := controllers.NewApplicationController(events.Store{DB: sqlite.Wrap(db)}, files, "", static, keys)
 	if err != nil {
 		t.Fatal(err)
 	}

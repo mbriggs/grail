@@ -5,8 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -17,7 +19,7 @@ func TestDirectLookup(t *testing.T) {
 	records := sqlite.Wrap(db)
 	create := func(kind string, users ...int64) Room {
 		t.Helper()
-		r, err := (RoomChange{Type: kind, Name: "Discussion", Users: users}).Save(ctx, db, 1, 0)
+		r, err := (RoomChange{Type: kind, Name: "Discussion", Users: users}).Save(ctx, events.Store{DB: records}, 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,13 +81,14 @@ func TestDirectRoomOwner(t *testing.T) {
 	}
 
 	pair := RoomChange{Type: Direct, Users: []int64{2}}
-	existing, err := pair.Save(ctx, db, 1, 0)
+	records := sqlite.Wrap(db)
+	existing, err := pair.Save(ctx, events.Store{DB: records}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rollback := errors.New("rollback owner")
-	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		found, saveErr := pair.Save(ctx, tx, 1, 0)
+	err = records.Transaction(ctx, func(tx record.Tx) error {
+		found, saveErr := pair.Save(ctx, events.Store{DB: tx}, 1, 0)
 		if saveErr != nil || found.ID != existing.ID {
 			t.Fatal(found.ID, saveErr)
 		}
@@ -96,14 +99,14 @@ func TestDirectRoomOwner(t *testing.T) {
 			t.Fatalf("expected SQLITE_BUSY, got %v", beginErr)
 		}
 		bad := RoomChange{Type: Direct, Users: []int64{999}}
-		if _, opErr := bad.Save(ctx, tx, 1, 0); !errors.Is(opErr, ErrRoomInput) {
+		if _, opErr := bad.Save(ctx, events.Store{DB: tx}, 1, 0); !errors.Is(opErr, ErrRoomInput) {
 			t.Fatal(opErr)
 		}
 		check := Rooms.Where(Rooms.Type.Eq(Direct))
 		if count, countErr := check.Count(ctx, tx); countErr != nil || count != 1 {
 			t.Fatal(count, countErr)
 		}
-		if _, opErr := (RoomChange{Type: Direct}).Save(ctx, tx, 1, 0); opErr != nil {
+		if _, opErr := (RoomChange{Type: Direct}).Save(ctx, events.Store{DB: tx}, 1, 0); opErr != nil {
 			return opErr
 		}
 		return rollback

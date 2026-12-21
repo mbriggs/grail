@@ -109,7 +109,7 @@ the product editor for its rendering test.
 
 ```go
 const editorBody web.View[*ProductsController, *productEditor] = "products/_editor.html.grail"
-views := web.MustLoadApplicationViews(webtest.Files(t), editorBody)
+views := web.MustLoadApplicationViews(webtest.Files(t), "", editorBody)
 ```
 
 [Campfire](../../examples/campfire/web/internal/controllertest/controller.go)

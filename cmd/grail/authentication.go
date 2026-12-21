@@ -24,13 +24,13 @@ func (c cli) authentication(ctx context.Context, dir string, args []string) erro
 	if err != nil {
 		return err
 	}
-	path := "web/routes.go"
+	path := "web/resources.go"
 	src, err := readSource(c.path("."), path)
 	if err != nil {
 		return err
 	}
 	routes, err := r.insertRoutes(src, "", `sessions, resets, authErr := controllers.Authentication(application(db))
-	if authErr != nil { return nil, authErr }
+	if authErr != nil { return web.FormProtection{}, authErr }
 	web.NewRoutes(mux).Resource("session",sessions)
 	if resets != nil {
 		mux.HandleFunc("GET "+controllers.NewResetPath, resets.New)
@@ -114,7 +114,7 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 // comments or string literals in an edited routes file.
 func (r resource) bindSession(src []byte) ([]byte, error) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "web/routes.go", src, parser.SkipObjectResolution)
+	f, err := parser.ParseFile(fset, "web/resources.go", src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 		return nil, err
 	}
 	if ctrl == "" {
-		return nil, errors.New("authentication needs controllers in web/routes.go")
+		return nil, errors.New("authentication needs controllers in web/resources.go")
 	}
 	name, err := namedImport(f, frameworkWeb)
 	if err != nil {
@@ -131,59 +131,54 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Name.Name != "Routes" || fn.Body == nil || len(fn.Body.List) == 0 {
+		if !ok || fn.Recv != nil || fn.Name.Name != "registerResources" || fn.Body == nil || len(fn.Body.List) == 0 {
 			continue
 		}
 		if pos := appFormsPosition(fn, name); pos.IsValid() {
 			at := fset.PositionFor(pos, false).Offset
-			field := "Forms:" + name + ".FormProtection{SessionCookie:" + ctrl + ".SessionCookie},"
+			field := "SessionCookie:" + ctrl + ".SessionCookie,"
 			return format.Source(slices.Insert(src, at, []byte(field)...))
 		}
 
 	}
-	return nil, errors.New("authentication needs Routes ending in return web.App{}.Handler(mux) without a custom Forms field in web/routes.go")
+	return nil, errors.New("authentication needs registerResources ending in return web.FormProtection{}, nil without a custom SessionCookie in web/resources.go")
+}
+
+func isIdentifier(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 func appFormsPosition(fn *ast.FuncDecl, name string) token.Pos {
 	ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 1 {
+	if !ok || len(ret.Results) != 2 {
 		return token.NoPos
 	}
-	call, ok := ret.Results[0].(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 {
+	if !isIdentifier(ret.Results[1], "nil") {
 		return token.NoPos
 	}
-	method, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || method.Sel.Name != "Handler" {
-		return token.NoPos
-	}
-	app, ok := ast.Unparen(method.X).(*ast.CompositeLit)
+	forms, ok := ast.Unparen(ret.Results[0]).(*ast.CompositeLit)
 	if !ok {
 		return token.NoPos
 	}
-	return formsInsertion(app, name)
-}
-
-func formsInsertion(app *ast.CompositeLit, name string) token.Pos {
-	typ, ok := app.Type.(*ast.SelectorExpr)
-	if !ok || typ.Sel.Name != "App" {
+	typ, ok := forms.Type.(*ast.SelectorExpr)
+	if !ok || typ.Sel.Name != "FormProtection" {
 		return token.NoPos
 	}
-	pkg, ok := typ.X.(*ast.Ident)
-	if !ok || pkg.Name != name {
+	if !isIdentifier(typ.X, name) {
 		return token.NoPos
 	}
-	for _, elem := range app.Elts {
+	for _, elem := range forms.Elts {
 		field, ok := elem.(*ast.KeyValueExpr)
 		if !ok {
 			return token.NoPos
 		}
 		key, ok := field.Key.(*ast.Ident)
-		if !ok || key.Name == "Forms" {
+		if !ok || key.Name == "SessionCookie" {
 			return token.NoPos
 		}
 	}
-	return app.Lbrace + 1
+	return forms.Lbrace + 1
 }
 
 // The session declaration lives in a new file. Catch conflicts with

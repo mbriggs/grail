@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/record"
 )
 
 // Each migration gets its own physical connection. Closing it releases all
@@ -41,9 +42,7 @@ func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.C
 		}
 	}()
 	err = fn(conn)
-	// Extended SQLite error codes store SQLITE_BUSY (5) or SQLITE_LOCKED (6) in the low byte.
-	var code interface{ Code() int }
-	if errors.As(err, &code) && (code.Code()&255 == 5 || code.Code()&255 == 6) {
+	if record.IsRetryable(err) {
 		return fmt.Errorf("%w: %w", ErrLocked, err)
 	}
 	return err
@@ -132,12 +131,12 @@ func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) erro
 
 // CheckedSQLitePath returns the absolute path of an existing application
 // database after checking the binary's embedded migrations. It never opens a writer.
-// An empty path selects db/<GRAIL_ENV>.sqlite3, defaulting to development.
-// Pass the result to sqlite.Open or sqlite.OpenWithBackgroundCheckpoints.
-func CheckedSQLitePath(ctx context.Context, path string, embedded fs.FS) (string, error) {
+// An empty path selects db/<environment>.sqlite3, defaulting to development.
+// Pass the result to sqlite.OpenPool or sqlite.OpenPool.
+func CheckedSQLitePath(ctx context.Context, path, environment string, embedded fs.FS) (string, error) {
 	if path == "" {
 		var err error
-		path, err = sqlitefile.DefaultPath(os.Getenv("GRAIL_ENV"))
+		path, err = sqlitefile.DefaultPath(environment)
 		if err != nil {
 			return "", err
 		}
@@ -388,4 +387,8 @@ func (r Runner) sqliteSeed(ctx context.Context, body string) error {
 		_, err = c.ExecContext(ctx, body)
 		return err
 	})
+}
+
+func (r Runner) sqliteInit(ctx context.Context) error {
+	return r.sqliteWrite(ctx, sqliteImmediate, r.sqliteInitialize)
 }

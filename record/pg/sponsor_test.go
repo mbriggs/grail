@@ -137,7 +137,7 @@ func TestSponsor(t *testing.T) {
 	state()
 	for _, rollback := range []bool{true, false} {
 		cancel := errors.New("undo destruction")
-		transactionFuncErr := pgdb.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		transactionFuncErr := nativeTransactionFunc(ctx, conn, func(tx pgx.Tx) error {
 			row, destroyErr := store.Destroy(ctx, pgdb.Wrap(tx), "Member", int32(1))
 			if destroyErr != nil {
 				return destroyErr

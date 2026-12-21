@@ -4,14 +4,14 @@ PostgreSQL and SQLite share cached bytes and fixed-window counters across proces
 
 ## Typed values
 
-Pass a `cache.Store` to `cache.Typed` to share application code across
+Pass a `cache.Backend` to `cache.Typed` to share application code across
 PostgreSQL, SQLite, sharded and request-local stores. Call `cards.Local()`
 once per request to keep the configured codec, encryption and version
 while starting a fresh request cache.
 
 Register the SQLite driver in your application or test. For tests and development,
-`cache.OpenSQLiteMemory(ctx)` opens a private in-memory SQLite store. Close
-`store.DB` when done. It uses a single connection and keeps data until
+`cache.OpenSQLiteMemory(ctx)` opens a private in-memory SQLite store. Call
+`store.Close()` when done. It uses a single connection and keeps data until
 expiry, deletion or shutdown. Use the bounded string LRU for a fixed
 memory budget. Use a dedicated namespace for each family of compatible values. Configure the view before sharing it among goroutines.
 
@@ -21,7 +21,7 @@ type Card struct {
     Tags  []string
 }
 
-store := cache.Postgres{DB: pool, Namespace: "cards:v1"}
+store := cache.Store{DB: pg.Open(pool), Namespace: "cards:v1"}
 cards := cache.Typed(store, cache.JSON[Card]{})
 cards.MaxBytes = 2 << 20
 
@@ -76,22 +76,22 @@ Normal reads require Grail frames. See the [database and encryption matrix](form
 
 ## Importing older entries
 
-Use `Import` for a one-time copy from a trusted export into a fresh destination namespace. Map each source key to its application key explicitly. Solid Cache may have shortened long keys. Only copy rendered fragments when the template, escaping rules, audience and version scheme still match.
+Use [rails.Import](rails/README.md) for a one-time copy from a trusted export into a fresh destination namespace. Map each source key to its application key explicitly. Solid Cache may have shortened long keys. Only copy rendered fragments when the template, escaping rules, audience and version scheme still match.
 
 ```go
 labels := cache.Typed(store, cache.Text[string]{})
-entry, err := cache.DecodeRailsString(exportedValue, labels.MaxBytes)
+entry, err := rails.DecodeString(exportedValue, labels.MaxBytes)
 if err != nil {
     return err
 }
-inserted, err := labels.WithVersion(revision).Import(ctx, key, entry, nil)
+inserted, err := rails.Import(ctx, labels.WithVersion(revision), key, entry, nil)
 ```
 
-Export trusted, decrypted strings from Solid Cache. `DecodeRailsString` preserves UTF-8, binary and US-ASCII bytes from Active Support Cache::Coder. Rails 7.1 stores the revision in the header and optionally compresses the payload with zlib. The revision limit includes any Marshal framing, including for UTF-8 revisions beginning with the Marshal signature.
+Export trusted, decrypted strings from Solid Cache. `rails.DecodeString` preserves UTF-8, binary and US-ASCII bytes from Active Support Cache::Coder. Rails 7.1 stores the revision in the header and optionally compresses the payload with zlib. The revision limit includes any Marshal framing, including for UTF-8 revisions beginning with the Marshal signature.
 
 Use `cache.Bytes{}` or `cache.Text[string]{}` for binary strings. JSON replaces invalid UTF-8. Version matching uses the original bytes, so identical bytes with different Ruby encoding tags share a revision. Convert object references, Ruby objects, named encodings and custom compression at the source. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
 
-For unframed values, build a `cache.ImportEntry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
+For unframed values, build a `rails.Entry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
 
 An insert preserves the source revision and deadline at database precision. A versioned view skips missing or different revisions. A nil error with inserted false means the entry expired, the revision failed that check, or a row already exists. This includes expired rows and active refresh leases. Import never updates a row. Finish the copy before pruning or deleting destination keys so a replay cannot resurrect removed data.
 
@@ -104,7 +104,7 @@ ring, err := cache.NewKeyring(currentKey)
 if err != nil {
     return err
 }
-store := cache.Postgres{DB: pool, Namespace: "private-cards:v1"}
+store := cache.Store{DB: pg.Open(pool), Namespace: "private-cards:v1"}
 cards := cache.Typed(store, cache.JSON[Card]{}).Encrypted(ring)
 ```
 
@@ -149,7 +149,7 @@ A read misses when the stored and requested versions are both present and differ
 Run `grail generate install cache` followed by `grail db:migrate`. Commit the installed migrations. Existing applications with the original unscoped counter migration can run the same command. Install the version column before deploying the new cache code. Upgrade every writer before enabling versioned writes, since older code can overwrite the value without updating its revision. Rolling back the version migration discards versioned entries and in-flight refreshes and keeps stable unversioned values.
 
 ```go
-store := cache.Postgres{DB: pool, Namespace: "catalog:v2"}
+store := cache.Store{DB: pg.Open(pool), Namespace: "catalog:v2"}
 data, err := store.Fetch(ctx, key, cache.FetchOptions{
     TTL: time.Minute,
     StaleFor: 10 * time.Second,
@@ -163,7 +163,7 @@ data, err := store.Fetch(ctx, key, cache.FetchOptions{
 Install with `grail generate install --sqlite cache` and `grail db:migrate --sqlite path/to/app.sqlite`. To put the cache in a dedicated file, use a separate migration directory or pass `cache.SQLiteMigrations()` to a separate runner as in [SQLite inventory](../examples/sqlite/labels.go).
 
 ```go
-store := cache.SQLite{DB: db, Namespace: "catalog:v2"}
+store := cache.Store{DB: sqlite.Wrap(db), Namespace: "catalog:v2"}
 ```
 
 The SQLite CLI keeps cache and cable tables visible in `db:inspect`. For code generation, list them explicitly in `grail.json` to opt in.
@@ -176,12 +176,12 @@ SQLite samples the clock after obtaining a connection. An entry that expires whi
 
 ## Sharding
 
-Use `NewSharded` with a map of PostgreSQL stores or a map of SQLite stores. Run cache migrations separately on each database. Keep ownership of the pools in the application.
+Use `NewSharded` with a map of `cache.Store` values. Each shard uses the SQL dialect of its own database. Run cache migrations separately on each database. Keep ownership of the pools in the application.
 
 ```go
-store, err := cache.NewSharded(map[string]cache.Postgres{
-    "east": {DB: east, Namespace: "cards:v1"},
-    "west": {DB: west, Namespace: "cards:v1"},
+store, err := cache.NewSharded(map[string]cache.Store{
+    "east": {DB: pg.Open(east), Namespace: "cards:v1"},
+    "west": {DB: pg.Open(west), Namespace: "cards:v1"},
 })
 if err != nil {
     return err
@@ -216,8 +216,8 @@ Keep the key out of logs because it contains the subject. Rate limits require a 
 - `WriteCounter(ctx, key, value, ttl)` replaces both the value and the deadline. `WriteCounterIfAbsent` does this only for missing or expired counters and reports whether it wrote.
 - A zero TTL now disables time-based expiry for direct counter operations. Counter values are independent of content versions. Clearing the content cache preserves counters.
 - PostgreSQL checks a conflicting counter after acquiring its row lock. If the window expired during the wait, the next adjustment starts a fresh window. A new insert uses the statement start time, including when a competing insert rolls back. Time spent waiting in that case or waiting for the caller to commit can consume part of the window.
-- Sharded stores route every counter operation for a key to the same shard. Request-local views always consult the backing store. Observers receive read, write, increment, decrement and delete events.
-- `cache.NewMemoryCounters(maxBytes)` gives tests and single-process applications a separate memory budget. Eviction can reset live counters. Use a shared database when limits must survive process restarts or apply across workers.
+- Sharded stores route every counter operation for a key to the same shard. Call counter methods on the backing store. Observers receive read, write, increment, decrement and delete events.
+- `memory.NewCounters(maxBytes)` gives tests and single-process applications a separate memory budget. Eviction can reset live counters. Use a shared database when limits must survive process restarts or apply across workers.
 
 ## Shared database behavior
 
@@ -406,13 +406,15 @@ products, err := local.GetVersions(ctx, revisions)
 
 - Single-key reads remember both hits and misses. Bulk reads reuse matching hits and retry misses. Values are copied on read and write. Local reads check expiration and revision. Unversioned entries still match any revision.
 - Writes go through to the database. Failed writes and unsuccessful conditional inserts evict the affected local entries. Fetch warms the view only after a successful publication. A lost lease cannot install the losing result. Stale values returned to waiters stay outside the view. Attempting a refresh invalidates earlier local reads of the key, even if a forced loader skips publication. After a waiter observes another worker’s value, the next Get reads its version and deadline from the store.
-- Changes made elsewhere can remain invisible until the request ends. Use the original store for a fresh read or `local.Reset()` to forget just this request's entries. `Clear` removes shared values too. `Prune` resets the local view. Counters always reach the database.
+- Changes made elsewhere can remain invisible until the request ends. Use the original store for a fresh read or `local.Reset()` to forget just this request's entries. `Clear` removes shared values too. `Prune` resets the local view. Use the original store for counters.
 - The view is safe to share among request goroutines with a concurrent database pool. It never holds its mutex while calling loaders or the database. Concurrent writes can cause an extra read to resolve their order. Keep the lifetime short. There is no size limit or cross-request invalidation, and a view must never outlive its backing transaction. Use a pool for fetches.
 
 ## Memory
 
+Import [cache/memory](memory/README.md) for bounded process-local storage.
+
 ```go
-fragments := cache.NewMemory[string](64 << 20)
+fragments := memory.New[string](64 << 20)
 fragments.Set("key", rendered, time.Minute)
 value, hit := fragments.Get("key")
 ```

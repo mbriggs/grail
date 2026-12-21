@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -58,7 +56,7 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 	if pending != 61 || failed != 1 {
 		t.Fatal(pending, failed)
 	}
-	n, err := q.clearReady(ctx, db)
+	n, err := q.clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	b, err = jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
@@ -88,7 +86,7 @@ func TestBatchCustomCallback(t *testing.T) {
 	})
 	check(t, err)
 	refuseUninstall(t, db)
-	_, err = Queue[any]("member").clearReady(ctx, db)
+	_, err = Queue[any]("member").clearReady(ctx, pg.Wrap(db))
 	check(t, err)
 	var valid bool
 	check(t, db.QueryRow(ctx, `SELECT p.priority=-4 AND p.available_at=$1 AND p.batch_id IS NULL AND
@@ -97,14 +95,14 @@ func TestBatchCustomCallback(t *testing.T) {
 	if !valid {
 		t.Fatal("callback options")
 	}
-	n, err := jobadmin.ClearBatches(ctx, db, at, 1)
+	n, err := jobadmin.ClearBatches(ctx, pg.Wrap(db), at, 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, b BatchNotification[[]string]) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, b BatchNotification[[]string]) error {
 		if b.ID != id || b.Completed != 1 || len(b.Arguments) != 1 || b.Arguments[0] != "original" {
 			t.Fatal(b)
 		}
@@ -154,7 +152,7 @@ func TestBatchCallbackBusy(t *testing.T) {
 	if b.FinishedAt == nil || b.Failed != 0 {
 		t.Fatal(b)
 	}
-	_, err = jobadmin.ClearBatches(observed, db, time.Now().Add(time.Hour), 10)
+	_, err = jobadmin.ClearBatches(observed, pg.Wrap(db), time.Now().Add(time.Hour), 10)
 	check(t, err)
 	checkKinds(t, *events, SweepStalledBatches, FinishBatch, SweepStalledBatches, SweepStalledBatches, ClearFinishedBatches)
 	if e := (*events)[1]; e.BatchID != id || e.TotalJobs != 0 || e.JobID != 0 {
@@ -212,7 +210,7 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 				t.Fatal(stats)
 			}
 			if outcome == "deleted" {
-				_, err = q.clearReady(ctx, db)
+				_, err = q.clearReady(ctx, pg.Wrap(db))
 				check(t, err)
 			} else {
 				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(error) bool { return true }}}}
@@ -220,7 +218,7 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 				if outcome == "failed" {
 					cause = pgx.ErrNoRows
 				}
-				worked, workOneTxErr := pollOne(ctx, db, runner.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
+				worked, workOneTxErr := pollOne(ctx, db, runner.HandleTx(func(context.Context, record.Tx, int64, int) error { return cause }))
 				if !worked || !errors.Is(workOneTxErr, cause) {
 					t.Fatal(worked, workOneTxErr)
 				}
@@ -279,7 +277,7 @@ func TestBatchCallbackAdmission(t *testing.T) {
 		t.Fatal(stats)
 	}
 	for i := range 3 {
-		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, b BatchResult) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ record.Tx, _ int64, b BatchResult) error {
 			if b.ID != ids[i] {
 				t.Fatal(b)
 			}
@@ -304,7 +302,7 @@ func TestMemberEvents(t *testing.T) {
 	cause := errors.New("lost")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "retry", Match: func(error) bool { return true }, Attempts: 2, Wait: Fixed(0, 0)}}}
 	for range 2 {
-		_, err = pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
+		_, err = pollOne(ctx, db, r.HandleTx(func(context.Context, record.Tx, int64, int) error { return cause }))
 		if !errors.Is(err, cause) {
 			t.Fatal(err)
 		}
@@ -335,7 +333,7 @@ func TestMemberCallbackEvents(t *testing.T) {
 	opts := BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}
 	id, err := StartBatch(ctx, pg.Wrap(db), opts, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
 	check(t, err)
-	_, err = pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
+	_, err = pollOne(ctx, db, q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }))
 	check(t, err)
 	checkKinds(t, *events, Enqueue, Claim, Started, Completed, BatchProgressError)
 	if e := (*events)[4]; e.CallbackError != "23514" || e.BatchID != id || e.CompletedJobs != 1 || e.JobID != (*events)[3].JobID || e.Err != nil {
@@ -387,10 +385,10 @@ func TestObservedWorkersAcrossUpgrade(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "legacy"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
-	handle := func(context.Context, pgx.Tx, int64, int) error { return nil }
+	handle := func(context.Context, record.Tx, int64, int) error { return nil }
 	_, err := pollOne(ctx, db, q.HandleTx(handle))
 	check(t, err)
-	poll, err := Select(db, []string{"legacy"}, Runner[int]{Queue: q}.HandleTx(handle))
+	poll, err := Select(pg.Wrap(db), []string{"legacy"}, Runner[int]{Queue: q}.HandleTx(handle))
 	check(t, err)
 	_, err = poll(ctx)
 	check(t, err)

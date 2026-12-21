@@ -4,7 +4,7 @@ Run `bin/grail db:prepare` before starting the application. Generated
 apps check the schema in `internal/boot/database.go`, then open the
 file with the same settings as `testdb.SQLite`.
 
-Use `sqlite.Open(path)` for a pool you can pass directly to generated
+Use `sqlite.Open(ctx, path)` for a pool you can pass directly to generated
 models. Close it when the application stops. For an existing `*sql.DB`,
 pass `sqlite.Wrap(db)` to the models and leave the owner in charge of
 closing the pool. Use `record.Transaction` for writes that span models.
@@ -13,20 +13,20 @@ Both adapters share `record.BatchOptions`, `record.UpsertOptions`,
 
 SQLite records work without build tags. For a server using shared services
 such as jobs or cable, use the [SQLite deployment build](../../README.md).
-If you need to configure the underlying `*sql.DB` or run a backup, open
-the native pool explicitly.
+Use `sqlite.UnwrapPool(db)` to borrow the native `*sql.DB` for configuration.
+An application that needs a native pool at startup can also call
+`sqlite.OpenPool(ctx, path)` directly.
 
 ```go
 import (
     "context"
-    "database/sql"
 
     "github.com/mbriggs/grail/record/sqlite"
     _ "modernc.org/sqlite"
 )
 
-func openApp(ctx context.Context, path string) (*sql.DB, error) {
-    return sqlite.OpenPool(ctx, path)
+func openApp(ctx context.Context, path string) (*sqlite.Pool, error) {
+    return sqlite.Open(ctx, path)
 }
 ```
 
@@ -43,7 +43,7 @@ Each connection enables foreign keys, write-ahead logging (WAL), a
 five-second busy timeout and immediate transactions. The pool allows one
 connection by default. Pass the current transaction to nested operations
 so they don't wait for their own connection. To allow concurrent readers,
-raise `db.SetMaxOpenConns` and `db.SetMaxIdleConns` together.
+raise `SetMaxOpenConns` and `SetMaxIdleConns` on the native pool together.
 
 ## Back up a live database
 
@@ -122,7 +122,7 @@ if err != nil {
 return names, nil
 ```
 
-For a list in custom SQL, bind `sqlite.JSON(ids)` once and use SQLite's
+For a list in custom SQL, bind `record.JSON(ids)` once and use SQLite's
 `json_each` to read the elements. For example, this counts matching rooms
 even when the input repeats an ID.
 
@@ -131,7 +131,7 @@ func roomCount(ctx context.Context, db record.DB, ids []int64) (int, error) {
     var count int
     err := record.ScanRow(ctx, db, `SELECT count(*) FROM rooms
         WHERE id IN (SELECT value FROM json_each(?))`,
-        []any{sqlite.JSON(ids)}, &count)
+        []any{record.JSON(ids)}, &count)
     return count, err
 }
 ```
@@ -145,10 +145,11 @@ to objects and nested lists. Bind binary data directly as `[]byte`.
 
 SQLite normally copies pages from the WAL back into the database as part
 of a commit once enough pages accumulate. If those commits delay requests,
-measure `sqlite.OpenWithBackgroundCheckpoints(ctx, path)` with your own
+measure `sqlite.Open(ctx, path, sqlite.BackgroundCheckpoints)` with your own
 workload. Use it in every writing process. It adds one dedicated connection
-per pool outside the application limit. Close waits for the current
-checkpoint and attempts a final one. The busy timeout does not bound disk I/O.
+per pool outside the application limit. Close cancels the worker’s active
+checkpoint and waits for its connection before attempting a final checkpoint
+with a five-second deadline. The busy timeout does not bound disk I/O.
 
 Allow disk space for bursts and long reads. The 64 MiB journal size limit
 applies when SQLite reuses a checkpointed WAL. It cannot cap a live log.

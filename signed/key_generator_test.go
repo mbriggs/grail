@@ -186,3 +186,32 @@ puts verifiers["notices"].generate("from Rails", purpose: "notice")
 		}
 	}
 }
+
+func TestDerivedVerifier(t *testing.T) {
+	keys, err := NewKeyGenerator(bytes.Repeat([]byte("a"), 32), KeyOptions{Digest: crypto.SHA512})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := keys.GenerateKey("streams", 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := New[int64]("messages", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := old.SignURL(42, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := keys.Verifier[int64]("streams", "messages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, err := v.Verify(token); err != nil || value != 42 {
+		t.Fatalf("verify = %d, %v", value, err)
+	}
+	if _, err := keys.Verifier[int64]("", "messages"); err == nil {
+		t.Fatal("accepted empty salt")
+	}
+}

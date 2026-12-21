@@ -8,7 +8,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -26,7 +25,7 @@ func (p Photos) Mirror(ctx context.Context, transport http.RoundTripper, bucket 
 		return err
 	}
 	f := inventory.ProductPhotos
-	keys, err := record.Pluck(ctx, sqlite.Wrap(p.DB), f.BlobKey.SelectFrom(f.Distinct()))
+	keys, err := record.Pluck(ctx, p.DB, f.BlobKey.SelectFrom(f.Distinct()))
 	if err != nil {
 		return err
 	}

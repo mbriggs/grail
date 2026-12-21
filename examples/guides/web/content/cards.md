@@ -31,7 +31,7 @@ import (
 	"time"
 
 	"example.com/shop/domain"
-	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -48,7 +48,7 @@ func TestProductCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := cache.NewMemory[template.HTML](4096)
+	store := memory.New[template.HTML](4096)
 	item := domain.Product{ID: 1, Name: "Tea & coffee"}
 	const key = "product/1/revision/7"
 

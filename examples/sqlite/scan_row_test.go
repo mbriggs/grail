@@ -6,12 +6,11 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestScanCatalogRow(t *testing.T) {
 	ctx, db := catalog(t)
-	db.DB.SetMaxOpenConns(1)
+	db.pool.SetMaxOpenConns(1)
 	read := func(q record.DB) (string, error) {
 		var name string
 		err := record.ScanRow(ctx, q, "SELECT name FROM products WHERE id=?", []any{1}, &name)
@@ -22,7 +21,7 @@ func TestScanCatalogRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var closed record.Tx
-	err = sqlite.Wrap(db.DB).Transaction(ctx, func(tx record.Tx) error {
+	err = db.DB.Transaction(ctx, func(tx record.Tx) error {
 		if _, execErr := tx.Exec(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); execErr != nil {
 			return execErr
 		}

@@ -19,7 +19,7 @@ import (
 func TestAvatarVariants(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}

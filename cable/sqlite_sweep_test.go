@@ -16,7 +16,8 @@ import (
 
 // Run one sweep synchronously to count statements without timing the poller.
 func idleCursors(source Reader, n int, after int64) (*Listener, []*poll) {
-	l := (Stream{Source: source}).Shared()
+	l := &Listener{Source: source}
+	l.init()
 	due := make([]*poll, n)
 	for i := range n {
 		c := cursor{topic: fmt.Sprintf("room:\"%04d\"/茶", i), after: after}
@@ -31,8 +32,8 @@ func idleCursors(source Reader, n int, after int64) (*Listener, []*poll) {
 func checkIdleSQLite(t *testing.T) {
 	db := testdb.SQLite(t, SQLiteMigrations())
 	reader, count := testdb.SQLiteQueries(t, db)
-	writer := SQLite{DB: sqlite.Wrap(db)}
-	log := SQLite{DB: sqlite.Wrap(reader)}
+	writer := Log{DB: sqlite.Wrap(db)}
+	log := Log{DB: sqlite.Wrap(reader)}
 	l, due := idleCursors(&log, 1000, 0)
 	l.sweep(slices.Clone(due))
 	if got := count(); got != 1 || len(l.waiting) != 1000 || len(l.ready) != 0 {
@@ -96,7 +97,7 @@ func (db *sweepDB) QueryContext(ctx context.Context, q string, args ...any) (*sq
 
 func checkSQLiteWakeDuringSweep(t *testing.T) {
 	db := &sweepDB{DB: testdb.SQLite(t, SQLiteMigrations())}
-	log := SQLite{DB: sqlite.Wrap(db)}
+	log := Log{DB: sqlite.Wrap(db)}
 	encrypted := log.Encrypted(encryption(t, make([]byte, 32)))
 	l, due := idleCursors(&encrypted, 100, 0)
 	db.before = func(context.Context) {
@@ -132,12 +133,12 @@ func checkSQLiteWakeDuringSweep(t *testing.T) {
 func BenchmarkSQLiteSweep(b *testing.B) {
 	db := testdb.SQLite(b, SQLiteMigrations())
 	reader, count := testdb.SQLiteQueries(b, db)
-	l, due := idleCursors(SQLite{DB: sqlite.Wrap(reader)}, 1000, 1)
+	l, due := idleCursors(Log{DB: sqlite.Wrap(reader)}, 1000, 1)
 	batch := make([]Broadcast, len(due))
 	for i, p := range due {
 		batch[i] = Broadcast{Topic: p.topic}
 	}
-	if err := (SQLite{DB: sqlite.Wrap(db)}).BroadcastBatch(b.Context(), batch); err != nil {
+	if err := (Log{DB: sqlite.Wrap(db)}).BroadcastBatch(b.Context(), batch); err != nil {
 		b.Fatal(err)
 	}
 	run := func(b *testing.B, sweep func([]*poll)) {

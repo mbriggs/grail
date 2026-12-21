@@ -1,12 +1,9 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record"
 )
 
 // Both clear paths acquire locks in admission order, even when the heap
@@ -15,35 +12,24 @@ const readyRows = ` FROM grail_jobs.pending
  WHERE queue=$1 AND failed_at IS NULL AND claim_token IS NULL
  AND (concurrency_key IS NULL OR slot IS NOT NULL)`
 
-// A narrow Exec-only or QueryRow-only adapter can report the clear count.
-// A native handle can also read trigger results before releasing the locks.
-func clearObserver(ctx context.Context, db any) pg.DB {
-	if observer(ctx) == nil {
-		return nil
-	}
-	conn, _ := db.(pg.DB)
-	return conn
-}
-
 type clearedPage struct {
 	count, last int64
 }
 
 // Read one row per affected batch, including a single group for all
 // independent jobs. The next statement sees the AFTER DELETE triggers.
-func (q Queue[T]) observedClear(ctx context.Context, db pg.DB, remove string, args ...any) (clearedPage, error) {
-	outer, nested := db.(pgx.Tx)
+func (q Queue[T]) observedClear(ctx context.Context, db record.DB, remove string, args ...any) (clearedPage, error) {
+	outer, nested := db.(record.Tx)
 	var events []Event
-	clear := func(tx pgx.Tx) (clearedPage, error) {
+	clear := func(tx record.Tx) (clearedPage, error) {
 		var page clearedPage
-		rows, err := tx.Query(ctx, `WITH removed AS (`+remove+` RETURNING p.admission_id,p.batch_id)
- SELECT coalesce(batch_id,0),count(*),max(admission_id) FROM removed GROUP BY batch_id ORDER BY batch_id`, args...)
-		if err != nil {
-			return page, err
-		}
 		var id BatchID
 		var count, last int64
-		_, err = pgx.ForEachRow(rows, []any{&id, &count, &last}, func() error {
+		err := record.VisitRows(ctx, tx, `WITH removed AS (`+remove+` RETURNING p.admission_id,p.batch_id)
+ SELECT coalesce(batch_id,0),count(*),max(admission_id) FROM removed GROUP BY batch_id ORDER BY batch_id`, args, func(row record.Scanner) error {
+			if err := row.Scan(&id, &count, &last); err != nil {
+				return err
+			}
 			page.count += count
 			page.last = max(page.last, last)
 			if id != 0 {
@@ -61,7 +47,7 @@ func (q Queue[T]) observedClear(ctx context.Context, db pg.DB, remove string, ar
 	var page clearedPage
 	var err error
 	if nested {
-		err = capturePromotions(ctx, outer, func(tx pgx.Tx) error {
+		err = capturePromotions(ctx, outer, func(tx record.Tx) error {
 			var e error
 			page, e = clear(tx)
 			return e

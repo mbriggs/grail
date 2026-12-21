@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
@@ -16,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web"
 )
@@ -126,12 +125,12 @@ func TestEnvironmentAttempts(t *testing.T) {
 	calls := 0
 	r := Runner[int]{
 		Queue: q,
-		Resolve: func(ctx context.Context, _ pgx.Tx, _ *int) error {
+		Resolve: func(ctx context.Context, _ record.Tx, _ *int) error {
 			verify(ctx)
 			calls++
 			return nil
 		},
-		AroundPerform: func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
+		AroundPerform: func(ctx context.Context, _ record.Tx, _ *int, next Next) error {
 			verify(ctx)
 			return next(ctx)
 		},
@@ -142,12 +141,12 @@ func TestEnvironmentAttempts(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+	poll, err := Select(pg.Wrap(db), nil, r.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, v int) error {
 		verify(ctx)
 		if v != 42 || calls != 2 {
 			t.Fatal(v, calls)
 		}
-		return child.EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[int]{{Value: v}})
+		return child.EnqueueBatch(ctx, tx, []Entry[int]{{Value: v}})
 	}))
 	check(t, err)
 	worked, err := poll(worker)
@@ -184,7 +183,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 		_, err = StartBatch(scoped, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: cb, RequireProducer: hook}}, nil)
 		check(t, err)
 		if hook {
-			p := Producer[BatchResult]{Queue: cb, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
+			p := Producer[BatchResult]{Queue: cb, AroundEnqueue: func(ctx context.Context, _ record.Tx, _ *Entry[BatchResult], next Next) error {
 				if CurrentEnvironment(ctx) != eastern {
 					t.Fatal("callback producer")
 				}
@@ -208,10 +207,10 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	task, err := Recurring("daily", "@daily", q, 1, Options{})
 	check(t, err)
 	s := Scheduler{Static: []Task{task}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
-	n, err := s.Tick(scoped, db)
+	n, err := s.Tick(scoped, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -264,7 +263,7 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 	_, err = StartBatch(scoped, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: success, RequireProducer: true}, OnFinish: BatchCallback{Queue: finish}}, nil)
 	check(t, err)
 	override := Environment{Locale: "ja", TimeZone: "Asia/Tokyo"}
-	p := Producer[BatchResult]{Queue: success, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
+	p := Producer[BatchResult]{Queue: success, AroundEnqueue: func(ctx context.Context, _ record.Tx, _ *Entry[BatchResult], next Next) error {
 		inner, withEnvironmentErr := WithEnvironment(ctx, override)
 		if withEnvironmentErr != nil {
 			return withEnvironmentErr
@@ -303,14 +302,16 @@ func TestEnvironmentLateClaim(t *testing.T) {
  END $$`)
 	check(t, err)
 	c := claim{token: "owned"}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return c.poll(ctx, tx, "late_claim($1,$2)", []any{c.token, eastern}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return c.poll(ctx, pg.WrapTx(tx), "late_claim($1,$2)", []any{c.token, eastern}) }))
 	scoped, err := restoreEnvironment(ctx, c.environment)
 	check(t, err)
 	if CurrentEnvironment(scoped) != eastern {
 		t.Fatal("missed environment")
 	}
 	lost := claim{token: "stale"}
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return lost.poll(ctx, tx, "late_claim($1,$2)", []any{"replacement", eastern}) }); !errors.Is(err, ErrClaimLost) {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return lost.poll(ctx, pg.WrapTx(tx), "late_claim($1,$2)", []any{"replacement", eastern})
+	}); !errors.Is(err, ErrClaimLost) {
 		t.Fatal(err)
 	}
 }
@@ -330,7 +331,7 @@ func TestEnvironmentOnStop(t *testing.T) {
 	r := Runner[int]{
 		Queue: q,
 		Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}},
-		OnStop: func(ctx context.Context, _ pgx.Tx, _ Stop) error {
+		OnStop: func(ctx context.Context, _ record.Tx, _ Stop) error {
 			stopped = true
 			if CurrentEnvironment(ctx) != eastern || Location(ctx).String() != "America/New_York" {
 				t.Error("terminal callback lost environment")
@@ -367,16 +368,16 @@ func TestRecurringRetryZones(t *testing.T) {
 	check(t, err)
 	a.Time = time.Time{} // Registration owns a snapshot.
 	hooks := 0
-	p := Producer[window]{Queue: q, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[window], next Next) error {
+	p := Producer[window]{Queue: q, AroundEnqueue: func(ctx context.Context, _ record.Tx, e *Entry[window], next Next) error {
 		hooks++
 		e.Options.Priority = 2
 		return next(ctx)
 	}}
 	s := Scheduler{TimeZone: "Asia/Tokyo", Static: []Task{task}, Producers: []ScheduledProducer{p.Scheduled()}}
-	check(t, s.Sync(ctx, db))
+	check(t, s.Sync(ctx, pg.Wrap(db)))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=statement_timestamp()")
 	check(t, err)
-	n, err := s.Tick(schedule, db)
+	n, err := s.Tick(schedule, pg.Wrap(db))
 	check(t, err)
 	if n != 1 || hooks != 1 {
 		t.Fatal(n, hooks)
@@ -415,7 +416,7 @@ func TestRecurringRetryZones(t *testing.T) {
 	if ok, performOneErr := pollOne(worker, db, r.Handle(handle)); !ok || !errors.Is(performOneErr, transient) {
 		t.Fatal(ok, performOneErr)
 	}
-	ok, err := pollOne(worker, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, w window) error { return handle(ctx, id, w) }))
+	ok, err := pollOne(worker, db, r.HandleTx(func(ctx context.Context, _ record.Tx, id int64, w window) error { return handle(ctx, id, w) }))
 	if !ok || err != nil || calls != 2 || hooks != 1 {
 		t.Fatal(ok, err, calls, hooks)
 	}

@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -12,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // The key and version each contribute one byte. Payloads grow from
@@ -34,7 +33,7 @@ func TestCapacityVictims(t *testing.T) {
  CASE WHEN i IN (2,6) THEN 'busy' END,CASE WHEN i IN (2,6) THEN 'infinity'::timestamptz END
  FROM generate_series(1,8)i ORDER BY i`, name)
 					check(t, err)
-					_, err = lite.DB.ExecContext(ctx, `WITH seq(i) AS (VALUES(1),(2),(3),(4),(5),(6),(7),(8))
+					_, err = lite.DB.Exec(ctx, `WITH seq(i) AS (VALUES(1),(2),(3),(4),(5),(6),(7),(8))
  INSERT INTO grail_cache_entries(namespace,key,value,version,created_at,expires_at,refresh_token,refresh_until)
  SELECT ?1,cast(char(96+i) AS blob),zeroblob(i),x'31',
  CASE WHEN i IN (3,6) THEN 0 ELSE ?2 END,
@@ -42,8 +41,8 @@ func TestCapacityVictims(t *testing.T) {
  CASE WHEN i IN (2,6) THEN 'busy' END,CASE WHEN i IN (2,6) THEN 9223372036854775807 END
  FROM seq ORDER BY i`, name, time.Now().UnixMicro())
 					check(t, err)
-					p := cache.Postgres{DB: db, Namespace: name}
-					s := cache.SQLite{DB: lite.DB, Namespace: name}
+					p := cache.Store{DB: pg.Wrap(db), Namespace: name}
+					s := cache.Store{DB: lite.DB, Namespace: name}
 					limits := cache.Limits{MaxAge: time.Hour, MaxEntries: int64(count), MaxBytes: int64(size)}
 					// With both limits disabled, the age path has the same expiry order.
 					keys := "abcdefgh"
@@ -60,7 +59,7 @@ func TestCapacityVictims(t *testing.T) {
 						check(t, err)
 						var pgKeys, sqliteKeys string
 						check(t, db.QueryRow(ctx, "SELECT string_agg(convert_from(key,'UTF8'),'' ORDER BY id) FROM grail_cache.entries WHERE namespace=$1", name).Scan(&pgKeys))
-						check(t, lite.DB.QueryRowContext(ctx, "SELECT group_concat(key,'' ORDER BY id) FROM grail_cache_entries WHERE namespace=?", name).Scan(&sqliteKeys))
+						check(t, cachePool(t, lite).QueryRowContext(ctx, "SELECT group_concat(key,'' ORDER BY id) FROM grail_cache_entries WHERE namespace=?", name).Scan(&sqliteKeys))
 						if pn != int64(n) || sn != pn || pgKeys != keys || sqliteKeys != keys {
 							t.Fatalf("want %d removed leaving %q, postgres %d %q sqlite %d %q", n, keys, pn, pgKeys, sn, sqliteKeys)
 						}
@@ -93,7 +92,7 @@ func TestCapacityLockedHead(t *testing.T) {
 	db := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	p := cache.Postgres{DB: db}
+	p := cache.Store{DB: pg.Wrap(db)}
 	for _, key := range []string{"a", "b", "c", "d", "e"} {
 		check(t, p.Set(ctx, key, []byte(key), 0))
 	}

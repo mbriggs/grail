@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -23,7 +22,7 @@ func TestJoinCodeRotation(t *testing.T) {
 	}
 	code := func() string {
 		t.Helper()
-		invite, findErr := accounts.Invitations.Find(ctx, sqlite.Wrap(base.DB), 1)
+		invite, findErr := accounts.Invitations.Find(ctx, base.DB, 1)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}

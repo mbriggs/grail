@@ -29,7 +29,7 @@ func (c *AttachmentsController) Show(ctx context.Context, id int64) (web.Respons
 	message := chat.MessageRef{Viewer: c.Viewer, Room: c.RoomID, ID: id}
 	ref := message.Attachment(file)
 	if query.Has("preview") {
-		data, err := ref.Preview(ctx, c.Records())
+		data, err := ref.Preview(ctx, c.DB)
 		if err != nil {
 			return nil, err
 		}
@@ -40,13 +40,13 @@ func (c *AttachmentsController) Show(ctx context.Context, id int64) (web.Respons
 		return web.Stream(func(w http.ResponseWriter) { serve(w, c.Request) }), nil
 	}
 	if query.Has("playable") {
-		src, err := ref.Playback(ctx, c.Records())
+		src, err := ref.Playback(ctx, c.DB)
 		if err != nil {
 			return nil, err
 		}
 		return web.Stream(func(w http.ResponseWriter) { storage.ServeMP4(w, c.Request, src) }), nil
 	}
-	name, src, err := ref.File(ctx, c.Records())
+	name, src, err := ref.File(ctx, c.DB)
 	if err != nil {
 		return nil, err
 	}

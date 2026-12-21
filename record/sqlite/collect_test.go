@@ -18,8 +18,8 @@ func TestCollect(t *testing.T) {
 	ctx := t.Context()
 	decode := record.RowTo[int]
 	const query = "SELECT ? UNION ALL SELECT 2"
-	got, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) ([]int, error) {
-		return record.Collect(ctx, sqlite.Wrap(tx), query, []any{3}, decode)
+	got, err := sqlite.Snapshot(ctx, handle, func(tx record.DB) ([]int, error) {
+		return record.Collect(ctx, tx, query, []any{3}, decode)
 	})
 	if err != nil || !slices.Equal(got, []int{3, 2}) {
 		t.Fatal(got, err)
@@ -126,8 +126,8 @@ func TestSnapshotRejectsWritesAndReleasesReadOnlyConnection(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "CREATE TABLE snapshot_write (id INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) (int, error) {
-		_, err := tx.(*sqlite.Tx).ExecContext(ctx, "INSERT INTO snapshot_write VALUES (1)")
+	_, err := sqlite.Snapshot(ctx, sqlite.Wrap(db), func(tx record.DB) (int, error) {
+		_, err := tx.Exec(ctx, "INSERT INTO snapshot_write VALUES (1)")
 		return 0, err
 	})
 	if err == nil {
@@ -148,8 +148,8 @@ func TestSnapshotPreservesExistingReadOnlyPolicy(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) (int, error) {
-		values, err := record.Collect(ctx, sqlite.Wrap(tx), "SELECT 42", nil, record.RowTo[int])
+	_, err := sqlite.Snapshot(ctx, sqlite.Wrap(db), func(tx record.DB) (int, error) {
+		values, err := record.Collect(ctx, tx, "SELECT 42", nil, record.RowTo[int])
 		if err != nil {
 			return 0, err
 		}

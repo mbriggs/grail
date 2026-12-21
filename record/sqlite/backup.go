@@ -2,12 +2,12 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/record"
 )
 
 // Backup writes a consistent copy of the main database, including committed
@@ -17,7 +17,11 @@ import (
 // A temporary file cleanup error can follow successful publication.
 // SQLite's VACUUM INTO can renumber implicit rowids. Use explicit INTEGER
 // PRIMARY KEY columns for durable row identities.
-func Backup(ctx context.Context, db *sql.DB, path string) (failure error) {
+func Backup(ctx context.Context, db record.DB, path string) (failure error) {
+	pool, err := UnwrapPool(db)
+	if err != nil {
+		return err
+	}
 	target, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -33,7 +37,7 @@ func Backup(ctx context.Context, db *sql.DB, path string) (failure error) {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "VACUUM main INTO ?", file.Name()); err != nil {
+	if _, err := pool.ExecContext(ctx, "VACUUM main INTO ?", file.Name()); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {

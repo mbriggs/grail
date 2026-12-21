@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
 
 // Synchronize with the server's actual rejection, before the CLI retries.
@@ -59,7 +60,7 @@ func TestDropRetry(t *testing.T) {
 			params.Del("dbname")
 			params.Del("database")
 			base.RawQuery = params.Encode()
-			r := migrate.Runner{URL: base.String(), Environment: "development"}
+			r := migrate.Runner{Connect: migratepg.Connect, URL: base.String(), Environment: "development"}
 			cfg, err := pgx.ParseConfig(r.URL)
 			check(err)
 			if cfg.Database != name {

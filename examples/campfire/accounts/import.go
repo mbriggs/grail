@@ -7,10 +7,9 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func ImportPerson(ctx context.Context, tx *sqlite.Tx, source string, p imports.Person) (User, error) {
+func ImportPerson(ctx context.Context, tx record.Tx, source string, p imports.Person) (User, error) {
 	address, err := NormalizeEmail(p.Email)
 	if err != nil {
 		return User{}, imports.ErrUnreadable
@@ -66,7 +65,7 @@ func PendingAvatars(ctx context.Context, db record.DB, prefix string, ids []stri
 
 // Attach rechecks the origin and account in the same statement as the write.
 // A profile edit, account claim or remapped identity during the download wins.
-func (p PendingAvatar) Attach(ctx context.Context, tx *sqlite.Tx, image []byte) error {
+func (p PendingAvatar) Attach(ctx context.Context, tx record.Tx, image []byte) error {
 	if image == nil {
 		return nil
 	}

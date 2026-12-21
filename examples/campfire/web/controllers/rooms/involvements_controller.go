@@ -25,7 +25,7 @@ func Involvement(scope controllers.RoomScopedController) web.Actions {
 }
 
 func (c *InvolvementsController) Show(ctx context.Context) (chat.Involvement, error) {
-	return chat.RoomInvolvement(ctx, c.Records(), c.UserID, c.RoomID)
+	return chat.RoomInvolvement(ctx, c.DB, c.UserID, c.RoomID)
 }
 
 func (c *InvolvementsController) Update(ctx context.Context) (web.Response, error) {
@@ -33,7 +33,7 @@ func (c *InvolvementsController) Update(ctx context.Context) (web.Response, erro
 	if err != nil {
 		return web.InvalidInput(err)
 	}
-	err = chat.ChangeInvolvement(ctx, c.DB, c.UserID, c.RoomID, mode)
+	err = chat.ChangeInvolvement(ctx, c.Store, c.UserID, c.RoomID, mode)
 	if errors.Is(err, chat.ErrRoomInput) {
 		return web.Head(422), nil
 	}

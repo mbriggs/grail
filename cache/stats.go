@@ -43,8 +43,8 @@ func singleStats(stats ShardStats, err error) (Stats, error) {
 	return Stats{"default": stats}, nil
 }
 
-func (p SQLite) Stats(ctx context.Context) (Stats, error) {
-	return singleStats(scanStats(p.DB.QueryRowContext(ctx, `SELECT count(value),
+func (p Store) sqliteStats(ctx context.Context) (Stats, error) {
+	return singleStats(scanStats(p.row(ctx, `SELECT count(value),
  count(value) FILTER (WHERE expires_at<=?1),
  count(*) FILTER (WHERE refresh_until>?1),
  coalesce(sum(length(key)+coalesce(length(version),0)+coalesce(length(value),0)),0),
@@ -55,7 +55,7 @@ func (p SQLite) Stats(ctx context.Context) (Stats, error) {
 // Stats retains successful snapshots alongside any shard errors.
 func (s Sharded) Stats(ctx context.Context) (Stats, error) {
 	result := make(Stats)
-	err := s.visit(ctx, s.indices(), func(i int, p backendStore) error {
+	err := s.visit(ctx, s.indices(), func(i int, p Store) error {
 		stats, err := p.Stats(ctx)
 		if err == nil {
 			result[s.shards.names[i]] = stats["default"]

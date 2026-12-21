@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"path"
 	"reflect"
 	"strings"
 	"sync"
@@ -32,8 +33,18 @@ type key struct {
 	plain          bool
 }
 
+// A supplied extension must identify an HTML entry. Never reinterpret an
+// explicit text format or another handler as an extensionless name.
+func (e Entry[C, D]) filename() string {
+	name := string(e)
+	if path.Ext(name) != "" {
+		return name
+	}
+	return HTMLName(name)
+}
+
 func (e Entry[C, D]) key() key {
-	return key{name: string(e), receiver: reflect.TypeFor[C](), data: reflect.TypeFor[D](), plain: false}
+	return key{name: e.filename(), receiver: reflect.TypeFor[C](), data: reflect.TypeFor[D](), plain: false}
 }
 
 // Text has a distinct key so HTML callers cannot retrieve unescaped text.
@@ -239,15 +250,11 @@ func (e Entry[C, D]) Execute(w io.Writer, s Pinned, c C, data D) error {
 	return Resolve(s).execute(w, e.key(), c, data, true)
 }
 
-// Execute resolves a dynamic render against a previously compiled binding.
-// Include both types so a name alone can never select a different contract.
-func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name: name, receiver: reflect.TypeOf(c), data: reflect.TypeOf(data), plain: false}, c, data, true)
-}
-
-// ExecuteBody renders the registered HTML template without its layout.
-func ExecuteBody(s *Snapshot, w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name: name, receiver: reflect.TypeOf(c), data: reflect.TypeOf(data), plain: false}, c, data, false)
+// ExecuteHTML checks both concrete types against the registered entry,
+// including when a controller passes an interface value.
+func ExecuteHTML[C, D any](s *Snapshot, w io.Writer, entry Entry[C, D], c C, data D, layout bool) error {
+	k := key{name: entry.filename(), receiver: reflect.TypeOf(c), data: reflect.TypeOf(data)}
+	return s.execute(w, k, c, data, layout)
 }
 
 func (s *Snapshot) execute(w io.Writer, k key, c, data any, layout bool) error {

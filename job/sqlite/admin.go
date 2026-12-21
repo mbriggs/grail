@@ -6,39 +6,48 @@ import (
 	"errors"
 	"time"
 
-	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 )
 
 // Pause prevents new claims once the transaction commits. Producers,
 // retries and holders of existing leases can continue.
-func (q Queue[T]) Pause(ctx context.Context, db sqlite.Execer) error {
+func (q Queue[T]) Pause(ctx context.Context, db record.DB) error {
 	if q == "" {
 		return errors.New("sqlitejob: expected a queue")
 	}
-	_, err := db.ExecContext(ctx, "INSERT INTO grail_jobs_pauses(queue) VALUES(?) ON CONFLICT DO NOTHING", string(q))
+	if err := checkDatabase(db); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, "INSERT INTO grail_jobs_pauses(queue) VALUES(?) ON CONFLICT DO NOTHING", string(q))
 	return err
 }
 
 // Resume allows workers to claim eligible jobs again.
-func (q Queue[T]) Resume(ctx context.Context, db sqlite.Execer) error {
+func (q Queue[T]) Resume(ctx context.Context, db record.DB) error {
 	if q == "" {
 		return errors.New("sqlitejob: expected a queue")
 	}
-	_, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_pauses WHERE queue=?", string(q))
+	if err := checkDatabase(db); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, "DELETE FROM grail_jobs_pauses WHERE queue=?", string(q))
 	return err
 }
 
 // Stats counts jobs at one SQLite statement snapshot. Pausing leaves
 // eligibility unchanged.
-func (q Queue[T]) Stats(ctx context.Context, db *sql.DB) (jobrun.Stats, error) {
-	var s jobrun.Stats
+func (q Queue[T]) Stats(ctx context.Context, db record.DB) (job.Stats, error) {
+	var s job.Stats
+	if err := checkDatabase(db); err != nil {
+		return s, err
+	}
 	if q == "" {
 		return s, errors.New("sqlitejob: expected a queue")
 	}
 	var now int64
 	var oldest sql.NullInt64
-	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM grail_jobs_pauses WHERE queue=?1),
+	err := record.ScanRow(ctx, db, `SELECT EXISTS(SELECT 1 FROM grail_jobs_pauses WHERE queue=?1),
  count(*) FILTER (WHERE waiting AND due),
  count(*) FILTER (WHERE (waiting AND NOT due) OR admission='scheduled'),
  count(*) FILTER (WHERE admission='blocked'),
@@ -49,9 +58,9 @@ func (q Queue[T]) Stats(ctx context.Context, db *sql.DB) (jobrun.Stats, error) {
  FROM (SELECT admission, admission='ready' AND failed_at IS NULL AND token IS NULL AS waiting,
  failed_at IS NULL AND token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
  available_at, available_at<=`+nowSQL+` AS due
- FROM grail_jobs_pending WHERE queue=?1)`, string(q)).Scan(&s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
+ FROM grail_jobs_pending WHERE queue=?1)`, []any{string(q)}, &s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
 	if err != nil {
-		return jobrun.Stats{}, err
+		return job.Stats{}, err
 	}
 	if oldest.Valid {
 		s.Latency = time.UnixMilli(now).Sub(time.UnixMilli(oldest.Int64))

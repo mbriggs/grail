@@ -39,7 +39,7 @@ func TestInvitationRecheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := JoinPage(ctx, db, invite.Code)
+	page, err := JoinPage(ctx, records, invite.Code)
 	if err != nil || page.VerifyEmailAddresses {
 		t.Fatal(page, err)
 	}
@@ -47,17 +47,17 @@ func TestInvitationRecheck(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if session, joinErr := invites.Join(ctx, db, invite.Code, "", input); !errors.Is(joinErr, ErrRegistration) || session != "" {
+	if session, joinErr := invites.Join(ctx, records, invite.Code, "", input); !errors.Is(joinErr, ErrRegistration) || session != "" {
 		t.Fatal("ignored verification requirement", joinErr)
 	}
 	proof, err := invites.invitations.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RotateInvite(ctx, db, 1); err != nil {
+	if err := RotateInvite(ctx, records, 1); err != nil {
 		t.Fatal(err)
 	}
-	if session, err := invites.Join(ctx, db, invite.Code, proof, input); !errors.Is(err, sql.ErrNoRows) || session != "" {
+	if session, err := invites.Join(ctx, records, invite.Code, proof, input); !errors.Is(err, sql.ErrNoRows) || session != "" {
 		t.Fatal("accepted a retired code", err)
 	}
 	if n, err := Users.Count(ctx, records); err != nil || n != 2 {
@@ -69,13 +69,14 @@ func TestInvitationRecheck(t *testing.T) {
 // commit the account, open-room grants and session.
 func TestVerifiedJoinCommit(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
 	ctx := t.Context()
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 		if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail_join "+fault); err != nil {
 			t.Fatal(err)
 		}
-		token, err := links.Join(ctx, db, invite.Code, proofs[0], input)
+		token, err := links.Join(ctx, records, invite.Code, proofs[0], input)
 		if token != "" || err == nil || errors.Is(err, ErrRegistered) {
 			t.Fatalf("misclassified %s: %v", fault, err)
 		}
@@ -125,7 +126,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 	for _, proof := range proofs {
 		go func() {
 			<-start
-			session, err := links.Join(ctx, db, invite.Code, proof, input)
+			session, err := links.Join(ctx, records, invite.Code, proof, input)
 			done <- result{session: session, err: err}
 		}()
 	}

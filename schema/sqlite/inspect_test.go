@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	catalog "github.com/mbriggs/grail/schema/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 func TestInspectFile(t *testing.T) {

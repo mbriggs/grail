@@ -338,7 +338,7 @@ advance on rollback, so the test never assumes contiguous IDs. A stale
 error prevents another write but cannot tell a retrying client whether
 its first request committed.
 
-Keep [preload and inverse wiring](../../record/internal/core/association.go)
+Keep [preload and inverse wiring](../../record/preload.go)
 separate from these policies. An absent slice cannot authorize deletion.
 Through writes need an explicit link policy. Polymorphic references need
 an application-owned discriminator allowlist and a tested integrity story.
@@ -484,7 +484,7 @@ typed handles and explicit connection arguments without providing new
 ownership. Keep the pool, transaction and driver visible.
 
 Preserve SQL-first [migration planning](../../migrate/plan.go) and catalog-driven
-[schema](../../schema/schema.go). Keep record and record/sqlite thin at execution
+[schema](../../schema/pg/schema.go). Keep record and record/sqlite thin at execution
 boundaries. Share planners for keys, batches, associations and callbacks.
 Separate packages only when dependency or behavior tests demonstrate the
 benefit. Preserve PostgreSQL ranges, arrays, custom codecs, native locks and

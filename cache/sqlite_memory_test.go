@@ -16,7 +16,7 @@ func TestPrivateConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if closeErr := first.DB.Close(); closeErr != nil {
+		if closeErr := first.Close(); closeErr != nil {
 			t.Error(closeErr)
 		}
 	})
@@ -25,7 +25,7 @@ func TestPrivateConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if closeErr := second.DB.Close(); closeErr != nil {
+		if closeErr := second.Close(); closeErr != nil {
 			t.Error(closeErr)
 		}
 	})
@@ -40,7 +40,7 @@ func TestPrivateConnections(t *testing.T) {
 	if v, ok, err := a.Get(ctx, "key"); !ok || err != nil || v != "first" {
 		t.Fatal(v, ok, err)
 	}
-	if first.DB.Stats().MaxOpenConnections != 1 {
+	if cachePool(t, first).Stats().MaxOpenConnections != 1 {
 		t.Fatal("memory store must use one connection")
 	}
 }

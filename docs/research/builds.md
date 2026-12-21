@@ -305,7 +305,7 @@ neither latency nor equivalent database work.
 
 Rails' `PredicateBuilder::ArrayHandler` and Arel's `HomogeneousIn` expand
 ordinary lists into binds. Campfire also joins ordered IDs and nested
-room-to-mention maps through `json_each`. [sqlite.JSON](../../record/sqlite/README.md#reading-custom-sql)
+room-to-mention maps through `json_each`. [record.JSON](../../record/sqlite/README.md#reading-custom-sql)
 keeps one placeholder and the same statement counts. It snapshots the
 argument once, including when granting and revoking room memberships
 reuse it. TestLargeRoomMembership granted 65,536 memberships and reduced

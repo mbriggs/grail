@@ -26,18 +26,10 @@ func (c *roomController) Open(ctx context.Context) (Response, error) {
 		return c.Redirect("/login"), nil
 	}
 	return func(w http.ResponseWriter) error {
-		flash := c.notices.load(r)
 		if r.Method == "POST" {
-			flash.Set("notice", "joined")
-			if err := c.notices.commit(w, r, flash); err != nil {
-				return err
-			}
-			return c.Redirect("/rooms/7")(w)
+			return c.notices.Redirect(r, "/rooms/7", 0, "joined")(w)
 		}
-		notice, _ := flash.Get("notice")
-		if err := c.notices.commit(w, r, flash); err != nil {
-			return err
-		}
+		notice, _ := c.notices.Take(w, r)
 		ServePrivate(w, r, HTML, []byte("room:"+notice))
 		return nil
 	}, nil

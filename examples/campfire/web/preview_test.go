@@ -15,7 +15,7 @@ func TestBrowserLinkPreview(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
-	matches, err := (chat.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
+	matches, err := (chat.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), records, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("mention", err)
 	}

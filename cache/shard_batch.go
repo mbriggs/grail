@@ -10,7 +10,7 @@ import (
 
 // Shards have independent transactions. Visit the affected shards in name
 // order, attempting each even if another failed. Stop on cancellation.
-func (s Sharded) visit(ctx context.Context, indices []int, fn func(int, backendStore) error) error {
+func (s Sharded) visit(ctx context.Context, indices []int, fn func(int, Store) error) error {
 	var failures []error
 	for _, i := range indices {
 		if err := ctx.Err(); err != nil {
@@ -23,13 +23,13 @@ func (s Sharded) visit(ctx context.Context, indices []int, fn func(int, backendS
 	return errors.Join(failures...)
 }
 
-func (s Sharded) grouped(ctx context.Context, keys []string, fn func(backendStore, []string) error) error {
+func (s Sharded) grouped(ctx context.Context, keys []string, fn func(Store, []string) error) error {
 	groups := make(map[int][]string)
 	for _, key := range keys {
 		i := s.index(key)
 		groups[i] = append(groups[i], key)
 	}
-	return s.visit(ctx, slices.Sorted(maps.Keys(groups)), func(i int, p backendStore) error {
+	return s.visit(ctx, slices.Sorted(maps.Keys(groups)), func(i int, p Store) error {
 		return fn(p, groups[i])
 	})
 }
@@ -46,7 +46,7 @@ func (s Sharded) read(ctx context.Context, keys []string, versions map[string]st
 	ctx, op := begin(ctx, ReadMulti, len(keys))
 	defer batchRead(op, &entries, &failure)
 	hits := make(map[string][]byte)
-	err := s.grouped(ctx, keys, func(p backendStore, batch []string) error {
+	err := s.grouped(ctx, keys, func(p Store, batch []string) error {
 		rows, err := p.read(ctx, batch, versions)
 		maps.Copy(hits, rows)
 		return err
@@ -59,7 +59,7 @@ func (s Sharded) read(ctx context.Context, keys []string, versions map[string]st
 
 func (s Sharded) readLocal(ctx context.Context, keys []string) (map[string]localEntry, error) {
 	hits := make(map[string]localEntry)
-	err := s.grouped(ctx, keys, func(p backendStore, batch []string) error {
+	err := s.grouped(ctx, keys, func(p Store, batch []string) error {
 		rows, err := p.readLocal(ctx, batch)
 		maps.Copy(hits, rows)
 		return err
@@ -73,16 +73,16 @@ func (s Sharded) readLocal(ctx context.Context, keys []string) (map[string]local
 func (s Sharded) SetMulti(ctx context.Context, values map[string][]byte, ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
-	return writeShards(ctx, s, values, ttl, backendStore.SetMulti)
+	return writeShards(ctx, s, values, ttl, Store.SetMulti)
 }
 
 func (s Sharded) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
-	return writeShards(ctx, s, values, ttl, backendStore.SetVersions)
+	return writeShards(ctx, s, values, ttl, Store.SetVersions)
 }
 
-func writeShards[V any](ctx context.Context, s Sharded, values map[string]V, ttl time.Duration, write func(backendStore, context.Context, map[string]V, time.Duration) error) error {
+func writeShards[V any](ctx context.Context, s Sharded, values map[string]V, ttl time.Duration, write func(Store, context.Context, map[string]V, time.Duration) error) error {
 	if err := validateTTL(ttl); err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func writeShards[V any](ctx context.Context, s Sharded, values map[string]V, ttl
 		}
 		groups[i][key] = value
 	}
-	return s.visit(ctx, slices.Sorted(maps.Keys(groups)), func(i int, p backendStore) error {
+	return s.visit(ctx, slices.Sorted(maps.Keys(groups)), func(i int, p Store) error {
 		return write(p, ctx, groups[i], ttl)
 	})
 }
@@ -103,7 +103,7 @@ func (s Sharded) DeleteMulti(ctx context.Context, keys ...string) (affected int6
 	ctx, op := begin(ctx, DeleteMulti, len(keys))
 	defer op.removed(&affected, &failure)
 	var total int64
-	err := s.grouped(ctx, keys, func(p backendStore, batch []string) error {
+	err := s.grouped(ctx, keys, func(p Store, batch []string) error {
 		n, err := p.DeleteMulti(ctx, batch...)
 		total += n
 		return err
@@ -119,9 +119,9 @@ func (s Sharded) indices() []int {
 	return indices
 }
 
-func (s Sharded) all(ctx context.Context, fn func(backendStore) (int64, error)) (int64, error) {
+func (s Sharded) all(ctx context.Context, fn func(Store) (int64, error)) (int64, error) {
 	var total int64
-	err := s.visit(ctx, s.indices(), func(_ int, p backendStore) error {
+	err := s.visit(ctx, s.indices(), func(_ int, p Store) error {
 		n, err := fn(p)
 		total += n
 		return err
@@ -132,12 +132,12 @@ func (s Sharded) all(ctx context.Context, fn func(backendStore) (int64, error)) 
 func (s Sharded) Clear(ctx context.Context) (affected int64, failure error) {
 	ctx, op := begin(ctx, Clear, 0)
 	defer op.removed(&affected, &failure)
-	return s.all(ctx, func(p backendStore) (int64, error) { return p.Clear(ctx) })
+	return s.all(ctx, func(p Store) (int64, error) { return p.Clear(ctx) })
 }
 
 // Prune applies limits and the batch bound independently on each shard.
 func (s Sharded) Prune(ctx context.Context, limits Limits, batch int) (affected int64, failure error) {
 	ctx, op := begin(ctx, Prune, 0)
 	defer op.removed(&affected, &failure)
-	return s.all(ctx, func(p backendStore) (int64, error) { return p.Prune(ctx, limits, batch) })
+	return s.all(ctx, func(p Store) (int64, error) { return p.Prune(ctx, limits, batch) })
 }

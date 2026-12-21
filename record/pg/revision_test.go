@@ -49,7 +49,7 @@ func TestRevisionWrites(t *testing.T) {
 	})
 }
 
-func checkRevisionWrites[D any](t *testing.T, db D, base record.StoreFor[revisionItem, D]) {
+func checkRevisionWrites(t *testing.T, db record.DB, base record.StoreFor[revisionItem]) {
 	runCase := testcases.Expect(t, 2*4)
 	name, stock := arel.Column[*revisionItem, string]("name"), arel.Column[*revisionItem, int64]("stock")
 	for _, locked := range []bool{false, true} {

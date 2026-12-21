@@ -62,7 +62,7 @@ func TestCreationDefaults(t *testing.T) {
 	})
 }
 
-func checkCreation[D any](t *testing.T, db D, store record.StoreFor[catalogItem, D]) {
+func checkCreation(t *testing.T, db record.DB, store record.StoreFor[catalogItem]) {
 	t.Helper()
 	draft := newItem()
 	empty, custom := draft, draft

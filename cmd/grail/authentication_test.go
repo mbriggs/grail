@@ -20,7 +20,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 	if err := writeSkeleton(root, resource{Module: "example.org/shop"}); err != nil {
 		t.Fatal(err)
 	}
-	path := "web/routes.go"
+	path := "web/resources.go"
 	original, err := root.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -68,13 +68,13 @@ func TestAuthenticationPreflight(t *testing.T) {
 	}
 	reject("--sqlite")
 	reject("unknown")
-	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
-	legacy = strings.Replace(legacy, "web.App{Scripts: &web.ScriptPolicy{}}.Handler(mux)", "web.Forms(mux)", 1)
+	legacy := strings.Replace(string(original), "(web.FormProtection, error)", "http.Handler", 1)
+	legacy = strings.Replace(legacy, "web.FormProtection{}, nil", "web.Forms(mux)", 1)
 	if err := root.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
-	edited := strings.Replace(string(original), "return web.App{Scripts: &web.ScriptPolicy{}}.Handler(", "// return web.Forms(mux)\n return customForms(", 1)
+	edited := strings.Replace(string(original), "return web.FormProtection{}, nil", "// return web.FormProtection{}, nil\n return customForms()", 1)
 	if err := root.WriteFile(path, []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -92,9 +92,9 @@ func TestAuthenticationWebAlias(t *testing.T) {
 	const src = `package web
 import httpweb "github.com/mbriggs/grail/web"
 import ctrl "example.org/shop/web/controllers"
-func Routes(db DB) (Handler,error) {
+func registerResources(db DB) (httpweb.FormProtection,error) {
 	// grail:resources
-	return httpweb.App{}.Handler(mux)
+	return httpweb.FormProtection{},nil
 }`
 	r := resource{Module: "example.org/shop"}
 	routes, err := r.insertRoutes([]byte(src), "", "web.NewRoutes(mux).Resource(\"session\", sessions)")
@@ -110,13 +110,13 @@ func Routes(db DB) (Handler,error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.App{Forms: httpweb.FormProtection{SessionCookie: ctrl.SessionCookie}}.Handler(mux)"} {
+	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.FormProtection{SessionCookie: ctrl.SessionCookie}, nil"} {
 		if !bytes.Contains(bound, []byte(want)) {
 			t.Fatalf("missing %s in %s", want, bound)
 		}
 	}
 	for _, other := range []string{
-		strings.Replace(src, "httpweb.App", "web.App", 1),
+		strings.Replace(src, "httpweb.FormProtection{}", "web.FormProtection{}", 1),
 		strings.ReplaceAll(strings.Replace(src, "github.com/mbriggs/grail/web", "example.org/other", 1), "httpweb", "web"),
 	} {
 		if _, err := r.bindSession([]byte(other)); err == nil {
@@ -216,7 +216,7 @@ func TestAuthenticationPublication(t *testing.T) {
 		if mod, err := root.ReadFile("go.mod"); err != nil || !bytes.Contains(mod, []byte("golang.org/x/term ")) {
 			t.Fatal("missing create-user dependency", err)
 		}
-		routes, err := root.ReadFile("web/routes.go")
+		routes, err := root.ReadFile("web/resources.go")
 		if err != nil || !bytes.Contains(routes, []byte("controllers.Authentication(")) {
 			t.Fatal(string(routes), err)
 		}
@@ -247,7 +247,7 @@ func jobCopies(t *testing.T, root *os.Root) map[string]string {
 func checkAuthTidyFailure(t *testing.T, root *os.Root, app cli, args []string) {
 	t.Helper()
 	before := jobCopies(t, root)
-	routes, err := root.ReadFile("web/routes.go")
+	routes, err := root.ReadFile("web/resources.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func checkAuthTidyFailure(t *testing.T, root *os.Root, app cli, args []string) {
 	if !maps.Equal(before, jobCopies(t, root)) {
 		t.Fatal("failed tidy changed job migrations")
 	}
-	after, err := root.ReadFile("web/routes.go")
+	after, err := root.ReadFile("web/resources.go")
 	if err != nil || !bytes.Equal(routes, after) {
 		t.Fatal("failed tidy changed routes", err)
 	}
@@ -270,15 +270,26 @@ func TestAppSessionBinding(t *testing.T) {
 	const src = `package web
  import w "github.com/mbriggs/grail/web"
  import c "example.org/shop/web/controllers"
- func Routes(db DB)(Handler,error){
- return w.App{Hosts: []string{"shop.example"}}.Handler(mux)
+ func registerResources(db DB)(w.FormProtection,error){
+ return w.FormProtection{MaxUploads: 4},nil
  }`
 	r := resource{Module: "example.org/shop"}
 	got, err := r.bindSession([]byte(src))
-	if err != nil || !bytes.Contains(got, []byte("Forms: w.FormProtection{SessionCookie: c.SessionCookie}")) || !bytes.Contains(got, []byte("shop.example")) {
+	if err != nil || !bytes.Contains(got, []byte("w.FormProtection{SessionCookie: c.SessionCookie,")) || !bytes.Contains(got, []byte("MaxUploads: 4")) {
 		t.Fatal(string(got), err)
 	}
 	if _, err := r.bindSession(got); err == nil {
 		t.Fatal("overwrote existing form policy")
+	}
+	for _, result := range []string{
+		"w.FormProtection{}, err",
+		"customPolicy(), nil",
+		"w.OtherPolicy{}, nil",
+		"w.FormProtection{cookie}, nil",
+	} {
+		edited := strings.Replace(src, "w.FormProtection{MaxUploads: 4},nil", result, 1)
+		if _, err := r.bindSession([]byte(edited)); err == nil {
+			t.Errorf("rewrote custom return %s", result)
+		}
 	}
 }

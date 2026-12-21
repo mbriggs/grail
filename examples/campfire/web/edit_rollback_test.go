@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testcases"
 	fault "github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -40,7 +41,7 @@ func TestMessageEditRollback(t *testing.T) {
 		return err
 	}})
 	defer testcases.Close(t, requests)
-	app, err := web.Routes(requests)
+	app, err := web.Routes(sqlite.Wrap(requests))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestMessageEditRollback(t *testing.T) {
 		t.Fatal("rendered a failed rollback", body)
 	}
 	failedRollback := func(err, op error) bool {
-		failure, ok := errors.AsType[*sqlite.RollbackError](err)
+		failure, ok := errors.AsType[*record.RollbackError](err)
 		return ok && errors.Is(failure.OpErr, op) && !errors.Is(err, op) && errors.Is(err, context.Canceled)
 	}
 	if rollbacks != 2 || len(events) != 1 || events[0].Handled || !failedRollback(events[0].Err, chat.ErrBody) {

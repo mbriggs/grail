@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/migrate"
+	migratepg "github.com/mbriggs/grail/migrate/pg"
+	_ "modernc.org/sqlite"
 )
 
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
@@ -194,7 +196,7 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if env == "" {
 		env = "development"
 	}
-	r := migrate.Runner{URL: c.getenv("DATABASE_URL"), Environment: env, Progress: os.Stdout}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: c.getenv("DATABASE_URL"), Environment: env, Progress: os.Stdout}
 
 	op := args[0]
 	opts := dbOptions{cli: c, r: r, op: op, paths: dir, schema: c.path("db/schema.sql"), steps: 1, dump: env == "development"}

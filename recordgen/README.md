@@ -160,8 +160,10 @@ one database operation with its own result shape, use
 }
 ```
 
-Run `bin/grail db:generate` and compile callers. A generated package uses
-`record.Collection[Product]` on both databases. Keep the generated package separate from the code you edit
+Run `bin/grail db:generate` and compile callers. Generated models with a primary key embed
+`record.Table[Product]` on both databases. Their typed methods enforce key
+types and lock versions. Views expose only `record.Collection[Product]`.
+Keyless tables add creation and bulk writes without key-based methods. Keep the generated package separate from the code you edit
 most often so Go can reuse its archive.
 
 Grail scaffolds each input model in its own package. For the configuration
@@ -186,13 +188,11 @@ timestamp updates. The adapters scan in schema order. Use
 for a bare column and `arel.NumberOf(Products.InventoryCount)` for arithmetic
 and aggregates with the database's sum and average types.
 
-For advanced finders, expand just the scope you need with
-`record.RelationOf`.
-It keeps filters, paging, revision tracking and the original scan order.
+Call finders directly on a filtered or paged collection.
 
 ```go
 page := lowStock(5).Limit(20)
-listed, err := record.RelationOf(page).Contains(ctx, tx, product)
+listed, err := page.Contains(ctx, tx, product)
 ```
 
 Write reports and custom return shapes in `queries.sql`. PostgreSQL
@@ -207,7 +207,7 @@ operators. For example, use `Events.Where(Events.Labels.Contains("urgent"))`.
 
 Set `"associations": true` on a records package to generate
 association helpers. Declaring a `through` path also enables them. Use
-`record.RelationOf(Products.Collection).Preload(Products.Reviews)` for eager loading.
+`Products.Preload(Products.Reviews)` for eager loading.
 These options leave database foreign keys unchanged.
 
 With associations enabled, foreign keys within a package generate typed direct associations

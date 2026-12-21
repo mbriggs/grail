@@ -265,7 +265,7 @@ func (doc Gallery) ReplaceTokens(replacements map[string]string) (Gallery, error
 // VerifiedGallery binds each figure to a verified photo ID. The caller
 // decides which photos a given reader can see.
 type VerifiedGallery struct {
-	ids []string // one entry per figure, including repeated photos
+	ids slotIDs
 	doc Gallery
 }
 
@@ -278,19 +278,12 @@ func (doc Gallery) Verify(verify func(string) (string, error)) (VerifiedGallery,
 	if verify == nil {
 		return VerifiedGallery{}, ErrGallery
 	}
-	ids := make([]string, len(doc.items))
-	checked := make(map[string]string)
+	ids := make(slotIDs, len(doc.items))
+	checked := make(verifiedTokens)
 	for i, f := range doc.items {
-		id, ok := checked[f.token]
-		if !ok {
-			var err error
-			id, err = verify(f.token)
-			if err != nil || id == "" {
-				return VerifiedGallery{}, ErrGallery
-			}
-			checked[f.token] = id
+		if !ids.bind(i, f.token, verify, checked) {
+			return VerifiedGallery{}, ErrGallery
 		}
-		ids[i] = id
 	}
 	return VerifiedGallery{doc: doc, ids: ids}, nil
 }

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/storage"
 	"golang.org/x/sync/semaphore"
 )
@@ -29,7 +29,7 @@ func (o Originals) Reserve(ctx context.Context, digest [32]byte) (Upload, error)
 		return Upload{}, errInvalidPhoto
 	}
 	f := inventory.OriginalUploads
-	row, err := f.Create(ctx, sqlite.Wrap(o.DB), f.BlobKey.Set(photoPrefix+rand.Text()))
+	row, err := f.Create(ctx, o.DB, f.BlobKey.Set(photoPrefix+rand.Text()))
 	if err != nil {
 		return Upload{}, err
 	}
@@ -84,7 +84,7 @@ func readPhoto(ctx context.Context, src io.Reader, digest [32]byte) ([]byte, err
 
 // Attach consumes the reservation in the product edit transaction.
 // Roll back the transaction on error. A rollback permits retry.
-func (p Published) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, filename, caption string) (inventory.ProductPhoto, error) {
+func (p Published) Attach(ctx context.Context, tx record.Tx, productID int64, filename, caption string) (inventory.ProductPhoto, error) {
 	if _, err := inventory.OriginalUploads.Destroy(ctx, tx, p.key); err != nil {
 		return inventory.ProductPhoto{}, err
 	}
@@ -98,8 +98,7 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 		return errInvalidPhoto
 	}
 	f := inventory.OriginalUploads
-	db := sqlite.Wrap(o.DB)
-	if _, err := f.Where(f.ReservedAt.Lt(before.Unix())).DeleteAll(ctx, db); err != nil {
+	if _, err := f.Where(f.ReservedAt.Lt(before.Unix())).DeleteAll(ctx, o.DB); err != nil {
 		return err
 	}
 	m := o.objects()
@@ -111,7 +110,7 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 		// One snapshot sees either the reservation or its committed attachment.
 		// Once both are gone, the random key can never be attached again.
 		//grail:ignore query-in-loop Check the current reservation just before deleting each remote object.
-		keep, checkErr := inventory.OriginalInUse(ctx, db, key)
+		keep, checkErr := inventory.OriginalInUse(ctx, o.DB, key)
 		if checkErr != nil {
 			return checkErr
 		}

@@ -3,6 +3,7 @@ package actioncable_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"net/http"
 	"path/filepath"
@@ -21,7 +22,7 @@ func TestRemoteSQLite(t *testing.T) {
 	exerciseRemote(t, sqliteLog(t))
 }
 
-func sqliteLog(t *testing.T) cable.SQLite {
+func sqliteLog(t *testing.T) cable.Log {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "control.sqlite3")
 	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
@@ -34,7 +35,7 @@ func sqliteLog(t *testing.T) cable.SQLite {
 	}
 	t.Cleanup(func() { testcases.Close(t, db) })
 	db.SetMaxOpenConns(1)
-	return cable.SQLite{DB: sqlite.Wrap(db)}
+	return cable.Log{DB: sqlite.Wrap(db)}
 }
 
 func exerciseRemote(t *testing.T, log interface {
@@ -50,10 +51,9 @@ func exerciseRemote(t *testing.T, log interface {
 		t.Fatal("empty target")
 	}
 	connect := func(id actioncable.RemoteID) client {
-		listener := cable.Stream{Source: log, PollInterval: 10 * time.Millisecond}.Shared()
-		s := &actioncable.Server{Heartbeat: time.Minute, Connect: func(r *http.Request) (actioncable.Connection, error) {
-			sub, err := id.Subscribe(r.Context(), listener)
-			return actioncable.Connection{Remote: sub}, err
+		listener := &cable.Listener{Source: log, PollInterval: 10 * time.Millisecond}
+		s := &actioncable.Server{Listener: listener, Heartbeat: time.Minute, Connect: func(r *http.Request) (actioncable.Connection, error) {
+			return actioncable.Connection{Remote: id}, nil
 		}}
 		c := open(t, s)
 		c.expect("welcome", "")
@@ -102,21 +102,20 @@ func exerciseRemote(t *testing.T, log interface {
 // cursor. Waiting for the first heartbeat would welcome a revoked user.
 func TestRemoteCheckBeforeWelcome(t *testing.T) {
 	log := sqliteLog(t)
-	listener := cable.Stream{Source: log}.Shared()
+	listener := &cable.Listener{Source: log}
 	const id actioncable.RemoteID = "user:1"
 	closed := make(chan struct{})
-	s := &actioncable.Server{Connect: func(r *http.Request) (actioncable.Connection, error) {
+	s := &actioncable.Server{Listener: listener, Connect: func(r *http.Request) (actioncable.Connection, error) {
 		ctx := r.Context()
 		if err := id.Disconnect(ctx, log, true); err != nil {
 			return actioncable.Connection{}, err
 		}
-		sub, err := id.Subscribe(ctx, listener)
 		return actioncable.Connection{
-			Remote:        sub,
+			Remote:        id,
 			Check:         func(context.Context) error { return actioncable.ErrUnauthorized },
 			CheckInterval: time.Minute,
 			Close:         func() { close(closed) },
-		}, err
+		}, nil
 	}}
 	notice := open(t, s).expect("disconnect", "")
 	if notice.Reason != "unauthorized" || notice.Reconnect == nil || *notice.Reconnect {
@@ -126,5 +125,67 @@ func TestRemoteCheckBeforeWelcome(t *testing.T) {
 	case <-closed:
 	default:
 		t.Fatal("rejected connection still registered")
+	}
+}
+
+// Shutdown must interrupt opening the remote cursor as well as a parked read.
+type blockedRemote struct {
+	started chan struct{}
+	stopped chan error
+	opening bool
+}
+
+func (r blockedRemote) block(ctx context.Context) {
+	close(r.started)
+	<-ctx.Done()
+	r.stopped <- ctx.Err()
+}
+
+func (r blockedRemote) Head(ctx context.Context, _ string) (int64, error) {
+	if r.opening {
+		r.block(ctx)
+	}
+	return 0, ctx.Err()
+}
+
+func (r blockedRemote) Read(ctx context.Context, _ string, _ int64, _ int) ([]cable.Message, error) {
+	r.block(ctx)
+	return nil, ctx.Err()
+}
+
+func TestShutdownInterruptsRemote(t *testing.T) {
+	for _, stage := range []string{"head", "poll"} {
+		t.Run(stage, func(t *testing.T) {
+			source := blockedRemote{opening: stage == "head", started: make(chan struct{}), stopped: make(chan error, 1)}
+			srv := &actioncable.Server{Listener: &cable.Listener{Source: source}, Connect: func(*http.Request) (actioncable.Connection, error) {
+				return actioncable.Connection{Remote: "account:1"}, nil
+			}}
+			c := open(t, srv)
+			if !source.opening {
+				c.expect("welcome", "")
+			}
+			select {
+			case <-source.started:
+			case <-c.ctx.Done():
+				t.Fatal(c.ctx.Err())
+			}
+			done := make(chan error, 1)
+			go func() { done <- srv.Shutdown(c.ctx) }()
+			if f := c.expect("disconnect", ""); f.Reason != "server_restart" {
+				t.Fatal(f)
+			}
+			closeSocket(t, c.ws)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-source.stopped:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatal(err)
+				}
+			case <-c.ctx.Done():
+				t.Fatal("shutdown left the remote database operation running")
+			}
+		})
 	}
 }

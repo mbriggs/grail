@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cable_test
 
 import (
@@ -21,7 +19,7 @@ import (
 )
 
 type gatedBatch struct {
-	cable.Postgres
+	cable.Log
 	entered, release chan struct{}
 	sizes            []int
 }
@@ -36,7 +34,7 @@ func (g *gatedBatch) BroadcastBatch(ctx context.Context, batch []cable.Broadcast
 			return ctx.Err()
 		}
 	}
-	return g.Postgres.BroadcastBatch(ctx, batch)
+	return g.Log.BroadcastBatch(ctx, batch)
 }
 
 func TestSolidCableDrain(t *testing.T) {
@@ -58,8 +56,8 @@ func TestSolidCableDrain(t *testing.T) {
 	if strings.TrimSpace(string(out)) != want {
 		t.Fatalf("Solid Cable: %s", out)
 	}
-	store := &gatedBatch{Postgres: cable.Postgres{DB: pg.Wrap(db)}, entered: make(chan struct{}), release: make(chan struct{})}
-	l := (cable.Stream{Source: store.Postgres, BatchSize: 2}).Shared()
+	store := &gatedBatch{Log: cable.Log{DB: pg.Wrap(db)}, entered: make(chan struct{}), release: make(chan struct{})}
+	l := &cable.Listener{Source: store.Log, BatchSize: 2}
 	for _, topic := range []string{"room", "other"} {
 		_, broadcastErr := store.Broadcast(ctx, topic, []byte("old"))
 		check(t, broadcastErr)

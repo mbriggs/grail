@@ -6,10 +6,10 @@ or set `DATABASE_URL` and run `grail db:inspect --namespace public`.
 
 ## PostgreSQL
 
-The catalog reader runs a read-only, repeatable-read transaction. It reads tables, columns, constraints and indexes in batches across a namespace. Pass an idle pgx connection to `schema.Inspect`. The same metadata can feed the generator, an inspection tool or a future persistence layer.
+The catalog reader runs a read-only, repeatable-read transaction. It reads tables, columns, constraints and indexes in batches across a namespace. Pass an idle pgx connection to `pg.Inspect`. The same metadata can feed the generator, an inspection tool or a future persistence layer.
 
 ```go
-tables, err := schema.Inspect(ctx, conn, "public")
+tables, err := pg.Inspect(ctx, conn, "public")
 if err != nil {
     return err
 }
@@ -19,7 +19,7 @@ if err != nil {
 }
 ```
 
-Import `github.com/mbriggs/grail/schema` and `github.com/mbriggs/grail/recordgen`.
+Import `github.com/mbriggs/grail/schema/pg` and `github.com/mbriggs/grail/recordgen`.
 Return the error before replacing any output. The CLI handles file
 ownership and atomic replacement. [Record generation](../recordgen/README.md)
 covers package layout and PostgreSQL type registration.
@@ -32,6 +32,7 @@ Inspection includes ordinary tables, partitioned parent tables, views and materi
 
 ## SQLite
 
+Register the SQLite driver at startup with `import _ "modernc.org/sqlite"`.
 Import `github.com/mbriggs/grail/schema/sqlite` as `sqlite` and use
 the SQLite generator for the resulting tables.
 

@@ -257,12 +257,12 @@ export async function readSite(browser, origin) {
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],
     ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
     ["webtest.AssertValue","testing#limits"], ["testapp.Database","records#draft"],
-    ["testdb.PostgresTx","testing#isolation"],
+    ["pgtest.Tx","testing#isolation"],
   ]) {
     await box.fill(term)
     assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)
   }
-  assert.equal(await links.first().locator("mark").textContent(),"testdb.PostgresTx")
+  assert.equal(await links.first().locator("mark").textContent(),"pgtest.Tx")
   for (const term of ["##","](/guides/"]) {
     await box.fill(term)
     assert.equal(await links.count(),0,term)

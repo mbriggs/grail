@@ -17,8 +17,8 @@ type DB interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-// Execer is the native SQLite write API.
-type Execer interface {
+// execer is the native SQLite write API.
+type execer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
@@ -39,18 +39,50 @@ func (r cursor) Scan(dest ...any) error {
 // Pool owns the database opened by Open. Wrap instead to borrow an existing pool.
 type Pool struct {
 	handle
-	pool *sql.DB
 }
 
-func (p *Pool) Close() error { return p.pool.Close() }
+func (p *Pool) Close() error { return p.SQLitePool().Close() }
+
+// SQLitePool borrows the native pool. Its lifetime is controlled by Close.
+func (p *Pool) SQLitePool() *sql.DB {
+	if p == nil {
+		return nil
+	}
+	return p.handle.SQLitePool()
+}
+
+func (h handle) SQLitePool() *sql.DB {
+	pool, _ := h.db.(*sql.DB)
+	return pool
+}
 
 // Open opens an existing SQLite file. Applications register their SQLite driver.
-func Open(path string) (*Pool, error) {
-	db, err := OpenPool(context.Background(), path)
+func Open(ctx context.Context, path string, options ...Option) (*Pool, error) {
+	db, err := OpenPool(ctx, path, options...)
 	if err != nil {
 		return nil, err
 	}
-	return &Pool{handle{db}, db}, nil
+	return &Pool{handle{db}}, nil
+}
+
+// UnwrapPool borrows a native SQLite pool. A transaction cannot be used
+// here because acquiring another connection would escape its scope.
+func UnwrapPool(db record.DB) (*sql.DB, error) {
+	var pool *sql.DB
+	switch h := db.(type) {
+	case *Pool:
+		pool = h.SQLitePool()
+	case handle:
+		pool = h.SQLitePool()
+	default:
+		if db != nil && db.Dialect() != arel.SQLite {
+			return nil, record.ErrDialectMismatch
+		}
+	}
+	if pool == nil {
+		return nil, errors.New("sqlite: expected a database pool")
+	}
+	return pool, nil
 }
 
 // Wrap borrows a pool or transaction. Commit callbacks on unmanaged transactions
@@ -93,7 +125,7 @@ func (h handle) Query(ctx context.Context, q string, args ...any) (record.Rows, 
 }
 
 func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) {
-	writer, ok := h.db.(Execer)
+	writer, ok := h.db.(execer)
 	if !ok {
 		return 0, errors.New("sqlite: read-only handle")
 	}
@@ -103,8 +135,6 @@ func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) 
 	}
 	return result.RowsAffected()
 }
-
-func (h handle) Callbacks() record.TransactionCallbacks { return Callbacks(h.db) }
 
 func (h borrowedTx) AfterCommit(f func()) error { return h.Callbacks().AfterCommit(f) }
 
@@ -125,5 +155,3 @@ func (tx *Tx) Exec(ctx context.Context, query string, args ...any) (int64, error
 func (tx *Tx) Transaction(ctx context.Context, run func(record.Tx) error) error {
 	return handle{tx}.Transaction(ctx, run)
 }
-
-func (tx *Tx) Callbacks() record.TransactionCallbacks { return Callbacks(tx) }

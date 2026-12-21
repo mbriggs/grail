@@ -1,11 +1,11 @@
-//go:build !grail_sqlite
-
 package job
 
 import (
+	"context"
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -36,17 +36,26 @@ func TestEnqueueRejectsInvalidQueueBeforeDatabase(t *testing.T) {
 }
 
 // No SQL may run on a handle supplied by another adapter.
+type foreignTx struct{ record.Tx }
+
+func (foreignTx) Dialect() arel.Dialect { return arel.SQLite }
+
 func TestPostgresQueueRejectsForeignHandle(t *testing.T) {
 	ctx := t.Context()
-	foreign := struct{ record.Tx }{}
+	foreign := foreignTx{}
 	q := Queue[int]("orders")
+	_, handlerErr := q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }).Poll(foreign)
 	_, batchErr := StartBatch(ctx, foreign, BatchOptions{}, nil)
 	for name, err := range map[string]error{
-		"batch":   batchErr,
-		"submit":  q.Submit(ctx, foreign, 1),
-		"enqueue": q.Enqueue(ctx, foreign, 1),
-		"bulk":    q.EnqueueAll(ctx, foreign, []int{1}),
-		"entries": q.EnqueueBatch(ctx, foreign, []Entry[int]{{Value: 1}}),
+		"batch":      batchErr,
+		"handler":    handlerErr,
+		"pause":      q.Pause(ctx, foreign),
+		"resume":     q.Resume(ctx, foreign),
+		"dispatcher": (Dispatcher{}).Run(ctx, foreign),
+		"submit":     q.Submit(ctx, foreign, 1),
+		"enqueue":    q.Enqueue(ctx, foreign, 1),
+		"bulk":       q.EnqueueAll(ctx, foreign, []int{1}),
+		"entries":    q.EnqueueBatch(ctx, foreign, []Entry[int]{{Value: 1}}),
 	} {
 		if !errors.Is(err, record.ErrDialectMismatch) {
 			t.Errorf("%s returned %v", name, err)

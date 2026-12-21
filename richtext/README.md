@@ -37,7 +37,7 @@ Headers, recipient lists and percent escapes are excluded.
 
 Use `links.AutoLink(post.HTML)` for display to make plain HTTP, HTTPS and
 www addresses clickable. Enable `Mailto` to link email addresses too.
-Existing links stay intact. Pass only trusted, rendered fragments and
+Existing links, code and preformatted blocks stay intact. Pass only trusted, rendered fragments and
 keep the original for editing and search.
 
 Use the same policy for `Parse`, `Scan` and `ScanMany` on every

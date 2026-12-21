@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -28,6 +29,7 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserSetupRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	runRoomBrowser(t, testapp.Database(t), "setup-retry")
@@ -67,7 +69,7 @@ func browserInbox(t *testing.T, db *sql.DB, recipient, prefix string) string {
 			path, _, _ = strings.Cut(tail, "\n")
 			return nil
 		}}
-		poll, err := worker.Poll(db, links)
+		poll, err := worker.Poll(sqlite.Wrap(db), links)
 		if err != nil {
 			t.Error(err)
 			w.WriteHeader(500)
@@ -88,7 +90,7 @@ func TestBrowserModeration(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := roomMembers(t, "Grace")
 	// Only the test process can advance worker queues.
-	cleanup, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	cleanup, registerErr := chat.BannedContent(sqlite.Wrap(db), web.LoadMessageStreams().Remove)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -115,7 +117,7 @@ func TestBrowserModeration(t *testing.T) {
 
 var readers = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
 	token, second := addMembers(t, db, "<em>Kevin</em>")
-	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
+	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), events.Store{DB: sqlite.Wrap(db)}, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	return [2]string{token, second}
@@ -135,17 +137,18 @@ func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 }
 
 func addMembers(t testing.TB, db *sql.DB, name string) (string, string) {
+	records := sqlite.Wrap(db)
 	t.Helper()
 	ctx := t.Context()
-	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
+	second, err := (accounts.MailLinks{}).Join(ctx, records, invite.Code, "", accounts.Registration{Name: name, Email: "pat@example.org", Password: "other secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +174,9 @@ func TestBrowserRoomResubscription(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	client := filepath.Join(root, "actioncable/app/assets/javascripts/actioncable.esm.js")
 	db, _, reader := twoReaders(t)
+	records := sqlite.Wrap(db)
 	render := web.LoadMessageStreams().Append
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +198,7 @@ func TestBrowserRoomResubscription(t *testing.T) {
 	control.HandleFunc("POST /publish", func(w http.ResponseWriter, r *http.Request) {
 		for _, room := range []int64{1, 2} {
 			msg := chat.Draft{Body: fmt.Sprintf("news for room %d", room)}
-			if _, err := msg.Publish(r.Context(), db, room, 1, render); err != nil {
+			if _, err := msg.Publish(r.Context(), events.Store{DB: records}, room, 1, render); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
 			}
@@ -204,6 +208,7 @@ func TestBrowserRoomResubscription(t *testing.T) {
 	runBrowser(t, app, "room-resubscription", reader)
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
@@ -222,7 +227,7 @@ func addPromptEmojis(t *testing.T, db *sql.DB) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"basecamp", "campfire"} {
-		if err := chat.AddEmoji(ctx, db, 1, name, icon); err != nil {
+		if err := chat.AddEmoji(ctx, sqlite.Wrap(db), 1, name, icon); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,7 +238,7 @@ func seedRoomPosts(t *testing.T, db *sql.DB, count int) {
 	streams := web.LoadMessageStreams()
 	for i := range count {
 		draft := chat.Draft{Body: fmt.Sprintf("Post %d", i)}
-		if _, err := draft.Publish(t.Context(), db, 1, 1, streams.Append); err != nil {
+		if _, err := draft.Publish(t.Context(), events.Store{DB: sqlite.Wrap(db)}, 1, 1, streams.Append); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -275,13 +280,14 @@ func TestBrowserComposer(t *testing.T) {
 
 func richMessages(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	// Start with stored Trix markup, bypassing the current editor and write path.
-	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, db, 1, 0)
+	archive, err := (chat.RoomChange{Type: chat.Open, Name: "Archive"}).Save(ctx, events.Store{DB: records}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	matches, err := (chat.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, db, 1)
+	matches, err := (chat.UserSearch{RoomID: archive.ID, Query: "Kevin"}).Suggestions(ctx, records, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("archive mention", err)
 	}
@@ -304,7 +310,7 @@ func TestBrowserPresence(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	for _, users := range [][]int64{{2}, {1}} {
-		if _, err := (chat.RoomChange{Type: chat.Direct, Users: users}).Save(t.Context(), db, 1, 0); err != nil {
+		if _, err := (chat.RoomChange{Type: chat.Direct, Users: users}).Save(t.Context(), events.Store{DB: sqlite.Wrap(db)}, 1, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -322,7 +328,7 @@ func TestBrowserPresence(t *testing.T) {
 
 func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
 	t.Helper()
-	app, err := web.Routes(db)
+	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,6 +362,7 @@ func runBrowser(t *testing.T, app *web.Application, script string, args ...strin
 func TestBrowserPushRegistration(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://web.push.apple.com/abc','abc','xyz','test',1,1)`); err != nil {
 		t.Fatal(err)
@@ -363,7 +370,7 @@ func TestBrowserPushRegistration(t *testing.T) {
 	// Resolve the same endpoint publicly for the first user and after
 	// password rotation, then refuse it when DNS changes for the next session.
 	var resolutions atomic.Int32
-	app, err := web.RoutesWithPushLookup(db, func(_ context.Context, _, host string) ([]netip.Addr, error) {
+	app, err := web.RoutesWithPushLookup(records, func(_ context.Context, _, host string) ([]netip.Addr, error) {
 		if host != "web.push.apple.com" {
 			t.Errorf("unexpected push host %q", host)
 		}
@@ -380,7 +387,7 @@ func TestBrowserPushRegistration(t *testing.T) {
 	if got := resolutions.Load(); got != 3 {
 		t.Fatalf("got %d endpoint validations, want 3", got)
 	}
-	if any, err := accounts.PushSubscriptions.Exists(t.Context(), sqlite.Wrap(db)); err != nil || any {
+	if any, err := accounts.PushSubscriptions.Exists(t.Context(), records); err != nil || any {
 		t.Fatal("device subscription survived sign out", err)
 	}
 }
@@ -402,6 +409,7 @@ func configurePush(t *testing.T) string {
 	return public
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserMessageCode(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
@@ -414,6 +422,7 @@ func TestBrowserMessageSounds(t *testing.T) {
 	runRoomBrowser(t, db, "sounds", token, second)
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserMessageFiles(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Run("file picker", func(t *testing.T) {
@@ -472,11 +481,11 @@ func uploadFailures(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
+	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, events.Store{DB: records}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,10 +515,11 @@ func uploadFailures(t *testing.T) {
 	}
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserMessageMedia(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	poll, registerErr := chat.PrepareMedia(db, web.LoadMessageStreams().Replace)
+	poll, registerErr := chat.PrepareMedia(sqlite.Wrap(db), web.LoadMessageStreams().Replace)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
@@ -523,6 +533,7 @@ func TestBrowserMessageMedia(t *testing.T) {
 	runRoomBrowser(t, db, "media", token, worker.URL)
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserVoiceNotes(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
@@ -541,17 +552,19 @@ func TestBrowserResetRetry(t *testing.T) {
 	runRoomBrowser(t, db, "reset-retry", browserInbox(t, db, "ada@example.org", "/session/password_resets/"))
 }
 
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserLogin(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
 	db, _, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	name := "37signals"
-	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
+	if err := accounts.UpdateSettings(t.Context(), records, 1, accounts.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
 	inbox := browserInbox(t, db, "ada@example.org", "/session/password_resets/")
-	app, err := web.Routes(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +591,7 @@ func TestBrowserLogin(t *testing.T) {
 	}))
 	defer probe.Close()
 	runBrowser(t, app, "login", inbox, probe.URL)
-	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), sqlite.Wrap(db)); err != nil || count != 1 {
+	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), records); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 }
@@ -628,7 +641,7 @@ func TestBrowserAccountSettings(t *testing.T) {
 	t.Setenv("RESET_KEY", strings.Repeat("da", 32))
 	db, admin, _ := twoReaders(t)
 	runRoomBrowser(t, db, "account-settings", admin)
-	settings, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), db)
+	settings, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(t.Context(), sqlite.Wrap(db))
 	if err != nil || !settings.RestrictRoomCreation || settings.VoiceNotesEnabled || settings.VerifyEmailAddresses || settings.Name != "Our chat" {
 		t.Fatal(settings, err)
 	}
@@ -637,18 +650,19 @@ func TestBrowserAccountSettings(t *testing.T) {
 func TestBrowserInlineEditor(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	icon, err := os.ReadFile("assets/campfire-icon.png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.AddEmoji(t.Context(), db, 1, "wave", icon); err != nil {
+	if err := chat.AddEmoji(t.Context(), records, 1, "wave", icon); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "inline", token)
 
 	// Keep verified references, never the picker labels or editor markup.
 	for id, want := range []int{1, 3} {
-		message, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), int64(id+1))
+		message, err := chat.Messages.Find(t.Context(), records, int64(id+1))
 		if err != nil {
 			t.Fatal(err)
 		}

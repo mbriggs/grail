@@ -12,7 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/testdb"
 	modernc "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -223,7 +223,7 @@ func TestSQLiteQueryLimit(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, "SELECT ? + ?", 1, 2).Scan(&sum); err == nil {
 		t.Fatal("accepted two parameters")
 	}
-	if err := conn.QueryRowContext(ctx, "SELECT sum(value) FROM json_each(?)", sqlite.JSON([]int{1, 2})).Scan(&sum); err != nil || sum != 3 {
+	if err := conn.QueryRowContext(ctx, "SELECT sum(value) FROM json_each(?)", record.JSON([]int{1, 2})).Scan(&sum); err != nil || sum != 3 {
 		t.Fatal(sum, err)
 	}
 	if n := take(); n != 2 {

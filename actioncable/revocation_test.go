@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package actioncable_test
 
 import (
@@ -21,6 +19,7 @@ import (
 // Both readers start rendering the same retained event. A replacement
 // membership must not authorize a frame for the old subscription, even
 // when no separate revocation event reaches the socket.
+// grail:cross runs this comparison in all three browser engines.
 func TestBrowserStreamRevocation(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	bundle := railsBundle(t)
@@ -34,12 +33,12 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := cable.Postgres{DB: pg.Wrap(db)}
+	log := cable.Log{DB: pg.Wrap(db)}
 	position, err := log.Broadcast(ctx, "posts", []byte("photo"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := cable.Stream{Source: log}.Shared()
+	listener := &cable.Listener{Source: log}
 	server := &actioncable.Server{Connect: func(r *http.Request) (actioncable.Connection, error) {
 		reader, cookieErr := r.Cookie("reader")
 		if cookieErr != nil {

@@ -9,6 +9,18 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+func testEnv(hosts, proxies string) func(string) string {
+	return func(key string) string {
+		switch key {
+		case "GRAIL_ALLOWED_HOSTS":
+			return hosts
+		case "GRAIL_TRUSTED_PROXIES":
+			return proxies
+		}
+		return ""
+	}
+}
+
 func TestApp(t *testing.T) {
 	if _, err := (web.App{}).Handler(nil); err == nil {
 		t.Fatal("accepted a missing handler")
@@ -41,12 +53,12 @@ func TestApp(t *testing.T) {
 		}
 		w.WriteHeader(204)
 	})
-	config := web.App{Hosts: []string{"shop.example", "[::1]:4000"}, TrustedProxies: "192.0.2.0/24", Scripts: &web.ScriptPolicy{}}
+	config := web.App{Env: testEnv("shop.example, [::1]:4000", "192.0.2.0/24"), Scripts: &web.ScriptPolicy{}}
 	h, err := config.Handler(next)
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.Hosts[0] = "changed.example"
+	config.Env = testEnv("changed.example", "")
 	for _, tc := range []struct {
 		host, method string
 		status       int
@@ -80,12 +92,12 @@ func TestApp(t *testing.T) {
 	if _, err := (web.App{Scripts: &web.ScriptPolicy{Worker: "bad"}}).Handler(next); err == nil {
 		t.Fatal("accepted bad worker")
 	}
-	for _, host := range []string{"", "*", "https://shop.example", "shop.example:65536", "a@shop.example", "[invalid]"} {
-		if _, err := (web.App{Hosts: []string{host}}).Handler(next); err == nil {
+	for _, host := range []string{"shop.example,", "*", "https://shop.example", "shop.example:65536", "a@shop.example", "[invalid]"} {
+		if _, err := (web.App{Env: testEnv(host, "")}).Handler(next); err == nil {
 			t.Fatal(host)
 		}
 	}
-	if _, err := (web.App{TrustedProxies: "bad"}).Handler(next); err == nil {
+	if _, err := (web.App{Env: testEnv("", "bad")}).Handler(next); err == nil {
 		t.Fatal("accepted invalid proxy")
 	}
 }
@@ -101,8 +113,8 @@ func TestAPIDeploymentPolicy(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusAccepted)
 	})
-	app := web.App{Hosts: []string{"shop.example"}, TrustedProxies: "192.0.2.0/24"}
-	h, err := app.Routes(web.NewRoutes(api), web.NewRoutes(http.NewServeMux()))
+	app := web.App{Env: testEnv("shop.example", "192.0.2.0/24"), API: api}
+	h, err := app.Handler(http.NewServeMux())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,5 +128,55 @@ func TestAPIDeploymentPolicy(t *testing.T) {
 		if w.Code != status || w.Header().Get("Set-Cookie") != "" || w.Header().Get("X-Request-ID") == "" {
 			t.Fatal(host, w.Code, w.Header())
 		}
+	}
+}
+
+func TestPublicDeploymentPolicy(t *testing.T) {
+	env := map[string]string{
+		"GRAIL_ENV":             "production",
+		"GRAIL_ALLOWED_HOSTS":   "shop.example",
+		"GRAIL_TRUSTED_PROXIES": "10.0.0.0/8",
+	}
+	public := http.NewServeMux()
+	public.HandleFunc("POST /files/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("name") != "sample" || web.Token(r) != "" || web.RequestID(r.Context()) == "" {
+			t.Fatal("public endpoint lost wildcard or request ID, or reached form processing")
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
+	config := web.App{Env: func(name string) string { return env[name] }, Health: true, Public: public}
+	browser := http.NewServeMux()
+	browser.HandleFunc("POST /files/{name}", func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("browser route shadowed public endpoint")
+	})
+	handler, err := config.Handler(browser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, url string
+		status      int
+	}{
+		{"POST", "https://shop.example/files/sample", 202},
+		{"POST", "http://shop.example/files/sample", 403},
+		{"POST", "https://other.example/files/sample", 403},
+		{"GET", "http://localhost/up", 200},
+		{"GET", "http://localhost/up.json", 200},
+		{"POST", "http://localhost/up", 403},
+		{"GET", "http://localhost/ignored/../up", 403},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.url, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.status || w.Header().Get("X-Request-ID") == "" || w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Set-Cookie") != "" {
+			t.Errorf("%s %s: %d %v", tc.method, tc.url, w.Code, w.Header())
+		}
+	}
+	env["GRAIL_DEBUG_ERRORS"] = "1"
+	if _, err := config.Handler(nil); err == nil {
+		t.Error("enabled debug errors in production")
+	}
+	if _, err := (web.App{API: public}).Handler(http.NotFoundHandler()); err == nil {
+		t.Error("accepted API alongside opaque browser handler")
 	}
 }

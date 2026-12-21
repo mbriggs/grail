@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,7 +21,8 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 func main() {
@@ -51,7 +51,7 @@ func run(args []string) (result error) {
 	return runQueues(ctx, db, concurrency, check)
 }
 
-func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) (result error) {
+func runQueues(ctx context.Context, db record.DB, concurrency int, check bool) (result error) {
 	config, err := settings.Load()
 	if err != nil {
 		return err
@@ -102,13 +102,13 @@ func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) (re
 		serial("imports", imports),
 	}
 	if check {
-		if err := supervisor.CheckSQLite(processes...); err != nil {
+		if err := supervisor.Check(processes...); err != nil {
 			return err
 		}
 		fmt.Println("Campfire worker configuration is valid.")
 		return nil
 	}
-	return supervisor.RunSQLite(job.WithLogging(ctx, nil, "webhook_failure"), db, processes...)
+	return supervisor.Run(job.WithLogging(report.WithEnvironment(ctx, os.Getenv), nil, "webhook_failure"), db, processes...)
 }
 
 func serial(name string, poll job.Poll) job.Process {
@@ -126,8 +126,8 @@ func jobConcurrency(raw string, cpus int) (int, error) {
 	return int(n), nil
 }
 
-func trimCable(db *sql.DB) job.Poll {
-	stream := cable.SQLite{DB: sqlite.Wrap(db)}
+func trimCable(db record.DB) job.Poll {
+	stream := cable.Log{DB: db}
 	return job.MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		const limit = 500
 		n, err := stream.TrimOlderThan(ctx, 24*time.Hour, limit)

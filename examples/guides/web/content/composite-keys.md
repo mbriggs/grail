@@ -53,7 +53,6 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/record"
 )
 
 func TestStockChecks(t *testing.T) {
@@ -81,7 +80,7 @@ func TestStockChecks(t *testing.T) {
 
 	southKey := checks.Key("south", mug.ID)
 	northKey := checks.Key("north", mug.ID)
-	rows, err := record.RelationOf(checks.Collection).FindMany(ctx, db, southKey, northKey)
+	rows, err := checks.FindMany(ctx, db, southKey, northKey)
 	if err != nil {
 		t.Fatal(err)
 	}

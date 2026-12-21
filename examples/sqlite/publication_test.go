@@ -16,7 +16,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -140,8 +140,8 @@ func TestOriginalPublication(t *testing.T) {
 		t.Fatal(n, puts)
 	}
 	var staged bool
-	_, err = sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
-		if _, execErr := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); execErr != nil {
+	_, err = record.Transaction(ctx, a.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
+		if _, execErr := tx.Exec(ctx, "PRAGMA defer_foreign_keys=ON"); execErr != nil {
 			return inventory.ProductPhoto{}, execErr
 		}
 		row, attachErr := photo.Attach(ctx, tx, 999, "tea.png", "Tea")
@@ -151,11 +151,11 @@ func TestOriginalPublication(t *testing.T) {
 	if !staged || err == nil {
 		t.Fatal("expected deferred commit failure", staged, err)
 	}
-	if found, existsErr := inventory.ProductPhotos.Exists(ctx, sqlite.Wrap(b.DB)); existsErr != nil || found {
+	if found, existsErr := inventory.ProductPhotos.Exists(ctx, b.DB); existsErr != nil || found {
 		t.Fatal(found, existsErr)
 	}
 	attach := func(id int64) (inventory.ProductPhoto, error) {
-		return sqlite.Transaction(ctx, b.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+		return record.Transaction(ctx, b.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
 			return photo.Attach(ctx, tx, id, "tea.png", "Tea")
 		})
 	}
@@ -179,7 +179,7 @@ func TestOriginalPublication(t *testing.T) {
 	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
 		t.Fatal(w.Code, w.Body)
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 1); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
@@ -232,7 +232,7 @@ func TestAbandonedOriginal(t *testing.T) {
 	if n, _ := store.count(); n != 1 {
 		t.Fatal(n)
 	}
-	if _, err := sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
+	if _, err := record.Transaction(ctx, a.DB, func(tx record.Tx) (inventory.ProductPhoto, error) {
 		return p.Attach(ctx, tx, 1, "", "")
 	}); err == nil {
 		t.Fatal("attached expired upload")

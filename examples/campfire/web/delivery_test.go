@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -68,7 +69,8 @@ func BenchmarkMessageDelivery(b *testing.B) {
 func benchmarkDelivery(b *testing.B, count int, mention bool) {
 	db, token, _ := twoReaders(b)
 	pool, queries := testdb.SQLiteQueries(b, db)
-	app, err := web.Routes(pool)
+	poolRecords := sqlite.Wrap(pool)
+	app, err := web.Routes(poolRecords)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -76,7 +78,7 @@ func benchmarkDelivery(b *testing.B, count int, mention bool) {
 	draft := chat.Draft{Body: "broadcast"}
 	want := "broadcast"
 	if mention {
-		page, err := (chat.UserSearch{RoomID: 1}).Suggestions(ctx, db, 1)
+		page, err := (chat.UserSearch{RoomID: 1}).Suggestions(ctx, sqlite.Wrap(db), 1)
 		if err != nil || len(page.Users) == 0 {
 			b.Fatalf("mention picker: %v", err)
 		}
@@ -90,7 +92,7 @@ func benchmarkDelivery(b *testing.B, count int, mention bool) {
 	queries()
 	b.ReportAllocs()
 	for b.Loop() {
-		payload, err := draft.Publish(ctx, pool, 1, 1, render)
+		payload, err := draft.Publish(ctx, events.Store{DB: poolRecords}, 1, 1, render)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -127,7 +129,8 @@ func checkDelivery(t testing.TB, ctx context.Context, id int, ch actioncable.Cha
 
 func TestConcurrentMessageDelivery(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +143,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 	renders := 0
 	post := func(body string) string {
 		t.Helper()
-		payload, err := (chat.Draft{Body: body}).Publish(ctx, db, 1, 1, func(p chat.Post) ([]byte, error) {
+		payload, err := (chat.Draft{Body: body}).Publish(ctx, events.Store{DB: records}, 1, 1, func(p chat.Post) ([]byte, error) {
 			renders++
 			return render(p)
 		})
@@ -181,7 +184,9 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 
 func TestQueuedMessageEdits(t *testing.T) {
 	db, author, peer := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	store := events.Store{DB: records}
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,12 +197,12 @@ func TestQueuedMessageEdits(t *testing.T) {
 
 	// Leave both subscriptions unread until the entire history has committed.
 	streams := web.LoadMessageStreams()
-	created, err := (chat.Draft{Body: "first draft"}).Publish(ctx, db, 1, 1, streams.Append)
+	created, err := (chat.Draft{Body: "first draft"}).Publish(ctx, store, 1, 1, streams.Append)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := chat.MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	edited, err := ref.Update(ctx, db, chat.Draft{Body: "final copy"}, streams.Replace)
+	edited, err := ref.Update(ctx, store, chat.Draft{Body: "final copy"}, streams.Replace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +212,7 @@ func TestQueuedMessageEdits(t *testing.T) {
 	if strings.Contains(page, "first draft") || !strings.Contains(page, "final copy") {
 		t.Fatal("reconnect did not load the edited message")
 	}
-	removed, err := ref.Destroy(ctx, db, streams.Remove)
+	removed, err := ref.Destroy(ctx, store, streams.Remove)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +267,8 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
+	records := sqlite.Wrap(db)
+	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +310,7 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	if _, err := writer.Actions["start"](ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Broadcast(ctx, chat.Topic(1), []byte("new message")); err != nil {
+	if _, err := (cable.Log{DB: records}).Broadcast(ctx, chat.Topic(1), []byte("new message")); err != nil {
 		t.Fatal(err)
 	}
 	for name, ch := range map[string]actioncable.Channel{"typing": typing, "messages": messages} {
