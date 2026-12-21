@@ -174,6 +174,8 @@ Stockroom tests this next change with [two simultaneous editors](https://github.
 
 For a short list of categories, keep the generated `category_id` binding and change how the editor displays it. The [inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory_controller.go) uses an Item scaffold with `category:references`. In the controller, replace `web.FormPages` with `web.FormPagesWith` and pass `(*ItemsController).editor` as the last argument.
 
+The editor receives the context, the current Item and the form. Use the saved name in the heading and the form value in the input. A rejected rename then leaves both visible. The current Item is zero for a new record.
+
 The editor reads the categories in display order. Give each `web.Option` the ID as its string value and the name as its label. Call `f.Select(domain.Items.CategoryID, choices)` and return the form and any error. The existing partial renders a select. Keep the database check in the input’s save method. Someone can submit an ID the page never offered.
 
 Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For large or private catalogs, scope the query to the seller and use a search page when a full list would be too expensive.

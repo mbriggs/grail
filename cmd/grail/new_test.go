@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -394,6 +395,14 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			startStock(t, app, backend, inApp, edit, copySource)
+			command(bin, "db:prepare")
+			checkWorker := shopCommand(t, "go", "run", "./cmd/worker", "check")
+			checkWorker.Dir = app
+			checkWorker.Env = append(slices.Clone(env), "GRAIL_SQLITE_PATH="+appEnv["GRAIL_SQLITE_PATH"], "RESET_KEY=")
+			if out, err := checkWorker.CombinedOutput(); err != nil {
+				t.Fatalf("worker before authentication: %v\n%s", err, out)
+			}
 			notice := command(bin, "g", "authentication")
 			if backend == "sqlite" {
 				// The edit link and PATCH must keep working after a wildcard rename.
@@ -408,7 +417,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("missing next step %q in %s", step, notice)
 				}
 			}
-			evolveStock(t, app, backend, webName, inApp, edit, copySource)
+			evolveStock(t, app, webName, edit, copySource)
 			inApp("g", "scaffold", "Order", "number:string")
 			if after, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(after, userRoutes) {
 				t.Fatalf("modified application routes: %v", err)

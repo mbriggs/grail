@@ -9,7 +9,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *ItemsController) editor(ctx context.Context, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
+func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
+	if f.ID != 0 {
+		c.Heading = "Editing " + current.Name
+	}
 	categories, err := domain.Categories.Order(domain.Categories.Name.Asc()).All(ctx, c.DB)
 	if err != nil {
 		return f, err

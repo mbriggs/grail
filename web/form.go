@@ -5,6 +5,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ import (
 )
 
 type Field struct {
-	options                             *[]Option
+	options                             []Option
 	ID, Name, Label, Value, Error, Kind string
 	column, parseCode, parseError       string
 	Checked                             bool
@@ -90,8 +91,8 @@ func (f Form[T]) Field(name string) (Field, error) {
 // Option pairs the submitted value of a select option with its visible label.
 type Option struct{ Value, Label string }
 
-// Select renders a bound field as a single-choice list. Rebuild the choices
-// on each display. A value missing from the list stays visible on rejection.
+// Select renders a bound field as a single-choice list. It copies the choices.
+// Rebuild them on each display. A missing value stays visible on rejection.
 // This changes presentation only. Validate the choice in the write transaction.
 func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
 	name := column.FieldName(nil)
@@ -114,11 +115,13 @@ func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
 		if f.submitted == nil && f.ID == 0 && selected == "0" && field.Kind == "integer" && !seen["0"] {
 			selected = ""
 		}
-		if !seen[selected] {
+		if seen[selected] {
+			choices = slices.Clone(choices)
+		} else {
 			choices = append([]Option{{Value: selected, Label: selected}}, choices...)
 		}
 		field.Value = selected
-		field.options = &choices
+		field.options = choices
 		return nil
 	}
 	return fmt.Errorf("web: unknown field %q on form %q", name, f.scope)

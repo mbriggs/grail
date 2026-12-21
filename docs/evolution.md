@@ -60,12 +60,12 @@ also follows Stockroom’s input mapping. Add a writable column to one
 ## From the shop to inventory
 
 [TestNewApp](../cmd/grail/new_test.go) runs [the inventory edits](../cmd/grail/evolution_test.go)
-after authentication and before generating another resource. It adds a
+before and after authentication, then generates another resource. It adds a
 versioned Item alongside Product so the earlier customizations keep running.
 
-- [The editor](../cmd/grail/testdata/inventory_controller.go) reads categories once per display. It calls `Form.Select` and keeps the generated partial. [Request tests](../cmd/grail/testdata/inventory_requests.go) change the choices before a bad count and again before a stale update.
-- Show loads the five newest deliveries and checks the user’s staff flag for the button. [Restock](../cmd/grail/testdata/inventory.go) checks it again inside the write transaction. The request tests cover denial, redirect and frame replacement.
-- Authentication generates one [worker](../cmd/grail/scaffold/worker.tmpl). Adding a poll to `queues` updates both startup checks and execution. [The worker test](../cmd/grail/testdata/inventory_worker.go) exercises password mail, low-stock delivery and rollback.
+- [The editor](../cmd/grail/testdata/inventory_controller.go) reads categories once per display. It calls `Form.Select` and keeps the generated partial. [Request tests](../cmd/grail/testdata/inventory_requests.go) change the choices before a bad count and again before a stale update. The heading uses the row already fetched for access checks while the field retains the submitted name.
+- Show loads the five newest deliveries and checks the user’s staff flag for the button. [Restock](../cmd/grail/testdata/restock.go) checks it again inside the write transaction. The request tests cover denial, redirect and frame replacement.
+- Generate a [worker](../cmd/grail/scaffold/worker.tmpl), register a stock poll in [queues.go](../cmd/grail/scaffold/queues.tmpl) and check startup without a reset key. Authentication adds mail and leaves the stock poll in place. [The worker test](../cmd/grail/testdata/inventory_worker.go) exercises password mail, low-stock delivery and rollback.
 
 ## Fresh reader rehearsal
 

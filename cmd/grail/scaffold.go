@@ -204,10 +204,10 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 }
 
 type scaffoldUpdate struct {
-	filter *sourceEdit
-	tidy   func() error
-	path   string
-	routes []byte
+	filter, worker *sourceEdit
+	tidy           func() error
+	path           string
+	routes         []byte
 }
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
@@ -457,7 +457,10 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 
 // Publish the routes last. Only remove files this invocation created.
 func writeScaffold(root *os.Root, migration string, files map[string][]byte, update scaffoldUpdate) (err error) {
-	created := []string{migration}
+	var created []string
+	if migration != "" {
+		created = append(created, migration)
+	}
 	defer func() {
 		if err != nil {
 			for _, path := range created {
@@ -486,22 +489,33 @@ func writeScaffold(root *os.Root, migration string, files map[string][]byte, upd
 			return err
 		}
 	}
-	filter := update.filter
-	if filter != nil {
-		if err := filter.replace(root, filter.before, filter.after); err != nil {
-			return err
-		}
-	}
-	if err := replaceFile(root, update.path, update.routes, 0644); err != nil {
-		if filter != nil {
-			return errors.Join(err, filter.replace(root, filter.after, filter.before))
-		}
+	if err := update.publish(root); err != nil {
 		return err
 	}
 	for _, path := range created {
 		fmt.Println(filepath.Join(root.Name(), path))
 	}
 	return nil
+}
+
+func (u scaffoldUpdate) publish(root *os.Root) (err error) {
+	for _, edit := range []*sourceEdit{u.filter, u.worker} {
+		if edit == nil {
+			continue
+		}
+		if err = edit.replace(root, edit.before, edit.after); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, edit.replace(root, edit.after, edit.before))
+			}
+		}()
+	}
+	if u.path == "" {
+		return nil
+	}
+	return replaceFile(root, u.path, u.routes, 0644)
 }
 
 func (r *resource) integerType() string {

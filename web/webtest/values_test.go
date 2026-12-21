@@ -42,3 +42,15 @@ func TestSelectedValue(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSelectDefaults(t *testing.T) {
+	w := httptest.NewRecorder()
+	w.Body.WriteString(`<form>
+ <select name="p[category]"><option disabled>Choose</option><optgroup disabled><option>Sold out</option></optgroup><option value="7">Tea</option></select>
+ <select name="p[prompt]"><option value="">Choose</option><option value="7">Tea</option></select>
+ <select name="p[old]"><option>Tea</option><option disabled selected>Unavailable</option></select>
+ </form>`)
+	webtest.AssertValue(t, w, "p[category]", "7")
+	webtest.AssertValue(t, w, "p[prompt]", "")
+	webtest.AssertValue(t, w, "p[old]", "Unavailable")
+}

@@ -8,29 +8,42 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-// Extend the authenticated shop before generating another unrelated resource.
-// The generated Item tests must still pass without edits.
-func evolveStock(t *testing.T, app, backend, webName string, generate func(...string), edit func(string, string, string), copySource func(string, string)) {
+// Run inventory jobs before the shop has users or a password mailer.
+func startStock(t *testing.T, app, backend string, generate func(...string), edit func(string, string, string), copySource func(string, string)) {
 	t.Helper()
+	generate("g", "worker")
 	generate("g", "scaffold", "Category", "name:string")
 	generate("g", "scaffold", "Item", "name:string", "quantity:integer", "category:references", "lock_version:integer")
 	id := "BIGSERIAL PRIMARY KEY"
 	if backend == "sqlite" {
 		id = "INTEGER PRIMARY KEY"
 	}
-	schema := strings.ReplaceAll(`ALTER TABLE users ADD COLUMN staff INTEGER NOT NULL DEFAULT 0;
- CREATE TABLE deliveries (id KEY_TYPE, item_id BIGINT NOT NULL REFERENCES items(id));
+	schema := strings.ReplaceAll(`CREATE TABLE deliveries (id KEY_TYPE, item_id BIGINT NOT NULL REFERENCES items(id));
  CREATE TABLE alerts (id KEY_TYPE, item_id BIGINT NOT NULL REFERENCES items(id));`, "KEY_TYPE", id)
 	if backend == "sqlite" {
 		schema = strings.ReplaceAll(schema, "BIGINT", "INTEGER")
 	}
-	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "stock_operations", schema, "DROP TABLE alerts; DROP TABLE deliveries; ALTER TABLE users DROP COLUMN staff;"); err != nil {
+	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "stock_operations", schema, "DROP TABLE alerts; DROP TABLE deliveries;"); err != nil {
 		t.Fatal(err)
 	}
 	copySource("inventory", "../domain/inventory.go")
 	if backend == "sqlite" {
 		edit("domain/inventory.go", `queues "github.com/mbriggs/grail/job"`, `queues "github.com/mbriggs/grail/job/sqlite"`)
 	}
+	edit(workerQueues, "import (", `import (
+ "example.com/shop/domain"`)
+	edit(workerQueues, "return job.Worker{}, nil", `stock, err := domain.LowStockPoll(db)
+ if err != nil { return job.Worker{}, err }
+ return job.Worker{Queues: []job.Poll{stock}}, nil`)
+}
+
+// The generated Item tests must still pass after authentication and another resource.
+func evolveStock(t *testing.T, app, webName string, edit func(string, string, string), copySource func(string, string)) {
+	t.Helper()
+	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "staff", "ALTER TABLE users ADD COLUMN staff INTEGER NOT NULL DEFAULT 0;", "ALTER TABLE users DROP COLUMN staff;"); err != nil {
+		t.Fatal(err)
+	}
+	copySource("restock", "../domain/restock.go")
 	source, err := readSource("testdata", "inventory_controller.go")
 	if err != nil {
 		t.Fatal(err)
@@ -41,9 +54,6 @@ func evolveStock(t *testing.T, app, backend, webName string, generate func(...st
 	}
 	copySource("inventory_requests", "stock_test.go")
 	copySource("inventory_worker", "../cmd/worker/queues_test.go")
-	edit("cmd/worker/main.go", "return job.Worker{Queues: []job.Poll{resets}}, nil", `stock, err := domain.LowStockPoll(db)
- if err != nil { return job.Worker{}, err }
- return job.Worker{Queues: []job.Poll{resets, stock}}, nil`)
 	const ctrl = "web/controllers/items/items_controller.go"
 	edit(ctrl, "import (", `import (
  "errors"

@@ -88,25 +88,27 @@ func TestScaffoldActions(t *testing.T) {
 
 func TestEditorChoices(t *testing.T) {
 	type editor struct {
-		Choice string
+		Choice  string
+		Current int64
 		Form[int64]
 	}
 	c := pageEditor{Paths: "/products"}
 	choice := "Tea"
 	offline := errors.New("catalog unavailable")
-	build := func(_ *pageEditor, _ context.Context, f Form[int64]) (editor, error) {
+	build := func(_ *pageEditor, _ context.Context, current int64, f Form[int64]) (editor, error) {
 		if choice == "" {
 			return editor{}, offline
 		}
-		return editor{Form: f, Choice: choice}, nil
+		return editor{Form: f, Choice: choice, Current: current}, nil
 	}
-	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { return id, nil }
+	current := int64(40)
+	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { current++; return current, nil }
 	bind := func(target FormTarget, row int64, _ *http.Request) (Form[int64], int64) {
 		return Form[int64]{FormTarget: target}, row
 	}
 	stale := errors.New("stale")
 	pages := FormPagesWith("products", find, bind, build).WithConflict(stale)
-	const body = `{{ data.Choice }} {{ data.ID }}{% if data.Stale %} stale {{ data.Version }}{% end %}`
+	const body = `{{ data.Choice }} {{ data.ID }} {{ data.Current }}{% if data.Stale %} stale {{ data.Version }}{% end %}`
 	views, err := LoadViews(fstest.MapFS{
 		"products/new.html.grail":  {Data: []byte("new " + body)},
 		"products/edit.html.grail": {Data: []byte("edit " + body)},
@@ -129,10 +131,10 @@ func TestEditorChoices(t *testing.T) {
 		method, choices, want string
 		status                int
 	}{
-		{a.New, "GET", "Tea", "new Tea 0", 200},
-		{a.Edit, "GET", "Tea", "edit Tea 7", 200},
-		{a.Create, "POST", "Coffee", "new Coffee 0", 422},
-		{a.Update, "PATCH", "Mint", "edit Mint 7 stale 4", 409},
+		{a.New, "GET", "Tea", "new Tea 0 0", 200},
+		{a.Edit, "GET", "Tea", "edit Tea 7 41", 200},
+		{a.Create, "POST", "Coffee", "new Coffee 0 0", 422},
+		{a.Update, "PATCH", "Mint", "edit Mint 7 42 stale 4", 409},
 	} {
 		choice = tc.choices
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/products", nil)

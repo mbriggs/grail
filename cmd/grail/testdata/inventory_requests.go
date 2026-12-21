@@ -41,16 +41,26 @@ func TestStockEditor(t *testing.T) {
 	values.Set("_method", "PATCH")
 	values.Set("version", "0")
 	values.Set("item[category_id]", shelf)
+	values.Set("item[name]", "Cup")
 	values.Set("item[quantity]", "bad")
 	rejected := client.Post(path, values, 422)
+	webtest.AssertText(t, rejected, "Editing Mug")
+	webtest.AssertValue(t, rejected, "item[name]", "Cup")
 	webtest.AssertValue(t, rejected, "item[category_id]", shelf)
 	webtest.AssertText(t, rejected, "Shelf & table")
 	webtest.AssertValue(t, rejected, "item[quantity]", "bad")
+	values.Set("item[name]", "Mug")
 	values.Set("item[quantity]", "7")
 	client.Post(path, values, 303)
 	category("New choice")
 	values.Set("item[category_id]", kitchen)
+	values.Set("item[name]", "Glass")
 	stale := client.Post(path, values, 409)
+	webtest.AssertText(t, stale, "Editing Mug")
+	// Stale values are shown in a disabled fieldset outside a form.
+	if !strings.Contains(stale.Body.String(), `name="item[name]" value="Glass"`) {
+		t.Fatal("lost stale name", stale.Body)
+	}
 	if !strings.Contains(stale.Body.String(), `<option value="`+kitchen+`" selected>Kitchen</option>`) {
 		t.Fatal("lost stale choice", stale.Body)
 	}
