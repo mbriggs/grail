@@ -3,6 +3,7 @@ package pg_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,6 +32,8 @@ func TestTransactionContention(t *testing.T) {
 				isolation = pgx.ReadCommitted
 			}
 			var retries atomic.Int32
+			var firstAttempts sync.WaitGroup
+			firstAttempts.Add(2)
 			ready := [2]chan struct{}{make(chan struct{}), make(chan struct{})}
 			actors := sim.Actors{Do: func(ctx context.Context, step sim.Step) error {
 				for attempt := range 2 {
@@ -58,10 +61,17 @@ func TestTransactionContention(t *testing.T) {
 						_, err := tx.Exec(ctx, "UPDATE resource SET n=n+1 WHERE id=$1", id)
 						return 0, err
 					})
-					pg, ok := errors.AsType[*pgconn.PgError](err)
-					if attempt != 0 || !ok || pg.Code != code {
+					if attempt != 0 {
 						return err
 					}
+					firstAttempts.Done()
+					pg, ok := errors.AsType[*pgconn.PgError](err)
+					if !ok || pg.Code != code {
+						return err
+					}
+					// An immediate retry can reacquire the released row before the
+					// survivor updates it, creating a second deadlock.
+					firstAttempts.Wait()
 					retries.Add(1)
 				}
 				return errors.New("unreachable retry")
