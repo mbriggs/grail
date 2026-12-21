@@ -83,8 +83,8 @@ func (c *ReviewsController) Show(ctx context.Context, product int64) (web.Respon
 In `web/resources.go`, replace the existing product registration with these two lines. Keep the `pathProducts` declaration and the generator marker in place.
 
 ```go
-productRoutes := web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))
-productRoutes.Resources("reviews", "review", controllers.Reviews(application(db)))
+productRoutes := web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(app, pathProducts))
+productRoutes.Resources("reviews", "review", controllers.Reviews(app))
 ```
 
 A GET for `/products/7/reviews/42` gives `web.WithID` the product ID 7 and `web.PathID` the review ID 42. Only Show is registered. The parent path groups the URLs. The embedded application controller supplies authentication. The query checks ownership.

@@ -28,3 +28,17 @@ func TestExampleValues(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSelectedValue(t *testing.T) {
+	w := httptest.NewRecorder()
+	w.Body.WriteString(`<form><select name="item[category_id]"><option value="">Choose</option><option value="2" selected>Tea</option></select>
+ <select name="item[color]"><option> Dark  blue </option><option>Red</option></select>
+ <select name="item[empty]"></select>
+ <select multiple name="item[many]"><option selected>Skip</option></select></form>`)
+	webtest.AssertValue(t, w, "item[category_id]", "2")
+	webtest.AssertValue(t, w, "item[color]", "Dark blue")
+	webtest.AssertValue(t, w, "item[empty]", "")
+	if got := webtest.ExampleValues(t, w, "item").Encode(); got != "item%5Bcategory_id%5D=2&item%5Bcolor%5D=Dark+blue&item%5Bempty%5D=" {
+		t.Fatal(got)
+	}
+}

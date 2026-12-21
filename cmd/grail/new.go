@@ -177,19 +177,23 @@ func writeSkeleton(stage *os.Root, r resource) error {
 	if err := stage.WriteFile("grail.json", []byte(config), 0644); err != nil {
 		return err
 	}
-	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "internal/testapp", "web"} {
+	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "internal/testapp", "web/controllers", "web/views/layouts", "web/assets"} {
 		if err := stage.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
 	}
 	files := map[string]string{
-		"main.go":                      "main",
-		"db/migrations.go":             "migrations",
-		"internal/boot/database.go":    "database",
-		"internal/testapp/database.go": "test_database",
-		"web/routes.go":                "routes",
-		"web/resources.go":             "resources",
-		"web/routes_test.go":           "routes_test",
+		"main.go":                                  "main",
+		"db/migrations.go":                         "migrations",
+		"internal/boot/database.go":                "database",
+		"internal/testapp/database.go":             "test_database",
+		"web/routes.go":                            "routes",
+		"web/assets/app.css":                       "app.css",
+		"web/views.go":                             "files",
+		applicationController:                      "views",
+		"web/views/layouts/application.html.grail": "layout.html",
+		"web/resources.go":                         "resources",
+		"web/routes_test.go":                       "routes_test",
 	}
 	for file, name := range files {
 		data, err := r.render(name)

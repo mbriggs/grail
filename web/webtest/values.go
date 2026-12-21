@@ -29,7 +29,11 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 		if values.Has(name) {
 			t.Fatalf("webtest: duplicate example field %q", name)
 		}
-		setExampleValue(t, values, name, kind, mode)
+		if n.DataAtom == atom.Select {
+			values.Set(name, controlValue(n))
+		} else {
+			setExampleValue(t, values, name, kind, mode)
+		}
 	}
 	if len(values) == 0 {
 		t.Fatalf("webtest: no example fields for %q", scope)
@@ -37,8 +41,8 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 	return values
 }
 
-// AssertValue checks the exact HTML value of one named scalar input or
-// textarea in a form. It decodes entities and preserves whitespace.
+// AssertValue checks the exact HTML value of one named scalar input,
+// single select or textarea in a form. It decodes entities and preserves whitespace.
 // Use a browser to check formatting or changes made by scripts.
 func AssertValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) {
 	t.Helper()
@@ -69,10 +73,46 @@ func AssertValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) 
 }
 
 func formControl(n *html.Node) bool {
-	return n.Type == html.ElementNode && (n.DataAtom == atom.Input || n.DataAtom == atom.Textarea) && formInput(n)
+	if n.Type != html.ElementNode {
+		return false
+	}
+	if n.DataAtom == atom.Select {
+		for _, a := range n.Attr {
+			if a.Key == "multiple" {
+				return false
+			}
+		}
+		return formInput(n)
+	}
+	return (n.DataAtom == atom.Input || n.DataAtom == atom.Textarea) && formInput(n)
+}
+
+// A single select defaults to its first option. The last explicit selection wins.
+func selectedOption(n *html.Node) *html.Node {
+	var chosen *html.Node
+	for option := range n.Descendants() {
+		if option.DataAtom != atom.Option {
+			continue
+		}
+		if chosen == nil {
+			chosen = option
+		}
+		for _, a := range option.Attr {
+			if a.Key == "selected" {
+				chosen = option
+			}
+		}
+	}
+	return chosen
 }
 
 func controlValue(n *html.Node) string {
+	if n.DataAtom == atom.Select {
+		n = selectedOption(n)
+		if n == nil {
+			return ""
+		}
+	}
 	if n.DataAtom == atom.Textarea {
 		if n.FirstChild == nil {
 			return ""
@@ -83,6 +123,9 @@ func controlValue(n *html.Node) string {
 		if a.Key == "value" {
 			return a.Val
 		}
+	}
+	if n.DataAtom == atom.Option && n.FirstChild != nil {
+		return strings.Join(strings.Fields(n.FirstChild.Data), " ")
 	}
 	return ""
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 )
 
 type Field struct {
+	options                             *[]Option
 	ID, Name, Label, Value, Error, Kind string
 	column, parseCode, parseError       string
 	Checked                             bool
@@ -72,6 +74,54 @@ type Form[T any] struct {
 	Version int64 // Optimistic lock value for versioned edit forms.
 	Stale   bool  // AfterSave rejected this edit because the record changed.
 	partial bool
+}
+
+// Field finds one control by its unscoped form tag for a custom layout.
+// Returning an error prevents a misspelled column from silently dropping input.
+func (f Form[T]) Field(name string) (Field, error) {
+	for _, field := range f.Fields {
+		if field.column == name {
+			return field, nil
+		}
+	}
+	return Field{}, fmt.Errorf("web: unknown field %q on form %q", name, f.scope)
+}
+
+// Option pairs the submitted value of a select option with its visible label.
+type Option struct{ Value, Label string }
+
+// Select renders a bound field as a single-choice list. Rebuild the choices
+// on each display. A value missing from the list stays visible on rejection.
+// This changes presentation only. Validate the choice in the write transaction.
+func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
+	name := column.FieldName(nil)
+	for i := range f.Fields {
+		field := &f.Fields[i]
+		if field.column != name {
+			continue
+		}
+		if field.Kind == "checkbox" {
+			return fmt.Errorf("web: checkbox %q cannot be a select", name)
+		}
+		seen := make(map[string]bool, len(choices))
+		for _, option := range choices {
+			if seen[option.Value] {
+				return fmt.Errorf("web: duplicate option for %q", name)
+			}
+			seen[option.Value] = true
+		}
+		selected := field.Value
+		if f.submitted == nil && f.ID == 0 && selected == "0" && field.Kind == "integer" && !seen["0"] {
+			selected = ""
+		}
+		if !seen[selected] {
+			choices = append([]Option{{Value: selected, Label: selected}}, choices...)
+		}
+		field.Value = selected
+		field.options = &choices
+		return nil
+	}
+	return fmt.Errorf("web: unknown field %q on form %q", name, f.scope)
 }
 
 // Method is the intended submission method before HTML method override.

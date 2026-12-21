@@ -207,7 +207,7 @@ Add this line before the `// grail:resources` marker inside `registerResources`.
 Keep the marker. Both actions inherit the generated sign-in filter.
 
 ```go
-web.NewRoutes(mux).Resource("portrait", users.Portrait(application(db)))
+web.NewRoutes(mux).Resource("portrait", users.Portrait(app))
 ```
 
 ## Limit portrait uploads {#limit-portrait-uploads}

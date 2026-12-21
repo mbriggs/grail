@@ -584,8 +584,8 @@ shop keeps its generated preloads. See the [build comparison](ergonomics.md).
 Rails’ Getting Started explains the directory tree. Its Routing guide
 pairs each HTTP method and path with an action and a named helper.
 The Grail layout chapter follows an edit from the URL through
-`BindPages` to the template. The shop calls `controllers.Products` and
-the compact depot calls `products.Actions`. Both share the collection
+`BindActions` to the template. The shop and the compact depot call
+`products.Actions`. Both share the collection
 path between the router and controller. The browser edits only the save
 label, then moves the collection to `/catalog` and follows a save
 through its redirect. The old URL, a malformed ID and a missing row

@@ -7,7 +7,7 @@ import (
  "<%.Module%>/web/controllers"
 )
 
-//go:embed all:views
+//go:embed all:views assets
 var files embed.FS
 
 func application(db record.DB) controllers.ApplicationController {

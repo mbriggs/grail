@@ -1,3 +1,12 @@
+# Application changes
+
+For a public convention, generator or application-facing API, start with the
+[generated shop](docs/evolution.md). Show the ordinary edit and a demanding
+case in Stockroom or Campfire. Try changing generated Go before adding an API.
+Keep unrelated wiring and tests intact. Exercise rejected writes and later
+generation where relevant. Explain any new concepts, extra queries or lost
+guarantees in the change. Keep the example, guide and regression in sync.
+
 # Local verification
 
 | Change | Run |

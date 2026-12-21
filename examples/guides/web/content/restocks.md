@@ -167,15 +167,16 @@ A single enqueue can lead to multiple attempts. A worker can stop after a suppli
 
 ## Run a worker {#worker}
 
-Follow the [password worker](/guides/password-reset#configuration) from
-`domain/password_mailer.go` to `cmd/passwords/main.go`. Its handler sends
-one message. The command checks the configuration, puts the poll function
-in [job.Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker)
-and calls `Run`. It consumes only password jobs.
+The [authentication generator](/guides/password-reset#configuration) creates
+`cmd/worker/main.go`. Its `queues` function registers password mail. Both
+`check` and normal startup use that function.
 
-For a review worker, replace the test’s append with a function that
-looks up the product. Agree with the warehouse on what to do if a
-delivery has already replenished the shelf.
+To run stock reviews in the same process, build a second poll with
+`reviews, err := domain.Restocks.Handle(send).Poll(db)`. Return the error
+before starting the worker. Add the poll to `[]job.Poll{resets, reviews}`.
+The worker rotates between queues. Keep network calls outside database
+transactions. For a local alert, [the inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory.go)
+writes the alert and acknowledges the job in one transaction.
 
 | Task | Queue call |
 | --- | --- |

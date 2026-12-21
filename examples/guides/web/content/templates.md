@@ -65,7 +65,7 @@ The block keeps the page’s `data`. That’s why the inner call can pass the fo
 
 The packing desk has space for a product panel. A visitor opening its URL directly still needs navigation. Serve both responses from Show so the permission check and product lookup stay together.
 
-In `web/controllers/products/products_controller.go`, replace the line that declares `show` with this one. Leave `web.BindPages` alone. It already uses `show` for the detail page.
+In `web/controllers/products/products_controller.go`, replace the line that declares `show` with this one. Leave `c.LoadViews` and `web.BindActions` alone. Both already use `show`.
 
 ```go
 show := web.Page("products/show", web.WithID((*ProductsController).Show)).InFrame(

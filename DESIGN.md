@@ -45,6 +45,10 @@ route to its durable effects using ordinary Go tools.
 
 10. **Measure the entire cost of an abstraction.** Compare the same workload before
     and after, including edit-to-test time and work performed on behalf of callers.
+11. **Design for [evolution from the scaffold](docs/evolution.md).** Generate
+    Go an experienced developer would keep. Make common changes local. Let
+    applications customize one convention while retaining the others and their
+    guarantees. Spend generated lines when they simplify subsequent edits.
 
 ## Architectural conventions
 
@@ -173,6 +177,7 @@ into a regression or a guide fix. See the [cold start](docs/archive/COVERAGE-HIS
 | Application lines | Handwritten code for the same behavior, including glue and configuration |
 | Framework lines | Production code added and removed, with tests counted separately |
 | Public concepts | What a developer must learn for the simple case and what remains optional |
+| Application evolution | Files touched, wiring replaced, new concepts and guarantees callers must take over for the same edit |
 | Generated code | Lines and bytes per application, including scaffolds |
 | Compile time and artifact size | Comparable application rebuilds and archive or binary bytes under the same toolchain and flags |
 | Runtime allocations | Allocations and bytes per operation on representative success and failure paths |

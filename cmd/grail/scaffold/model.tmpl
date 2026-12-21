@@ -35,6 +35,11 @@ func (in <%if and .SQLite .Formatted%>*<%end%>Input) Validate() model.Errors[<%$
  <%end%><%end%>return errs
 }
 
+func (in Input) apply(row <%$model%>) <%$model%>{
+ <%range .Fields%>row.<%.Name%>=in.<%.Name%>
+ <%end%>return row
+}
+
 func (in Input) Save(ctx context.Context,db record.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  <%if or .References .Unique%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
@@ -51,17 +56,15 @@ func (in Input) SaveTx(ctx context.Context,tx record.Tx,id int64<%if .LockType%>
  if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
  <%end%>
  if id==0{
- return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Create(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,
- <%range .Fields%><%$table%>.<%.Query%>.Set(in.<%.Name%>),
- <%end%>)<%if .Unique%>)<%end%>
+ return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
  }
  <%if not (or .References .Unique)%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){<%end%>
  row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%$model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},record.ErrStale}
- <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
- <%end%>if !<%$table%>.Changes(*row).Any(){return *row,nil}
- return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,*row)<%if .Unique%>)<%end%>
+ <%end%>next:=in.apply(*row)
+ if !<%$table%>.Changes(next).Any(){return *row,nil}
+ return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,next)<%if .Unique%>)<%end%>
  <%if not (or .References .Unique)%>})
  <%end%>}
 

@@ -289,7 +289,7 @@ func checkShopBinaries(t *testing.T, backend string, run func(...string) string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"shop": true, "passwords": true}
+	want := map[string]bool{"shop": true, "worker": true}
 	for _, file := range files {
 		info := run("go", "version", "-m", filepath.Join(bin, file.Name()))
 		name := strings.TrimSuffix(file.Name(), ".exe")

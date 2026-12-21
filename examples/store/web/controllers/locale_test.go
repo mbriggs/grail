@@ -241,7 +241,7 @@ func BenchmarkEditorLookup(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := web.LoadViews(tc.files, editor); err != nil {
+				if _, err := web.LoadViews(tc.files, productForms.Edit); err != nil {
 					b.Fatal(err)
 				}
 			}

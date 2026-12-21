@@ -3,6 +3,7 @@ package web_test
 import (
 	"html/template"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -11,9 +12,17 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func testView[D any](source string) func(io.Writer, D) error {
+func testView[D any](source string, partials ...string) func(io.Writer, D) error {
 	entry := web.View[struct{}, D]("test.html.grail")
-	views, err := web.LoadViews(fstest.MapFS{string(entry): {Data: []byte(source)}}, entry)
+	files := fstest.MapFS{string(entry): {Data: []byte(source)}}
+	for _, name := range partials {
+		data, err := fs.ReadFile(os.DirFS("../cmd/grail/scaffold"), name+".html.tmpl")
+		if err != nil {
+			panic(err)
+		}
+		files["shared/_"+name+".html.grail"] = &fstest.MapFile{Data: data}
+	}
+	views, err := web.LoadViews(files, entry)
 	if err != nil {
 		panic(err)
 	}
@@ -23,13 +32,7 @@ func testView[D any](source string) func(io.Writer, D) error {
 var tokenField = testView[string](`<input type="hidden" name="authenticity_token" value="{{ data }}">`)
 
 // Exercise the exact controls installed in a generated shop.
-var controlsView = func() func(io.Writer, formData) error {
-	source, err := os.ReadFile("../cmd/grail/scaffold/fields.html.tmpl")
-	if err != nil {
-		panic(err)
-	}
-	return testView[formData](`{% if data.Edit %}<input type="hidden" name="_method" value="PATCH">{% end %}` + string(source))
-}()
+var controlsView = testView[formData](`{% if data.Edit %}<input type="hidden" name="_method" value="PATCH">{% end %}{% render "shared/fields", data %}`, "fields", "field", "errors")
 
 type formData struct {
 	Summary []string

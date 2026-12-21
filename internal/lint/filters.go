@@ -9,12 +9,7 @@ import (
 func (c *checker) filters() {
 	methods := map[string]map[string]bool{}
 	var groups []*ast.CompositeLit
-	pages := map[ast.Expr]bool{}
 	for lit := range ast.Preorder(c.file) {
-		if call, ok := lit.(*ast.CallExpr); ok {
-			c.pageMethods(call, pages)
-			continue
-		}
 		list, ok := lit.(*ast.CompositeLit)
 		if !ok {
 			continue
@@ -29,7 +24,7 @@ func (c *checker) filters() {
 			if methods[key] == nil {
 				methods[key] = map[string]bool{}
 			}
-			c.collectActions(methods[key], list, pages[list])
+			c.collectActions(methods[key], list)
 		case "Filters":
 			groups = append(groups, list)
 		}
@@ -115,19 +110,7 @@ func (c *checker) selectorNames(expr ast.Expr, actions map[string]bool) {
 	}
 }
 
-func (c *checker) pageMethods(call *ast.CallExpr, pages map[ast.Expr]bool) {
-	sel := selector(call.Fun)
-	if sel != nil && sel.Sel.Name == "BindPages" && len(call.Args) >= 5 && owner(c.info, sel.Sel) == "github.com/mbriggs/grail/web" {
-		pages[ast.Unparen(call.Args[4])] = true
-	}
-}
-
-func (c *checker) collectActions(actions map[string]bool, list *ast.CompositeLit, pages bool) {
-	if pages {
-		for _, action := range []string{"Index", "Show", "New", "Edit"} {
-			actions[action] = true
-		}
-	}
+func (c *checker) collectActions(actions map[string]bool, list *ast.CompositeLit) {
 	for _, item := range list.Elts {
 		if kv, ok := item.(*ast.KeyValueExpr); ok {
 			name := kv.Key.(*ast.Ident).Name

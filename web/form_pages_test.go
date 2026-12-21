@@ -36,7 +36,7 @@ func (c *pageEditor) LoadViews(entries ...ViewBinding) {
 	c.Views = views
 }
 
-func TestBindPages(t *testing.T) {
+func TestScaffoldActions(t *testing.T) {
 	c := pageEditor{Paths: "/products"}
 	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { return id, nil }
 	index := Page("products/index", func(*pageEditor, context.Context) ([]int64, error) { return nil, nil })
@@ -54,7 +54,11 @@ func TestBindPages(t *testing.T) {
 		text(&f, model.Field[int64, string]("name"), "Name", "original")
 		return forms.AfterSave(c, ctx, f, Head(204), fmt.Errorf("update: %w", stale))
 	}
-	actions := BindPages(c, index, show, forms, Methods[*pageEditor]{Create: write, Update: update}, func(next http.HandlerFunc) http.HandlerFunc {
+	c.LoadViews(index, show, forms.New, forms.Edit)
+	actions := BindActions(c, Methods[*pageEditor]{
+		Index: index.Run, Show: show.Run, New: forms.New.Run, Edit: forms.Edit.Run,
+		Create: write, Update: update,
+	}, func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Wrapped", "yes")
 			next(w, r)
@@ -80,17 +84,68 @@ func TestBindPages(t *testing.T) {
 			t.Errorf("%s returned %d %q %v", tc.want, w.Code, w.Body.String(), w.Header())
 		}
 	}
-	for name, methods := range map[string]Methods[*pageEditor]{
-		"index": {Index: write}, "show": {Show: write}, "new": {New: write}, "edit": {Edit: write},
+}
+
+func TestEditorChoices(t *testing.T) {
+	type editor struct {
+		Choice string
+		Form[int64]
+	}
+	c := pageEditor{Paths: "/products"}
+	choice := "Tea"
+	offline := errors.New("catalog unavailable")
+	build := func(_ *pageEditor, _ context.Context, f Form[int64]) (editor, error) {
+		if choice == "" {
+			return editor{}, offline
+		}
+		return editor{Form: f, Choice: choice}, nil
+	}
+	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { return id, nil }
+	bind := func(target FormTarget, row int64, _ *http.Request) (Form[int64], int64) {
+		return Form[int64]{FormTarget: target}, row
+	}
+	stale := errors.New("stale")
+	pages := FormPagesWith("products", find, bind, build).WithConflict(stale)
+	const body = `{{ data.Choice }} {{ data.ID }}{% if data.Stale %} stale {{ data.Version }}{% end %}`
+	views, err := LoadViews(fstest.MapFS{
+		"products/new.html.grail":  {Data: []byte("new " + body)},
+		"products/edit.html.grail": {Data: []byte("edit " + body)},
+	}, pages.New, pages.Edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Views = views
+	save := func(c *pageEditor, ctx context.Context) (Response, error) {
+		f := newForm[int64]("product", c.Paths, 7, url.Values{})
+		f.Version = 4
+		return pages.AfterSave(c, ctx, f, nil, stale)
+	}
+	create := func(c *pageEditor, ctx context.Context) (Response, error) {
+		return pages.Invalid(c, ctx, newForm[int64]("product", c.Paths, 0, url.Values{}))
+	}
+	a := BindActions(c, Methods[*pageEditor]{New: pages.New.Run, Edit: pages.Edit.Run, Create: create, Update: save})
+	for _, tc := range []struct {
+		action                http.HandlerFunc
+		method, choices, want string
+		status                int
+	}{
+		{a.New, "GET", "Tea", "new Tea 0", 200},
+		{a.Edit, "GET", "Tea", "edit Tea 7", 200},
+		{a.Create, "POST", "Coffee", "new Coffee 0", 422},
+		{a.Update, "PATCH", "Mint", "edit Mint 7 stale 4", 409},
 	} {
-		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Fatal("accepted duplicate read action")
-				}
-			}()
-			BindPages(c, index, show, forms, methods)
-		})
+		choice = tc.choices
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/products", nil)
+		r.SetPathValue("id", "7")
+		w := httptest.NewRecorder()
+		tc.action(w, r)
+		if w.Code != tc.status || w.Body.String() != tc.want {
+			t.Fatalf("%s: %d %q", tc.method, w.Code, w.Body.String())
+		}
+	}
+	choice = ""
+	if response, err := save(&c, t.Context()); response != nil || !errors.Is(err, offline) {
+		t.Fatal("rendered without choices", err)
 	}
 }
 
@@ -187,7 +242,7 @@ func TestFormPageAccess(t *testing.T) {
 func TestFormSaveFailure(t *testing.T) {
 	ctx := t.Context()
 	stale := errors.New("stale")
-	pages := ResourceForms[*pageEditor, int64]{}.WithConflict(stale)
+	pages := ResourceForms[*pageEditor, int64, Form[int64]]{}.WithConflict(stale)
 	submitted := newForm[int64]("product", "/products", 7, url.Values{})
 	var invalid model.Errors[int64]
 	invalid.AddBase("missing", "Choose a product.")

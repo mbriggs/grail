@@ -76,15 +76,14 @@ func Posts(scope controllers.RoomScopedController, limit chat.AttachmentLimit) w
 
 func (*MessagesController) Filters() web.Filters[*MessagesController] {
 	return web.Filters[*MessagesController]{
-		{Before: (*MessagesController).setMessage, Except: []string{"Create", "Index"}},
+		{Before: web.WithID((*MessagesController).setMessage), Except: []string{"Create", "Index"}},
 		{Before: (*MessagesController).negotiate},
 	}
 }
 
-func (c *MessagesController) setMessage(context.Context) (web.Response, error) {
-	id, err := web.PathID(c.Request, "id")
+func (c *MessagesController) setMessage(_ context.Context, id int64) (web.Response, error) {
 	c.ref = chat.MessageRef{Host: c.Request.Host, Viewer: c.Viewer, Room: c.RoomID, ID: id}
-	return nil, err
+	return nil, nil
 }
 
 func (c *MessagesController) negotiate(context.Context) (web.Response, error) {

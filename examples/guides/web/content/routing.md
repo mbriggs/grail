@@ -8,7 +8,7 @@ Open `web/resources.go` in the [shop](/guides/shop). Find the two lines that reg
 
 ```go
 const pathProducts = "products"
-web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))
+web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(app, pathProducts))
 ```
 
 The router uses the first `pathProducts` to match incoming requests. The controller uses the same value to build outgoing links. The name `id` tells the router where to put the product number for the action to read.
@@ -37,7 +37,7 @@ show := web.Page("products/show", web.WithID((*ProductsController).Show))
 
 After the controller’s [filters](/guides/authentication#public-reads) run, [WithID](https://pkg.go.dev/github.com/mbriggs/grail/web#WithID) reads the path value named `id`. It passes a positive `int64` to `Show(ctx, id)`. The method looks up the product and returns it to `web/views/products/show.html.grail`.
 
-To follow a request for `/products/3/edit`, look at `productForms` in the same file. `web.FormPages` calls `Show` to fill the edit form. [web.BindPages](/guides/application-layout#url) registers both pages.
+To follow a request for `/products/3/edit`, look at `productForms` in the same file. `web.FormPages` calls `find` to fill the edit form. `Show` uses the same lookup and can add extra data for the detail page without changing Edit. [web.BindActions](/guides/application-layout#url) connects both pages to their routes.
 
 Where does the rest of the request go? `ProductsController` embeds `ApplicationController`, which embeds [web.Controller](https://pkg.go.dev/github.com/mbriggs/grail/web#Controller). Inside the action, `c.Request` is the incoming `*http.Request` and `c.Query` holds the query parameters. Run `go doc github.com/mbriggs/grail/web.Controller` from the app directory to see the fields.
 

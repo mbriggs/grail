@@ -32,7 +32,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=")
 	command := func(name string, override ...string) *exec.Cmd {
 		switch name {
-		case "shop", "passwords", "grail":
+		case "shop", "worker", "grail":
 		default:
 			t.Fatalf("unknown shop binary %q", name)
 		}
@@ -43,7 +43,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		cmd.Env = append(env, override...) //nolint:gocritic // The test builds a separate variant of the input.
 		return cmd
 	}
-	for _, name := range []string{"shop", "passwords"} {
+	for _, name := range []string{"shop", "worker"} {
 		if backend == "sqlite" {
 			path := filepath.Join(dir, name+".sqlite3")
 			bootFailure(t, command(name, "GRAIL_SQLITE_PATH="+path), "db:prepare")
@@ -57,7 +57,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			bootFailure(t, command(name, "RESET_KEY="+key, "GRAIL_ADDR=bad"), "RESET_KEY")
 		}
 	}
-	standalone := command("passwords")
+	standalone := command("worker")
 	if backend == "sqlite" {
 		standalone.Env = append(standalone.Env, "GRAIL_SQLITE_PATH="+filepath.Join(app, "db/development.sqlite3"))
 	}
@@ -66,22 +66,22 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	if out, err := standalone.CombinedOutput(); err != nil {
 		t.Fatal("standalone worker", err, string(out))
 	}
-	check := command("passwords")
+	check := command("worker")
 	check.Args = append(check.Args, "check")
-	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Password worker configuration is valid." {
+	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Worker configuration is valid." {
 		t.Fatal(err, string(out))
 	}
-	relay := command("passwords", "RESET_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
+	relay := command("worker", "RESET_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
 	relay.Args = append(relay.Args, "check")
 	if out, err := relay.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	invalid := command("passwords", "RESET_ORIGIN=http://private-credential")
+	invalid := command("worker", "RESET_ORIGIN=http://private-credential")
 	invalid.Args = append(invalid.Args, "check")
 	bootFailure(t, invalid, "HTTPS origin")
-	typo := command("passwords")
+	typo := command("worker")
 	typo.Args = append(typo.Args, "chek")
-	bootFailure(t, typo, "usage: passwords")
+	bootFailure(t, typo, "usage: worker")
 	runShopProcess(t, command("shop"), "listening addr=", func(log string) {
 		_, address, _ := strings.Cut(log, "listening addr=")
 		req, err := http.NewRequestWithContext(launchContext(), "GET", "http://"+strings.TrimSpace(address)+"/up.json", nil)
@@ -107,7 +107,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		const production = "GRAIL_ENV=production"
 		bootFailure(t, command("shop", production, "GRAIL_ALLOWED_HOSTS="), "GRAIL_ALLOWED_HOSTS")
 		bootFailure(t, command("shop", production, "GRAIL_ALLOWED_HOSTS=localhost", "GRAIL_TRUSTED_PROXIES=127.0.0.1/32"), "production.sqlite3")
-		missing := command("passwords", production)
+		missing := command("worker", production)
 		missing.Args = append(missing.Args, "check")
 		bootFailure(t, missing, "production.sqlite3")
 		prepare := testcases.GrailCommand(launchContext(), "db:prepare")
@@ -116,7 +116,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		if out, err := prepare.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
 		}
-		worker := command("passwords", production)
+		worker := command("worker", production)
 		worker.Args = append(worker.Args, "check")
 		if out, err := worker.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
@@ -131,7 +131,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		server.Args = append(server.Args, "server")
 		checkServerEdits(t, launchContext(), server, app, env == "development")
 	}
-	out := runShopProcess(t, command("passwords"), "source=application.active_job", nil)
+	out := runShopProcess(t, command("worker"), "source=application.active_job", nil)
 	if strings.Contains(out, "private-job-secret") {
 		t.Fatal("logged job contents")
 	}
@@ -149,15 +149,15 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	// The web app can boot without an outbox. Only the generated worker
 	// rejects this configuration, and its failure must stop the pair.
 	pair := command("grail", "RESET_OUTBOX=")
-	pair.Args = append(pair.Args, "server", "--no-reload", "--worker", "./cmd/passwords")
+	pair.Args = append(pair.Args, "server", "--no-reload", "--worker", "./cmd/worker")
 	bootFailure(t, pair, "set RESET_OUTBOX")
 	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "pending_at_boot", "SELECT 1;", "SELECT 1;"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"shop", "passwords"} {
+	for _, name := range []string{"shop", "worker"} {
 		packagePath := "."
-		if name == "passwords" {
-			packagePath = "./cmd/passwords"
+		if name == "worker" {
+			packagePath = "./cmd/worker"
 		}
 		build := testcases.GoCommand(launchContext(), "build", "-o", filepath.Join(dir, name), packagePath)
 		build.Dir, build.Env = app, env

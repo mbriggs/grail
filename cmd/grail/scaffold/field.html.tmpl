@@ -1,0 +1,5 @@
+<div class="field">
+<label for="{{ data.ID }}">{{ data.Label }}</label>
+{{ data.Control() }}
+{% if data.Error != "" %}<p class="error" id="{{ data.ID }}-error" role="alert">{{ data.Error }}</p>{% end %}
+</div>

@@ -195,14 +195,13 @@ func TestNewApp(t *testing.T) {
  // grail:resources`)
 			// Scaffold and authentication generators must leave the application's
 			// routing and middleware choices untouched, including formatting.
-			edit("web/routes.go", "return web.App{", `public:=http.NewServeMux()
- public.HandleFunc("POST /webhook",func(w http.ResponseWriter,r *http.Request){
+			edit("web/routes.go", "return web.App{", `public.HandleFunc("POST /webhook",func(w http.ResponseWriter,r *http.Request){
     if r.Header.Get("Authorization")!="Bearer shop-hook"{ w.WriteHeader(401);return }
     w.WriteHeader(204)
  })
  api:=http.NewServeMux()
  api.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
- return web.App{Public:public,API:api,`)
+ return web.App{API:api,`)
 			userRoutes, readRoutesErr := shop.ReadFile("web/routes.go")
 			if readRoutesErr != nil {
 				t.Fatal(readRoutesErr)
@@ -212,6 +211,8 @@ func TestNewApp(t *testing.T) {
  "strings"`)
 			edit("web/products_test.go", "db := requestDB(t)", `ctx:=t.Context()
  db := requestDB(t)`)
+			customizeProductFields(edit)
+			enrichProductShow(edit)
 			addStockCard(t, app, edit)
 			edit("domain/product/input.go", "return errs", `if in.InventoryCount < 0 { errs.Add(domain.Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
@@ -231,6 +232,7 @@ func TestNewApp(t *testing.T) {
 			edit("web/products_test.go", `path := post(base, values, 303)`, `if !strings.Contains(post(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":{"-1"}},422).Body.String(),"Cannot have negative stock.") { t.Fatal("custom validation missing") }
  for _, raw := range [][]string{{"2","3"},{"7<bad>"},{}} {
     rejected:=post(base,url.Values{"product[name]":{"Cup"},"product[inventory_count]":raw},422).Body.String()
+    if !strings.Contains(rejected,"product-inventory_count-error"){t.Fatal("missing field error",rejected)}
     if !strings.Contains(rejected,"value=\"Cup\"") {t.Fatal("lost valid name",rejected)}
     if len(raw)==1 && !strings.Contains(rejected,"7&lt;bad&gt;"){t.Fatal("lost rejected count",rejected)}
     if len(raw)==2 && !strings.Contains(rejected,"Submit only one value."){t.Fatal("missing duplicate error",rejected)}
@@ -406,6 +408,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("missing next step %q in %s", step, notice)
 				}
 			}
+			evolveStock(t, app, backend, webName, inApp, edit, copySource)
 			inApp("g", "scaffold", "Order", "number:string")
 			if after, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(after, userRoutes) {
 				t.Fatalf("modified application routes: %v", err)
@@ -521,7 +524,7 @@ func TestNewApp(t *testing.T) {
 			if raceEnabled {
 				build = append(build, "-race")
 			}
-			command("go", append(build, ".", "./cmd/passwords", frameworkModule+"/cmd/grail")...)
+			command("go", append(build, ".", "./cmd/worker", frameworkModule+"/cmd/grail")...)
 			checkShopBoot(t, backend, app, executables, env)
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)
@@ -541,7 +544,7 @@ func TestNewApp(t *testing.T) {
 			if !bytes.Contains(out, []byte("reset policy "+resetPolicyTrace+"\n")) {
 				t.Fatalf("unexpected reset policy in generated shop:\n%s", out)
 			}
-			for _, name := range []string{"TestCharges", "TestOffers", "TestAppointments", "TestListingEdit", "TestValidationResponses", "TestPasswordReset/Portrait"} {
+			for _, name := range []string{"TestItems", "TestStockEditor", "TestSharedWorker", "TestCharges", "TestOffers", "TestAppointments", "TestListingEdit", "TestValidationResponses", "TestPasswordReset/Portrait"} {
 				if !bytes.Contains(out, []byte("--- PASS: "+name+" (")) {
 					t.Fatal("missing shop check", name, string(out))
 				}
@@ -778,6 +781,34 @@ func TestNewAppRejectsInvalidTargets(t *testing.T) {
 	}
 }
 
+func customizeProductFields(edit func(string, string, string)) {
+	edit("web/views/products/new.html.grail", `{% render "shared/fields", data %}`, `{% render "shared/errors", data %}
+  <fieldset>
+    <legend>Initial stock</legend>
+    {% render "shared/field", data.Field("inventory_count") %}
+  </fieldset>
+  {% render "shared/field", data.Field("name") %}`)
+	edit("web/products_test.go", "token := webtest.Token(t, page)", `bodyNew:=page.Body.String()
+ count:=strings.Index(bodyNew, "product[inventory_count]")
+ if count<0 || count>=strings.Index(bodyNew,"product[name]"){t.Fatal("custom field order",bodyNew)}
+ token := webtest.Token(t, page)`)
+}
+
+// Show needs more than a record. Edit and rejected writes still need only
+// the original lookup. Keep the earlier customization through later generators.
+func enrichProductShow(edit func(string, string, string)) {
+	const controller = "web/controllers/products/products_controller.go"
+	edit(controller, "func (c *ProductsController) Show(ctx context.Context, id int64) (domain.Product, error) {\n\treturn c.find(ctx, id)", `type productDetail struct {
+ domain.Product
+ LowStock bool
+}
+
+func (c *ProductsController) Show(ctx context.Context, id int64) (productDetail, error) {
+ p, err := c.find(ctx,id)
+ return productDetail{Product:p, LowStock:p.InventoryCount < 100}, err`)
+	edit("web/views/products/show.html.grail", "<dl>", `{% if data.LowStock %}<strong>Low stock</strong>{% end %}<dl>`)
+}
+
 // Add the same helper and standalone rendering path as the original shop
 // comparison before generating a second resource. Both edits must survive.
 func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
@@ -800,13 +831,13 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
 	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.grail"), []byte(`<strong>{{ view.Stock(data) }}</strong>`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
+	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data.Product %}<dl>`)
 	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
  renderer:=controllers.ApplicationController{Files:os.DirFS(".")}
  html,err:=renderer.StockCard(*row)
- if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
+ if err!=nil||!strings.Contains(body,"<strong>Low stock</strong>")||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := post(base, values, 303)`)
 }
@@ -896,9 +927,9 @@ func (c *ProductsController) Export(context.Context)(web.Response,error){
 }
 type ProductsController struct`)
 	edit("web/controllers/products/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
- Custom:map[string]func(*ProductsController,context.Context)(web.Response,error){"Export":(*ProductsController).Export},`)
-	edit("web/resources.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))`, `
- catalog:=products.Actions(application(db), pathProducts)
+ Custom:web.Custom[*ProductsController]{"Export":(*ProductsController).Export},`)
+	edit("web/resources.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(app, pathProducts))`, `
+ catalog:=products.Actions(app, pathProducts)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)

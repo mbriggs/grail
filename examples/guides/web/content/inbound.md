@@ -15,10 +15,9 @@ Follow one notice through three steps. The relay stores the original message and
 
 ## Give the relay its own endpoint {#endpoint}
 
-In `web/routes.go`, import `"github.com/mbriggs/grail/mailbox"`. Add this code just before `return web.App{` inside `Routes`. Set `Public: public` in the `web.App` literal. The public mux handles the relay before requests reach the browser forms.
+In `web/routes.go`, import `"github.com/mbriggs/grail/mailbox"`. Add this code just before `return web.App{` inside `Routes`. Use the existing public mux that serves the stylesheet. The public mux handles the relay before requests reach the browser forms.
 
 ```go
-public := http.NewServeMux()
 public.Handle("/inbound", mailbox.Relay{
 	DB:       db,
 	Password: os.Getenv("RELAY_PASSWORD"),

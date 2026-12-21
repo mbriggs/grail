@@ -13,6 +13,7 @@ import (
 
 type ApplicationController struct {
 	web.Controller
+	Assets  *web.Assets
 	DB      record.DB
 	notices *web.FlashStore[string]
 	web.Paths
@@ -21,7 +22,7 @@ type ApplicationController struct {
 }
 
 func New(db record.DB, notices *web.FlashStore[string], paths web.Paths, files fs.FS, devDir string) ApplicationController {
-	views := web.MustLoadApplicationViews(files, devDir, indexPage, editorPage, productPage, unsubscribe)
+	views := web.MustLoadApplicationViews(files, devDir, indexPage, productForms.New, productForms.Edit, productPage, unsubscribe)
 	return ApplicationController{Controller: web.Controller{Views: views}, DB: db, notices: notices, Paths: paths, Copy: locale.For("en")}
 }
 
