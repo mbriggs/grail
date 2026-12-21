@@ -1,6 +1,6 @@
 import {readSite} from "./reading.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launchBrowser} from "../../../../internal/testcases/browser.mjs"
 import {spawn, spawnSync, execFileSync} from "node:child_process"
 import {setTimeout as delay} from "node:timers/promises"
 import {readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
@@ -8,8 +8,7 @@ import {join, resolve} from "node:path"
 import {on, once} from "node:events"
 import {createInterface} from "node:readline"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launchBrowser("chromium")
 let origin, examples
 
 // Adding a fenced example also requires adding a check for it.
@@ -1144,7 +1143,9 @@ async function checkPortrait(page,serve,app,password,blocks) {
     await page.getByRole("button",{name:"Upload"}).click()
     const download=page.waitForEvent("download")
     await page.getByRole("link",{name:"Download"}).click()
-    assert.deepEqual(readFileSync(await (await download).path()),buffer)
+    const portrait=join(workspace,"downloaded-portrait.png")
+    await (await download).saveAs(portrait)
+    assert.deepEqual(readFileSync(portrait),buffer)
     const url=new URL("/portrait",products).href
     const range=await page.request.get(url,{headers:{Range:"bytes=0-7"}})
     assert.equal(range.status(),206)

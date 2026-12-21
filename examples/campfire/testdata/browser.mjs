@@ -6,6 +6,7 @@ const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLA
 export {request}
 
 export function launch(options = {}) {
+  if (Object.keys(options).length === 0) return launchBrowser("chromium")
   return chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome", ...options})
 }
 

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -515,12 +516,39 @@ func parseLineCol(s string) (int, int, bool) {
 
 func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]funcScore, error) {
 	var out []funcScore
+	err := walkSources(root, excludes, includeNested, func(name string, src []byte) error {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			return fmt.Errorf("parsing %s: %w", name, err)
+		}
+		out = append(out, fileFunctions(fset, file, name, src)...)
+		return nil
+	})
+	return out, err
+}
+
+// SourceHashes fingerprints the files scored by verification, including nested modules.
+func SourceHashes() (map[string][sha256.Size]byte, error) {
+	cfg, err := loadConfig(".", ".crap.toml")
+	if err != nil {
+		return nil, err
+	}
+	files := make(map[string][sha256.Size]byte)
+	err = walkSources(".", cfg.exclude, true, func(name string, src []byte) error {
+		files[name] = sha256.Sum256(src)
+		return nil
+	})
+	return files, err
+}
+
+func walkSources(root string, excludes []string, includeNested bool, visit func(string, []byte) error) error {
 	skipDirs := map[string]bool{
 		".git": true, "vendor": true, "node_modules": true, "target": true,
 		"tmp": true, ".claude": true, "testdata": true,
 	}
 
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -543,14 +571,15 @@ func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]func
 			}
 			return nil
 		}
-		funcs, err := scanSource(p, d.Name(), slashRel, excludes)
-		out = append(out, funcs...)
-		return err
+		src, err := readSource(p, d.Name(), slashRel, excludes)
+		if err != nil || src == nil {
+			return err
+		}
+		return visit(slashRel, src)
 	})
-	return out, err
 }
 
-func scanSource(p, name, slashRel string, excludes []string) ([]funcScore, error) {
+func readSource(p, name, slashRel string, excludes []string) ([]byte, error) {
 	if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 		return nil, nil
 	}
@@ -572,12 +601,7 @@ func scanSource(p, name, slashRel string, excludes []string) ([]funcScore, error
 	if isGeneratedFile(src) {
 		return nil, nil
 	}
-	fset := token.NewFileSet()
-	fileAST, err := parser.ParseFile(fset, p, src, 0)
-	if err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", slashRel, err)
-	}
-	return fileFunctions(fset, fileAST, slashRel, src), nil
+	return src, nil
 }
 
 func isGeneratedFile(src []byte) bool {

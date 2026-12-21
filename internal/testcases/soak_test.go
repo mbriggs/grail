@@ -5,6 +5,7 @@ package testcases
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -27,6 +28,10 @@ func TestSoakRound(t *testing.T) {
 		slow := func(names string) { warning = names; warnedAt = time.Now() }
 		if err := soakRound(t.Context(), "", []SoakTask{complete}, slow); err != nil || warning != "" {
 			t.Fatalf("successful round: %v, warning %q", err, warning)
+		}
+		exited := SoakTask{Name: "worker", Run: func(context.Context, string) error { runtime.Goexit(); return nil }}
+		if err := soakRound(t.Context(), "", []SoakTask{exited}, slow); err == nil || !strings.Contains(err.Error(), "worker: exited without returning") || warning != "" {
+			t.Fatalf("worker exit: error %v, warning %q", err, warning)
 		}
 		start := time.Now()
 		err := soakRound(t.Context(), "", []SoakTask{complete, failure, blocked}, slow)

@@ -307,9 +307,13 @@ The test pins a reader while a second writer commits, checks that a
 truncate checkpoint stays blocked until the reader finishes, and verifies
 that a read-only connection can write again after it returns to the pool.
 
-[Linux CI](.github/workflows/verify.yml) runs `bin/verify coverage` on pull
-requests and pushes to main. This runs the shuffled workspace race suite,
-the standalone inventory and coverage gates. Run the other full checks locally.
+[Linux CI](.github/workflows/verify.yml) runs `coverage`, `static` and `controls`
+in parallel on pull requests and pushes to main. Failed jobs print the full
+verification logs. Run the other full checks locally.
+
+Coverage compares the Go files selected for scoring before testing and after
+scoring. If the files differ, rerun in a stable worktree. Edits reverted
+between those checks can go undetected.
 
 Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
 ffmpeg and ffprobe on PATH. The [same lint rules](.golangci.yml)
@@ -358,8 +362,10 @@ Set `GRAIL_AXE` to the absolute path of `node_modules/axe-core/axe.min.js`
 for the Guides accessibility scan. The full external run requires it.
 Run `GRAIL_BROWSER_ENGINE=webkit bin/verify browsers` for the smaller
 cross-engine suite. It also accepts `firefox` and `chromium`. The browser tier
-shares a local Playwright server per engine. Each script connects separately
-and owns its contexts. Direct test runs launch browsers independently. Install
+shares a local Playwright server per engine. With Playwright configured,
+`external` shares Chromium across packages. Each script connects separately
+and owns its contexts. Direct test runs and scripts with custom launch
+options start their own browsers. Install
 the selected engine with `node_modules/.bin/playwright-core install webkit`,
 substituting the engine name. For bundled Chromium, set
 `GRAIL_BROWSER_CHANNEL=chromium`. Point `GRAIL_RAILS_ROOT` at Rails
