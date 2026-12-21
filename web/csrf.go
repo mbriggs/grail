@@ -80,6 +80,23 @@ func matches(token []byte, encoded string) bool {
 	return hmac.Equal(data[:sha256.Size], token)
 }
 
+var ErrFormConfiguration = errors.New("web: invalid form protection configuration")
+
+// Check validates byte budgets and mux patterns during application startup.
+func (p FormProtection) Check() (err error) {
+	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 {
+		return ErrFormConfiguration
+	}
+	// ServeMux.Handle reports invalid and conflicting patterns by panic.
+	defer func() {
+		if recover() != nil {
+			err = ErrFormConfiguration
+		}
+	}()
+	streamPatterns(p.StreamLimits)
+	return nil
+}
+
 func (p FormProtection) Handler(next http.Handler) http.Handler {
 	if p.SessionCookie != "" && !p.SessionCookie.valid() {
 		panic("web: invalid or reserved session cookie name")

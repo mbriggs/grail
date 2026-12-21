@@ -1,0 +1,30 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestDeploymentCheck(t *testing.T) {
+	c := cli{env: map[string]string{"GRAIL_ENV": "production", "GRAIL_ALLOWED_HOSTS": "shop.example", "GRAIL_TRUSTED_PROXIES": "127.0.0.1/32", "RESET_KEY": strings.Repeat("ab", 32), "GRAIL_DEBUG_ERRORS": "", "GRAIL_RELOAD_VIEWS": ""}}
+	if err := c.command(t.Context(), []string{"check", "--deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	args := []string{"--deploy", "--json"}
+	if err := c.checkDeploy(args, &out); err != nil || out.String() != "{\"passed\":true}\n" {
+		t.Fatal(out.String(), err)
+	}
+	if err := c.checkDeploy(args[:1], &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkDeploy(nil, &out); err == nil {
+		t.Fatal("missing flag")
+	}
+	out.Reset()
+	c.env["RESET_KEY"] = "private-value"
+	if err := c.checkDeploy(args, &out); err == nil || !strings.Contains(out.String(), `"passed":false`) || strings.Contains(out.String()+err.Error(), "private-value") {
+		t.Fatal(out.String(), err)
+	}
+}

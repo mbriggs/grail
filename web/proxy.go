@@ -41,6 +41,14 @@ func TrustProxies(next http.Handler, cidrs string) (http.Handler, error) {
 	if strings.TrimSpace(cidrs) == "" {
 		return next, nil
 	}
+	trusted, err := trustedPrefixes(cidrs)
+	if err != nil {
+		return nil, err
+	}
+	return trustProxies(next, trusted), nil
+}
+
+func trustedPrefixes(cidrs string) ([]netip.Prefix, error) {
 	var trusted []netip.Prefix
 	for _, raw := range strings.Split(cidrs, ",") {
 		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
@@ -49,6 +57,9 @@ func TrustProxies(next http.Handler, cidrs string) (http.Handler, error) {
 		}
 		trusted = append(trusted, p.Masked())
 	}
+	return trusted, nil
+}
+func trustProxies(next http.Handler, trusted []netip.Prefix) http.Handler {
 	contains := func(ip netip.Addr) bool {
 		for _, p := range trusted {
 			if p.Contains(ip) {
@@ -78,7 +89,7 @@ func TrustProxies(next http.Handler, cidrs string) (http.Handler, error) {
 			ip = addr.Unmap()
 		}
 		next.ServeHTTP(w, forwarded.With(r, ip, proto[0] == "https"))
-	}), nil
+	})
 }
 
 // HostCookieName scopes HTTPS cookies to the issuing host. Set Path=/,

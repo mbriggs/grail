@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-
 	"reflect"
 	"strings"
 	"sync"
@@ -283,5 +282,23 @@ func TestCanceledDeliveryEscalation(t *testing.T) {
 	}
 	if len(events) != 2 || !events[0].Handled || events[1].Handled {
 		t.Fatalf("events: %+v", events)
+	}
+}
+
+func TestCredentialFields(t *testing.T) {
+	fields := Fields{"Set-Cookie": "private", "Authorization": "private", "access_token": "private", "tenant": "shop"}
+	ctx := WithSubscriber(t.Context(), "capture", func(_ context.Context, e Event) {
+		for k, v := range e.Fields {
+			if k != "tenant" && v != "[FILTERED]" {
+				t.Error(k)
+			}
+		}
+		if e.Fields["tenant"] != "shop" {
+			t.Error("lost tenant")
+		}
+	})
+	Send(ctx, errors.New("problem"), Options{Fields: fields})
+	if fields["Authorization"] != "private" {
+		t.Error("modified caller fields")
 	}
 }

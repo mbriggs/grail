@@ -69,12 +69,12 @@ func TestAuthenticationPreflight(t *testing.T) {
 	reject("--sqlite")
 	reject("unknown")
 	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
-	legacy = strings.Replace(legacy, "web.App{}.Handler(mux)", "web.Forms(mux)", 1)
+	legacy = strings.Replace(legacy, "web.App{Scripts: &web.ScriptPolicy{}}.Handler(mux)", "web.Forms(mux)", 1)
 	if err := root.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
-	edited := strings.Replace(string(original), "return web.App{}.Handler(", "// return web.Forms(mux)\n return customForms(", 1)
+	edited := strings.Replace(string(original), "return web.App{Scripts: &web.ScriptPolicy{}}.Handler(", "// return web.Forms(mux)\n return customForms(", 1)
 	if err := root.WriteFile(path, []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}

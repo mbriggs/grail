@@ -22,10 +22,22 @@ func main(){
 func run()(result error){
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer stop()
+ var protect func(http.Handler)http.Handler
+ if os.Getenv("GRAIL_ENV")=="production"{
+ var err error
+ protect,err=web.Production(os.Getenv)
+ if err!=nil{return err}
+ }
  db,err:=boot.Database(ctx)
  if err!=nil{return err}
  <%if .SQLite%>defer func(){result=errors.Join(result,db.Close())}()<%else%>defer db.Close()<%end%>
- handler,err:=appweb.ServerHandler(db,os.Getenv("GRAIL_TRUSTED_PROXIES"))
+ var handler http.Handler
+ if protect!=nil {
+ handler,err=appweb.Routes(db)
+ if err==nil{handler=protect(web.WithHealth(handler))}
+ }else{
+ handler,err=appweb.ServerHandler(db,os.Getenv("GRAIL_TRUSTED_PROXIES"))
+ }
  if err!=nil{return err}
  return web.Serve(ctx,&http.Server{Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:30*time.Second,IdleTimeout:60*time.Second})
 }

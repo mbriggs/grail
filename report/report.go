@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -37,6 +38,18 @@ const (
 )
 
 type Fields map[string]string
+
+// Filter common credential fields before delivery. Applications should also
+// use WithMiddleware for domain-specific fields and avoid secrets in errors.
+func safeField(key, value string) string {
+	key = strings.ToLower(key)
+	for _, part := range []string{"password", "passwd", "cookie", "token", "secret", "authorization", "api_key", "api-key", "apikey", "reset_key", "database_url", "private_key"} {
+		if strings.Contains(key, part) {
+			return "[FILTERED]"
+		}
+	}
+	return value
+}
 
 // Options describes one occurrence. By default it is a handled warning.
 type Options struct {
@@ -238,6 +251,9 @@ func Send(ctx context.Context, err error, opts Options) {
 	for _, r := range cfg.subscribers {
 		copy := e
 		copy.Fields = maps.Clone(e.Fields)
+		for k, v := range copy.Fields {
+			copy.Fields[k] = safeField(k, v)
+		}
 		copy.Stack = slices.Clone(e.Stack)
 		r.deliver(ctx, copy)
 	}
@@ -299,7 +315,7 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 		}
 		for _, key := range keys {
 			if v, ok := e.Fields[key]; ok {
-				attrs = append(attrs, slog.String(key, v))
+				attrs = append(attrs, slog.String(key, safeField(key, v)))
 			}
 		}
 		l.LogAttrs(ctx, level, "application error", attrs...)

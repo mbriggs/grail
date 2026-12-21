@@ -34,6 +34,9 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	if a.DisableCSP && a.Scripts != nil {
 		return nil, fmt.Errorf("web: cannot configure scripts with CSP disabled")
 	}
+	if err := a.Forms.Check(); err != nil {
+		return nil, err
+	}
 	next := ReportErrors(mux)
 	if a.Scripts != nil {
 		var err error
@@ -52,6 +55,7 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	return RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		if !a.DisableCSP {
 			w.Header().Set("Content-Security-Policy", framePolicy+"object-src 'none'; base-uri 'self'")
 		}

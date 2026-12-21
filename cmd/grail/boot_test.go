@@ -100,7 +100,8 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	if backend == "sqlite" {
 		// No explicit path. Neither binary may use the development file.
 		const production = "GRAIL_ENV=production"
-		bootFailure(t, command("shop", production), "production.sqlite3")
+		bootFailure(t, command("shop", production, "GRAIL_ALLOWED_HOSTS="), "GRAIL_ALLOWED_HOSTS")
+		bootFailure(t, command("shop", production, "GRAIL_ALLOWED_HOSTS=localhost", "GRAIL_TRUSTED_PROXIES=127.0.0.1/32"), "production.sqlite3")
 		missing := command("passwords", production)
 		missing.Args = append(missing.Args, "check")
 		bootFailure(t, missing, "production.sqlite3")
@@ -117,7 +118,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 	}
 	for _, env := range []string{"development", "production"} {
-		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1")
+		trusted := ""
+		if env == "production" {
+			trusted = "127.0.0.1/32"
+		}
+		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1", "GRAIL_ALLOWED_HOSTS=127.0.0.1,localhost", "GRAIL_TRUSTED_PROXIES="+trusted)
 		server.Args = append(server.Args, "server")
 		checkServerEdits(t, ctx, server, app, env == "development")
 	}
@@ -259,6 +264,10 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 			if err != nil {
 				t.Fatal(err)
 			}
+			if !development {
+				req.Header.Set("X-Forwarded-Proto", "https")
+				req.Header.Set("X-Forwarded-For", "192.0.2.1")
+			}
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatal(err)
@@ -269,7 +278,13 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 				}
 			}()
 			data, err := io.ReadAll(resp.Body)
+			if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'none'; worker-src 'none'") {
+				t.Error("missing default script policy")
+			}
 			if !development {
+				if resp.Header.Get("Strict-Transport-Security") == "" {
+					t.Error("missing production HTTPS policy")
+				}
 				version = ""
 			}
 			markers := bytes.Count(data, []byte("revision-"))

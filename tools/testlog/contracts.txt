@@ -4,7 +4,7 @@ cable pg=TestPostgresLog sqlite=TestSQLiteLog parity=TestCursorSchedule fault=Te
 cache pg=TestPostgresShards sqlite=TestSQLiteShards parity=TestConditionalWriteReply,TestFetchBatchEngines fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
 cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen
 calendar fuzz
-cmd/grail pg=TestSchemaOutput fuzz leak
+cmd/grail pg=TestSchemaOutput fault=TestDeploymentCheck fuzz leak
 examples/campfire leak
 examples/campfire/accounts
 examples/campfire/chat model=TestRoomSchedule crash=TestImportCrash fault=TestImportStorageFailure leak
@@ -104,6 +104,6 @@ tools/graillint
 tools/grailvet
 tools/testlog model=TestVerificationContracts
 tools/verify leak
-web transport=TestServePublicListener,TestHeadRequest fault=TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
+web transport=TestServePublicListener,TestHeadRequest fault=TestFormStartup,TestProduction,TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
 web/webtest
 webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak

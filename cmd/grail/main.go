@@ -20,6 +20,7 @@ import (
 )
 
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
+grail check --deploy [--json]
 grail lint [FILE|DIRECTORY ... | -]
 grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
@@ -133,6 +134,8 @@ func (c cli) command(ctx context.Context, args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "check":
+		return c.checkDeploy(args[1:], os.Stdout)
 	case "lint":
 		return c.lint(args[1:], os.Stdin)
 	case "fmt":
@@ -142,6 +145,10 @@ func (c cli) command(ctx context.Context, args []string) error {
 	case "server", "s":
 		return c.server(ctx, args[1:])
 	}
+	return c.projectCommand(ctx, args)
+}
+
+func (c cli) projectCommand(ctx context.Context, args []string) error {
 	sqliteDefault := c.getenv("GRAIL_SQLITE_PATH")
 	dir := c.path("db/migrate")
 	if args[0] == "generate" || args[0] == "g" {

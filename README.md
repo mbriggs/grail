@@ -40,6 +40,17 @@ The generated server opens an existing file with [sqlite.Open](record/sqlite/REA
 development and test databases. Install matching client tools and use
 a local role with permission to create databases.
 
+### Production settings
+
+Generated servers require an HTTPS reverse proxy in production. Set
+`GRAIL_ENV=production`, `GRAIL_ALLOWED_HOSTS=shop.example.com` and
+`GRAIL_TRUSTED_PROXIES` to the proxy CIDRs, separated by commas. The proxy
+must overwrite `X-Forwarded-Proto` and append the peer to `X-Forwarded-For`.
+Run `grail check --deploy --json` with the server environment before rollout.
+This checks web settings and the format of an optional `RESET_KEY` offline.
+The generated script policy blocks scripts and workers until configured
+in `web/routes.go`.
+
 ## Build a shop
 
 Stop the blog server before you [start the shop](http://127.0.0.1:4000/guides/shop).
