@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
@@ -47,12 +50,18 @@ func (s Selector) dispatch(ctx context.Context, db *sql.DB, promote func(Promoti
 		return sql.ErrNoRows
 	}
 	p.promote = promote
-	for err == nil {
+	for n := 0; err == nil && n < jobrun.MaxPages; n++ {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
 		if _, _, err = p.apply(ctx, db); err != nil || len(p.scheduled) < size {
 			return err
 		}
 		p.holders = nil
 		p.scheduled, err = schedulePage(ctx, db, "", p.cutoff, size)
+	}
+	if err == nil {
+		return jobrun.ErrWorkLimit
 	}
 	return err
 }
@@ -146,6 +155,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (_ int, _ int64, failure er
 			return 0, 0, watchPromotionsErr
 		}
 	}
+	assert.Equal(len(ids) > 0, len(p.holders) > 0, "job: release set differs from selected holders")
 	released, err := p.releaseHolders(ctx, tx, ids)
 	if err != nil {
 		return 0, 0, err
@@ -154,6 +164,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (_ int, _ int64, failure er
 	if err != nil {
 		return 0, 0, err
 	}
+	assert.That(n <= len(p.scheduled), "job: admissions exceed scheduled jobs")
 	var promotions []Promotion
 	if p.promote != nil {
 		promotions, err = ReadPromotions(ctx, tx)
@@ -189,6 +200,9 @@ func (p page) admit(ctx context.Context, tx *sql.Tx) (_ int, failure error) {
 		changed, err := result.RowsAffected()
 		if err != nil {
 			return 0, err
+		}
+		if changed < 0 || changed > 1 {
+			return 0, ErrHolderCount
 		}
 		n += int(changed)
 	}
@@ -244,6 +258,8 @@ func ReadPromotions(ctx context.Context, tx interface {
 	return out, err
 }
 
+var ErrHolderCount = errors.New("job: invalid released holder count")
+
 func (p page) releaseHolders(ctx context.Context, tx *sql.Tx, ids []byte) (int64, error) {
 	var released int64
 	if len(p.holders) > 0 {
@@ -252,6 +268,9 @@ func (p page) releaseHolders(ctx context.Context, tx *sql.Tx, ids []byte) (int64
 			return 0, err
 		}
 		released, err = result.RowsAffected()
+		if err == nil && (released < 0 || released > int64(len(p.holders))) {
+			return 0, ErrHolderCount
+		}
 		if err != nil {
 			return 0, err
 		}

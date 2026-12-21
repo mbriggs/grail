@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
@@ -108,6 +109,7 @@ var errClaimExpired = errors.New("job: final claim expired")
 func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
 	defer func() {
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
 		}
 	}()
@@ -168,6 +170,7 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx pgx.T
 // transition fences every transition, including discard and retry routing, on the
 // original lease. A later owner must never inherit the previous owner's writes.
 func (c claim) transition(result resolution) (string, []any) {
+	assert.That(c.token != "", "job: unfenced claim resolution")
 	query := "DELETE FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2"
 	args := []any{c.id, c.token}
 	if result.progress != nil {
@@ -285,6 +288,7 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 		callbackErr, storage := workSavepoint(ctx, tx, func(work pgx.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
+					assert.Rethrow(v)
 					err = fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())
 				}
 			}()
@@ -328,7 +332,10 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 	work := ctx
 	defer func() { attempt.unwind(work) }()
 	_, nested := db.(pgx.Tx)
-	for {
+	for page := 0; page < jobrun.MaxPages; page++ {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		more := false
 		worked, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (bool, error) {
 			c, err := takeTx(ctx, tx, string(r.Queue), r.DispatchBatchSize)
@@ -354,10 +361,14 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 			return worked, attempt.finish(work, err)
 		}
 	}
+	return false, jobrun.ErrWorkLimit
 }
 
 // Register before the handler's savepoint transfers any application callbacks.
-func (a *attemptResult) markCommitted() { a.committed = true }
+func (a *attemptResult) markCommitted() {
+	assert.That(!a.committed, "job: duplicate attempt commit")
+	a.committed = true
+}
 
 func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
 	if !attempt.nested {
@@ -400,7 +411,10 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 	report := observeClaim(ctx)
 	var c claim
 	var err error
-	for {
+	for page := 0; page < jobrun.MaxPages; page++ {
+		if err = ctx.Err(); err != nil {
+			break
+		}
 		c, err = take(ctx, pool, string(r.Queue), r.DispatchBatchSize)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
@@ -408,6 +422,9 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 		if err != nil || !c.more {
 			break
 		}
+	}
+	if c.more && err == nil {
+		err = jobrun.ErrWorkLimit
 	}
 	report(string(r.Queue), c, false, err)
 	if err != nil {

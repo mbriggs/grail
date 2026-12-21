@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
@@ -23,9 +24,11 @@ type Dispatcher struct {
 	DisableBatchMaintenance bool
 }
 
+var ErrDispatcher = errors.New("sqlitejob: invalid dispatcher configuration")
+
 func (d Dispatcher) settings() (Dispatcher, error) {
 	if d.BatchSize < 0 || d.BatchSize > math.MaxInt32 || d.Interval < 0 || d.MaintenanceInterval < 0 {
-		return d, errors.New("sqlitejob: invalid dispatcher configuration")
+		return d, ErrDispatcher
 	}
 	if d.BatchSize == 0 {
 		d.BatchSize = job.DefaultBatchSize
@@ -36,8 +39,12 @@ func (d Dispatcher) settings() (Dispatcher, error) {
 	if d.MaintenanceInterval == 0 {
 		d.MaintenanceInterval = 10 * time.Minute
 	}
+	assert.That(d.BatchSize > 0 && d.Interval > 0 && d.MaintenanceInterval > 0, "sqlitejob: invalid normalized dispatch settings")
 	return d, nil
 }
+
+// Check validates dispatch settings without opening a database.
+func (d Dispatcher) Check() error { _, err := d.settings(); return err }
 
 // DispatchNext processes one global page. The count includes schedules
 // that were blocked or discarded. Expired reservations are counted separately

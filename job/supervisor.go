@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 )
 
@@ -263,6 +264,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 func (p Process) run(ctx context.Context, db processStore) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = fmt.Errorf("job process panic: %v\n%s", v, debug.Stack())
 			threadError(operationContext(ctx), "process", Event{ProcessName: p.name, Err: err})
 		}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/forwarded"
 	"github.com/mbriggs/grail/report"
 )
@@ -334,7 +335,8 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	// Include Connect and deferred Connection.Close in the same terminal
 	// policy as channel cleanup and stream callbacks.
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = callbackPanic(c.ctx)
 			c.cancel(err)
 		}
@@ -485,6 +487,7 @@ func decodeCommand(kind websocket.MessageType, data []byte) (command, bool) {
 
 func (c *session) read(ctx context.Context, out chan<- command) {
 	reader := context.WithoutCancel(ctx)
+	//grail:loop daemon
 	for {
 		// The handler closes the socket on exit. A separate read lifetime lets
 		// shutdown send its disconnect frame after canceling channel contexts.
@@ -504,9 +507,17 @@ func (c *session) read(ctx context.Context, out chan<- command) {
 	}
 }
 
+// The socket reader owns this sequence. Observers only load it.
+func handoff(sequence uint64, begin bool) uint64 {
+	assert.Equal(sequence%2 == 0, begin, "actioncable: invalid handoff phase")
+	return sequence + 1
+}
+
 func (c *session) forward(ctx context.Context, out chan<- command, cmd command) bool {
-	c.handoffs.Add(1)
-	defer c.handoffs.Add(1)
+	before := c.handoffs.Load()
+	active := handoff(before, true)
+	c.handoffs.Store(active)
+	defer func() { c.handoffs.Store(handoff(c.handoffs.Load(), false)) }()
 	select {
 	case out <- cmd:
 		return true
@@ -515,8 +526,21 @@ func (c *session) forward(ctx context.Context, out chan<- command, cmd command) 
 	}
 }
 
+var ErrConfiguration = errors.New("actioncable: invalid server configuration")
+
+// Check validates static settings without invoking a connection callback.
+func (s *Server) Check() error {
+	if s == nil || s.Connect == nil && s.ConnectNative == nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.ConnectTimeout < 0 {
+		return ErrConfiguration
+	}
+	if s.Origin != "" && (s.AllowOrigin != nil || !s.allows(s.Origin, nil)) {
+		return ErrConfiguration
+	}
+	return nil
+}
+
 func (s *Server) connector(w http.ResponseWriter, r *http.Request) (func(*http.Request) (Connection, error), string) {
-	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.ConnectTimeout < 0 {
+	if s.Check() != nil {
 		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return nil, ""
 	}

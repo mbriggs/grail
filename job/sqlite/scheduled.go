@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
@@ -65,7 +66,8 @@ func (s Scheduler) producerFor(queue string) ScheduledProducer {
 func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o occurrence, next time.Time) (id int64, err error) {
 	var committed int64
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			id, err = committed, errors.New("sqlitejob: panic during recurring enqueue")
 		}
 	}()

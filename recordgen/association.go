@@ -306,10 +306,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 		return b.String(), nil
 	}
 	m, s := a.via.middle, a.via.source
-	alias := "_grail_link"
-	for a.target.Name == alias || owner.Name == alias {
-		alias += "_"
-	}
+	alias := linkAlias(a.target.Name, owner.Name)
 	path := fmt.Sprintf("%s.NewThrough(%s,%s,%q,%#v,%#v,%#v)", runtime, b.String(), g.associationSource(m), alias, a.local, s.local, s.remote)
 	if runtime == "sqlite" {
 		path += fmt.Sprintf(".WithSource(%q,%t)", a.target.Name, !s.forward)
@@ -362,4 +359,17 @@ func (a childAssociation[P,T]) For(owner *P) childRows[T]{
 
 func reverses(owner schema.Table, first, second association) bool {
 	return !first.forward && second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote)
+}
+
+func linkAlias(target, owner string) string {
+	alias := "_grail_link"
+	// Each suffix eliminates one of the two possible conflicts.
+	const aliasConflicts = 2
+	for range aliasConflicts {
+		if target != alias && owner != alias {
+			break
+		}
+		alias += "_"
+	}
+	return alias
 }

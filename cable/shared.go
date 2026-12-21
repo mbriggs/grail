@@ -170,6 +170,7 @@ func (l *Listener) notify(p *poll) {
 
 func (l *Listener) run() {
 	var fallback <-chan time.Time
+	//grail:loop daemon
 	for {
 		l.mu.Lock()
 		if len(l.waiting) == 0 {

@@ -3,6 +3,8 @@ package job
 import (
 	"context"
 	"fmt"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // ProcessInfo describes a running service. ID and Name identify a supervised
@@ -68,6 +70,7 @@ func (l lifetime) run(ctx context.Context, phase string, hooks []ProcessHook) {
 func invokeProcessHook(ctx context.Context, h ProcessHook, info ProcessInfo) (err error) {
 	defer func() {
 		v := recover()
+		assert.Rethrow(v)
 		if v == nil {
 			return
 		}

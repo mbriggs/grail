@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 )
 
@@ -121,6 +122,7 @@ func (s StoreFor[T, D]) key(values []any) ([]Predicate[T], error) {
 	for i, v := range values {
 		filters[i] = arel.ColumnEqual[*T](s.keys[i], v)
 	}
+
 	return filters, nil
 }
 
@@ -142,6 +144,7 @@ func (s StoreFor[T, D]) prepareFields(fields []Assignment[T], update bool) ([]As
 		}
 		seen[name] = true
 	}
+	s.checkPrepared(fields, seen)
 	fields = slices.Clip(fields)
 	if s.versioned {
 		if update {
@@ -151,6 +154,15 @@ func (s StoreFor[T, D]) prepareFields(fields []Assignment[T], update bool) ([]As
 		}
 	}
 	return fields, seen, nil
+}
+
+func (s StoreFor[T, D]) checkPrepared(fields []Assignment[T], seen map[string]bool) {
+	assert.Equal(len(seen), len(fields), "record: dirty field count")
+	for _, f := range fields {
+		name := f.Name()
+		writable := slices.Contains(s.writable, name)
+		assert.That(seen[name] && writable, "record: dirty field outside writable columns")
+	}
 }
 
 func (s StoreFor[T, D]) changes(fields []Assignment[T], update bool) ([]Assignment[T], error) {

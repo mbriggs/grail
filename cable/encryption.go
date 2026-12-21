@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/keyring"
 )
@@ -81,7 +82,9 @@ func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 	header[len(signature)] = flag
 	copy(header[len(signature)+1:], id[:])
 	// #nosec G407 -- The keyring uses NewGCMWithRandomNonce, which requires a nil nonce.
-	return aead.Seal(header, nil, data, associatedData(header, topic)), nil
+	framed := aead.Seal(header, nil, data, associatedData(header, topic))
+	assert.That(topic != "" && len(framed) > headerSize, "cable: empty framed broadcast")
+	return framed, nil
 }
 
 func (e Encryption) open(topic string, raw []byte) ([]byte, error) {

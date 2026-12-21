@@ -23,7 +23,12 @@ type bucketPage struct {
 func (b Bucket) Keys(ctx context.Context) (map[string]bool, error) {
 	keys := make(map[string]bool)
 	seen := map[string]bool{"": true}
-	for token := ""; ; {
+	const maxListingPages = 100_000
+	token := ""
+	for range maxListingPages {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		page, err := b.page(ctx, token)
 		if err != nil {
 			return nil, err
@@ -42,6 +47,7 @@ func (b Bucket) Keys(ctx context.Context) (map[string]bool, error) {
 		seen[page.Next] = true
 		token = page.Next
 	}
+	return nil, errors.New("storage: bucket listing page limit exceeded")
 }
 
 func (b Bucket) page(ctx context.Context, token string) (page bucketPage, err error) {

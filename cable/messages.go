@@ -7,10 +7,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 //go:embed migrations/*/*.sql
@@ -18,9 +21,7 @@ var migrations embed.FS
 
 func scripts(path string) fs.FS {
 	f, err := fs.Sub(migrations, path)
-	if err != nil {
-		panic(err)
-	}
+	assert.That(err == nil, "embedded migration directory is missing")
 	return f
 }
 
@@ -105,6 +106,9 @@ func collectMany(rows messageRows, cursors []cursor, limit int) ([]readResult, e
 		if err := rows.Scan(&index, &head, &position, &data); err != nil {
 			return nil, err
 		}
+		if index < 0 || index >= len(cursors) {
+			return nil, ErrGap
+		}
 		results[index].add(cursors[index].after, head, position, data)
 	}
 	if err := rows.Err(); err != nil {
@@ -120,15 +124,20 @@ func (r *readResult) add(after, head int64, position *int64, data []byte) {
 	if r.err != nil {
 		return
 	}
+	if head < after {
+		r.err = ErrGap
+		return
+	}
 	r.head = head
 	if position == nil {
 		return
 	}
-	if *position != after+int64(len(r.messages))+1 {
+	if *position <= after || *position > head || *position != after+int64(len(r.messages))+1 {
 		r.messages = nil
 		r.err = ErrGap
 	} else {
 		r.messages = append(r.messages, Message{*position, data})
+
 	}
 }
 
@@ -182,6 +191,9 @@ func subscribe(ctx context.Context, resume func(string, int64) (*Subscription, e
 		return nil, err
 	}
 	sub.after, err = sub.stream.Source.Head(ctx, topic)
+	if err == nil && sub.after < 0 {
+		err = ErrGap
+	}
 	if err != nil {
 		sub.Close()
 		return nil, err
@@ -199,10 +211,20 @@ func (s Stream) defaults() Stream {
 	return s
 }
 
+var ErrStream = errors.New("cable: invalid stream configuration")
+
+// Check validates the polling configuration without reading history.
+func (s Stream) Check() error {
+	if s.Source == nil || s.PollInterval < 0 || s.BatchSize < 0 {
+		return ErrStream
+	}
+	return nil
+}
+
 // Resume starts after a saved position. Pass zero to read from the beginning.
 func (s Stream) Resume(topic string, after int64) (*Subscription, error) {
-	if s.Source == nil || s.PollInterval < 0 {
-		return nil, errors.New("cable: invalid stream configuration")
+	if err := s.Check(); err != nil {
+		return nil, err
 	}
 	s = s.defaults()
 	if err := validateRead(topic, after, s.BatchSize); err != nil {
@@ -259,7 +281,9 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 			return Message{}, err
 		}
 		if len(batch) > 0 {
-			s.pending = batch
+			if err = s.queueBatch(batch); err != nil {
+				return Message{}, err
+			}
 			continue
 		}
 		select {
@@ -284,6 +308,21 @@ func (s *Subscription) takePending() Message {
 	if len(s.pending) == 0 {
 		s.pending = nil
 	}
+	previous := s.after
 	s.after = msg.Position
+	assert.That(s.after > previous && s.after-previous == 1, "cable: cursor did not advance")
 	return msg
+}
+
+func (s *Subscription) queueBatch(batch []Message) error {
+	last := s.after
+	for _, msg := range batch {
+		if msg.Position <= last || msg.Position-last != 1 {
+			return ErrGap
+		}
+		last = msg.Position
+	}
+	// An external reader may reuse its slice after this call.
+	s.pending = slices.Clone(batch)
+	return nil
 }

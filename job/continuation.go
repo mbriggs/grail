@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
@@ -107,7 +108,9 @@ func (s Step) execute(ctx context.Context, c *continuation, fn func(*continuatio
 	if c.Stopped != nil {
 		return c.Stopped
 	}
+	assert.That(c.Running && c.Current == name, "job: wrong active step")
 	c.Completed = append(c.Completed, name)
+	assert.Equal(len(c.Completed), len(c.Seen), "job: completed step count")
 	c.Current, c.Cursor, c.Advanced = "", nil, true
 	return nil
 }

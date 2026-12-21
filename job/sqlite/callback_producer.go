@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
@@ -116,7 +117,8 @@ func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) (job.Poll, error)
 
 func enqueuePair(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []byte, producers map[string]CallbackProducer, pair ...callback) (err error) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = errors.New("sqlitejob: panic during batch callback enqueue")
 		}
 	}()

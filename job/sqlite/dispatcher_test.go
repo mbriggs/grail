@@ -295,3 +295,12 @@ func TestPromotionCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestDispatcherStartup(t *testing.T) {
+	if err := (Dispatcher{}).Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Dispatcher{BatchSize: -1}).Check(); !errors.Is(err, ErrDispatcher) {
+		t.Fatal(err)
+	}
+}

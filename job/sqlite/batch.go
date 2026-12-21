@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
@@ -154,6 +155,7 @@ const (
 
 func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 	result, err := finishBatch(ctx, tx, id, nil)
+	assert.That(!result.finished || result.failure == nil, "sqlitejob: failed callbacks marked complete")
 	return result.finished, err
 }
 
@@ -177,6 +179,9 @@ func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers m
 		return completion{}, nil
 	}
 	if err != nil {
+		return completion{}, err
+	}
+	if err = jobrun.CheckCounts(b.Total, 0, b.Completed, b.Failed); err != nil {
 		return completion{}, err
 	}
 	b.FinishedAt = time.UnixMilli(stamp).UTC()
@@ -310,6 +315,9 @@ func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (status job.
 	var start, end *int64
 	err = rows.Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &start, &end, &b.CallbackError, &b.AwaitingProducer)
 	b.StartedAt, b.FinishedAt = batchTime(start), batchTime(end)
+	if err == nil {
+		err = jobrun.CheckCounts(b.Total, b.Pending, b.Completed, b.Failed)
+	}
 	return b, err
 }
 

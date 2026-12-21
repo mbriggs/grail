@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
@@ -96,7 +97,8 @@ func Streams(sources ...Stream) Stream {
 
 func runStream(ctx context.Context, stream Stream, send Transmit) (err error) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = callbackPanic(ctx)
 		}
 	}()
@@ -290,7 +292,8 @@ func (c *session) remove(sub *subscription) (err error) {
 	}
 	if sub.channel.Close != nil {
 		defer func() {
-			if recover() != nil {
+			if v := recover(); v != nil {
+				assert.Rethrow(v)
 				err = callbackPanic(sub.ctx)
 			}
 		}()
@@ -401,6 +404,9 @@ func (c *session) subscribe(conn Connection, identifier string) error {
 	ctx, cancel := context.WithCancel(report.Scope(c.ctx))
 	sub := &subscription{id: identifier, ctx: ctx, cancel: cancel}
 	c.subs[sub.id] = sub
+	assert.That(len(c.subs) <= c.max, "actioncable: subscription capacity exceeded")
+	assert.NotNil(sub.cancel, "actioncable: active subscription without owner")
+	assert.NotNil(handler, "actioncable: missing channel handler")
 	channel, err := handler(ctx, raw)
 	sub.channel = channel
 	if err != nil {

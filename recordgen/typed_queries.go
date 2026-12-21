@@ -184,10 +184,17 @@ func mixedBindings(sql string, args pgx.NamedArgs, count int) bool {
 	if !positionalBind.MatchString(sql) {
 		return false
 	}
-	name := "_grail_position"
-	for strings.Contains(sql, name) {
-		name += "_"
+	const prefix = "_grail_position"
+	suffix := 0
+	for rest := sql; len(rest) >= len(prefix); {
+		_, tail, ok := strings.Cut(rest, prefix)
+		if !ok {
+			break
+		}
+		suffix = max(suffix, 1+len(tail)-len(strings.TrimLeft(tail, "_")))
+		rest = tail
 	}
+	name := prefix + strings.Repeat("_", suffix)
 	probe := positionalBind.ReplaceAllString(sql, "@"+name)
 	_, order, err := args.RewriteQuery(context.Background(), nil, probe, nil)
 	return err != nil || len(order) > count

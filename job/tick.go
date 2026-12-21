@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
@@ -84,7 +85,7 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 	var after, end int64
 	var count int
 	var failures []error
-	for {
+	for range jobrun.MaxPages {
 		if err := ctx.Err(); err != nil {
 			return count, errors.Join(append(failures, err)...)
 		}
@@ -92,10 +93,12 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 		var err error
 		first := after == 0
 		if first {
+			//grail:ignore query-in-loop one bounded query per scheduler page
 			rows, err = db.Query(ctx, `SELECT id,next_at,task_key,queue,schedule,statement_timestamp(),
  (SELECT max(id) FROM grail_jobs.recurring_tasks) FROM grail_jobs.recurring_tasks
  WHERE next_at<=statement_timestamp() AND ($1 OR NOT dynamic) ORDER BY id LIMIT $2`, s.Dynamic, s.pageSize())
 		} else {
+			//grail:ignore query-in-loop one bounded query per scheduler page
 			rows, err = db.Query(ctx, nextTaskPage, cutoff, s.Dynamic, after, end, s.pageSize())
 		}
 		if err != nil {
@@ -116,7 +119,7 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 			return count, errors.Join(append(failures, err)...)
 		}
 		if len(tasks) == 0 {
-			break
+			return count, errors.Join(failures...)
 		}
 		if !s.CatchUp {
 			for i := range tasks {
@@ -133,10 +136,10 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 		}
 		after = tasks[len(tasks)-1].id
 		if len(tasks) < s.pageSize() || after >= end {
-			break
+			return count, errors.Join(failures...)
 		}
 	}
-	return count, errors.Join(failures...)
+	return count, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
 }
 
 func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
@@ -166,7 +169,9 @@ func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence
 	}
 	run()
 	group.Wait()
-	return int(count.Load()), errors.Join(failures...)
+	n := int(count.Load())
+	assert.That(n >= 0 && n <= len(tasks), "job: recurring admissions exceed page")
+	return n, errors.Join(failures...)
 }
 
 func (t occurrence) enqueue(ctx context.Context, db record.DB, producer ScheduledProducer) (id int64, err error) {

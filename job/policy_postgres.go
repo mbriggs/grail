@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
@@ -98,6 +99,7 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	}
 	defer func() {
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			result = resolution{action: park, cause: errors.Join(err, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
 		}
 	}()

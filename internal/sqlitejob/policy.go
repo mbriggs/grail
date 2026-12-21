@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -62,6 +63,7 @@ type Outcome struct {
 }
 
 func (c Claim) finish(ctx context.Context, d jobrun.Decision, storage error, released bool) error {
+	assert.That(!released || !d.Retry && !d.Discard && d.Progress == nil, "sqlitejob: released claim also resolved")
 	if c.Outcome != nil {
 		c.Outcome.Decision, c.Outcome.Storage = d, storage
 		c.Outcome.Released, c.Outcome.Finished = released, true
@@ -105,7 +107,11 @@ func (c Claim) applyDecision(ctx context.Context, db writer, d jobrun.Decision) 
 		if c.counts == nil {
 			c.counts = retryCounts{}
 		}
-		c.counts[d.Name]++
+		n, err := jobrun.NextAttempt(c.counts[d.Name])
+		if err != nil {
+			return err
+		}
+		c.counts[d.Name] = n
 	}
 	var counts any
 	if len(c.counts) > 0 {
@@ -145,6 +151,7 @@ func (r Runner) stop(ctx context.Context, db *sql.DB, c Claim, d *jobrun.Decisio
 		err := sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
+					assert.Rethrow(v)
 					err = &workFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
 				}
 			}()

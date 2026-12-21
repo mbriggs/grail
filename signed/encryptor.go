@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/keyring"
 )
 
@@ -57,6 +58,7 @@ func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encodin
 	_, key := e.keys.Active()
 	// #nosec G407 -- NewGCMWithRandomNonce prepends the IV. Rails puts it after the ciphertext.
 	sealed := key.Seal(nil, nil, data, nil)
+	assert.Equal(len(sealed), ivSize+len(data)+tagSize, "signed: unexpected sealed frame size")
 	end := len(sealed) - tagSize
 	return enc.EncodeToString(sealed[ivSize:end]) + "--" + enc.EncodeToString(sealed[:ivSize]) + "--" + enc.EncodeToString(sealed[end:]), nil
 }

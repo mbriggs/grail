@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/wirejson"
 )
 
@@ -121,11 +122,14 @@ func (v *Verifier[T]) sign(value T, expiresAt time.Time, encoding *base64.Encodi
 		return "", err
 	}
 	key := v.keys[len(v.keys)-1]
-	if encoding.EncodedLen(len(data))+2+hex.EncodedLen(key.Digest.Size()) > MaxTokenLength {
+	size := encoding.EncodedLen(len(data)) + 2 + hex.EncodedLen(key.Digest.Size())
+	if size > MaxTokenLength {
 		return "", ErrTooLarge
 	}
 	body := encoding.EncodeToString(data)
-	return body + "--" + key.digest(body), nil
+	token := body + "--" + key.digest(body)
+	assert.Equal(len(token), size, "signed: wrong signature frame size")
+	return token, nil
 }
 
 func marshal(value any, purpose string, expiresAt time.Time) ([]byte, error) {

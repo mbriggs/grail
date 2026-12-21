@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
@@ -110,6 +111,7 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 	if c.Duration%time.Millisecond != 0 {
 		ms++
 	}
+	assert.That(c.Limit > 0 && ms > 0, "sqlitejob: concurrency reservation lost its limit or duration")
 	return [4]any{c.Digest(queue), c.Limit, ms, c.DiscardOnConflict}, nil
 }
 
@@ -205,12 +207,15 @@ func (c Claim) Finish(ctx context.Context, tx writer) error {
 }
 
 func (c Claim) apply(ctx context.Context, tx writer, statement string, args ...any) error {
+	if c.token == "" {
+		return ErrLost
+	}
 	result, err := tx.ExecContext(ctx, statement+owned, append(args, c.ID, c.token)...)
 	if err != nil {
 		return err
 	}
 	n, err := result.RowsAffected()
-	if err == nil && n == 0 {
+	if err == nil && n != 1 {
 		return ErrLost
 	}
 	return err

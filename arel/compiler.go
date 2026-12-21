@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // Dialect controls syntax during traversal, including nested queries.
@@ -24,6 +26,7 @@ func (c *compiler) result() (string, []any, error) {
 	if c.dialect != PostgreSQL && c.dialect != SQLite {
 		return "", nil, fmt.Errorf("arel: unknown dialect %d", c.dialect)
 	}
+	assert.Equal(c.highest, len(c.args), "arel: placeholder count differs from arguments")
 	return c.sql.String(), c.args, nil
 }
 
@@ -40,6 +43,8 @@ func (c *compiler) sqliteOnly(feature string) {
 }
 
 func (c *compiler) slot(n int) {
+	assert.That(n > 0 && n <= c.highest+1, "arel: non-contiguous parameter")
+	c.highest = max(c.highest, n)
 	if c.dialect == SQLite {
 		c.writeByte('?')
 	} else {
@@ -55,6 +60,7 @@ type compiler struct {
 	err     error
 	sql     strings.Builder
 	args    []any
+	highest int
 	dialect Dialect
 }
 

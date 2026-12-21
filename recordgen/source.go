@@ -204,7 +204,12 @@ func (g *generator) resolveNames(t schema.Table) error {
 		if !token.IsIdentifier(a.name) || !token.IsExported(a.name) {
 			return fmt.Errorf("%s: invalid association name %q", t.Name, a.name)
 		}
-		for fields[a.name] != "" || reserved(a.name) {
+		// Each suffix consumes one field. No reserved name ends in Association.
+		const reservedConflict = 1
+		for range len(fields) + reservedConflict {
+			if fields[a.name] == "" && !reserved(a.name) {
+				break
+			}
 			a.name += "Association"
 		}
 		fields[a.name] = "association"

@@ -134,6 +134,7 @@ func (w *Writer) trim(ctx context.Context) error {
 }
 
 func (w *Writer) runTrims(trims <-chan struct{}) {
+	//grail:loop daemon
 	for range trims {
 		w.mu.Lock()
 		deadline := w.trimUntil
@@ -166,6 +167,7 @@ func (w *Writer) run() {
 		defer func() { close(trims); <-done }()
 	}
 	budget := 0
+	//grail:loop daemon
 	for first := range w.queue {
 		batch := w.collect(first)
 		w.mu.Lock()

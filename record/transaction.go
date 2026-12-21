@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/txhooks"
@@ -88,7 +89,10 @@ func (tx *transaction) Begin(ctx context.Context) (pgx.Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &transaction{Tx: sp, hooks: tx.hooks.Child()}, nil
+	child := &transaction{Tx: sp, hooks: tx.hooks.Child()}
+	nested := child.hooks.Nested()
+	assert.That(nested, "record: savepoint lost parent hooks")
+	return child, nil
 }
 
 func (tx *transaction) Commit(ctx context.Context) error {

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"slices"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // FetchBatch calls load once with the distinct misses owned by this caller,
@@ -42,7 +44,8 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 		}
 	}()
 	var missing []string
-	for _, key := range slices.Compact(sorted) {
+	unique := slices.Compact(sorted)
+	for _, key := range unique {
 		if _, hit := hits[key]; hit {
 			continue
 		}
@@ -56,6 +59,7 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 			missing = append(missing, key)
 		}
 	}
+	assert.Equal(len(hits)+len(missing), len(unique), "cache: incomplete claim partition")
 	if len(missing) == 0 {
 		return hits, nil
 	}
@@ -70,6 +74,7 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 	if err = v.publishBatch(ctx, missing, loaded, frames, claims, hits, options); err != nil {
 		return nil, err
 	}
+	assert.Equal(len(hits), len(unique), "cache: incomplete batch publication")
 	return hits, nil
 }
 
@@ -83,6 +88,7 @@ func (v Values[T]) publishBatch(ctx context.Context, missing []string, loaded ma
 			continue
 		}
 		inner, op := fetchPhase(ctx, Write, FetchMulti, 1)
+		assert.That(claims[key] != "", "cache: missing batch publication token")
 		stored, err := v.store.publish(inner, key, claims[key], data, write)
 		op.changed(&stored, &err)
 		if err != nil {

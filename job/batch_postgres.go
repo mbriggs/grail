@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record"
@@ -189,6 +190,9 @@ func readBatchProgress(ctx context.Context, tx pgx.Tx, events []Event) {
 			if err := rows.Scan(&e.TotalJobs, &e.PendingJobs, &e.CompletedJobs, &e.FailedJobs, &finished, &e.CallbackError); err != nil {
 				return err
 			}
+			if countErr := jobrun.CheckCounts(e.TotalJobs, e.PendingJobs, e.CompletedJobs, e.FailedJobs); countErr != nil {
+				return countErr
+			}
 			switch {
 			case e.CallbackError != "":
 				e.Kind = BatchProgressError
@@ -225,6 +229,9 @@ func (id BatchID) Status(ctx context.Context, db queryRow) (BatchStatus, error) 
 	err := db.QueryRow(ctx, `SELECT id,description,metadata,total,pending,total-pending-failed,failed,
  started_at,finished_at,coalesce(callback_error,''),`+awaitingProducer+` FROM grail_jobs.batch_status s WHERE id=$1`, id).
 		Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &b.StartedAt, &b.FinishedAt, &b.CallbackError, &b.AwaitingProducer)
+	if err == nil {
+		err = jobrun.CheckCounts(b.Total, b.Pending, b.Completed, b.Failed)
+	}
 	return b, err
 }
 
@@ -454,7 +461,8 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 
 func finishWithProducers(ctx context.Context, tx pgx.Tx, id BatchID, registered map[string]CallbackProducer) (err error) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = errors.New("job: panic during batch callback enqueue")
 		}
 	}()

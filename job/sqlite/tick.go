@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
@@ -42,7 +43,10 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 	var cutoff, end, after int64
 	count := 0
 	var failures []error
-	for {
+	for range jobrun.MaxPages {
+		if err := ctx.Err(); err != nil {
+			return count, errors.Join(append(failures, err)...)
+		}
 		page, err := s.page(ctx, db, after, end, cutoff, size)
 		if err != nil {
 			return count, errors.Join(append(failures, err)...)
@@ -50,6 +54,7 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 		if after == 0 {
 			cutoff, end = page.cutoff, page.end
 		}
+		pageStart := after
 		for _, o := range page.tasks {
 			if err := ctx.Err(); err != nil {
 				return count, errors.Join(append(failures, err)...)
@@ -66,10 +71,12 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 			}
 			after = o.id
 		}
+		page.checkAdvance(pageStart, after)
 		if len(page.tasks) < size || after >= end {
 			return count, errors.Join(failures...)
 		}
 	}
+	return count, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
 }
 
 type taskPage struct {
@@ -101,9 +108,19 @@ func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff in
 		if err := rows.Scan(&o.id, &o.at, &o.key, &o.spec, &o.queue, &page.cutoff, &page.end); err != nil {
 			return page, err
 		}
+		if o.id <= after || o.id > page.end {
+			return page, jobrun.ErrInvalidPayload
+		}
+		after = o.id
 		page.tasks = append(page.tasks, o)
 	}
 	return page, rows.Err()
+}
+
+func (p taskPage) checkAdvance(before, after int64) {
+	if n := len(p.tasks); n > 0 {
+		assert.That(after > before && after == p.tasks[n-1].id, "sqlitejob: skipped recurring page tail")
+	}
 }
 
 func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transaction, producer ScheduledProducer) (id int64, err error) {

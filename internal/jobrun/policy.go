@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 const Unlimited = -1
@@ -73,6 +75,7 @@ type Decision struct {
 func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause error) (d Decision, matched bool) {
 	defer func() {
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			d = Decision{Index: -1, Cause: errors.Join(cause, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
 			matched = true
 		}
@@ -84,7 +87,11 @@ func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause 
 			continue
 		}
 		d.Name = rule.Name
-		n := counts[rule.Name] + 1
+		n, err := NextAttempt(counts[rule.Name])
+		if err != nil {
+			d.Cause = errors.Join(cause, err)
+			return d, true
+		}
 		limit := rule.Attempts
 		if limit == 0 {
 			limit = DefaultAttempts

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/report"
@@ -132,7 +133,8 @@ func (o Observer) emit(ctx context.Context, e Event) {
 
 func (o Observer) notify(ctx context.Context, e Event) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			slog.ErrorContext(ctx, "job observer panicked", "event", e.Kind, "queue", e.Queue)
 		}
 	}()
@@ -236,8 +238,10 @@ func observeEnqueue(ctx context.Context, queue string, count int, kind EventKind
 			e.Skipped, e.Count, e.Err = true, 0, nil
 		}
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			e.Err = errors.New("job: panic during enqueue")
 			o.emit(ctx, e)
+			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 		o.emit(ctx, e)
@@ -259,12 +263,14 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 			e.Count = 1
 		}
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			e.Err = errors.New("job: panic during poll")
 			o.emit(ctx, e)
 			if cause, ok := v.(error); ok {
 				e.Err = cause
 			}
 			threadError(ctx, "poll", e)
+			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 		o.emit(ctx, e)

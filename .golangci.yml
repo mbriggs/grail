@@ -34,6 +34,29 @@ linters:
       enabled-checks: [appendAssign, dupBranchBody, dupSubExpr, badCond, evalOrder, rangeValCopy]
     depguard:
       rules:
+        engine-assertions:
+          files:
+            - "$all"
+            - "!${base-path}/record/*.go"
+            - "!${base-path}/record/core/*.go"
+            - "!${base-path}/record/internal/**/*.go"
+            - "!${base-path}/record/sqlite/*.go"
+            - "!${base-path}/job/*.go"
+            - "!${base-path}/job/sqlite/*.go"
+            - "!${base-path}/internal/jobrun/*.go"
+            - "!${base-path}/internal/sqlitejob/*.go"
+            - "!${base-path}/cache/*.go"
+            - "!${base-path}/cable/*.go"
+            - "!${base-path}/actioncable/*.go"
+            - "!${base-path}/signed/*.go"
+            - "!${base-path}/internal/keyring/*.go"
+            - "!${base-path}/storage/*.go"
+            - "!${base-path}/migrate/*.go"
+            - "!${base-path}/arel/*.go"
+            - "!${base-path}/internal/errtree/*.go"
+          deny:
+            - pkg: github.com/mbriggs/grail/internal/assert$
+              desc: Assertions are reserved for engine-owned state.
         jobs:
           files: ["**/job/*.go", "!$test"]
           deny:

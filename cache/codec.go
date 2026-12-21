@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"io"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/wirejson"
 )
 
@@ -134,6 +135,8 @@ func (v Values[T]) encode(value T) ([]byte, error) {
 			payload = compressed
 		}
 	}
+	assert.Equal(string(header[:3]), signature, "cache: invalid GC frame")
+	assert.Equal(header[3]>>1, v.formatID, "cache: wrong format tag")
 	return append(header, payload...), nil //nolint:makezero // Reserve the fixed wire header before appending the payload.
 }
 

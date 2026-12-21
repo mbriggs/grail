@@ -3,7 +3,11 @@
 // goroutine and callbacks run synchronously in registration order.
 package txhooks
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/mbriggs/grail/internal/assert"
+)
 
 var ErrUnmanaged = errors.New("record: cannot observe the outer transaction")
 var ErrNil = errors.New("record: nil transaction callback")
@@ -22,6 +26,7 @@ func (h *Hooks) Nested() bool { return h.parent != nil }
 func (h *Hooks) Child() Hooks { return Hooks{parent: h} }
 
 func (h *Hooks) Commit() {
+	assert.That(!h.closed, "record: transaction already resolved")
 	if h.parent != nil {
 		h.parent.commit = append(h.parent.commit, h.commit...)
 		h.parent.rollback = append(h.parent.rollback, h.rollback...)
@@ -30,14 +35,17 @@ func (h *Hooks) Commit() {
 	}
 	callbacks := h.commit
 	h.Close()
+	assert.That(h.commit == nil && h.rollback == nil, "record: callback lists survived resolution")
 	for _, f := range callbacks {
 		f()
 	}
 }
 
 func (h *Hooks) Rollback() {
+	assert.That(!h.closed, "record: transaction already resolved")
 	callbacks := h.rollback
 	h.Close()
+	assert.That(h.commit == nil && h.rollback == nil, "record: callback lists survived resolution")
 	for _, f := range callbacks {
 		f()
 	}

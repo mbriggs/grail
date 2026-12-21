@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 )
 
@@ -57,6 +58,7 @@ func observeStep(c *continuation, ctx context.Context, name string, resumed bool
 	return func(err *error) {
 		cause := *err
 		v := recover()
+		assert.Rethrow(v)
 		if v != nil {
 			cause = errors.New("job: step panicked")
 		} else if errtree.Only(cause, errYield) {
@@ -65,6 +67,7 @@ func observeStep(c *continuation, ctx context.Context, name string, resumed bool
 		}
 		emitStep(c, ctx, StepFinished, info, time.Since(start), cause)
 		if v != nil {
+			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 	}

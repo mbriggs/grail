@@ -1,6 +1,8 @@
 package cache
 
 import (
+	"github.com/mbriggs/grail/internal/assert"
+
 	"crypto/md5" // #nosec G501 -- Solid Cache uses MD5 to place keys on shards.
 	"crypto/sha256"
 	"encoding/binary"
@@ -34,9 +36,10 @@ func newMaglev(names []string) maglev {
 	var node uint16
 	for range slots {
 		p := &prefs[node]
-		for used[p.slot] {
+		for tries := 0; tries < tableSize && used[p.slot]; tries++ {
 			p.slot = (p.slot + p.step) % tableSize
 		}
+		assert.That(!used[p.slot], "maglev exhausted a permutation with a free slot")
 		slots[p.slot] = node
 		used[p.slot] = true
 		node++

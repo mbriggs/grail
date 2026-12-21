@@ -6,7 +6,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"time"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
+
+var ErrLeaseWait = errors.New("cache: refresh lease wait limit exceeded")
 
 // FetchOptions controls the stored lifetime and concurrent regeneration.
 // StaleFor allows other Fetch callers to read a recently expired value
@@ -92,7 +96,8 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 	_, op := fetchPhase(ctx, LeaseWait, during, 1)
 	defer op.finish(&err)
 	delay := 5 * time.Millisecond
-	for {
+	const maxLeasePolls = 36_000
+	for range maxLeasePolls {
 		// Avoid taking a row lock or generating WAL on every poll.
 		if op != nil {
 			op.Polls++
@@ -131,6 +136,7 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 			delay = min(2*delay, 100*time.Millisecond)
 		}
 	}
+	return nil, false, ErrLeaseWait
 }
 
 // A failed renewal or loader still owns the committed claim unless
@@ -142,6 +148,7 @@ func releaseLease(ctx context.Context, p refreshStore, key, token string, cause 
 }
 
 func fill(ctx context.Context, during EventKind, p refreshStore, key string, token string, options FetchOptions, load loader[[]byte]) (value []byte, err error) {
+	assert.That(token != "", "cache: missing refresh token")
 	published := false
 	defer func() {
 		if !published {
@@ -168,6 +175,7 @@ func fill(ctx context.Context, during EventKind, p refreshStore, key string, tok
 		return nil, validateErr
 	}
 	inner, op := fetchPhase(ctx, Write, during, 1)
+	assert.That(write.ttl >= 0 && token != "", "cache: invalid publication")
 	stored, err := p.publish(inner, key, token, value, write)
 	op.changed(&stored, &err)
 	published = err == nil

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
@@ -53,7 +54,8 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 	// panic after the job and marker are already durable.
 	var committed int64
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			id, err = committed, errors.New("job: panic during recurring enqueue")
 		}
 	}()

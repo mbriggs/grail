@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/txhooks"
@@ -271,6 +272,8 @@ func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 	if cancelErr := ctx.Err(); cancelErr != nil {
 		return zero, cancelErr
 	}
+	nested := tx.hooks.Nested()
+	assert.That(nested && tx.transactionState == parent.transactionState, "record: savepoint lost writer ownership")
 	if _, err := tx.ExecContext(ctx, "RELEASE "+name); err != nil {
 		return zero, err
 	}

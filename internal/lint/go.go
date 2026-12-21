@@ -86,6 +86,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 	c.calls(matchesRole(rolePath, pkg, viewRole))
 	if c.info != nil {
 		c.generated(src.Filename)
+		c.engine()
 		c.validation()
 		c.filters()
 		c.pathComparisons()

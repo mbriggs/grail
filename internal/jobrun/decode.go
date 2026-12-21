@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/wirejson"
 )
 
@@ -29,7 +30,8 @@ func Encode(value any) ([]byte, error) {
 // originate in a handler. Never persist a custom decoder's panic value.
 func Decode(data []byte, dest any) (err error) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			err = fmt.Errorf("%w: %w: JSON unmarshaler panicked", ErrDeserialization, ErrInvalidPayload)
 		}
 	}()

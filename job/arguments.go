@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
@@ -34,7 +35,8 @@ func validText(s string) bool {
 func marshalCopyPayload(value any) (data []byte, err error) {
 	// COPY runs the source on a pgx goroutine, outside the caller's recovery.
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			data, err = nil, fmt.Errorf("%w: JSON marshaler panicked", ErrSerialization)
 		}
 	}()
@@ -55,7 +57,7 @@ func marshalPayload(value any) ([]byte, error) {
 // json.Marshal has already checked syntax. A backslash escapes the next
 // byte, so a literal backslash followed by u0000 must survive unchanged.
 func hasJSONNUL(data []byte) bool {
-	for {
+	for len(data) > 0 {
 		i := bytes.IndexByte(data, '\\')
 		if i < 0 {
 			return false
@@ -65,6 +67,7 @@ func hasJSONNUL(data []byte) bool {
 		}
 		data = data[i+2:]
 	}
+	return false
 }
 
 func unmarshalPayload(data []byte, dest any) error {

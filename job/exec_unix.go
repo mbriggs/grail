@@ -245,6 +245,7 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 	}()
 	boot := time.NewTimer(s.BootTimeout)
 	defer boot.Stop()
+	//grail:loop daemon
 	for {
 		select {
 		case err := <-exited:

@@ -22,6 +22,7 @@ type Through[T, M, R, D, Q any] struct {
 // foreign key order. The base association matches owners against the middle.
 func NewThrough[T, M, R, D, Q any](base Association[T, R, D, Q], middle arel.Select[*M], alias string, owner, local, remote []string) Through[T, M, R, D, Q] {
 	if len(owner) == 0 || len(owner) != len(base.columns) || len(local) == 0 || len(local) != len(remote) || alias == "" {
+		//grail:panic preserve the constructor contract for invalid API usage
 		panic("record.NewThrough: invalid join metadata")
 	}
 	base.scope = new(scopeID)

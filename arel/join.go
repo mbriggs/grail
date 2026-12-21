@@ -27,7 +27,11 @@ func (q selectCore) joinsAlias(d Dialect, name string) bool {
 // alias here, while its internal joins belong to a separate scope.
 func (q selectCore) freeAlias(d Dialect, base, reserved string) string {
 	name := base
-	for n := 1; d.sameAlias(name, q.qualifier()) || d.sameAlias(name, reserved) || q.joinsAlias(d, name); n++ {
+	// Only the table, the reserved name and each existing join can collide.
+	for n := 1; n <= len(q.joins)+2; n++ {
+		if !d.sameAlias(name, q.qualifier()) && !d.sameAlias(name, reserved) && !q.joinsAlias(d, name) {
+			break
+		}
 		name = base + "_"
 		if n > 1 {
 			name += strconv.Itoa(n)

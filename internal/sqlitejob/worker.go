@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -103,6 +104,7 @@ func (r Runner) invoke(ctx context.Context, c Claim, tx bool, handle func(contex
 	}
 	defer func() {
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			failure = fmt.Errorf("sqlitejob: handler panic: %v\n%s", v, debug.Stack())
 		}
 	}()

@@ -114,7 +114,10 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 		var attempt attemptResult
 		work := ctx
 		defer func() { attempt.unwind(work) }()
-		for {
+		for range jobrun.MaxPages {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
 			c := claim{token: rand.Text()}
 			var name string
 			var h Handler
@@ -163,5 +166,6 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 			}
 			return true, attempt.finish(work, nil)
 		}
+		return false, jobrun.ErrWorkLimit
 	}, nil
 }

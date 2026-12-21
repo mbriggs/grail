@@ -151,6 +151,7 @@ func BindAs[T, V any](schema, typ string, v V) Expr[T, V] {
 
 func rawNode(parts []string, args []any) node {
 	if len(parts) != len(args)+1 {
+		//grail:panic preserve the constructor contract for invalid API usage
 		panic("arel.Raw: expected one more SQL fragment than arguments")
 	}
 	parts = slices.Clone(parts)

@@ -234,6 +234,7 @@ func (a Association[T, R, D, Q]) CountExpr() arel.Expr[*T, int64] {
 // WithParent resolves reverse keys through the referenced table.
 func (a Association[T, R, D, Q]) WithParent(table string, keys []string) Association[T, R, D, Q] {
 	if len(keys) != len(a.columns) || table == "" {
+		//grail:panic preserve the constructor contract for invalid API usage
 		panic("invalid parent key")
 	}
 	a.scope = new(scopeID)

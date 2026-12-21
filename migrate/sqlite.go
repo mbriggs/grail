@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 )
@@ -79,12 +80,14 @@ type sqliteTx struct {
 }
 
 func (tx *sqliteTx) begin(ctx context.Context, statement string) error {
+	assert.That(!tx.active, "migrate: connection already in a transaction")
 	_, err := tx.ExecContext(ctx, statement)
 	tx.active = err == nil
 	return err
 }
 
 func (tx *sqliteTx) commit(ctx context.Context) error {
+	assert.That(tx.active, "migrate: commit without ownership")
 	_, err := tx.ExecContext(ctx, "COMMIT")
 	if err == nil {
 		tx.active = false

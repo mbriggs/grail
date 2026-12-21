@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // Bucket holds immutable originals in a private S3-compatible bucket.
@@ -41,14 +43,22 @@ func (b Bucket) base(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	u, err := url.Parse(b.URL)
-	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || strings.ContainsAny(b.URL, "?#") {
-		return "", fs.ErrInvalid
-	}
-	if b.Transport == nil || b.Limit <= 0 || !bucketPrefix.MatchString(b.Prefix) || !diskPrefix.MatchString(b.KeyPrefix) {
-		return "", fs.ErrInvalid
+	if err := b.Check(); err != nil {
+		return "", err
 	}
 	return strings.TrimRight(b.URL, "/"), nil
+}
+
+// Check validates the endpoint, namespace and byte budget without network I/O.
+func (b Bucket) Check() error {
+	u, err := url.Parse(b.URL)
+	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || strings.ContainsAny(b.URL, "?#") {
+		return fs.ErrInvalid
+	}
+	if b.Transport == nil || b.Limit <= 0 || !bucketPrefix.MatchString(b.Prefix) || !diskPrefix.MatchString(b.KeyPrefix) {
+		return fs.ErrInvalid
+	}
+	return nil
 }
 
 func (b Bucket) request(ctx context.Context, method, key string, body io.Reader) (*http.Request, error) {
@@ -73,6 +83,9 @@ func (b Bucket) headersOnly(req *http.Request) (bucketHeaders, error) {
 	res, err := b.Transport.RoundTrip(req)
 	if err != nil {
 		return bucketHeaders{}, err
+	}
+	if res == nil || res.Body == nil {
+		return bucketHeaders{}, fs.ErrInvalid
 	}
 	return bucketHeaders{fields: res.Header, status: res.StatusCode, size: res.ContentLength}, res.Body.Close()
 }
@@ -124,6 +137,7 @@ func (b Bucket) Put(ctx context.Context, key string, data []byte) (bool, error) 
 	if len(data) == 0 || int64(len(data)) > b.Limit {
 		return false, ErrInvalidUpload
 	}
+	assert.Equal(req.ContentLength, int64(len(data)), "storage: bucket payload length changed")
 	setPutConditions(req, sha256.Sum256(data))
 	res, err := b.headersOnly(req)
 	if err != nil {

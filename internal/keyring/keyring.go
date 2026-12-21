@@ -8,6 +8,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 var ErrKeys = errors.New("expected distinct 32-byte encryption keys")
@@ -49,10 +51,15 @@ func New(keys ...[]byte) (Ring, error) {
 		ring.active = id
 		ring.keys[id] = aead
 	}
+	assert.Equal(len(ring.keys), len(keys), "keyring: missing registered key")
 	return ring, nil
 }
 
-func (r Ring) Active() ([16]byte, cipher.AEAD) { return r.active, r.keys[r.active] }
+func (r Ring) Active() ([16]byte, cipher.AEAD) {
+	key := r.keys[r.active]
+	assert.That(len(r.keys) == 0 || key != nil, "keyring: active key missing")
+	return r.active, key
+}
 
 func (r Ring) Lookup(id [16]byte) cipher.AEAD { return r.keys[id] }
 func (r Ring) Empty() bool                    { return len(r.keys) == 0 }
@@ -62,7 +69,8 @@ func (r Ring) OpenAny(sealed []byte) (plaintext []byte, rotated, ok bool) {
 	if r.Empty() {
 		return nil, false, false
 	}
-	if data, err := r.keys[r.active].Open(nil, nil, sealed, nil); err == nil {
+	_, current := r.Active()
+	if data, err := current.Open(nil, nil, sealed, nil); err == nil {
 		return data, false, true
 	}
 	for id, key := range r.keys {

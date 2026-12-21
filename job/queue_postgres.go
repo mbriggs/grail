@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
@@ -350,7 +351,9 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 	if err != nil || c.Key == "" {
 		return nil, err
 	}
-	return []any{c.digest(queue), c.Limit, waitInterval(c.Duration), c.DiscardOnConflict}, nil
+	wait := waitInterval(c.Duration)
+	assert.That(c.Limit > 0 && wait.Microseconds > 0, "job: concurrency reservation lost its limit or duration")
+	return []any{c.digest(queue), c.Limit, wait, c.DiscardOnConflict}, nil
 }
 
 func validateQueueName(name string) error {

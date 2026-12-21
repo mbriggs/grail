@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 const defaultSize = 1000
@@ -242,12 +243,19 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 	}
 	return walkPages(ctx, q, parts, opts.Size, remaining, offset, step)
 }
+
+var ErrCursorPage = errors.New("record: invalid batch size from reader")
+
 func walkPages[T any](ctx context.Context, q arel.Select[*T], parts []part[T], size, remaining, offset int, step func(arel.Select[*T], []part[T], int, int) (int, []any, error)) error {
 	page := q
 	if offset != 0 {
 		page = page.Offset(offset)
 	}
-	for {
+	const maxCursorPages = 1 << 24
+	initial := remaining
+	for index := range maxCursorPages {
+		assert.That(index == 0 || offset == 0, "record: offset reused after cursor advancement")
+		assert.That(initial <= 0 || remaining > 0 && remaining == initial-index*size, "record: cursor page budget")
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -259,16 +267,20 @@ func walkPages[T any](ctx context.Context, q arel.Select[*T], parts []part[T], s
 		if err != nil {
 			return err
 		}
+		if count < 0 || count > n {
+			return ErrCursorPage
+		}
 		if count < n || remaining == count {
-			break
+			return nil
 		}
 		if remaining > 0 {
 			remaining -= count
 		}
+		assert.Equal(len(last), len(parts), "record: cursor width changed")
 		offset = 0
 		page = q.Where(q.BatchBound(last, false, false))
 	}
-	return nil
+	return errors.New("record: cursor page limit exhausted")
 }
 
 func Each[T any](ctx context.Context, visit func(*T) error) func([]T) error {

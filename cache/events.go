@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 type EventKind string
@@ -93,7 +95,8 @@ func (op *operation) end(err error) {
 	op.Duration = time.Since(op.start)
 	op.Failed = op.Failed || err != nil
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			slog.ErrorContext(op.ctx, "cache observer panicked")
 		}
 	}()

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // Memory is a bounded, process-local LRU for immutable strings, including
@@ -49,10 +51,15 @@ func (m *Memory[V]) WithVersion(revision string) *Memory[V] {
 
 // The caller holds mu for all internal LRU operations, including read-modify-write.
 func (m *memoryState[V]) remove(e *list.Element) {
+	assert.That(e != nil, "cache: eviction without a victim")
 	item := e.Value.(*entry[V])
+	assert.That(m.items[item.key] == e, "cache: wrong eviction owner")
 	m.used -= item.size
+	assert.That(m.used >= 0, "cache: negative LRU size")
 	delete(m.items, item.key)
 	m.order.Remove(e)
+	count := m.order.Len()
+	assert.That(count == len(m.items) && (count != 0 || m.used == 0), "cache: eviction accounting mismatch")
 }
 
 func (m *memoryState[V]) lookup(key string, rev version, now time.Time) *entry[V] {
@@ -96,6 +103,7 @@ func (m *memoryState[V]) removeExpired(now time.Time) {
 }
 
 func (m *memoryState[V]) put(item *entry[V]) {
+	assert.That(item.size >= 0 && m.used >= 0 && m.used <= m.limit, "cache: invalid LRU accounting")
 	if old := m.items[item.key]; old != nil {
 		m.remove(old)
 	}
@@ -110,6 +118,7 @@ func (m *memoryState[V]) put(item *entry[V]) {
 	m.trackExpiry(item.expires)
 	m.items[item.key] = m.order.PushFront(item)
 	m.used += item.size
+	assert.That(m.used >= 0 && m.used <= m.limit, "cache: LRU capacity exceeded")
 }
 
 func (m *memoryState[V]) delete(key string) bool {

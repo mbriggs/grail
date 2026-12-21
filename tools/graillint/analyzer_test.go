@@ -23,7 +23,7 @@ func TestAnalyzer(t *testing.T) {
 	if err != nil || len(checks) != 1 {
 		t.Fatal(err)
 	}
-	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), checks[0], "app", "store/inventory", "store/web/controllers")
+	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), checks[0], "app", "github.com/mbriggs/grail/cache", "store/inventory", "store/web/controllers")
 }
 
 // Vet drivers can supply a basename from the package directory or a

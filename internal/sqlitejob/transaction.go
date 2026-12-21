@@ -123,6 +123,9 @@ func (c Claim) acknowledge(ctx context.Context, db writer, terminal bool, statem
 	}
 	b := &BatchProgress{}
 	b.Err = tx.QueryRowContext(ctx, "SELECT total,pending,failed FROM grail_jobs_batches WHERE id=?", c.BatchID).Scan(&b.Total, &b.Pending, &b.Failed)
+	if b.Err == nil {
+		b.Err = jobrun.CheckCounts(b.Total, b.Pending, b.Total-b.Pending-b.Failed, b.Failed)
+	}
 	c.Outcome.Batch = b
 	return nil
 }

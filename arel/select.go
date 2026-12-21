@@ -288,6 +288,7 @@ func (q Select[T]) ForNoKeyUpdate() Select[T] { q.core.lock = " FOR NO KEY UPDAT
 // Use the alias for an aliased table. A later call replaces the list.
 func (q Select[T]) LockOf(name string, more ...string) Select[T] {
 	if q.core.lock == "" {
+		//grail:panic preserve the constructor contract for invalid API usage
 		panic("arel: choose a row lock before LockOf")
 	}
 	q.core.lockOf = append([]string{name}, more...)
@@ -318,6 +319,7 @@ func (q Select[T]) SkipLocked() Select[T] { q.core = q.core.waitForLock(" SKIP L
 //go:noinline
 func (q selectCore) waitForLock(wait string) selectCore {
 	if q.lock == "" {
+		//grail:panic preserve the constructor contract for invalid API usage
 		panic("arel: choose a row lock before NoWait or SkipLocked")
 	}
 	q.wait = wait

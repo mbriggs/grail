@@ -3,6 +3,8 @@ package migrate
 import (
 	"fmt"
 	"slices"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 type action int
@@ -37,6 +39,7 @@ func plan(files []Status, r request) ([]change, error) {
 	if err != nil {
 		return nil, err
 	}
+	checkOrder(changes)
 	for i, c := range changes {
 		s, err := readScript(c.file, c.down)
 		if err != nil {
@@ -146,4 +149,16 @@ func rollbackPlan(files []Status, r request) ([]Status, []change, error) {
 		}
 	}
 	return files, changes, nil
+}
+
+// A redo may turn once, from rollback to forward migration.
+func checkOrder(changes []change) {
+	for i := 1; i < len(changes); i++ {
+		prev, step := changes[i-1], changes[i]
+		if step.down {
+			assert.That(prev.down && step.file.Version < prev.file.Version, "migrate: rollback order")
+		} else if !prev.down {
+			assert.That(step.file.Version > prev.file.Version, "migrate: forward order")
+		}
+	}
 }

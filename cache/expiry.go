@@ -31,11 +31,21 @@ type Maintenance struct {
 	Interval   time.Duration // Rest between runs.
 }
 
+var ErrMaintenance = errors.New("cache: invalid maintenance configuration")
+
+// Check validates maintenance settings before starting the worker.
+func (m Maintenance) Check() error {
+	if m.Interval <= 0 || m.MaxBatches < 0 || !m.Limits.valid(m.Batch) {
+		return ErrMaintenance
+	}
+	return nil
+}
+
 // Run starts immediately. Pass a pool-backed store's Prune method and
 // cancel ctx to stop. Each batch releases the writer before the next.
 func (m Maintenance) Run(ctx context.Context, prune func(context.Context, Limits, int) (int64, error)) error {
-	if m.Interval <= 0 || m.MaxBatches < 0 || !m.Limits.valid(m.Batch) || prune == nil {
-		return errors.New("cache: invalid maintenance configuration")
+	if m.Check() != nil || prune == nil {
+		return ErrMaintenance
 	}
 	for {
 		if err := m.pruneBatches(ctx, prune); err != nil {

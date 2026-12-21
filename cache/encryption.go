@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"errors"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/keyring"
 )
 
@@ -95,6 +96,7 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 		digest := sha256.Sum256([]byte(revision.value))
 		copy(header[keyEnd+1:], digest[:])
 	}
+	assert.Equal(string(header[:len(encryptedSignature)]), encryptedSignature, "cache: invalid GE frame")
 	header = append(header, salt...)
 	// #nosec G407 -- NewGCMWithRandomNonce generates the nonce and requires a nil argument.
 	return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil

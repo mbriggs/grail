@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/mbriggs/grail/internal/assert"
 )
 
 // Disk publishes immutable originals and variants in a private directory
@@ -37,12 +39,22 @@ func (d Disk) valid() bool {
 	return d.Root != nil && diskPrefix.MatchString(d.Prefix)
 }
 
+// Check validates the root and namespace without touching disk.
+func (d Disk) Check() error {
+	if !d.valid() {
+		return fs.ErrInvalid
+	}
+	return nil
+}
+
 // Reserve creates a fresh private directory. Never recreate a removed key.
 func (d Disk) Reserve() (string, error) {
-	if !d.valid() {
-		return "", fs.ErrInvalid
+	if err := d.Check(); err != nil {
+		return "", err
 	}
 	key := d.Prefix + rand.Text()
+	owned := d.Owns(key)
+	assert.That(owned, "storage: generated key outside disk namespace")
 	if err := d.Root.Mkdir(key, 0700); err != nil {
 		return "", err
 	}

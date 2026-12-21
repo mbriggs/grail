@@ -78,6 +78,7 @@ func serve(w http.ResponseWriter, r *http.Request, media string, src io.ReadSeek
 	body := &transfer{src: src}
 	http.ServeContent(w, r, "", time.Time{}, body)
 	if body.failed {
+		//grail:panic net/http requires ErrAbortHandler to terminate a partial response
 		panic(http.ErrAbortHandler)
 	}
 }

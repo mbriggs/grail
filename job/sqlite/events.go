@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
@@ -65,8 +66,10 @@ func observeEnqueue(ctx context.Context, queue string, tx sqlite.DB, bulk int) f
 			e.Skipped, e.Count, e.Err = true, 0, nil
 		}
 		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			e.Err = errors.New("job: panic during enqueue")
 			o(ctx, e)
+			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 		o(ctx, e)
@@ -108,14 +111,18 @@ func observeResult(ctx context.Context, o job.Observer, execution job.Execution,
 	if e.Kind != job.Interrupted {
 		publishPromotions(ctx, result.Promotions)
 	}
-	b := result.Batch
+	observeBatchMember(ctx, o, e, batch, result.Batch)
+}
+
+func observeBatchMember(ctx context.Context, o job.Observer, e job.Event, batch job.BatchID, b *engine.BatchProgress) {
 	if b == nil || e.Kind == job.Interrupted {
 		o(ctx, e)
 		return
 	}
+	assert.That(e.Kind != job.RetryScheduled && e.Kind != job.ResumeScheduled, "sqlitejob: retry resolved a batch member")
 	e.BatchID = batch
 	o(ctx, e)
-	progress := job.Event{Kind: job.BatchProgress, Execution: execution, BatchID: batch, TotalJobs: b.Total, PendingJobs: b.Pending, CompletedJobs: b.Total - b.Pending - b.Failed, FailedJobs: b.Failed}
+	progress := job.Event{Kind: job.BatchProgress, Execution: e.Execution, BatchID: batch, TotalJobs: b.Total, PendingJobs: b.Pending, CompletedJobs: b.Total - b.Pending - b.Failed, FailedJobs: b.Failed}
 	if b.Err != nil {
 		progress.Kind, progress.Err = job.BatchProgressError, b.Err
 	}

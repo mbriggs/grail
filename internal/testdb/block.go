@@ -19,11 +19,9 @@ func WaitForBlock[T any](t testing.TB, ctx context.Context, holder pgx.Tx, pid u
 // itself waiting and cannot run the observation query.
 func WaitForBlockBy[T any](t testing.TB, ctx context.Context, observer pgx.Tx, blocker, pid uint32, done <-chan T) {
 	t.Helper()
-	if _, bounded := ctx.Deadline(); !bounded {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-	}
+	const maxWait = 30 * time.Second
+	ctx, cancel := context.WithTimeout(ctx, maxWait)
+	defer cancel()
 	for {
 		var blocked bool
 		if err := observer.QueryRow(ctx, "SELECT $2::int=ANY(pg_blocking_pids($1))", pid, blocker).Scan(&blocked); err != nil {
@@ -33,6 +31,8 @@ func WaitForBlockBy[T any](t testing.TB, ctx context.Context, observer pgx.Tx, b
 			return
 		}
 		select {
+		case <-ctx.Done():
+			t.Fatalf("waiting for backend %d: %v", pid, ctx.Err())
 		case early := <-done:
 			t.Fatalf("backend %d finished before lock release: %v", pid, early)
 		case <-time.After(time.Millisecond):

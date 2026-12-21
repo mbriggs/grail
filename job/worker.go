@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
@@ -26,11 +27,13 @@ type Worker struct {
 	Grace       time.Duration
 }
 
+var ErrWorkerConfiguration = errors.New("job: invalid worker configuration")
+
 // Check validates worker settings without calling polls or lifecycle hooks.
 // A non-nil Poll is opaque. Validate its dependencies when building it.
 func (w Worker) Check() error {
 	if len(w.Queues) == 0 || w.Concurrency < 0 || w.Interval < 0 || w.Grace < 0 {
-		return errors.New("job: invalid worker configuration")
+		return ErrWorkerConfiguration
 	}
 	for _, poll := range w.Queues {
 		if poll == nil {
@@ -50,7 +53,8 @@ func (w Worker) Drain(ctx context.Context) error {
 	defer life.exit(ctx)
 	defer life.stop(ctx)
 	idle := 0
-	for i := 0; idle < len(w.Queues); i = (i + 1) % len(w.Queues) {
+	for turn := range jobrun.MaxDrainPolls {
+		i := turn % len(w.Queues)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -62,12 +66,36 @@ func (w Worker) Drain(ctx context.Context) error {
 			idle = 0
 		} else {
 			idle++
+			if idle == len(w.Queues) {
+				return nil
+			}
 		}
 	}
-	return nil
+	return jobrun.ErrWorkLimit
 }
 
 var errGraceExpired = jobrun.ErrGraceExpired
+
+type workerPlan struct {
+	slots           int
+	interval, grace time.Duration
+}
+
+func (w Worker) plan() workerPlan {
+	if w.Interval == 0 {
+		w.Interval = 100 * time.Millisecond
+	}
+	if w.Grace == 0 {
+		w.Grace = 30 * time.Second
+	}
+	w.Concurrency = max(w.Concurrency, 1)
+	plan := workerPlan{slots: w.Concurrency, interval: w.Interval, grace: w.Grace}
+	plan.check()
+	return plan
+}
+func (p workerPlan) check() {
+	assert.That(p.slots > 0 && p.interval > 0 && p.grace > 0, "job: invalid normalized worker")
+}
 
 // Run stops accepting work on cancellation. It lets active polls finish
 // during Grace, then cancels their contexts and waits for them to return.
@@ -76,12 +104,8 @@ func (w Worker) Run(ctx context.Context) error {
 	if err := w.Check(); err != nil {
 		return err
 	}
-	if w.Interval == 0 {
-		w.Interval = 100 * time.Millisecond
-	}
-	if w.Grace == 0 {
-		w.Grace = 30 * time.Second
-	}
+	plan := w.plan()
+	w.Concurrency, w.Interval, w.Grace = plan.slots, plan.interval, plan.grace
 	w.OnError = errorHandler("worker", w.OnError)
 	life := w.Lifecycle.start(ctx, ProcessInfo{Kind: "worker", Concurrency: w.Concurrency}, w.OnError)
 	defer life.exit(ctx)
@@ -91,11 +115,12 @@ func (w Worker) Run(ctx context.Context) error {
 	work = context.WithValue(work, stoppingKey{}, ctx.Done())
 	defer cancel(nil)
 	var group sync.WaitGroup
-	failures := make([]error, max(w.Concurrency, 1))
+	failures := make([]error, w.Concurrency)
 	for i := range failures {
 		group.Go(func() {
 			defer func() {
 				if v := recover(); v != nil {
+					assert.Rethrow(v)
 					failures[i] = fmt.Errorf("job poller panic: %v\n%s", v, debug.Stack())
 					stop()
 				}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
@@ -19,9 +20,7 @@ var scripts embed.FS
 // Migrations supplies the queue schema. The CLI also installs local mail capture.
 func Migrations() fs.FS {
 	files, err := fs.Sub(scripts, "migrations")
-	if err != nil {
-		panic(err)
-	}
+	assert.That(err == nil, "embedded migration directory is missing")
 	return files
 }
 

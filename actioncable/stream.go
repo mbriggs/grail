@@ -53,6 +53,7 @@ func StreamFrom(sub *cable.Subscription, deliver func(context.Context, cable.Mes
 		return Channel{}, errors.New("actioncable: StreamFrom requires a subscription and delivery callback")
 	}
 	stream := func(ctx context.Context, send Transmit) error {
+		//grail:loop daemon
 		for {
 			msg, err := sub.Next(ctx)
 			if err != nil {

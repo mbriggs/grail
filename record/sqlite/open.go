@@ -110,6 +110,7 @@ func checkpointLoop(stop <-chan struct{}, checkpoint func() error) {
 	delay := interval
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
+	//grail:loop daemon
 	for {
 		select {
 		case <-stop:

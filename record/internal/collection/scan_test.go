@@ -2,6 +2,7 @@ package collection_test
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -29,6 +30,13 @@ func TestScanSnapshots(t *testing.T) {
 	}
 
 	type item struct{ id, quantity int64 }
+	bad := sqlite.Definition[item]{Name: "stock", Columns: []string{"id", "quantity"}}
+	for _, dest := range []func(*item) []any{nil, func(row *item) []any { return []any{&row.id} }} {
+		bad.Dest = dest
+		if _, err = sqlite.NewTable(bad).Collection.All(ctx, db); !errors.Is(err, collection.ErrDefinition) {
+			t.Fatal(err)
+		}
+	}
 	var snapshots []*item
 	scanned := 0
 	stock := sqlite.NewTable(collection.Definition[item]{
@@ -90,5 +98,25 @@ func TestCompactUpdatePolicy(t *testing.T) {
 	_, all := view.TouchWhere(ctx, nil, where, withStamp)
 	if adjust == nil || bulk == nil || touch == nil || all == nil {
 		t.Fatal("allowed writes against a view", adjust, bulk, touch, all)
+	}
+}
+
+func TestDefinitionStartup(t *testing.T) {
+	d := collection.Definition[int]{Name: "numbers", Columns: []string{"id"}, Keys: []string{"id"}, Dest: func(i *int) []any { return []any{i} }}
+	if err := d.Check(); err != nil {
+		t.Fatal(err)
+	}
+	d.Keys[0] = "absent"
+	if d.Check() == nil {
+		t.Fatal("missing key")
+	}
+	d.Keys = nil
+	d.Columns = append(d.Columns, "extra")
+	if d.Check() == nil {
+		t.Fatal("destination count")
+	}
+	d.Name = ""
+	if d.Check() == nil {
+		t.Fatal("missing table")
 	}
 }

@@ -3,6 +3,9 @@ package txhooks
 import (
 	"errors"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestSavepointCallbacks(t *testing.T) {
@@ -24,6 +27,10 @@ func TestSavepointCallbacks(t *testing.T) {
 		t.Fatalf("ran before commit: %q", events)
 	}
 	root.Commit()
+	testcases.PanicsAs[assert.Violation](t, root.Rollback)
+	var aborted Hooks
+	aborted.Rollback()
+	testcases.PanicsAs[assert.Violation](t, aborted.Commit)
 	if events != "firstlast" {
 		t.Fatal(events)
 	}

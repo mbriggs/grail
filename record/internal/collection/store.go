@@ -3,8 +3,10 @@ package collection
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/mbriggs/grail/arel"
+
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/batch"
 )
@@ -26,6 +28,29 @@ type Definition[T any] struct {
 	Versioned, View bool
 }
 
+var ErrDefinition = errors.New("record: invalid table definition")
+
+// Check validates hand-written metadata before constructing a table.
+// Dest is evaluated once on a fresh row.
+func (d Definition[T]) Check() error {
+	if !d.validColumns() || len(d.Dest(new(T))) != len(d.Columns) {
+		return ErrDefinition
+	}
+	return nil
+}
+
+func (d Definition[T]) validColumns() bool {
+	if d.Name == "" || d.Dest == nil || len(d.Columns) == 0 {
+		return false
+	}
+	for _, key := range d.Keys {
+		if !slices.Contains(d.Columns, key) {
+			return false
+		}
+	}
+	return true
+}
+
 func Batches[T any](d Definition[T]) *batch.Schema[T] {
 	return &batch.Schema[T]{Keys: d.BatchKeys, Columns: d.Cursors, IdentityColumns: d.IdentityColumns}
 }
@@ -33,7 +58,7 @@ func Batches[T any](d Definition[T]) *batch.Schema[T] {
 // Erase keeps the concrete row type at the scan and snapshot boundary.
 // Both adapters build their stores once for any, independent of the model.
 func Erase[T any](d Definition[T]) Definition[any] {
-	return Definition[any]{
+	out := Definition[any]{
 		Schema: d.Schema, Name: d.Name, Columns: d.Columns, Keys: d.Keys,
 		Writable: d.Writable, Timestamps: d.Timestamps, UpdateOnly: d.UpdateOnly,
 		Dates: d.Dates, Versioned: d.Versioned, View: d.View,
@@ -42,6 +67,8 @@ func Erase[T any](d Definition[T]) Definition[any] {
 		Indexes: d.Indexes, BinaryEquality: d.BinaryEquality,
 		BatchKeys: d.BatchKeys, Cursors: readers(d.Cursors), IdentityColumns: readers(d.IdentityColumns),
 	}
+
+	return out
 }
 
 func readers[T any](cols map[string]func(*T) any) map[string]func(*any) any {

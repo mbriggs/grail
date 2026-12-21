@@ -346,7 +346,8 @@ func Clone(t testing.TB, raw, template string) *pgxpool.Pool {
 }
 
 func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	const maxTemplateWait = 5 * time.Second
+	ctx, cancel := context.WithTimeout(ctx, maxTemplateWait)
 	defer cancel()
 	for {
 		var idle bool

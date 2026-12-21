@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
@@ -316,7 +317,8 @@ func (d Dispatcher) maintain(ctx context.Context, db *pgxpool.Pool, s Dispatcher
 // Keep running subsequent cycles even if a database callback panics.
 func (d Dispatcher) sweep(ctx context.Context, db *pgxpool.Pool, s DispatcherStatus) {
 	defer func() {
-		if recover() != nil {
+		if v := recover(); v != nil {
+			assert.Rethrow(v)
 			d.failure(ctx, "maintenance", errors.New("job: panic during dispatcher maintenance"))
 		}
 	}()

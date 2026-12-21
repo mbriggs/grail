@@ -76,6 +76,7 @@ func (c *session) monitor(ctx context.Context, sub *cable.Subscription) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		//grail:loop daemon
 		for {
 			msg, err := sub.Next(ctx)
 			cmd := control{Reconnect: true}

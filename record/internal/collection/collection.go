@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/mbriggs/grail/arel"
+
 	"github.com/mbriggs/grail/record/internal/batch"
 )
 
@@ -133,15 +134,25 @@ func (q query[T, D, E]) SkipLocked() Collection[T, D, E]  { q.stmt = q.stmt.Skip
 func (q query[T, D, E]) NoWait() Collection[T, D, E]      { q.stmt = q.stmt.NoWait(); return q }
 func (q query[T, D, E]) SQL() (string, []any, error)      { return q.reader(q.stmt).SQL() }
 func (q query[T, D, E]) All(ctx context.Context, db D) ([]T, error) {
+	if !q.def.validColumns() {
+		return nil, ErrDefinition
+	}
+	var invalid bool
 	rows := []T{}
 	err := q.reader(q.stmt).Scan(ctx, db, func() []any {
 		var row T
 		rows = append(rows, row)
-		return q.def.Dest(&rows[len(rows)-1])
+		dest := q.def.Dest(&rows[len(rows)-1])
+		invalid = invalid || len(dest) != len(q.def.Columns)
+		return dest
 	})
+	if invalid {
+		return nil, ErrDefinition
+	}
 	if err != nil {
 		return nil, err
 	}
+
 	if q.def.Snapshot != nil {
 		for i := range rows {
 			q.def.Snapshot(&rows[i])
