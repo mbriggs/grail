@@ -85,13 +85,20 @@ func descriptorSnapshot(live map[string]fs.FileMode) int {
 	if err != nil {
 		return -1
 	}
-	if live != nil {
-		root := os.DirFS(dir)
-		for _, file := range files {
+	root := os.DirFS(dir)
+	count := 0
+	for _, file := range files {
+		if !descriptorOpen(file.Name()) {
+			continue
+		}
+		count++
+		if live != nil {
+			var mode fs.FileMode
 			if info, statErr := fs.Stat(root, file.Name()); statErr == nil {
-				live[file.Name()] = info.Mode()
+				mode = info.Mode()
 			}
+			live[file.Name()] = mode
 		}
 	}
-	return len(files)
+	return count
 }

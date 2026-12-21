@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ func fixture(t *testing.T) runner {
 		}
 	}
 	t.Setenv("PATH", bin)
+	t.Setenv("XDG_STATE_HOME", bin)
 	t.Setenv("GRAIL_VERIFY_HISTORY", bin+"/timings.jsonl")
 	t.Setenv("GRAIL_VERIFY_INNER", "")
 	t.Setenv("GRAIL_TEST_URL", "")
@@ -500,5 +502,54 @@ func TestDiscoveryFailureDiagnostics(t *testing.T) {
 	t.Setenv("GRAIL_FUZZTIME", "17s")
 	if got := rerun("fuzz", "deep", ""); got != "GRAIL_FUZZTIME=17s bin/verify deep-fuzz" {
 		t.Fatal(got)
+	}
+}
+
+func TestHostSlot(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("GRAIL_VERIFY_INNER", "")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	release, err := hostSlot(ctx, "postgres", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	fast, err := hostSlot(ctx, "fast", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fast()
+	wait, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer stop()
+	var log bytes.Buffer
+	if _, err = hostSlot(wait, "full", &log); !errors.Is(err, context.DeadlineExceeded) || strings.Count(log.String(), "WAIT") != 1 {
+		t.Fatal(log.String(), err)
+	}
+	release()
+	next, err := hostSlot(ctx, "deep", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next()
+	t.Setenv("GRAIL_VERIFY_INNER", "1")
+	inner, err := hostSlot(ctx, "durable", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner()
+}
+
+func TestWorkerAssertion(t *testing.T) {
+	const stack = `{"Action":"output","Test":"TestWork","Output":"panic: accounting\ngithub.com/mbriggs/grail/internal/assert.That(...)\n"}
+`
+	const failure = `{"Action":"fail"}`
+	if err := assertion([]byte(stack+failure), "TestWork", "panic: accounting"); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{stack, strings.Replace(stack, "TestWork", "TestOther", 1) + failure, strings.Replace(stack, "assert.That", "worker", 1) + failure} {
+		if assertion([]byte(raw), "TestWork", "panic: accounting") == nil {
+			t.Error("accepted unrelated crash", raw)
+		}
 	}
 }

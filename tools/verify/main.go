@@ -218,8 +218,15 @@ func execute(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		mode = "invalid"
 	}
 	p := &progress{tier: mode, out: stderr}
+	release, err := hostSlot(ctx, mode, stderr)
+	if err != nil {
+		p.dir, _ = os.MkdirTemp("/tmp", "grail-verify-"+mode+"-"+start.UTC().Format("20060102T150405Z")+"-")
+		return p.publish(start, stdout, p.finish("setup", start, "", err))
+	}
+	defer release()
+	start = time.Now()
 	stop := p.watch(ctx)
-	err := p.run(ctx, args, start)
+	err = p.run(ctx, args, start)
 	stop()
 	return p.publish(start, stdout, err)
 }

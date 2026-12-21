@@ -42,7 +42,7 @@ func coverage(r runner, flags ...string) error {
 	r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "7"))
 	profile := r.tmp + "/coverage"
 	repeat := setting("GRAIL_REPEAT", "1")
-	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", "-parallel=6", "-p=10", "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
+	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", "-parallel=4", "-p=6", "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
 		return err
 	}
 	return crap.Run(r.ctx, append(flags, "--include-nested", "--zero-baseline", "tools/crap/zero.txt", "--coverprofile", profile), r.out)
@@ -64,7 +64,7 @@ func full(r runner) error {
 			}
 		}
 	}
-	return r.parallel(3, []task{
+	return r.parallel(2, []task{
 		{"coverage", coverageGate},
 		{"static", static}, {"sqlite", sqlite}, {"fuzz", fuzz}, {"cross", cross}, {"smoke", smoke},
 	})

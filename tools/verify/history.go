@@ -28,6 +28,14 @@ func historyPath() (string, error) {
 	if path := os.Getenv("GRAIL_VERIFY_HISTORY"); path != "" {
 		return path, nil
 	}
+	dir, err := stateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "verify.jsonl"), nil
+}
+
+func stateDir() (string, error) {
 	state := os.Getenv("XDG_STATE_HOME")
 	if state == "" {
 		home, err := os.UserHomeDir()
@@ -36,7 +44,7 @@ func historyPath() (string, error) {
 		}
 		state = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(state, "grail", "verify.jsonl"), nil
+	return filepath.Join(state, "grail"), nil
 }
 
 func recordTiming(start time.Time, result summary) error {

@@ -29,7 +29,7 @@ func buildLinux(r runner) error {
 
 const durablePackages = "./internal/testdb ./record ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./examples/campfire/chat ./examples/store/..."
 
-// Compile the race binaries once before four containers compete to fill
+// Compile the race binaries once before containers compete to fill
 // the same build cache. This does not run any tests or warm the release
 // module cache.
 func prepareLinux(r runner) error {
@@ -106,7 +106,11 @@ func postgres(r runner) error {
 	return matrix(r)
 }
 
-func matrix(r runner) error { return r.parallel(4, postgresTasks()) }
+// Each durable container also runs package tests in parallel. Keep at
+// most two active, including when another slice shares this wave.
+func matrix(r runner, alongside ...task) error {
+	return r.parallel(2, append(alongside, postgresTasks()...))
+}
 
 func postgresTasks() []task {
 	var tasks []task
@@ -134,7 +138,7 @@ func release(r runner) error {
 	}
 	compileErr := r.parallel(1, []task{{"compile-100", compile100}})
 	soakErr := r.parallel(2, linuxSoaks("2h"))
-	return errors.Join(compileErr, soakErr, r.parallel(5, append(postgresTasks(), task{"cold", coldContainer})))
+	return errors.Join(compileErr, soakErr, matrix(r, task{"cold", coldContainer}))
 }
 
 func compile100(r runner) error { return compile(r, 100) }
@@ -190,7 +194,7 @@ func deep(r runner) error {
 	isolated := r.parallel(1, []task{{"bench", bench}, {"controls", controls}})
 	first := append(linuxSoaks("15m"), task{"drivers", drivers}, task{"upgrade", upgrade}, task{"formal", formal}, task{"browsers", browsers}, task{"external", external})
 	soakErr := r.parallel(4, first)
-	return errors.Join(isolated, soakErr, r.parallel(5, append(postgresTasks(), task{"fuzz", deepFuzz})))
+	return errors.Join(isolated, soakErr, matrix(r, task{"fuzz", deepFuzz}))
 }
 
 func deepFuzz(r runner) error { return replayAndFuzz(r, setting("GRAIL_FUZZTIME", "3m")) }

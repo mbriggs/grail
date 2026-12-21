@@ -208,6 +208,10 @@ Stdout contains one JSON object with elapsed time, slice results and replay
 commands. On failure, `log_dir` contains the retained logs and available
 coverage, server or trace artifacts. Failed Linux slices keep their inner logs under `containers/`. Use `bin/verify deep-fuzz` to repeat both the race seed replay and three-minute fuzz runs.
 
+Local runs share a per-user lock across worktrees. While another run is active,
+the verifier prints `WAIT` once a minute. `fast` stays available. Timings start
+after the wait. At most two PostgreSQL majors run together.
+
 Each invocation appends one JSON line to `~/.local/state/grail/verify.jsonl`
 or `$XDG_STATE_HOME/grail/verify.jsonl`. Set `GRAIL_VERIFY_HISTORY` to choose
 a different file. Each line records the UTC start time, platform, Go version,

@@ -80,11 +80,14 @@ func mutation(r runner, c [5]string, dir string) error {
 
 func assertion(raw []byte, test, want string) error {
 	var out strings.Builder
-	failed := false
+	var failed, packageFailed bool
 	for line := range bytes.Lines(raw) {
 		var event struct{ Test, Action, Output string }
 		if err := json.Unmarshal(line, &event); err != nil {
 			return err
+		}
+		if event.Test == "" && event.Action == "fail" {
+			packageFailed = true
 		}
 		if event.Test == test && event.Action == "fail" {
 			failed = true
@@ -92,6 +95,11 @@ func assertion(raw []byte, test, want string) error {
 		if event.Test == test || strings.HasPrefix(event.Test, test+"/") {
 			out.WriteString(event.Output)
 		}
+	}
+	// A panic in a worker goroutine terminates the package before testing
+	// can emit a test-level failure. Require the named test's own stack.
+	if !failed && packageFailed && strings.HasPrefix(want, "panic: ") {
+		failed = strings.Contains(out.String(), prefix+"internal/assert.That(")
 	}
 	if !failed || !strings.Contains(out.String(), want) {
 		return fmt.Errorf("missing failure %q: %s", want, out.String())
