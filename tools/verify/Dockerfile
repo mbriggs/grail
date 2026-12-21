@@ -1,5 +1,5 @@
-FROM golang:1.27.5-bookworm AS toolchain
-FROM postgres:18-bookworm
+FROM golang:1.27.5-trixie AS toolchain
+FROM postgres:18-trixie
 COPY --from=toolchain /usr/local/go /usr/local/go
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential git ca-certificates ffmpeg pgbouncer openssl \

@@ -90,7 +90,7 @@ func TestSoak(t *testing.T) {
 			return (cache.Store{DB: tx}).Set(ctx, key, []byte(key), 0)
 		}).Poll(records)
 		if pollErr != nil {
-			t.Fatal(pollErr)
+			return pollErr
 		}
 		ran, err := poll(ctx)
 		if err != nil {

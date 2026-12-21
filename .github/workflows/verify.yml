@@ -14,8 +14,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  coverage:
-    runs-on: ubuntu-24.04
+  verify:
+    name: ${{ matrix.slice }}
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [coverage, static, controls]
+    env:
+      GOMAXPROCS: "4"
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,8 +37,25 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-16 ffmpeg
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Populate the file proxy for generated shop tests
-        run: go mod download all
-      - run: bin/verify coverage
+          sudo apt-get install -y postgresql-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Install static analysis tools
+        if: matrix.slice == 'static'
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Install media tools and populate the generated shop file proxy
+        if: matrix.slice == 'coverage'
+        run: |
+          sudo apt-get install -y ffmpeg
+          go mod download all
+      - name: Run verification
+        run: bin/verify "${{ matrix.slice }}"
+      - name: Print full verification logs
+        if: failure()
+        run: |
+          for log in /tmp/grail-verify-${{ matrix.slice }}-*/*.log; do
+            if [ -f "$log" ]; then
+              cat "$log"
+            fi
+          done

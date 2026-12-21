@@ -82,6 +82,36 @@ func fixture(t *testing.T) runner {
 	return runner{ctx: t.Context(), tmp: t.TempDir(), out: io.Discard}
 }
 
+func TestCoverageSourceChange(t *testing.T) {
+	r := fixture(t)
+	if err := os.WriteFile("go.mod", []byte("module example.org/demo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("tools/crap", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("tools/crap/zero.txt", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(r.tmp+"/coverage", []byte("mode: atomic\nexample.org/demo/sample.go:2.10,2.14 1 1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := coverageGate(r); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VERIFY_EDIT_SOURCE", "1")
+	for _, fail := range []string{"0", "1"} {
+		t.Setenv("VERIFY_BREAK_TRACE", fail)
+		if err := os.WriteFile("sample.go", []byte("package sample\nfunc F() { }\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := coverageGate(r)
+		if err == nil || !strings.Contains(err.Error(), "source changed during coverage: sample.go") {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestSliceCommands(t *testing.T) {
 	r := fixture(t)
 	for _, work := range []task{{"static", static}, {"cross", cross}, {"fuzz", fuzz}, {"drivers", drivers}, {"soak", soak}, {"upgrade", upgrade}, {"postgres", postgres}, {"cold", cold}, {"bench", bench}, {"pooled", durableTests}} {
@@ -116,6 +146,20 @@ func TestSliceCommands(t *testing.T) {
 	}
 	if err := r.dispatch("full", nil); err == nil {
 		t.Fatal("missing coverage")
+	}
+}
+
+func TestBrowserStartup(t *testing.T) {
+	r := fixture(t)
+	t.Setenv("VERIFY_BREAK_BROWSER", "1")
+	for _, mode := range []string{"external", "browsers"} {
+		if err := r.dispatch(mode, nil); err == nil || !strings.Contains(err.Error(), "invalid browser endpoint") {
+			t.Errorf("%s: %v", mode, err)
+		}
+	}
+	t.Setenv("GRAIL_PLAYWRIGHT", "")
+	if err := external(r); err == nil || !strings.Contains(err.Error(), "test event validation failed") {
+		t.Fatal(err)
 	}
 }
 

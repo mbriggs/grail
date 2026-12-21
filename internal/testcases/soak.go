@@ -72,7 +72,12 @@ func soakRound(parent context.Context, base string, tasks []SoakTask, slow func(
 	pending := make([]string, len(tasks))
 	for i, task := range tasks {
 		pending[i] = task.Name
-		go func() { done <- outcome{index: i, err: task.Run(ctx, base)} }()
+		go func() {
+			// A test helper can call FailNow, which exits this goroutine via runtime.Goexit.
+			result := outcome{index: i, err: errors.New("exited without returning")}
+			defer func() { done <- result }()
+			result.err = task.Run(ctx, base)
+		}()
 	}
 	waiting := func() string {
 		var names []string

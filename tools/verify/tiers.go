@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -74,6 +75,32 @@ func (r runner) dispatch(mode string, args []string) error {
 }
 
 func coverage(r runner, flags ...string) error {
+	before, err := crap.SourceHashes()
+	if err != nil {
+		return err
+	}
+	result := scoreCoverage(r, flags...)
+	after, err := crap.SourceHashes()
+	if err != nil {
+		return errors.Join(err, result)
+	}
+	for name, hash := range before {
+		if current, ok := after[name]; !ok || current != hash {
+			return errors.Join(sourceChanged(name), result)
+		}
+		delete(after, name)
+	}
+	for name := range after {
+		return errors.Join(sourceChanged(name), result)
+	}
+	return result
+}
+
+func sourceChanged(name string) error {
+	return fmt.Errorf("source changed during coverage: %s. Rerun in a stable worktree", name)
+}
+
+func scoreCoverage(r runner, flags ...string) error {
 	r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "7"))
 	profile := r.tmp + "/coverage"
 	repeat := setting("GRAIL_REPEAT", "1")
@@ -238,14 +265,14 @@ func browsers(r runner) error {
 		}
 		_, _ = fmt.Fprintf(r.out, "--- %s ---\n", engine)
 		args := []string{"-race", "-p=1", "-count=1", "-shuffle=on", "-timeout=10m", "-run=^(" + strings.Join(tests, "|") + ")$"}
-		if err := browserTests(references(r).with("GRAIL_BROWSER_ENGINE="+engine, "ONCE_MEDIA_BROWSER="), append(args, pkgs...)); err != nil {
+		if err := browserTests(references(r).with("GRAIL_BROWSER_ENGINE="+engine, "ONCE_MEDIA_BROWSER="), []string{"-browsers"}, append(args, pkgs...)); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", engine, err))
 		}
 	}
 	return errors.Join(failures...)
 }
 
-func browserTests(r runner, args []string) (err error) {
+func browserTests(r runner, check, args []string) (err error) {
 	server := r.command("node", "tools/verify/browser.mjs")
 	control, err := server.StdinPipe()
 	if err != nil {
@@ -263,15 +290,21 @@ func browserTests(r runner, args []string) (err error) {
 	if err != nil {
 		return fmt.Errorf("browser startup: %w", err)
 	}
-	return r.with("GRAIL_BROWSER_WS="+strings.TrimSpace(endpoint)).events([]string{"-browsers"}, args...)
+	ws, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil || ws.Scheme != "ws" || ws.Hostname() == "" {
+		return errors.New("invalid browser endpoint")
+	}
+	return r.with("GRAIL_BROWSER_WS="+ws.String()).events(check, args...)
 }
 
 func external(r runner) error {
 	args := []string{"-race", "-shuffle=on", "-timeout=20m", "-count=1"}
+	r = references(r)
+	check := []string{"-standalone", "-external"}
 	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
-		args = append(args, "-skip=^Test(Browser|LiveBrowsers)")
+		return r.events(check, append(args, "-skip=^Test(Browser|LiveBrowsers)", all)...)
 	}
-	return references(r).events([]string{"-standalone", "-external"}, append(args, all)...)
+	return browserTests(r.with("GRAIL_BROWSER_ENGINE=chromium", "ONCE_MEDIA_BROWSER="), check, append(args, all))
 }
 
 func soak(r runner) error {

@@ -28,6 +28,11 @@ func main() {
 			}
 		}
 	}
+	if name == "go" && os.Getenv("VERIFY_EDIT_SOURCE") == "1" {
+		if err := os.WriteFile("sample.go", []byte("package sample\n// moved\n"), 0600); err != nil {
+			panic(err)
+		}
+	}
 	if name == "go" && os.Getenv("VERIFY_BREAK_TRACE") == "1" {
 		fmt.Println(`{"Action":"run","Package":"github.com/mbriggs/grail/job","Test":"TestCapacitySchedule"}`)
 		fmt.Println(`{"Action":"output","Package":"github.com/mbriggs/grail/job","Test":"TestCapacitySchedule","Output":"GRAIL_SIM_SEED=991 minimal=P"}`)
@@ -47,6 +52,10 @@ func main() {
 		return
 	}
 	if name == "node" {
+		if os.Getenv("VERIFY_BREAK_BROWSER") == "1" {
+			fmt.Println("unexpected startup output")
+			return
+		}
 		fmt.Println("ws://127.0.0.1/fixture")
 		return
 	}

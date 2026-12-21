@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launchBrowser} from "../../../internal/testcases/browser.mjs"
 import {readFileSync} from "node:fs"
 import {resolve} from "node:path"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launchBrowser("chromium")
 try {
   const page = await browser.newPage()
   page.setDefaultTimeout(5000)
