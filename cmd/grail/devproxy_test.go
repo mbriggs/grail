@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -561,5 +563,147 @@ func TestProxyStoppedApp(t *testing.T) {
 	app.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "http://localhost:3000/", nil))
 	if w.Body.Len() != 0 {
 		t.Fatal("answered a browser that had left", w.Body.String())
+	}
+}
+
+func TestFailureStatus(t *testing.T) {
+	t.Parallel()
+	for failure, want := range map[string]string{
+		"# demo\nmain.go:3: bad": "Build failed|# demo\nmain.go:3: bad||false",
+		crashText(errors.New("app: exit status 2"), "INFO panic: no\npanic: one\ntwo\n\ngoroutine 1 [running]:\nmain.main()"):                 "Panic|one\ntwo|goroutine 1 [running]:\nmain.main()|true",
+		crashText(errors.New("app: exit status 1"), "a\nb\n"):                                                                                 "App stopped|The app stopped: app: exit status 1\n\na\nb||true",
+		crashText(errors.New("app: exit status 1"), "panic: old\n\ngoroutine 1 [running]:\nx\n\x1b[31mred\x1b[0m\n"):                          "App stopped|The app stopped: app: exit status 1\n\npanic: old\n\ngoroutine 1 [running]:\nx\nred||true",
+		crashText(errors.New("app: exit status 2"), "panic: old\n\ngoroutine 1 [running]:\nx\nfatal error: new\n\ngoroutine 2 [running]:\ny"): "Panic|new|goroutine 2 [running]:\ny|true",
+		crashText(errors.New("app: signal: killed"), ""):                                                                                      "App stopped|The app stopped: app: signal: killed||true",
+	} {
+		b := failureStatus(failure)
+		if got := fmt.Sprintf("%s|%s|%s|%t", b.Title, b.Detail, b.Stack, b.Stopped); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	tail := &outputTail{}
+	for range 3 {
+		if _, err := tail.Write([]byte(strings.Repeat("x", 30<<10) + "end")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := tail.String(); len(got) != 64<<10 || !strings.HasSuffix(got, "end") {
+		t.Error(len(got))
+	}
+}
+
+// An app that stops must not take the public address with it.
+func TestAppCrash(t *testing.T) {
+	t.Parallel()
+	for _, worker := range []string{"", "./jobs"} {
+		t.Run("worker="+worker, func(t *testing.T) {
+			t.Parallel()
+			testAppCrash(t, worker)
+		})
+	}
+}
+
+func testAppCrash(t *testing.T, worker string) {
+	app := proxyApp(t)
+	if err := os.Mkdir(app.path("jobs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.path("jobs/main.go"), []byte("package main\n\nimport (\n\t\"os\"\n\t\"os/signal\"\n)\n\nfunc main() {\n\tc := make(chan os.Signal, 1)\n\tsignal.Notify(c, os.Interrupt)\n\t<-c\n}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	gate := newDevGate(app.serverSources)
+	gate.source = newAppSource(app.dir, func(string) string { return "" })
+	front := httptest.NewServer(gate)
+	defer front.Close()
+	done := make(chan error, 1)
+	go func() { done <- app.watchBuilds(ctx, t.TempDir(), worker, gate) }()
+	get := func() (int, string) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, front.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Accept", "text/html")
+		resp, err := front.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		if closeErr := resp.Body.Close(); err != nil || closeErr != nil {
+			t.Fatal(err, closeErr)
+		}
+		return resp.StatusCode, string(body)
+	}
+	if status, body := get(); status != 200 {
+		t.Fatal(status, body)
+	}
+	for _, crash := range []struct{ code, title, want string }{
+		{`panic("two routes match")`, "<title>Panic: two routes match</title>", "main.main"},
+		{`println("no such database"); os.Exit(3)`, "<title>App stopped", "no such database"},
+	} {
+		text := strings.Replace(proxyFixture, "func main() {\n", "func main() {\n\tif len(os.Args) > 0 { "+crash.code+" }\n", 1)
+		if text == proxyFixture {
+			t.Fatal("the fixture changed")
+		}
+		if err := os.WriteFile(app.path("main.go"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		status, body := get()
+		for _, want := range []string{crash.title, crash.want, "Save a Go file to start it again"} {
+			if status != 503 || !strings.Contains(body, want) {
+				t.Errorf("%d: missing %q in %s", status, want, body)
+			}
+		}
+		if err := os.WriteFile(app.path("main.go"), []byte(proxyFixture), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if status, body = get(); status != 200 {
+			t.Fatal("did not recover", status, body)
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
+
+func TestCrashKeepsNewerFailure(t *testing.T) {
+	t.Parallel()
+	tree := &fakeTree{}
+	gate := newDevGate(tree.read)
+	files := tree.edit(1)
+	held := gate.admit()
+	starting := startup{gate: gate, failure: "does not build"}
+	starting.crash(files, "an older app stopped")
+	if !held.settled() || held.failure != "does not build" {
+		t.Error(held.failure)
+	}
+}
+
+type frozen struct{ release chan struct{} }
+
+func (f frozen) Write(p []byte) (int, error) {
+	<-f.release
+	return len(p), nil
+}
+
+func TestFrozenTerminal(t *testing.T) {
+	t.Parallel()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminal := frozen{make(chan struct{})}
+	defer close(terminal.release)
+	cmd := exec.CommandContext(t.Context(), exe, "-not-a-flag") // #nosec G204 -- This test binary.
+	cmd.Stderr = terminal
+	tail := &outputTail{}
+	finish := tail.follow(cmd)
+	runErr := cmd.Run()
+	finish()
+	if exit, ok := errors.AsType[*exec.ExitError](runErr); !ok || exit.ExitCode() != 2 || !strings.Contains(tail.String(), "not-a-flag") {
+		t.Error(runErr, tail.String())
 	}
 }

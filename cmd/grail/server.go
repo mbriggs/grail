@@ -141,7 +141,11 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 		}
 		commands = append(commands, jobs)
 	}
-	return serverBuild{ready: ready, processes: commands, stop: stop, done: make(chan error, len(commands))}, nil
+	var output *outputTail
+	if reload {
+		output = &outputTail{}
+	}
+	return serverBuild{ready: ready, output: output, processes: commands, stop: stop, done: make(chan childExit, len(commands))}, nil
 }
 
 func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, error) {

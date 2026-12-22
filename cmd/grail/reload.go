@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -78,16 +79,25 @@ func (c cli) asset(path string) bool {
 type serverBuild struct {
 	ready     string // The app writes its address here after it starts listening.
 	stop      context.CancelFunc
-	done      chan error
+	done      chan childExit
 	processes []*exec.Cmd
+	output    *outputTail // What the app printed to stderr while reloading.
 }
 
 func (b serverBuild) start() {
-	for _, cmd := range b.processes {
+	var stopping atomic.Bool
+	for i, cmd := range b.processes {
 		go func() {
+			finish := func() {}
+			if i == 0 && b.output != nil {
+				finish = b.output.follow(cmd)
+			}
 			err := serveProcess(cmd)
+			// Settle who stopped first before stopping the other.
+			first := stopping.CompareAndSwap(false, true)
 			b.stop()
-			b.done <- err
+			finish()
+			b.done <- childExit{err: err, first: first, app: i == 0}
 		}()
 	}
 }
@@ -95,7 +105,7 @@ func (b serverBuild) start() {
 func (b serverBuild) wait() error {
 	var err error
 	for range b.processes {
-		err = errors.Join(err, <-b.done)
+		err = errors.Join(err, (<-b.done).err)
 	}
 	return err
 }
@@ -194,7 +204,7 @@ func (c cli) watchBuilds(ctx context.Context, dir, worker string, gate *devGate)
 		if err == nil && build.done == nil {
 			files = nil // Edits overtook this build. Build whatever is there next.
 		}
-		files, err = c.waitForEdit(ctx, current, files, &starting)
+		files, err = c.waitForEdit(ctx, &current, files, &starting)
 		if files == nil {
 			return err
 		}
@@ -215,7 +225,7 @@ func (b serverBuild) buildFailure(err error, files sourceTree, generation bool) 
 	return nil
 }
 
-func (c cli) waitForEdit(ctx context.Context, current serverBuild, files sourceTree, starting *startup) (sourceTree, error) {
+func (c cli) waitForEdit(ctx context.Context, current *serverBuild, files sourceTree, starting *startup) (sourceTree, error) {
 	probe := time.NewTicker(25 * time.Millisecond)
 	defer probe.Stop()
 	timer := time.NewTicker(250 * time.Millisecond)
@@ -223,8 +233,10 @@ func (c cli) waitForEdit(ctx context.Context, current serverBuild, files sourceT
 	var pending sourceTree
 	for {
 		select {
-		case err := <-current.done:
-			return nil, current.waitRemaining(err)
+		case exit := <-current.done:
+			if waiting, err := starting.exited(ctx, current, files, exit); !waiting {
+				return nil, err
+			}
 		case <-ctx.Done():
 			return nil, current.drain()
 		case <-probe.C:
@@ -336,11 +348,39 @@ func (c cli) rebuildServer(ctx context.Context, dir, addr, worker string) (serve
 	return replacement, snapshot, nil
 }
 
-func (b serverBuild) waitRemaining(err error) error {
-	for i := 1; i < len(b.processes); i++ {
-		err = errors.Join(err, <-b.done)
+// exited collects the results after a process stops. If the app failed, it
+// keeps the public address so the browser can show why, and reports that the
+// server is waiting for an edit.
+func (s *startup) exited(ctx context.Context, current *serverBuild, files sourceTree, exit childExit) (waiting bool, err error) {
+	left := len(current.processes) - 1
+	err = exit.err
+	for ; !exit.first; left-- {
+		exit = <-current.done
+		err = errors.Join(err, exit.err)
 	}
-	return err
+	crashed := exit.crashed() && ctx.Err() == nil
+	if crashed {
+		// Publish before the worker drains, so no request reaches a dead app.
+		fmt.Fprintln(os.Stderr, "waiting for a source edit to start again:", exit.err)
+		s.crash(files, crashText(exit.err, current.output.String()))
+	}
+	for ; left > 0; left-- {
+		err = errors.Join(err, (<-current.done).err)
+	}
+	if !crashed {
+		return false, err
+	}
+	*current = serverBuild{}
+	return true, nil
+}
+
+func (s *startup) crash(files sourceTree, failure string) {
+	if s.ready == "" && s.failure != "" {
+		s.publish(files) // A newer edit doesn't build. That is what to fix.
+		return
+	}
+	s.gate.settle(files, nil, failure)
+	s.done = true
 }
 
 func stableSources(gate *devGate, files, pending sourceTree) (sourceTree, bool) {

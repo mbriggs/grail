@@ -223,10 +223,12 @@ production without one.
 
 If a SQL or Go error stops the build, the terminal and browser show it. The
 page reloads after the next build finishes. The previous processes keep
-running but receive no requests until then. A form submitted during a failed
+running but receive no requests until then. If the app builds and then stops,
+for example because it panics while starting, the page shows why. Save a Go
+file to start it again. A form submitted during a failed
 build is never sent to the app. Go back and submit it again. Other devices
-and requests through a tunnel see that the build failed without the compiler
-output.
+and requests through a tunnel see that the build failed or the app stopped, but
+not why.
 
 Template errors, unexpected errors and panics get a page too, with the
 message, route and request ID. Build errors, template errors and panics
@@ -250,11 +252,12 @@ another name still shows.
 
 **Copy for AI** and **Copy JSON** copy the same report as Markdown and as
 JSON: the error, more of the code around each of your functions, the whole
-trace, the request and the versions in `go.mod`. Both include your source, so
-check them before you share them.
+trace, the request and the versions in `go.mod`. Both include your source.
+After the app stops, they can also hold its last lines of log output, which
+Grail doesn't filter. Check them before you share them.
 
-In the JSON, `kind` is `panic`, `application_error`, `template_error` or
-`build_failed`. A hidden value has `"redacted": true` and a shortened one
+In the JSON, `kind` is `panic`, `application_error`, `template_error`,
+`build_failed` or `app_stopped`. A hidden value has `"redacted": true` and a shortened one
 `"truncated": true`. `errors_truncated`, `source_truncated` and
 `trace_truncated` appear when a list is incomplete.
 
@@ -432,7 +435,8 @@ both startup and `check` validate them. See [stock reviews](../../examples/guide
 Use `--worker` with one local Go command. Grail builds both commands
 before starting either. Ctrl-C or SIGTERM to the CLI interrupts both.
 When either exits, the CLI interrupts the other and waits up to 15 seconds
-before killing a stuck child. A failed child makes the command fail.
+before killing a stuck child. A failed child makes the command fail. While
+reloading, a failed app doesn't: the CLI waits for an edit, then starts both.
 Run `bin/grail server` alone for HTTP only. In production, supervise the
 compiled commands directly if you need independent restarts.
 
