@@ -27,6 +27,8 @@ The method matters as much as the address. A GET for `/products/3` reads the row
 
 The number 3 stands for an actual product ID. Try `/products/new`. Go’s `http.ServeMux` picks the more specific path, so `new` opens a blank form even though it also fits in the space for an ID.
 
+To see every route your app registers, run `bin/grail routes`. Each line names the code that answers it. Add an address, such as `bin/grail routes /products/3`, to list only the routes that accept it.
+
 ## Follow a web request {#member}
 
 Open a product. In `web/controllers/products/products_controller.go`, find the line that connects the page to `Show`.

@@ -26,6 +26,7 @@ grail check --deploy [--json]
 grail lint [FILE|DIRECTORY ... | -]
 grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
+grail routes [--json] [FILTER ...]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate worker [--sqlite]
@@ -151,6 +152,8 @@ func (c cli) command(ctx context.Context, args []string) error {
 		return c.newApp(ctx, args[1:])
 	case "server", "s":
 		return c.server(ctx, args[1:])
+	case "routes":
+		return c.routes(ctx, args[1:], os.Stdout)
 	}
 	return c.projectCommand(ctx, args)
 }
