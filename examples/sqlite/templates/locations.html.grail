@@ -2,7 +2,7 @@
 <title>Stock for {{ data.Name }}</title>
 <h1>{{ data.Name }}</h1>
 <form method="post">
-	<input type="hidden" name="authenticity_token" value="{{ data.Token }}">
+	<input type="hidden" name="authenticity_token" value="{{ view.CSRFToken() }}">
 	<input type="hidden" name="product[lock_version]" value="{{ data.Version }}">
 	{% render "fields", data.Form %}
 	{% for row in data.Rows %}

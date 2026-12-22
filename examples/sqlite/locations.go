@@ -15,27 +15,40 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
 // Locations edits stock, pack sizes and warehouse aisles. Mount behind
 // staff authorization for the product and all warehouses in this shop.
 func (s Stock) Locations(db record.DB) http.Handler {
-	handle := func(w http.ResponseWriter, r *http.Request) { s.locations(db, w, r) }
+	views, err := web.LoadViews(locationFiles, locationsPage)
+	if err != nil {
+		panic(err)
+	}
+	base := locationsController{Controller: web.Controller{Views: views}, stock: s, db: db}
+	actions := web.BindActions(base, web.Methods[*locationsController]{
+		Show:   locationsPage.Run,
+		Update: web.WithID((*locationsController).Update),
+	})
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /products/{id}/locations", handle)
-	mux.HandleFunc("POST /products/{id}/locations", handle)
+	mux.HandleFunc("GET /products/{id}/locations", actions.Show)
+	mux.HandleFunc("POST /products/{id}/locations", actions.Update)
 	return web.FormProtection{}.Handler(mux)
 }
 
+type locationsController struct {
+	web.Controller
+	stock Stock
+	db    record.DB
+}
+
 type locationPage struct {
-	Token, Name string
-	Rows        []locationRow
-	Packs       []packRow
-	Form        web.Form[inventory.Product]
-	Version     int64
-	count       int64
+	Name    string
+	Rows    []locationRow
+	Packs   []packRow
+	Form    web.Form[inventory.Product]
+	Version int64
+	count   int64
 }
 
 type locationRow struct {
@@ -50,15 +63,7 @@ type locationRow struct {
 //go:embed templates/*.html.grail
 var locationFiles embed.FS
 
-const locationsPage web.View[struct{}, locationPage] = "templates/locations.html.grail"
-
-var renderLocations = func() func(locationPage) ([]byte, error) {
-	views, err := web.LoadViews(locationFiles, locationsPage)
-	if err != nil {
-		panic(err)
-	}
-	return web.Renderer(views.Snapshot(), locationsPage)
-}()
+var locationsPage = web.Page("templates/locations", web.WithID((*locationsController).Show))
 
 type stockEdit struct {
 	InventoryCount int64 `form:"inventory_count" label:"Inventory count"`
@@ -76,76 +81,47 @@ type newPlacement struct {
 	Aisle string `form:"aisle" label:"Aisle"`
 }
 
-func (s Stock) locations(db record.DB, w http.ResponseWriter, r *http.Request) {
-	id, err := web.PathID(r, "id")
-	if err != nil {
-		web.Failure(w, r, err)
-		return
-	}
-	ctx := r.Context()
+func (c *locationsController) Show(ctx context.Context, id int64) (locationPage, error) {
 	var page locationPage
-	status := 200
-	if r.Method == http.MethodPost {
-		w.Header().Add("Vary", "Accept")
-		format := (&web.Controller{Request: r}).Negotiate(web.HTML, web.JSON)
-		if format == "" {
-			w.WriteHeader(http.StatusNotAcceptable)
-			return
-		}
-		err = db.Transaction(ctx, func(tx record.Tx) error {
-			product, loadErr := page.load(ctx, tx, id)
-			if loadErr != nil {
-				return loadErr
-			}
-			if bindErr := page.bind(product, r); bindErr != nil {
-				return bindErr
-			}
-			return s.saveLocations(ctx, tx, product, page)
-		})
-		var issues model.Errors[inventory.Product]
-		switch {
-		case err == nil:
-			if format == web.JSON {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			http.Redirect(w, r, page.Form.Action+"/locations", http.StatusSeeOther)
-			return
-		case errors.Is(err, record.ErrStale), errors.Is(err, params.ErrRowConflict):
-			http.Error(w, "Stock, locations or packs changed. Reload before editing.", http.StatusConflict)
-			return
-		case errors.As(err, &issues):
-			if format == web.JSON {
-				if writeErr := web.RenderJSON(issues, http.StatusUnprocessableEntity)(w); writeErr != nil {
-					report.Send(ctx, writeErr, report.Options{Source: "stock.locations", Unhandled: true})
-				}
-				return
-			}
-			status = 422
-			err = nil
-		}
-	} else {
-		var product inventory.Product
-		product, err = page.load(ctx, db, id)
-		if err == nil {
-			err = page.bind(product, nil)
-		}
-	}
+	product, err := page.load(ctx, c.db, id)
 	if err != nil {
-		web.Failure(w, r, err)
-		return
+		return page, err
 	}
-	page.Token = web.Token(r)
-	out, err := renderLocations(page)
-	if err != nil {
-		web.Failure(w, r, err)
-		return
+	err = page.bind(product, nil)
+	return page, err
+}
+
+func (c *locationsController) Update(ctx context.Context, id int64) (web.Response, error) {
+	format := c.Negotiate(web.HTML, web.JSON)
+	if format == "" {
+		return web.Head(http.StatusNotAcceptable), nil
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if _, writeErr := w.Write(out); writeErr != nil {
-		report.Send(ctx, writeErr, report.Options{Source: "stock.locations", Unhandled: true})
+	var page locationPage
+	err := c.db.Transaction(ctx, func(tx record.Tx) error {
+		product, loadErr := page.load(ctx, tx, id)
+		if loadErr != nil {
+			return loadErr
+		}
+		if bindErr := page.bind(product, c.Request); bindErr != nil {
+			return bindErr
+		}
+		return c.stock.saveLocations(ctx, tx, product, page)
+	})
+	var issues model.Errors[inventory.Product]
+	switch {
+	case errors.Is(err, record.ErrStale), errors.Is(err, params.ErrRowConflict):
+		return web.RenderText("Stock, locations or packs changed. Reload before editing.\n", http.StatusConflict), nil
+	case errors.As(err, &issues):
+		if format == web.JSON {
+			return web.RenderJSON(issues, http.StatusUnprocessableEntity), nil
+		}
+		return locationsPage.Render(c, page, http.StatusUnprocessableEntity), nil
+	case err != nil:
+		return nil, err
+	case format == web.JSON:
+		return web.Head(http.StatusNoContent), nil
 	}
+	return c.Redirect(page.Form.Action + "/locations"), nil
 }
 
 func (page *locationPage) load(ctx context.Context, db record.DB, id int64) (inventory.Product, error) {
