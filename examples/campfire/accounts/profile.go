@@ -20,9 +20,8 @@ func (v Viewer) Profile(ctx context.Context, db record.DB) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	avatar := NewAvatarLink(row.Secret, row.Version)
 	p := Profile{Name: row.Name, Email: row.Email, Bio: row.Bio, Avatar: row.Version != nil}
-	p.AvatarPath, err = avatar.Path(v.UserID, p.Name)
+	p.AvatarPath, err = AvatarPath(row.Secret, row.Version, v.UserID, p.Name)
 	return p, err
 }
 

@@ -131,7 +131,6 @@ func (d Draft) insert(ctx context.Context, w events.Write, room, user int64, fil
 		return renderedPost{}, err
 	}
 	author, bio, direct := member.Name, member.Bio, member.Direct
-	photo := accounts.NewAvatarLink(member.Secret, member.Version)
 	body, err := d.prepareBody(ctx, tx, room, file.Filename, d.Host)
 	// Consume empty webhook acknowledgements before any writes.
 	if !notifyBots && report.IsOnly(err, ErrBody) {
@@ -155,7 +154,7 @@ func (d Draft) insert(ctx context.Context, w events.Write, room, user int64, fil
 			return renderedPost{}, enqueueWebhooksErr
 		}
 	}
-	avatar, err := photo.Path(user, author)
+	avatar, err := accounts.AvatarPath(member.Secret, member.Version, user, author)
 	if err != nil {
 		return renderedPost{}, err
 	}
@@ -484,7 +483,7 @@ type postRow struct {
 }
 
 func (r postRow) post() (Post, error) {
-	avatar, err := accounts.NewAvatarLink(r.Secret, r.Version).Path(r.CreatorID, r.Author)
+	avatar, err := accounts.AvatarPath(r.Secret, r.Version, r.CreatorID, r.Author)
 	if err != nil {
 		return Post{}, err
 	}

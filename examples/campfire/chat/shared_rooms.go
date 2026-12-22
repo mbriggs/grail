@@ -141,7 +141,7 @@ type sidebarPerson struct {
 func sidebarPeople(ctx context.Context, db record.DB, viewer int64) ([]sidebarPerson, error) {
 	var people []sidebarPerson
 	err := sidebarParticipants(ctx, db, viewer, func(row sidebarParticipantsRow) error {
-		path, err := accounts.NewAvatarLink(row.Secret, row.Version).Path(row.ID, row.Name)
+		path, err := accounts.AvatarPath(row.Secret, row.Version, row.ID, row.Name)
 		if err != nil {
 			return err
 		}
