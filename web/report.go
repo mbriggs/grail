@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/failurehook"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -94,6 +95,7 @@ func reportRequest(r, current *http.Request, err error) {
 		current = r
 	}
 	ctx := requestReports(context.WithoutCancel(current.Context()))
+	failurehook.Notify(ctx, err)
 	// A concrete URL may contain a private invitation or reset token.
 	report.Send(ctx, err, report.Options{Source: requestSource, Unhandled: true, Fields: report.Fields{"route": r.Pattern}})
 }

@@ -26,6 +26,9 @@ guest.Get("/session", 302)
 jar. Use `webtest.New` for a different host or protocol. Start paths with a slash.
 The status argument checks the immediate response. Inspect the returned
 `*httptest.ResponseRecorder` for the body, headers or cookie attributes.
+If a request fails unexpectedly, the test prints the error that the response
+and log leave out. Keep real credentials and customer data out of tests.
+
 Use `AssertRedirect` to check the exact destination, including the query
 string. To send a form with a custom method or headers, build the request
 with `Form` and pass it to `Do`. The session supplies the host and TLS state.
