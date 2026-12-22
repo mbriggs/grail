@@ -112,6 +112,9 @@ func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0, 0)
 }
 
+// editVersion serves the localized form and the JSON or form API, each with
+// its own error text. web.WithVersion reads forms only and rejects a bad
+// version with an empty 400.
 func editVersion[B *http.Request | web.Input](body B) (int64, bool) {
 	version, err := web.ParamInt64(body, "version")
 	return version, err == nil && version >= 0

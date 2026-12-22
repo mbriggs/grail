@@ -33,6 +33,10 @@ type HeaderWriter interface {
 
 // Header returns the staged response headers during dispatch. Call it again
 // after rendering to edit the result from an After or Around filter.
+//
+// Returning an error discards these headers along with the response, so a
+// failed action cannot set a cookie. Middleware can set a header on the
+// original writer when error responses need it too.
 func (c *Controller) Header() http.Header {
 	if c.out == nil {
 		return nil
