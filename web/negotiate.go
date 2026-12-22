@@ -39,6 +39,7 @@ func SensitiveHTML(next http.HandlerFunc) http.HandlerFunc {
 
 // Negotiate selects a response format from the offered media types and
 // stages Vary: Accept during dispatch, even when no offer matches.
+// Like any staged header, Vary is dropped if the action returns an error.
 func (c *Controller) Negotiate(offers ...string) string {
 	if h := c.Header(); h != nil {
 		vary(h, "Accept")
