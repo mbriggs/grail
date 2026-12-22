@@ -1,7 +1,10 @@
 package webtest_test
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -128,6 +131,37 @@ func (f *assertionFailure) Fatalf(format string, args ...any) {
 	f.message = fmt.Sprintf(format, args...)
 }
 
+// The response stays generic. Only the failed test names the cause.
+func TestFailureCause(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /products", func(w http.ResponseWriter, r *http.Request) {
+		web.Failure(w, r, errors.New("no such table: products"))
+	})
+	h, err := web.App{}.Handler(mux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := &assertionFailure{TB: t}
+	w := webtest.New(failure, h, "http://shop.example").Get("/products", 200)
+	if failure.message != "GET returned 500, want 200: no such table: products" {
+		t.Error(failure.message)
+	}
+	if strings.Contains(w.Body.String()+logs.String(), "no such table") || !strings.Contains(logs.String(), "error_type") {
+		t.Errorf("response %q, log %q", w.Body.String(), &logs)
+	}
+	w = httptest.NewRecorder()
+	w.Header().Set("Location", "/session/new")
+	w.WriteHeader(303)
+	webtest.AssertRedirect(failure, w, "/products/1")
+	if failure.message != `webtest: status 303 redirects to ["/session/new"], want "/products/1"` {
+		t.Error(failure.message)
+	}
+}
+
 func TestAssertRedirect(t *testing.T) {
 	const target = "/session?next=%2Fprivate"
 	for _, tc := range []struct {
@@ -154,7 +188,7 @@ func TestAssertRedirect(t *testing.T) {
 		w.Header().Set("Location", target) // Too late to change the redirect.
 		failure := &assertionFailure{TB: t}
 		webtest.AssertRedirect(failure, w, target)
-		if (failure.message == "") != tc.ok || strings.Contains(failure.message, "private") {
+		if (failure.message == "") != tc.ok {
 			t.Errorf("status %d, %d locations: %q", tc.code, len(tc.locations), failure.message)
 		}
 	}

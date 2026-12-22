@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/failurehook"
 	"github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -102,7 +104,7 @@ func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want stri
 	switch response.Code {
 	case 301, 302, 303, 307, 308:
 		if locations := response.Result().Header.Values("Location"); len(locations) != 1 || locations[0] != want || want == "" {
-			t.Fatalf("webtest: status %d, unexpected redirect destination", response.Code)
+			t.Fatalf("webtest: status %d redirects to %q, want %q", response.Code, locations, want)
 		}
 	default:
 		t.Fatalf("webtest: got status %d, want redirect", response.Code)
@@ -111,6 +113,8 @@ func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want stri
 
 // Do sends a server request made with httptest.NewRequest and an origin-relative
 // path. It sets the session's host, TLS state and cookies on the request.
+// If the status differs because the application failed, the test prints the
+// error that the response and log leave out.
 func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	if r.URL.IsAbs() || r.URL.Host != "" || !strings.HasPrefix(r.RequestURI, "/") {
@@ -122,10 +126,17 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	for _, c := range s.jar.Cookies(&target) {
 		r.AddCookie(c)
 	}
+	var cause atomic.Pointer[error]
+	// Keep the pointer. Tests inspect the parsed form on their own request.
+	*r = *r.WithContext(failurehook.With(r.Context(), func(err error) { cause.CompareAndSwap(nil, &err) }))
 	w := httptest.NewRecorder()
 	s.handler.ServeHTTP(w, r)
 	if w.Code != status {
-		s.t.Fatalf("%s returned %d, want %d", r.Method, w.Code, status)
+		detail := ""
+		if err := cause.Load(); err != nil {
+			detail = ": " + (*err).Error()
+		}
+		s.t.Fatalf("%s returned %d, want %d%s", r.Method, w.Code, status, detail)
 	}
 	s.jar.SetCookies(&target, w.Result().Cookies())
 	return w
