@@ -126,9 +126,12 @@ func (routes orderedRoutes) attachMiss(w http.ResponseWriter, r *http.Request) {
 }
 
 func (routes orderedRoutes) attachRoutes(w http.ResponseWriter, r *http.Request, title string) {
-	if !deverror.Wanted(r.Context()) {
-		return
+	if deverror.Wanted(r.Context()) {
+		deverror.Attach(r.Context(), w, routes.detail(r, title))
 	}
+}
+
+func (routes orderedRoutes) detail(r *http.Request, title string) deverror.Detail {
 	d := deverror.Detail{Title: title, Method: r.Method, RequestID: RequestID(r.Context()), Routes: routes.known, NoRoutes: routes.unreadable}
 	fits := func(routes []deverror.Route) int {
 		size := 0
@@ -147,7 +150,7 @@ func (routes orderedRoutes) attachRoutes(w http.ResponseWriter, r *http.Request,
 	if end := fits(d.Routes); end >= 0 {
 		d.Routes, d.MoreRoutes = d.Routes[:end], true
 	}
-	deverror.Attach(r.Context(), w, d)
+	return d
 }
 
 // list answers the development server's own page of routes. Other clients

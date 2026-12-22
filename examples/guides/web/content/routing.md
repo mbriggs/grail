@@ -57,7 +57,7 @@ A valid ID says nothing about who can edit the product. If sellers have separate
 
 Choose **Edit Product** on a product you created. Inspect the form in your browser. Its action points to the product itself. The `/edit` suffix belongs to the page that displays the form.
 
-An HTML form sends a POST for this edit. The hidden `_method` field tells the forms middleware to dispatch it as PATCH. The hidden `authenticity_token` lets the middleware check the submission before calling the action. Keep the shared form around your fields if you change the template.
+An HTML form sends a POST for this edit. The hidden `_method` field tells the forms middleware to dispatch it as PATCH. The hidden `authenticity_token` lets the middleware check the submission before calling the action. Keep the shared form around your fields if you change the template. If you lose the token, `bin/grail server` shows a page that says why it refused the form.
 
 Save the product. In the Network panel, look for the 303 response and its `Location` header. The browser follows that address with a GET. The address comes from `c.Paths.Show(row.ID)`.
 

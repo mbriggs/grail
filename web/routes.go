@@ -260,28 +260,32 @@ type orderedRoutes struct {
 }
 
 func (routes orderedRoutes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	groups, api := routes.groups, routes.api
-	mux, misses := matchRoute(groups, r, make([]http.Handler, 0, 4))
+	mux, misses := routes.match(r)
 	if mux != nil {
 		// Only ServeHTTP installs Pattern and wildcard captures.
 		mux.ServeHTTP(w, r)
 		return
 	}
-	// Include API methods in Allow. Never invoke an API action here:
-	// the browser stack may have changed the method.
-	if api != nil {
-		if h, pattern := api.Handler(r); pattern == "" {
-			misses = append(misses, h)
-		}
-	}
 	routes.miss(w, r, misses)
 }
 
-func (routes orderedRoutes) miss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
+func (routes orderedRoutes) match(r *http.Request) (*http.ServeMux, []http.Handler) {
+	mux, misses := matchRoute(routes.groups, r, make([]http.Handler, 0, 4))
+	// Include API methods in Allow. Never invoke an API action here:
+	// the browser stack may have changed the method.
+	if mux == nil && routes.api != nil {
+		if h, pattern := routes.api.Handler(r); pattern == "" {
+			misses = append(misses, h)
+		}
+	}
+	return mux, misses
+}
+
+// unmatched returns the methods that a path accepts and the first mux's status.
+func unmatched(r *http.Request, misses []http.Handler) (allow []string, firstStatus int) {
 	// Only ServeMux-generated handlers remain. Ask them for Allow so
 	// custom methods and implicit HEAD work without a verb registry.
-	var allow []string
-	firstStatus := http.StatusNotFound
+	firstStatus = http.StatusNotFound
 	for i, h := range misses {
 		out := &buffer{header: make(http.Header)}
 		h.ServeHTTP(out, r)
@@ -292,6 +296,12 @@ func (routes orderedRoutes) miss(w http.ResponseWriter, r *http.Request, misses 
 			allow = append(allow, strings.Split(methods, ", ")...)
 		}
 	}
+	slices.Sort(allow)
+	return slices.Compact(allow), firstStatus
+}
+
+func (routes orderedRoutes) miss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
+	allow, firstStatus := unmatched(r, misses)
 	if len(allow) != 0 || firstStatus == http.StatusNotFound {
 		routes.attachMiss(w, r)
 	}
@@ -307,7 +317,6 @@ func (routes orderedRoutes) miss(w http.ResponseWriter, r *http.Request, misses 
 		misses[0].ServeHTTP(w, r)
 		return
 	}
-	slices.Sort(allow)
-	w.Header().Set("Allow", strings.Join(slices.Compact(allow), ", "))
+	w.Header().Set("Allow", strings.Join(allow, ", "))
 	http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 }

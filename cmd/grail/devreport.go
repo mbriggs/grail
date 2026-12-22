@@ -20,7 +20,7 @@ const (
 type report struct {
 	title string
 
-	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed, app_stopped, worker_panic, worker_stopped, no_route, wrong_method or routes.
+	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed, app_stopped, worker_panic, worker_stopped, no_route, wrong_method, form_refused or routes.
 	Error     string          `json:"error"`
 	Route     string          `json:"route,omitempty"`
 	RequestID string          `json:"request_id,omitempty"`
@@ -101,7 +101,13 @@ func (s appSource) report(b *buildStatus) *report {
 		Grail: s.grailVersion, GrailReplaced: s.grailReplaced, Go: s.goVersion, Request: b.Request,
 		ErrorsTruncated: b.More, TraceTruncated: b.Truncated(),
 	}
+	if b.Help != "" {
+		r.Error += "\n\n" + b.Help
+	}
 	if b.Miss != nil {
+		if b.Miss.Problem != "" {
+			r.Error += "\n\nFix this too: " + b.Miss.Problem + "."
+		}
 		r.Routes, r.RoutesTruncated = b.Miss.Routes, b.Miss.More
 	}
 	if b.Request != nil {

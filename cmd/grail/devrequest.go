@@ -109,10 +109,15 @@ func describeRequest(resp *http.Response, route string, missed ...deverror.Detai
 	if !ok {
 		return nil
 	}
-	parameters, hidden := pathFields(route, seen.url.EscapedPath())
+	hidden := make(map[string]bool)
 	for _, d := range missed {
 		maps.Copy(hidden, hiddenValues(d, seen.url.EscapedPath()))
+		// The page that sent a form can have private values of its own.
+		if from, err := url.Parse(seen.header.Get("Referer")); err == nil {
+			maps.Copy(hidden, hiddenValues(d, from.EscapedPath()))
+		}
 	}
+	parameters := pathFields(route, seen.url.EscapedPath(), hidden)
 	whole := true // Whether Parameters hold the entire body.
 	info := &requestInfo{Method: seen.method, Path: filterURL(seen.url.EscapedPath(), hidden), Status: resp.StatusCode}
 	query, err := url.ParseQuery(seen.url.RawQuery)
@@ -150,12 +155,12 @@ func describeRequest(resp *http.Response, route string, missed ...deverror.Detai
 }
 
 // pathFields matches a route such as "GET /products/{id}" with its path. It
-// also returns the private values, which other URLs may repeat.
-func pathFields(route, escaped string) ([]field, map[string]bool) {
+// adds the private values to hidden, since other URLs may repeat them, and
+// hides any that are already there.
+func pathFields(route, escaped string, hidden map[string]bool) []field {
 	_, pattern, _ := strings.Cut(route, "/")
 	names, values := strings.Split(pattern, "/"), strings.Split(strings.TrimPrefix(escaped, "/"), "/")
 	var out []field
-	hidden := make(map[string]bool)
 	for i, name := range names {
 		if i >= len(values) || !strings.HasPrefix(name, "{") || name == "{$}" {
 			continue
@@ -175,9 +180,13 @@ func pathFields(route, escaped string) ([]field, map[string]bool) {
 			}
 			hidden[value] = value != ""
 		}
-		out = append(out, shown(name, value, "path"))
+		f := shown(name, value, "path")
+		if hidden[value] || slices.ContainsFunc(strings.Split(value, "/"), func(part string) bool { return hidden[part] }) {
+			f.Value, f.Redacted, f.Truncated = filteredText, true, false
+		}
+		out = append(out, f)
 	}
-	return out, hidden
+	return out
 }
 
 func valueFields(values url.Values, from string) []field {

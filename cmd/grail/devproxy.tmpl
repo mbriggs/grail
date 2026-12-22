@@ -43,6 +43,7 @@ code, pre, .code th, .fields th, .fields td, figcaption { font-family: var(--mon
 .routes { table-layout: fixed }
 .routes th { width: 68% }
 .near { margin-top: .5rem }
+.also { margin-top: .5rem }
 header { overflow: hidden; background: var(--field); color: #fcf9ed; border-bottom: 1px solid #f1c25d }
 .waiting, .working { --field: #093b2d; --field-soft: #c4d7c9 }
 header ::selection { color: var(--field); background: #fcf9ed }
@@ -226,8 +227,10 @@ header :focus-visible { outline-color: #f1c25d }
 {{if .JSON}}<div class="copies"><button type="button" class="copy" title="Everything on this page, as JSON">Copy JSON</button><textarea hidden>{{.JSON}}</textarea><button type="button" class="copy main" title="Everything on this page, as Markdown">Copy for AI</button><textarea hidden>{{.Markdown}}</textarea></div>{{end}}</div>
 <div class="stage"><div class="said">
 <h1{{with .HeadlineSize}} class="{{.}}"{{end}}{{if eq .HeadlineSize "long"}} tabindex="0"{{end}}>{{.Headline}}</h1>
-{{with .Miss}}<p>{{if .Listed}}What your app answers, and the code behind each address.{{else if .Form}}HTML forms send only GET and POST. Add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Use a method that this address accepts, or add a route for it.{{else}}Check the address, or add a route for it.{{end}}</p>
-{{else}}{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}{{end}}
+{{if .Help}}<p>{{range $i, $part := quoted .Help}}{{if odd $i}}<code>{{$part}}</code>{{else}}{{$part}}{{end}}{{end}}</p>
+<p>Grail refused the form before it reached a route handler.{{if .Form}} <a href="{{.Form}}">Open the page that sent it</a>{{end}}</p>
+{{else}}{{with .Miss}}<p>{{if .Listed}}What your app answers, and the code behind each address.{{else if .Form}}HTML forms send only GET and POST. Add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Use a method that this address accepts, or add a route for it.{{else}}Check the address, or add a route for it.{{end}}</p>
+{{else}}{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}{{end}}{{end}}
 {{if eq .Stopped "worker"}}<p>The worker stopped, so Grail stopped the app too. Save a Go file to start both again.</p>
 {{else if .Stopped}}<p>The app stopped. Save a Go file to start it again.</p>{{end}}
 {{if .Unsent}}<p>Your form was not sent. Go back and submit it again after the build succeeds.</p>{{end}}
@@ -246,7 +249,9 @@ header :focus-visible { outline-color: #f1c25d }
 {{range $i, $f := .AppFrames}}<figure id="source-{{$i}}"{{if $i}} class="off"{{end}}>{{template "source" .Source}}</figure>
 {{end}}</div>{{else}}{{range .Issues}}{{if $many}}<h2 class="issue">{{.Message}}</h2>{{end}}<figure>{{template "source" .Source}}</figure>
 {{end}}{{end}}
-{{with .Miss}}{{if .Near}}<h2>{{if .Allowed}}This address accepts{{else}}Did you mean{{end}}</h2>
+{{with .Miss}}{{if .Problem}}<h2>{{.Problem}}</h2>
+<p class="also">{{if .Form}}Fix this too. HTML forms send only GET and POST, so add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Fix this too. The address accepts these methods:{{else}}Fix the form's address too.{{if .Near}} Did you mean one of these?{{end}}{{end}}</p>
+{{end}}{{if .Near}}{{if not .Problem}}<h2>{{if .Allowed}}This address accepts{{else}}Did you mean{{end}}</h2>{{end}}
 <table class="fields routes near">{{range .Near}}{{template "route" .}}{{end}}</table>
 {{end}}<section class="topic{{if .Listed}} listed{{end}}"><div class="about">{{if not .Listed}}<h2>Routes</h2>{{end}}
 {{if .Rows}}<p>{{if .More}}The first {{len .Routes}} routes{{else}}The routes{{end}} your app registered when it started.</p>
