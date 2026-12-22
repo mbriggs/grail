@@ -76,7 +76,7 @@ func reindexPage(ctx context.Context, tx record.Tx, after int64) (int64, error) 
 	for i, e := range page {
 		sources[i] = e.Body
 	}
-	a := attachments{previews: previews{}}
+	a := attachments{inlineMedia: inlineMedia{previews: previews{}}}
 	docs, err := a.scan(ctx, tx, sources)
 	if bad, ok := errors.AsType[*richtext.ScanError](err); ok {
 		return 0, fmt.Errorf("reindex message %d: %w", page[bad.Index].ID, bad.Err)

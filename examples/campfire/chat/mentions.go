@@ -12,13 +12,11 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
-	"github.com/mbriggs/grail/storage"
 	"golang.org/x/text/cases"
 )
 
@@ -262,12 +260,10 @@ func (a *attachments) scan(ctx context.Context, db record.DB, sources []string) 
 
 // Signed previews are filtered for the current host on both submission and readback.
 type attachments struct {
-	previews
-	avatars   accounts.AvatarPaths
-	fileSizes map[string]int64
-	images    map[string]inlineImage
-	host      string
-	cards     []Post
+	inlineMedia
+	avatars accounts.AvatarPaths
+	host    string
+	cards   []Post
 }
 
 // Deduplicate signature checks across the page, but never share a visibility
@@ -298,7 +294,7 @@ func (a attachments) resolve(ctx context.Context, db record.DB, roomAt func(int)
 				ids[room] = append(ids[room], id)
 			}
 		}
-		bodies[i] = messageBody{cards: a.previews, images: a.images, doc: doc.WithMissing(missingAttachment), labels: labels[room]}
+		bodies[i] = messageBody{media: a.inlineMedia, doc: doc.WithMissing(a.missingAttachment), labels: labels[room]}
 	}
 	if len(ids) != 0 {
 		if err := a.loadLabels(ctx, db, ids, labels); err != nil {
@@ -333,86 +329,19 @@ func (a attachments) loadLabels(ctx context.Context, db record.DB, ids map[int64
 	})
 }
 
-func missingAttachment(id string) string {
-	if strings.HasPrefix(id, "file:") {
-		return "[file unavailable]"
-	}
-	if strings.HasPrefix(id, "emoji:") {
-		return "☒"
-	}
-	return "@someone"
-}
-
-// escapedText is valid in HTML text and quoted attribute values. Any
-// URL must already be an application path before it is escaped.
-func escapedText(text string) template.HTML {
-	// #nosec G203 -- Convert only the result of html/template escaping.
-	return template.HTML(template.HTMLEscapeString(text))
-}
-
-func emojiImageTag(id, label string) template.HTML {
-	alt := escapedText(label)
-	return `<img class="custom-emoji" src="` + paths.EmojisPath + `/` + escapedText(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`
-}
-
-func emojiAttachment(number, label string) template.HTML {
-	return emojiImageTag(number, label) + `<span class="for-screen-reader" aria-hidden="true">` + escapedText(label) + `</span>`
-}
-
 func (s Suggestion) Attachment() template.HTML {
 	return mention(strconv.FormatInt(s.ID, 10), s.Name, inlineImage{src: s.Avatar}, false)
 }
 
-type inlineImage struct{ src, title string }
-
-func mention(number, name string, avatar inlineImage, link bool) template.HTML {
-	id, label := escapedText(number), escapedText(name)
-	image := `<img src="` + escapedText(avatar.src) + `" alt="" width="18" height="18">`
-	if link {
-		image = `<a href="` + paths.UsersPath + "/" + id + `" title="` + escapedText(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
-	}
-	return `<span class="mention" data-mention="` + id + `">` + image + label + `</span>`
-}
-
 func (b messageBody) editable() (richtext.Content, error) {
 	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
-		if strings.HasPrefix(id, "file:") {
-			return "application/vnd.campfire.file", escapedText(label), nil
-		}
-		if card, ok := b.cards[id]; ok {
-			return opengraph.ContentType, card.HTML(), nil
-		}
-		if number, ok := strings.CutPrefix(id, "emoji:"); ok {
-			return "application/vnd.campfire.custom-emoji", emojiAttachment(number, label), nil
-		}
-		return "application/vnd.campfire.mention", mention(id, label, b.images[id], false), nil
+		contentType, markup := b.media.attachment(id).editor(label)
+		return contentType, markup, nil
 	})
 }
 
-func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, error) {
-	if ref.InCode {
-		return "", nil
-	}
-	id, label := ref.ID, ref.Label
-	if strings.HasPrefix(id, "file:") {
-		return `<span class="attachment__name">` + escapedText(label) +
-			`</span> <span class="attachment__size">` + escapedText(storage.HumanSize(a.fileSizes[id])) + `</span>`, nil
-	}
-	if card, ok := a.previews[id]; ok {
-		if ref.InLink {
-			return "", nil
-		}
-		return card.HTML(), nil
-	}
-	if number, ok := strings.CutPrefix(id, "emoji:"); ok {
-		return emojiImageTag(number, label), nil
-	}
-	return mention(id, label, a.images[id], !ref.InLink), nil
-}
-
 type messageBody struct {
-	cards   previews
-	images  map[string]inlineImage
+	media   inlineMedia
 	labels  map[string]string
 	content Body
 	doc     richtext.Document
@@ -420,7 +349,7 @@ type messageBody struct {
 
 // Push and import quotes need no HTML rendering or shortcode lookup.
 func resolveBody(ctx context.Context, db record.DB, room int64, source string) (messageBody, error) {
-	a := attachments{previews: previews{}}
+	a := attachments{inlineMedia: inlineMedia{previews: previews{}}}
 	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source})
 	if err != nil {
 		return messageBody{}, err
@@ -432,13 +361,10 @@ func resolveBody(ctx context.Context, db record.DB, room int64, source string) (
 // its recipient, identified by the signed slot rather than its label.
 func (b messageBody) plain(omit string) (string, error) {
 	content, err := b.doc.WithPlainText(func(id, label string) string {
-		if id == omit || strings.HasPrefix(id, "preview:") {
+		if id == omit {
 			return ""
 		}
-		if !strings.Contains(id, ":") {
-			return "@" + label
-		}
-		return label
+		return b.media.attachment(id).plain(label)
 	}).Display(b.labels, "@someone")
 	return content.Text, err
 }
