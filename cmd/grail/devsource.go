@@ -349,6 +349,17 @@ func (s appSource) frames(stack string) []frame {
 	return all
 }
 
+// function finds one of the app's functions by name. Its frame is where the
+// function starts.
+func (s appSource) function(name string) *frame {
+	h := handlers{source: s, packages: map[string]map[string]place{}}.find(name)
+	source := s.excerpt(h.File, h.Line, 0)
+	if source == nil {
+		return nil
+	}
+	return &frame{Func: h.Name, Where: fmt.Sprintf("%s:%d", source.Path, source.Line), File: source.Path, Line: source.Line, App: true, Source: source}
+}
+
 // explain finds the source behind a failure.
 func (s appSource) explain(b *buildStatus) {
 	// Other messages may quote a visitor's input, so a file they name says
@@ -362,8 +373,15 @@ func (s appSource) explain(b *buildStatus) {
 			b.AppFrames = append(b.AppFrames, f)
 		}
 	}
+	if b.Returned != nil {
+		b.Frames, b.AppFrames = []frame{*b.Returned}, []frame{*b.Returned}
+	}
 	if len(b.Issues) == 0 && len(b.AppFrames) != 0 {
-		b.Issues = []issue{{Message: b.Detail, Source: b.AppFrames[0].Source}}
+		message := b.Detail
+		if b.Unlocated() {
+			message = b.Headline() // The chain below has the rest.
+		}
+		b.Issues = []issue{{Message: message, Source: b.AppFrames[0].Source}}
 	}
 	r := s.report(b)
 	b.Markdown, b.JSON = r.markdown(), r.json()

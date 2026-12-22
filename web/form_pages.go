@@ -125,6 +125,9 @@ func WithVersion[P controller, V int32 | int64](action func(P, context.Context, 
 			//nolint:nilerr // Invalid versions are handled client errors with a complete HTTP response.
 			return Head(http.StatusBadRequest), nil
 		}
-		return action(c, ctx, id, v)
+		forgetReturn(c.currentRequest())
+		response, err := action(c, ctx, id, v)
+		noteReturn(c.currentRequest(), err, action)
+		return response, err
 	})
 }

@@ -61,7 +61,7 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 		panic(err)
 	}
 	bind := func(name string, fn controllerAction[P]) http.HandlerFunc {
-		h := handler(base, bindFiltered(chains, name, fn))
+		h := handler(base, bindFiltered(chains, name, noted(fn)))
 		for _, middleware := range slices.Backward(wrap) {
 			h = middleware(h)
 			if h == nil {
@@ -83,6 +83,19 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 		}
 	}
 	return actions
+}
+
+// noted tells the development server when an action returns an error.
+func noted[P controller](fn controllerAction[P]) controllerAction[P] {
+	if fn == nil {
+		return nil
+	}
+	return func(c P, ctx context.Context) (Response, error) {
+		forgetReturn(c.currentRequest())
+		response, err := fn(c, ctx)
+		noteReturn(c.currentRequest(), err, fn)
+		return response, err
+	}
 }
 
 // Custom returns a named non-resource action. A typo fails at registration.

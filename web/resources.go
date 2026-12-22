@@ -30,7 +30,10 @@ func WithPathID[P controller, D any](name string, action func(P, context.Context
 			var zero D
 			return zero, err
 		}
-		return action(c, ctx, id)
+		forgetReturn(c.currentRequest())
+		out, err := action(c, ctx, id)
+		noteReturn(c.currentRequest(), err, action)
+		return out, err
 	}
 }
 

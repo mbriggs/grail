@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -31,20 +32,29 @@ const (
 // Truncated ends a message or stack that was too long to send.
 const Truncated = "\n[truncated]"
 
-const limit = 8 << 10
+const (
+	limit      = 8 << 10
+	causeLimit = 1 << 10
+)
 
-// Detail describes one failure. Stack is set for panics. Method and Routes are
-// set when no route took the request. Help is set when Grail refused a form,
+// Detail describes one failure. Stack is set for a panic, and for an error that
+// the app reported itself. ReturnedBy names the function that returned an
+// error to Grail, written as in Route. Method and Routes are set
+// when no route took the request. Help is set when Grail refused a form,
 // and says how to fix it. Method is then empty unless the address is wrong too.
 type Detail struct {
-	Title     string `json:"title"`
-	Message   string `json:"message"`
-	Stack     string `json:"stack,omitempty"`
-	Route     string `json:"route,omitempty"`
-	RequestID string `json:"request_id,omitempty"`
-	Method    string `json:"method,omitempty"`
-	Help      string `json:"help,omitempty"`
-	Allow     string `json:"allow,omitempty"` // Methods that a refused form's address accepts.
+	Title      string `json:"title"`
+	Message    string `json:"message"`
+	Stack      string `json:"stack,omitempty"`
+	ReturnedBy string `json:"returned_by,omitempty"`
+	Route      string `json:"route,omitempty"`
+	RequestID  string `json:"request_id,omitempty"`
+	Method     string `json:"method,omitempty"`
+	Help       string `json:"help,omitempty"`
+	Allow      string `json:"allow,omitempty"` // Methods that a refused form's address accepts.
+
+	Causes     []Cause `json:"causes,omitempty"`
+	MoreCauses bool    `json:"more_causes,omitzero"`
 
 	Routes     []Route `json:"routes,omitempty"`
 	MoreRoutes bool    `json:"more_routes,omitzero"`
@@ -61,11 +71,64 @@ type Route struct {
 	Site    string `json:"site,omitempty"`
 }
 
+// Cause is one error in a chain, from the outside in. Message leaves out the
+// text of the errors inside it. Name is a known variable that errors.Is finds.
+// Joined counts the errors directly inside it if there are several. Branch
+// numbers the first entry of each. Depth counts the joins around an entry.
+type Cause struct {
+	Message string `json:"message,omitempty"`
+	Type    string `json:"type"`
+	Package string `json:"package,omitempty"`
+	Name    string `json:"name,omitempty"`
+	// NamePackage is the import path of Name. Package is that of Type.
+	NamePackage string `json:"name_package,omitempty"`
+
+	Joined int `json:"joined,omitzero"`
+	Branch int `json:"branch,omitzero"`
+	Depth  int `json:"depth,omitzero"`
+
+	// At is where this text starts in the detail's message, or -1.
+	At int `json:"at"`
+	// Cut means that the list leaves out something inside this error.
+	Cut bool `json:"cut,omitzero"`
+}
+
+// Exported reports whether other packages can use a type such as *pkg.Name.
+func Exported(kind string) bool {
+	_, name, ok := strings.Cut(kind, ".")
+	first, _ := utf8.DecodeRuneInString(name)
+	return ok && unicode.IsUpper(first)
+}
+
 type key struct{}
 
 type state struct {
-	started atomic.Bool
-	wanted  bool
+	started  atomic.Bool
+	returned atomic.Pointer[returned]
+	wanted   bool
+}
+
+type returned struct {
+	err error
+	by  string
+}
+
+// SetReturned remembers which function an error came from. A nil error forgets
+// the last one.
+func SetReturned(ctx context.Context, err error, by string) {
+	if s := from(ctx); s != nil {
+		s.returned.Store(&returned{err, by})
+	}
+}
+
+// Returned is the last error given to SetReturned, and its function.
+func Returned(ctx context.Context) (by string, err error) {
+	if s := from(ctx); s != nil {
+		if last := s.returned.Load(); last != nil {
+			return last.by, last.err
+		}
+	}
+	return "", nil
 }
 
 // Handler recognizes the development server's requests. The token never
@@ -143,13 +206,16 @@ func Attach(ctx context.Context, w http.ResponseWriter, d Detail) {
 	if !Wanted(ctx) {
 		return
 	}
-	d.Message, d.Stack = clip(d.Message), clip(d.Stack)
+	d.Message, d.Stack = clip(d.Message, limit), clip(d.Stack, limit)
+	for i := range d.Causes {
+		d.Causes[i].Message = clip(d.Causes[i].Message, causeLimit)
+	}
 	if data, err := json.Marshal(d); err == nil {
 		w.Header().Set(Header, base64.RawURLEncoding.EncodeToString(data))
 	}
 }
 
-func clip(s string) string {
+func clip(s string, limit int) string {
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	if len(s) <= limit {
 		return s

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/mbriggs/grail/internal/deverror"
@@ -77,7 +79,62 @@ func attachCause(w http.ResponseWriter, r *http.Request, title string, err error
 	if err == nil || !deverror.Wanted(r.Context()) {
 		return
 	}
-	deverror.Attach(r.Context(), w, deverror.Detail{Title: title, Message: err.Error(), Route: r.Pattern, RequestID: RequestID(r.Context())})
+	d := deverror.Detail{Title: title, Message: errorText(err), Route: r.Pattern, RequestID: RequestID(r.Context())}
+	if d.Stack = failureStack(string(debug.Stack())); d.Stack == "" {
+		// The app may have recovered from that one and failed later.
+		if by, from := deverror.Returned(r.Context()); from != nil && holds(err, from) {
+			d.ReturnedBy = by
+		}
+	}
+	d.Causes, d.MoreCauses = causesOf(err)
+	deverror.Attach(r.Context(), w, d)
+}
+
+// forgetReturn starts a call to one of the app's functions. The app may have
+// recovered from an earlier error, and this call could return the same value.
+func forgetReturn(r *http.Request) {
+	if r != nil {
+		deverror.SetReturned(r.Context(), nil, "")
+	}
+}
+
+// noteReturn tells the development server which of the app's functions an error
+// came from. Each helper that calls one does this, so the innermost is known
+// even when several wrap it. Call forgetReturn first.
+func noteReturn(r *http.Request, err error, fn any) {
+	if err == nil {
+		forgetReturn(r)
+		return
+	}
+	if r == nil || !deverror.Wanted(r.Context()) {
+		return
+	}
+	if _, last := deverror.Returned(r.Context()); last != nil && errtree.Exact(last, err) {
+		return
+	}
+	// Grail's own wrappers aren't where to look.
+	if name := funcName(fn); name != "" && !strings.HasPrefix(name, packageName+".") {
+		deverror.SetReturned(r.Context(), err, name)
+	}
+}
+
+// holds reports whether one error is, or is inside, another.
+func holds(err, inner error) bool {
+	all, _, _ := errtree.Inspect(err)
+	return errtree.Exact(err, inner) || slices.ContainsFunc(all, func(e error) bool { return errtree.Exact(e, inner) })
+}
+
+// failureStack drops the calls inside Failure from a trace, so it starts where
+// the app reported the error. It returns nothing if the app didn't.
+func failureStack(stack string) string {
+	head, _, _ := strings.Cut(stack, "\n")
+	_, rest, ok := strings.Cut(stack, "\n"+packageName+".Failure(")
+	if !ok {
+		return ""
+	}
+	_, rest, _ = strings.Cut(rest, "\n") // The rest of the call.
+	_, rest, _ = strings.Cut(rest, "\n") // Its file and line.
+	return head + "\n" + rest
 }
 
 // sendPanic gives the development server the cause before net/http drops the
@@ -87,10 +144,14 @@ func sendPanic(w http.ResponseWriter, r *http.Request, v any) {
 	if !deverror.Wanted(r.Context()) {
 		return
 	}
-	deverror.Attach(r.Context(), w, deverror.Detail{
+	d := deverror.Detail{
 		Title: "Panic", Message: fmt.Sprint(v), Stack: string(debug.Stack()),
 		Route: r.Pattern, RequestID: RequestID(r.Context()),
-	})
+	}
+	if err, ok := v.(error); ok {
+		d.Causes, d.MoreCauses = causesOf(err)
+	}
+	deverror.Attach(r.Context(), w, d)
 	// These described the response that the panic interrupted.
 	w.Header().Del("Content-Length")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
