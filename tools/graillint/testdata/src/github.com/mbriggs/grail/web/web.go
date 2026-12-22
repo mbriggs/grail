@@ -32,3 +32,14 @@ type Filter[P any] struct {
 	Only, Except []string
 }
 type Filters[P any] []Filter[P]
+
+type ViewBinding interface{ binding() }
+type PageAction[P, D any] struct{ action func(P) D }
+
+func (PageAction[P, D]) binding() {}
+func (PageAction[P, D]) Run(P)    {}
+
+func Page[P, D any](name string, action func(P) D) PageAction[P, D] {
+	return PageAction[P, D]{action}
+}
+func LoadViews(entries ...ViewBinding) {}

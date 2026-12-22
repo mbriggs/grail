@@ -14,6 +14,7 @@ import (
 // Source retains the caller's spelling of a path for diagnostics.
 type Source struct {
 	File                *ast.File
+	Package             []*ast.File // Every file sharing Info, for checks across files.
 	Files               *token.FileSet
 	Info                *types.Info
 	Path, Filename      string
@@ -29,6 +30,7 @@ type Diagnostic struct {
 
 type checker struct {
 	file  *ast.File
+	pkg   []*ast.File
 	info  *types.Info
 	files *token.FileSet
 	emit  func(Diagnostic)
@@ -67,7 +69,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 	if strings.HasSuffix(src.Path, "_test.go") {
 		return nil
 	}
-	c := checker{file: src.File, files: src.Files, info: src.Info, emit: emit}
+	c := checker{file: src.File, pkg: src.Package, files: src.Files, info: src.Info, emit: emit}
 	pkg := src.File.Name.Name
 	src.Filename = filepath.ToSlash(strings.ReplaceAll(src.Filename, `\`, "/"))
 	c.controllers(src.Filename, src.MisplacedController)
@@ -89,6 +91,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 		c.engine()
 		c.validation()
 		c.filters()
+		c.views()
 		c.pathComparisons()
 		c.security()
 	}

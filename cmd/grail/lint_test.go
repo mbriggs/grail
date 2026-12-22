@@ -373,3 +373,93 @@ func TestLintBrokenPackage(t *testing.T) {
 		t.Fatalf("missing type error: %v", err)
 	}
 }
+
+func TestLintUnloadedViews(t *testing.T) {
+	// Startup checks only the views it is given. Each name containing "lost"
+	// is rendered without reaching a loader.
+	err := lintLayout(t, "controllers", map[string]string{
+		"application_controller.go": `package controllers
+import (
+	"context"
+	"io/fs"
+	"github.com/mbriggs/grail/web"
+)
+type ApplicationController struct { web.Controller; web.Paths; Files fs.FS }
+func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
+	c.Views = web.MustLoadApplicationViews(c.Files, "", entries...)
+}
+func (c *ApplicationController) Index(context.Context) (string, error) { return "", nil }
+func failed(c *ApplicationController, entry web.View[*ApplicationController, string]) web.Response {
+	return web.Render(c, entry, "", 422)
+}
+func loadShared(c *ApplicationController) {
+	c.LoadViews(elsewhere)
+	install(c, typed)
+}
+func install(c *ApplicationController, entry web.View[*ApplicationController, string]) { c.LoadViews(entry) }`,
+		"pages.go": `package controllers
+import (
+	"context"
+	"net/http"
+	"github.com/mbriggs/grail/cmd/grail/testdata/layout/web/controllers/users"
+	"github.com/mbriggs/grail/web"
+)
+type row struct{}
+type input struct{}
+func find(*ApplicationController, context.Context, int64) (row, error) { return row{}, nil }
+func fields(web.FormTarget, row, *http.Request) (web.Form[row], input) { return web.Form[row]{}, input{} }
+
+var elsewhere = web.Page("elsewhere", (*ApplicationController).Index)
+var elsewhereCopy = elsewhere
+var lostSource = web.Page("lost_source", (*ApplicationController).Index)
+var lostSourceCopy = lostSource
+var Exported = web.Page("exported", (*ApplicationController).Index)
+const typed web.View[*ApplicationController, string] = "typed.html.grail"
+const lostFailure web.View[*ApplicationController, string] = "failure.html.grail"
+//grail:ignore unloaded-view A plugin loads this one.
+var plugin = web.Page("plugin", (*ApplicationController).Index)
+var lostForms = web.FormPages("rows", find, fields)
+var editOnly = web.FormPages("edits", find, fields)
+
+func actions(c ApplicationController) web.Actions {
+	index := web.Page("index", (*ApplicationController).Index)
+	lost := web.Page("lost", (*ApplicationController).Index)
+	plain := web.Page("decorated", (*ApplicationController).Index)
+	decorated := plain.WithLayout("application")
+	lostPlain := web.Page("lost_decorated", (*ApplicationController).Index)
+	lostCopy := lostPlain.WithoutLayout()
+	var plainCopy = plain
+	lostGuest := web.Page("guest", (*ApplicationController).Index)
+	lostGuest = lostGuest.WithLayout("guest")
+	c.LoadViews(index, decorated, lostForms.New, editOnly.Edit)
+	return web.BindActions(c, web.Methods[*ApplicationController]{
+		Index: index.Run, Show: lost.Run, New: lostForms.New.Run, Edit: lostForms.Edit.Run,
+		Custom: web.Custom[*ApplicationController]{
+			"Plain": plain.Run, "PlainCopy": plainCopy.Run, "ElsewhereCopy": elsewhereCopy.Run, "LostSource": lostSourceCopy.Run, "Copy": lostCopy.Run, "Guest": lostGuest.Run, "Elsewhere": elsewhere.Run,
+			"Exported": Exported.Run, "Plugin": plugin.Run, "EditOnly": editOnly.Edit.Run,
+		},
+	})
+}
+func reject(c *ApplicationController, ctx context.Context, f web.Form[row]) (web.Response, error) {
+	if f.ID == 0 { return failed(c, lostFailure), nil }
+	if f.ID == 2 { return web.Render(c, typed, "", 422), nil }
+	if f.ID == 3 { copied := Exported; return copied.Run(c, ctx) }
+	if f.ID == 4 { copied := users.Card; _, err := web.Renderer(c, copied)(""); return nil, err }
+	return editOnly.Invalid(c, ctx, f)
+}`,
+		"users/cards.go": `package users
+import "github.com/mbriggs/grail/web"
+const Card web.View[struct{}, string] = "card.html.grail"`,
+	})
+	if err == nil {
+		t.Fatal("unloaded views passed")
+	}
+	if strings.Count(err.Error(), "[unloaded-view]") != 6 {
+		t.Errorf("expected six unloaded views, got %v", err)
+	}
+	for _, name := range []string{"lost", "lostPlain", "lostGuest", "lostSource", "lostFailure", "lostForms.Edit"} {
+		if !strings.Contains(err.Error(), "[unloaded-view] "+name+" is rendered") {
+			t.Errorf("missing %s in %v", name, err)
+		}
+	}
+}

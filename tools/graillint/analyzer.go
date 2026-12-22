@@ -39,7 +39,7 @@ func run(pass *analysis.Pass) (any, error) {
 			domains[dir] = domain
 		}
 		want := roots.Lookup(dir)
-		source := lint.Source{MisplacedController: want != "" && !strings.HasPrefix(path, want), File: file, Files: pass.Fset, Info: pass.TypesInfo, Path: path, Filename: path}
+		source := lint.Source{MisplacedController: want != "" && !strings.HasPrefix(path, want), File: file, Files: pass.Fset, Info: pass.TypesInfo, Package: pass.Files, Path: path, Filename: path}
 		if err := source.Analyze(domains[dir], emit); err != nil {
 			return nil, err
 		}
