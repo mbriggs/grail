@@ -55,6 +55,9 @@ func main() {
 func TestServerGroup(t *testing.T) {
 	if os.Getenv("GRAIL_TEST_SERVER_GROUP") == "1" {
 		os.Args = []string{"grail", "server", "--worker", "./jobs"}
+		if os.Getenv("GRAIL_TEST_NO_RELOAD") == "1" {
+			os.Args = append(os.Args, "--no-reload")
+		}
 		main()
 		os.Exit(0)
 	}
@@ -84,7 +87,7 @@ func TestServerGroup(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": "127.0.0.1:0"}}
-		if err := app.server(ctx, []string{"--worker", "./jobs"}); err == nil || !strings.Contains(err.Error(), "worker: exit status 7") || ctx.Err() != nil {
+		if err := app.server(ctx, []string{"--no-reload", "--worker", "./jobs"}); err == nil || !strings.Contains(err.Error(), "worker: exit status 7") || ctx.Err() != nil {
 			t.Fatal(err)
 		}
 	})
@@ -142,6 +145,10 @@ func checkServerGroup(t *testing.T, dir, mode string) {
 	}
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_SERVER_GROUP=1", "GRAIL_DEBUG_ERRORS=1", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0")
+	if mode == "worker" || mode == "ignored" {
+		// While reloading, a failed worker waits for an edit instead.
+		cmd.Env = append(cmd.Env, "GRAIL_TEST_NO_RELOAD=1")
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

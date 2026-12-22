@@ -20,7 +20,7 @@ const (
 type report struct {
 	title string
 
-	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed, app_stopped, no_route, wrong_method or routes.
+	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed, app_stopped, worker_panic, worker_stopped, no_route, wrong_method or routes.
 	Error     string          `json:"error"`
 	Route     string          `json:"route,omitempty"`
 	RequestID string          `json:"request_id,omitempty"`

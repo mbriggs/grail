@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mbriggs/grail/internal/deverror"
@@ -99,7 +100,7 @@ func (c cli) runServer(ctx context.Context, addr, worker string, reload bool) (r
 	if err != nil {
 		return err
 	}
-	build.start()
+	build.start(func() {})
 	return build.wait()
 }
 
@@ -141,11 +142,7 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 		}
 		commands = append(commands, jobs)
 	}
-	var output *outputTail
-	if reload {
-		output = &outputTail{}
-	}
-	return serverBuild{ready: ready, output: output, processes: commands, stop: stop, done: make(chan childExit, len(commands))}, nil
+	return serverBuild{ready: ready, exited: new(atomic.Bool), reload: reload, processes: commands, stop: stop, done: make(chan childExit, len(commands))}, nil
 }
 
 func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, error) {
