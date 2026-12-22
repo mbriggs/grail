@@ -184,11 +184,18 @@ func (g *devGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.app == nil {
-		status := buildStatus{Title: "Build failed", After: a.id}
+		status := failureStatus(a.failure)
 		if localRequest(r) {
-			status.Detail = a.failure
 			g.source.explain(&status)
+		} else {
+			// Another device learns only which of the two happened.
+			title := "Build failed"
+			if status.Stopped {
+				title = "App stopped"
+			}
+			status = buildStatus{Title: title, Stopped: status.Stopped}
 		}
+		status.After = a.id
 		writeStatus(w, r, status)
 		return
 	}
@@ -230,6 +237,7 @@ type buildStatus struct {
 	Stack, Route, RequestID string
 	After                   int64
 	Unsent, Reload          bool
+	Stopped                 bool // The app exited, so only an edit starts it again.
 	Failed, Repeat          bool // The app ran. Repeat warns that it may have saved.
 	Issues                  []issue
 	Frames, AppFrames       []frame
