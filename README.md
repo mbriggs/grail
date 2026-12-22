@@ -1,7 +1,7 @@
 # Grail
 
 Build a server-rendered Go application on PostgreSQL or SQLite. Grail
-generates typed records from SQL, checks templates at startup and lets
+generates typed records from SQL, checks registered templates at startup and lets
 you enqueue work in the same transaction as a record change.
 
 Grail is pre-release. Use Go 1.27.5 or newer on macOS or Linux.

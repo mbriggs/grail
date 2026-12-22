@@ -168,7 +168,7 @@ func loadLintPackages(cfg *gopackages.Config, dirs []string, selected map[string
 		for _, file := range pkg.Syntax {
 			name := pkg.Fset.PositionFor(file.Pos(), false).Filename
 			if src := selected[canonicalPath(name)]; src != nil {
-				src.File, src.Files, src.Info = file, pkg.Fset, pkg.TypesInfo
+				src.File, src.Files, src.Info, src.Package = file, pkg.Fset, pkg.TypesInfo, pkg.Syntax
 			}
 		}
 	}
