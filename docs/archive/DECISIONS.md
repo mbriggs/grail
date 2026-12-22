@@ -722,7 +722,8 @@ Allow dynamic template evaluation. Validate supported fields, helper
 signatures and types against the action's declared data at startup and
 on reload. Reject invalid views before publishing them. A failed edit
 should identify the template location and leave the last good version
-available. Changing markup or calling an existing helper should avoid
+available. Under `grail server`, controllers show the error instead, because
+the browser can now display it. Changing markup or calling an existing helper should avoid
 rebuilding the application. Changing Go helper code requires a rebuild.
 
 Applications need the same extension mechanisms Grail uses. For example,

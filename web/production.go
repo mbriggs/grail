@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 // Production validates deployment settings before opening a database.
@@ -15,6 +17,9 @@ func Production(getenv func(string) string) (func(http.Handler) http.Handler, er
 	}
 	if getenv("GRAIL_DEBUG_ERRORS") == "1" || getenv("GRAIL_RELOAD_VIEWS") == "1" {
 		return nil, errors.New("disable GRAIL_DEBUG_ERRORS and GRAIL_RELOAD_VIEWS in production")
+	}
+	if getenv(deverror.Env) != "" {
+		return nil, errors.New("unset GRAIL_DEV_ERRORS in production")
 	}
 	hosts, err := allowedHosts(getenv("GRAIL_ALLOWED_HOSTS"))
 	if err != nil {

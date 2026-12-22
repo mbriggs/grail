@@ -3,6 +3,8 @@ package web
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 const framePolicy = "frame-ancestors 'none'; "
@@ -47,7 +49,8 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	if a.Health {
 		next = withHealth(next)
 	}
-	return RequestIDs(a.securityHeaders(reportErrors(next, getenv))), nil
+	next = a.securityHeaders(reportErrors(next, getenv))
+	return RequestIDs(deverror.Handler(next, getenv(deverror.Env))), nil
 }
 
 // Snapshot the settings once so request logging follows the policy
@@ -56,7 +59,7 @@ func (a App) environment() func(string) string {
 	var settings map[string]string
 	if a.Env != nil {
 		settings = make(map[string]string)
-		for _, key := range []string{"GRAIL_ENV", "GRAIL_DEBUG_ERRORS", "GRAIL_RELOAD_VIEWS", "GRAIL_TRUSTED_PROXIES", "GRAIL_ALLOWED_HOSTS"} {
+		for _, key := range []string{"GRAIL_ENV", "GRAIL_DEBUG_ERRORS", "GRAIL_RELOAD_VIEWS", deverror.Env, "GRAIL_TRUSTED_PROXIES", "GRAIL_ALLOWED_HOSTS"} {
 			settings[key] = a.Env(key)
 		}
 	}

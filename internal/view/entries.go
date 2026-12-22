@@ -151,12 +151,22 @@ func validateEntry(entry entryBinding, seen map[key]bool) error {
 }
 
 func (s *Set) Snapshot() *Snapshot {
-	if s.watch != nil {
-		if err := s.refresh(); err != nil {
-			s.watch.report(err)
-		}
+	snapshot, _ := s.Latest()
+	return snapshot
+}
+
+// Latest also returns the error from the last edit until it is repaired.
+// The snapshot is then the previous version, or nil if none has compiled.
+func (s *Set) Latest() (*Snapshot, error) {
+	if s.watch == nil {
+		return s.current.Load(), nil
 	}
-	return s.current.Load()
+	if err := s.refresh(); err != nil {
+		s.watch.report(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current.Load(), s.watch.rejected
 }
 
 type source struct {
@@ -173,7 +183,7 @@ func (s *Set) Reload(files fs.FS) error {
 	sources := make(map[string]source)
 	err := s.compile(files, sources)
 	if s.watch != nil && (err == nil || s.current.Load() == nil) {
-		s.watch.files, s.watch.checked = files, sources
+		s.watch.files, s.watch.checked, s.watch.rejected = files, sources, err
 	}
 	return err
 }

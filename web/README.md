@@ -333,7 +333,10 @@ embedded templates. Have application startup pass `"web/views"` when
 and refresh after editing a file under `web/views`. Asset edits
 [rebuild the app](../cmd/grail/README.md) before the next response. Grail checks pages,
 partials and layouts together. A rejected edit prints the error in the
-server terminal and leaves the last working snapshot available.
+server terminal. Under `bin/grail server`, controllers using that view set
+also return 503 with the error until you repair the file, so an old page
+never looks current. Work outside a controller keeps the last working
+snapshot. An app started another way serves that snapshot everywhere.
 
 If the first compilation fails, controllers using that view set return 503
 before running filters or actions. Fix the file and refresh. Invalid Go
