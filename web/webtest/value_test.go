@@ -52,3 +52,33 @@ Keep dry.</textarea></form>`
 		}
 	}
 }
+
+func TestAssertControls(t *testing.T) {
+	const body = `<form><input name="version" value="3" type="hidden">
+	<input name="notify" value="0" type="hidden"><input name="notify" value="1" type="checkbox" checked>
+	<template><input name="version" value="9"><input name="notify" type="checkbox"></template></form>
+	<fieldset disabled><input name="p[name]" value="Cup"><input name="p[old]" value="1" type="checkbox">
+	<select name="tags" multiple><option value="a">A</option></select><input name="go" value="Save" type="submit"></fieldset>`
+	w := httptest.NewRecorder()
+	w.Body.WriteString(body)
+	webtest.AssertControlValue(t, w, "version", "3")
+	webtest.AssertControlValue(t, w, "p[name]", "Cup")
+	webtest.AssertChecked(t, w, "notify", true)
+	webtest.AssertChecked(t, w, "p[old]", false)
+	for name, check := range map[string]func(testing.TB){
+		"wrong value":           func(t testing.TB) { webtest.AssertControlValue(t, w, "version", "9") },
+		"missing control":       func(t testing.TB) { webtest.AssertControlValue(t, w, "other", "") },
+		"hidden checkbox value": func(t testing.TB) { webtest.AssertControlValue(t, w, "notify", "0") },
+		"value of a checkbox":   func(t testing.TB) { webtest.AssertControlValue(t, w, "p[old]", "1") },
+		"multiple select":       func(t testing.TB) { webtest.AssertControlValue(t, w, "tags", "a") },
+		"button":                func(t testing.TB) { webtest.AssertControlValue(t, w, "go", "Save") },
+		"wrong state":           func(t testing.TB) { webtest.AssertChecked(t, w, "notify", false) },
+		"state of a text input": func(t testing.TB) { webtest.AssertChecked(t, w, "p[name]", false) },
+	} {
+		failure := &assertionFailure{TB: t}
+		check(failure)
+		if failure.message == "" {
+			t.Errorf("%s: passed", name)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package webtest
 import (
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +71,74 @@ func AssertValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) 
 	} else if controlValue(match) != want {
 		t.Fatalf("webtest: form control %q does not match %q", name, want)
 	}
+}
+
+// AssertControlValue checks the HTML value of the one input, single select or
+// textarea with this name, including hidden and disabled controls and those
+// outside a form. Use it for a lock version or the unsaved values on a conflict
+// page. It ignores template content. Check a checkbox with AssertChecked.
+func AssertControlValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) {
+	t.Helper()
+	controls := namedControls(document(t, w), name)
+	if len(controls) != 1 {
+		t.Fatalf("webtest: expected one control named %q, found %d", name, len(controls))
+		return
+	}
+	_, kind, _ := controlAttributes(controls[0])
+	if slices.ContainsFunc(controls[0].Attr, func(a html.Attribute) bool { return a.Key == "multiple" }) {
+		kind = "multiple"
+	}
+	switch kind {
+	case "button", "checkbox", "file", "image", "multiple", "radio", "reset", "submit":
+		t.Fatalf("webtest: control %q (%s) has no single value", name, kind)
+		return
+	}
+	if controlValue(controls[0]) != want {
+		t.Fatalf("webtest: control %q does not match %q", name, want)
+	}
+}
+
+// AssertChecked checks whether the one checkbox with this name is checked.
+// It ignores the hidden input that supplies the unchecked value, and finds
+// disabled checkboxes and those outside a form.
+func AssertChecked(t testing.TB, w *httptest.ResponseRecorder, name string, want bool) {
+	t.Helper()
+	var boxes []*html.Node
+	for _, n := range namedControls(document(t, w), name) {
+		if _, kind, _ := controlAttributes(n); kind == "checkbox" {
+			boxes = append(boxes, n)
+		}
+	}
+	if len(boxes) != 1 {
+		t.Fatalf("webtest: expected one checkbox named %q, found %d", name, len(boxes))
+		return
+	}
+	checked := slices.ContainsFunc(boxes[0].Attr, func(a html.Attribute) bool { return a.Key == "checked" })
+	if checked != want {
+		t.Fatalf("webtest: checkbox %q checked is %t, want %t", name, checked, want)
+	}
+}
+
+func namedControls(doc *html.Node, name string) []*html.Node {
+	var controls []*html.Node
+	for n := range doc.Descendants() {
+		if n.DataAtom != atom.Input && n.DataAtom != atom.Select && n.DataAtom != atom.Textarea {
+			continue
+		}
+		if field, _, _ := controlAttributes(n); field == name && !inTemplate(n) {
+			controls = append(controls, n)
+		}
+	}
+	return controls
+}
+
+func inTemplate(n *html.Node) bool {
+	for parent := range n.Ancestors() {
+		if parent.DataAtom == atom.Template {
+			return true
+		}
+	}
+	return false
 }
 
 func formControl(n *html.Node) bool {
