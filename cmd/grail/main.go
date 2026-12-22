@@ -69,6 +69,7 @@ type cli struct {
 	scan     func() (sourceTree, error) // Overrides reading the source files.
 	env      map[string]string
 	dir      string
+	secret   string // Signs for a development app without its own key.
 	trust    proxyTrust
 }
 

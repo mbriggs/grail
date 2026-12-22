@@ -208,6 +208,19 @@ worker before interrupting the running processes. Requests wait for the
 build that includes your latest edit. If it takes over a second, the browser
 shows a progress page and opens the real one when it's ready.
 
+In development, `bin/grail server` gives the app and worker a
+`SECRET_KEY_BASE` when you haven't set one: 32 random bytes written as 64
+hexadecimal characters. Sign with it so that open pages and cookies keep
+working after a rebuild or restart. Each app directory has its own key under
+`grail/development-keys` in your user cache directory. Delete the files
+there, or clear the cache, to get new keys. If the key can't be saved outside
+the app, the terminal says why and that server uses a temporary key until it
+stops.
+
+Any value you set is passed on unchanged, even an empty one. Processes you
+start another way don't get a key. An app should refuse to start in
+production without one.
+
 If a SQL or Go error stops the build, the terminal and browser show it. The
 page reloads after the next build finishes. The previous processes keep
 running but receive no requests until then. A form submitted during a failed

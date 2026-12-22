@@ -75,6 +75,9 @@ func (c cli) server(ctx context.Context, args []string) error {
 		child["GRAIL_DEBUG_ERRORS"] = "1"
 	}
 	c.env = child
+	if development {
+		c.secret = c.developmentSecret()
+	}
 	reload := !*noReload && development
 	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)), worker, reload)
 }
@@ -163,6 +166,9 @@ func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, erro
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Dir = c.dir
 	cmd.Env = c.environ()
+	if c.secret != "" {
+		cmd.Env = append(cmd.Env, secretEnv+"="+c.secret)
+	}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 
 	cmd.WaitDelay = 15 * time.Second

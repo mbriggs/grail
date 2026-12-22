@@ -56,8 +56,11 @@ Campfire derives separate keys for flash cookies and room stream names.
 Changing the secret discards pending alerts and requires open tabs to
 reload before reconnecting. Membership is checked on every subscription.
 
-With `GRAIL_ENV` unset, `development` or `test`, omitting the secret
-generates temporary keys at startup. Other environments require a secret.
+In development, `bin/grail server` supplies
+[a saved key](../../cmd/grail/README.md), so open rooms reconnect after a
+rebuild or restart. If you start Campfire another way with `GRAIL_ENV` unset,
+`development` or `test`, it generates temporary keys when you omit the
+secret. Other environments require one.
 A configured value must contain at least 32 bytes. Mail links use a
 separate `RESET_KEY`.
 
