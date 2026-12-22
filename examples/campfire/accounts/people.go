@@ -41,9 +41,8 @@ func (v Viewer) People(ctx context.Context, db record.DB, page int32, includeAdm
 			return nil
 		}
 		person := Person{ID: row.ID, Name: row.Name, Banned: row.Banned, Admin: row.Admin, Manage: row.Manage, Self: row.ID == v.UserID}
-		avatar := NewAvatarLink(row.Secret, row.Version)
 		var err error
-		person.AvatarPath, err = avatar.Path(person.ID, person.Name)
+		person.AvatarPath, err = AvatarPath(row.Secret, row.Version, person.ID, person.Name)
 		if err != nil {
 			return err
 		}
@@ -71,7 +70,7 @@ func (v Viewer) Person(ctx context.Context, db record.DB, id int64) (Person, err
 	manage := row.Admin && !p.Bot && !p.Departed
 	p.CanBan = manage && !p.Self
 	p.CanTransfer = manage && !p.Banned
-	p.AvatarPath, err = NewAvatarLink(row.Secret, row.Version).Path(p.ID, p.Name)
+	p.AvatarPath, err = AvatarPath(row.Secret, row.Version, p.ID, p.Name)
 	return p, err
 }
 

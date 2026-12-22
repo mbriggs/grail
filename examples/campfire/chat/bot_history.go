@@ -50,7 +50,7 @@ func (h History) BotPage(ctx context.Context, db record.DB) (BotPage, error) {
 	page := BotPage{More: len(rows) > HistoryPageSize}
 	var sources []string
 	for _, row := range rows[:min(len(rows), HistoryPageSize)] {
-		path, pathErr := accounts.NewAvatarLink(row.Secret, row.Version).Path(row.CreatorID, row.Name)
+		path, pathErr := accounts.AvatarPath(row.Secret, row.Version, row.CreatorID, row.Name)
 		if pathErr != nil {
 			return BotPage{}, pathErr
 		}

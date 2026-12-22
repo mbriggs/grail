@@ -26,21 +26,14 @@ func PrepareAvatar(ctx context.Context, data []byte) ([]byte, error) {
 	return webp.Thumbnail(ctx, data, 512, 512)
 }
 
-type AvatarLink struct {
-	Version *int64
-	Secret  []byte
-}
-
-func NewAvatarLink(secret []byte, version *int64) AvatarLink {
-	return AvatarLink{Secret: secret, Version: version}
-}
-
-func (a AvatarLink) Path(id int64, name string) (string, error) {
-	paths, err := NewAvatarPaths(a.Secret)
+// AvatarPath signs one portrait URL with the key and version read alongside
+// the person. Use AvatarPaths when an operation already holds the key.
+func AvatarPath(secret []byte, version *int64, id int64, name string) (string, error) {
+	paths, err := NewAvatarPaths(secret)
 	if err != nil {
 		return "", err
 	}
-	return paths.Path(id, name, a.Version)
+	return paths.Path(id, name, version)
 }
 
 // AvatarPaths signs a directory with a single verifier, without reading image bytes.

@@ -150,9 +150,8 @@ func BotDirectory(ctx context.Context, db record.DB, actor int64) ([]BotListing,
 	err := botDirectory(ctx, db, actor, func(row botDirectoryRow) error {
 		bot := BotListing{ID: row.ID, Name: row.Name}
 		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
-			link := NewAvatarLink(row.Secret, row.Version)
 			var err error
-			bot.Avatar, err = link.Path(bot.ID, bot.Name)
+			bot.Avatar, err = AvatarPath(row.Secret, row.Version, bot.ID, bot.Name)
 			if err != nil {
 				return err
 			}
@@ -178,11 +177,10 @@ type BotDetails struct {
 
 func BotForEdit(ctx context.Context, db record.DB, actor, id int64) (BotDetails, error) {
 	row, err := botForEdit(ctx, db, actor, id)
-	edit := BotDetails{Name: row.Name, WebhookURL: row.WebhookURL}
-	link := NewAvatarLink(row.Secret, row.Version)
 	if err != nil {
 		return BotDetails{}, err
 	}
-	edit.AvatarPath, err = link.Path(id, edit.Name)
+	edit := BotDetails{Name: row.Name, WebhookURL: row.WebhookURL}
+	edit.AvatarPath, err = AvatarPath(row.Secret, row.Version, id, row.Name)
 	return edit, err
 }

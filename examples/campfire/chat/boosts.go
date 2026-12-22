@@ -49,13 +49,12 @@ func (b BoostTarget) room(ctx context.Context, db record.DB) (int64, Reaction, e
 	}
 	row, err := boostMember(ctx, db, b.MessageID, b.Viewer)
 	room := row.RoomID
-	photo := accounts.NewAvatarLink(row.Secret, row.Version)
 	r := Reaction{MessageID: b.MessageID, BoosterID: b.Viewer, Name: row.Name, Bio: row.Bio}
 	if err == nil && b.bot != nil && room != b.bot.Room {
 		return 0, Reaction{}, sql.ErrNoRows
 	}
 	if err == nil {
-		r.Avatar, err = photo.Path(b.Viewer, r.Name)
+		r.Avatar, err = accounts.AvatarPath(row.Secret, row.Version, b.Viewer, r.Name)
 	}
 	return room, r, err
 }
@@ -93,11 +92,10 @@ func loadBoostsAndEmoji(ctx context.Context, db record.DB, viewer int64, posts [
 	portraits := make(map[int64]string)
 	err := pageBoosts(ctx, db, viewer, ids, func(row pageBoostsRow) error {
 		r := Reaction{ID: row.ID, MessageID: row.MessageID, BoosterID: row.BoosterID, Name: row.Name, Bio: row.Bio}
-		photo := accounts.NewAvatarLink(row.Secret, row.Version)
 		r.Avatar = portraits[r.BoosterID]
 		if r.Avatar == "" {
 			var err error
-			r.Avatar, err = photo.Path(r.BoosterID, r.Name)
+			r.Avatar, err = accounts.AvatarPath(row.Secret, row.Version, r.BoosterID, r.Name)
 			if err != nil {
 				return err
 			}
