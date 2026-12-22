@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -242,6 +243,7 @@ type buildStatus struct {
 	Issues                  []issue
 	Frames, AppFrames       []frame
 	Request                 *requestInfo
+	Miss                    *routeMiss // Set when no route took the request.
 	Markdown, JSON          string
 	More                    bool // The build reported errors beyond Issues.
 }
@@ -283,7 +285,7 @@ func (b *buildStatus) HeadlineSize() string {
 
 // Alone reports whether the headline says everything there is to show.
 func (b *buildStatus) Alone() bool {
-	return len(b.Issues) == 0 && b.Stack == "" && b.Request == nil && !b.Multiline()
+	return len(b.Issues) == 0 && b.Stack == "" && b.Request == nil && b.Miss == nil && !b.Multiline()
 }
 
 //go:embed devproxy.tmpl
@@ -291,6 +293,7 @@ var statusSource string
 
 var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"group":  func(name string, fields []field) fieldGroup { return fieldGroup{Name: name, Fields: fields} },
+	"base":   path.Base,
 	"inc":    func(n int) int { return n + 1 },
 	"hidden": hidesValue,
 	// A long path should wrap between directories.
@@ -356,23 +359,40 @@ func wantsCause(r *http.Request) bool {
 	return r.Method != http.MethodHead && r.Header.Get("Turbo-Frame") == "" && acceptsHTML(r) && localRequest(r)
 }
 
+func (s appSource) causeOf(resp *http.Response, detail deverror.Detail, missed bool) buildStatus {
+	b := buildStatus{
+		Title: detail.Title, Detail: detail.Message, Stack: detail.Stack, Route: detail.Route, RequestID: detail.RequestID,
+		Failed: true, Repeat: !missed && resp.Request.Method != http.MethodGet && resp.StatusCode != http.StatusServiceUnavailable,
+	}
+	switch {
+	case missed && detail.Title == "Routes":
+		b.Miss, b.RequestID = s.listRoutes(detail), ""
+		b.Miss.Listed = true
+		resp.StatusCode, resp.Status = http.StatusOK, "200 OK"
+	case missed:
+		if b.Request = describeRequest(resp, "", detail); b.Request != nil {
+			s.explainMiss(&b, detail, resp)
+		}
+	default:
+		b.Request = describeRequest(resp, detail.Route)
+	}
+	s.explain(&b)
+	return b
+}
+
 // showCause replaces a failed document with the app's explanation. Every
 // response loses the private header, whether or not it is shown.
 func (s appSource) showCause(resp *http.Response) error {
 	detail, ok := deverror.Take(resp.Header)
-	if !ok || resp.StatusCode < 500 || resp.Request.Header.Get(deverror.Token) == "" {
+	missed := detail.Method != "" && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed)
+	if !ok || resp.StatusCode < 500 && !missed || resp.Request.Header.Get(deverror.Token) == "" {
 		return nil
 	}
 	media, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if media != "" && media != "text/html" && media != "text/plain" {
 		return nil
 	}
-	b := buildStatus{
-		Title: detail.Title, Detail: detail.Message, Stack: detail.Stack, Route: detail.Route, RequestID: detail.RequestID,
-		Failed: true, Repeat: resp.Request.Method != http.MethodGet && resp.StatusCode != http.StatusServiceUnavailable,
-	}
-	b.Request = describeRequest(resp, detail.Route)
-	s.explain(&b)
+	b := s.causeOf(resp, detail, missed)
 	b.secure(resp.Header)
 	var page bytes.Buffer
 	if err := statusPage.Execute(&page, &b); err != nil {

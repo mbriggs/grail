@@ -243,6 +243,22 @@ and `EDITOR`, and knows `code`, `cursor`, `windsurf`, `zed`, `subl`,
 set a pattern such as `GRAIL_EDITOR='editor://open{path}:{line}'`.
 Terminal editors get plain file names.
 
+When no route takes a request, the page suggests similar addresses and lists
+the routes the app registered when it started, including those added directly
+to a `ServeMux`. Each one shows the controller method or function that
+answers it and the line that sets it up. Open
+[/_grail/routes](http://127.0.0.1:3000/_grail/routes) to see the list at any
+time. Filter it by address, method, handler or file. A real address such as
+`/rooms/5` finds `/rooms/{room}`.
+
+Grail names a controller, such as `ProductsController (Edit)`, when a helper
+supplies the action or hides its method. A handler mounted on a whole path can
+have others that it doesn't show. For a method that the address doesn't
+accept, it shows the ones that it does. This replaces your own not found page,
+so open a missing record such as `/products/0` to see that one. An unmatched
+form without a valid token still gets a 403, because Grail checks the token
+first.
+
 Below the error, the page lists the request's path, query and form
 parameters, its headers and cookies, and the app's response headers. It
 hides every cookie value, and any other value whose name looks private,
@@ -257,9 +273,10 @@ After the app stops, they can also hold its last lines of log output, which
 Grail doesn't filter. Check them before you share them.
 
 In the JSON, `kind` is `panic`, `application_error`, `template_error`,
-`build_failed` or `app_stopped`. A hidden value has `"redacted": true` and a shortened one
-`"truncated": true`. `errors_truncated`, `source_truncated` and
-`trace_truncated` appear when a list is incomplete.
+`build_failed`, `app_stopped`, `no_route`, `wrong_method` or `routes`. A
+hidden value has `"redacted": true` and a shortened one `"truncated": true`.
+`errors_truncated`, `source_truncated`, `trace_truncated` and
+`routes_truncated` appear when a list is incomplete.
 
 **Copy** beside the trace copies Go's own stack trace, which editors can read.
 

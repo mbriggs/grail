@@ -6,6 +6,11 @@
 {{define "code"}}<div class="code" tabindex="0" role="region" aria-label="Source of {{.Path}}, line {{.Line}}"><table>
 {{range .Lines}}<tr{{if .Active}} class="active" aria-current="true"{{end}}><th scope="row">{{.Number}}</th><td><pre>{{template "pieces" .Before}}{{if .Mark}}<mark>{{template "pieces" .Mark}}</mark>{{end}}{{template "pieces" .After}}</pre></td></tr>
 {{end}}</table></div>{{end -}}
+{{define "route"}}<tr><th scope="row">{{if .Link}}<a href="{{.Link}}">{{template "breaks" .Path}}</a>{{else}}{{template "breaks" .Path}}{{end}}</th><td>{{range $i, $m := .Methods}}{{if $i}} {{end}}{{$m}}{{end}}</td></tr>
+{{end}}
+{{define "place"}}{{if .Link}}{{base .File}}:{{.Line}}{{else}}{{template "breaks" .File}}:{{.Line}}{{end}}{{end -}}
+{{define "actions"}}<tr data-path="{{.Path}}" data-files="{{range .Sites}}{{.File}} {{end}}{{range .Actions}}{{.Handler.File}} {{end}}"><th scope="row">{{if .Link}}<a href="{{.Link}}">{{template "breaks" .Path}}</a>{{else}}{{template "breaks" .Path}}{{end}}{{range .Sites}}<span class="where">{{if .Link}}<a href="{{.Link}}" title="Open {{.File}}, where this route is set up">{{template "place" .}}</a>{{else}}{{template "place" .}}{{end}}</span>{{end}}</th><td>{{range .Actions}}<div class="action"><span>{{range $i, $m := .Methods}}{{if $i}} {{end}}{{$m}}{{end}}</span>{{with .Handler}}<span>{{if .Link}}<a href="{{.Link}}" title="Open {{.File}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .File}} <span class="where">{{template "place" .}}</span>{{end}}</span>{{end}}</div>{{end}}</td></tr>
+{{end}}
 {{define "breaks"}}{{range $i, $part := breaks .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end -}}
 {{define "rings"}}<g class="rings"><circle r="197"/><circle r="188" opacity=".55"/><circle r="154"/><g><circle cy="-197" r="4.5"/><circle cx="197" r="4.5"/><circle cy="197" r="4.5"/><circle cx="-197" r="4.5"/></g></g>{{end -}}
 {{define "cup"}}<clipPath id="cup"><path d="M0 0H188C188 70 163 97 122 120C108 128 103 141 103 163C103 199 118 214 148 221Q156 223 156 226H32Q32 223 40 221C70 214 85 199 85 163C85 141 80 128 66 120C25 97 0 70 0 0Z M94 20Q99 53 134 59Q99 65 94 98Q89 65 54 59Q89 53 94 20Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#cup)"><path fill="#f1c25d" d="M0 0H188V226H0Z"/><path fill="#ffda88" d="M0 0H60C59 19 63 39 70 51L54 59Q76 63 82 82L94 121C41 102 9 66 0 0Z M94 122V223H36Q98 206 94 122Z"/><path fill="#d19b3d" d="M120 0H188V13Q176 87 104 117Q152 88 157 0Z M104 180C106 209 132 215 152 225H93Q112 209 104 180Z"/></g>{{end -}}
@@ -16,7 +21,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <meta name="turbo-visit-control" content="reload">
-<title>{{.Title}}{{if ne .Title .Headline}}: {{.Headline}}{{end}}</title>
+<title>{{if .Miss}}{{.Headline}}{{else}}{{.Title}}{{if ne .Title .Headline}}: {{.Headline}}{{end}}{{end}}</title>
 <style nonce="{{.Nonce}}">
 /* Grail Modern, from the guides. Green means working and wine means failed. */
 :root { color-scheme: light dark; accent-color: var(--warm); scrollbar-color: var(--muted) transparent;
@@ -35,8 +40,11 @@ h1, h2 { font-family: var(--heading); font-weight: 700; line-height: 1.15; lette
 p { margin: 0; max-width: 66ch; text-wrap: pretty }
 code, pre, .code th, .fields th, .fields td, figcaption { font-family: var(--mono); font-size: .875rem; font-variant-ligatures: none }
 
+.routes { table-layout: fixed }
+.routes th { width: 68% }
+.near { margin-top: .5rem }
 header { overflow: hidden; background: var(--field); color: #fcf9ed; border-bottom: 1px solid #f1c25d }
-.waiting { --field: #093b2d; --field-soft: #c4d7c9 }
+.waiting, .working { --field: #093b2d; --field-soft: #c4d7c9 }
 header ::selection { color: var(--field); background: #fcf9ed }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; min-height: 4.75rem }
 .bar p { min-width: 0; max-width: none; color: var(--field-soft); overflow-wrap: anywhere }
@@ -138,6 +146,22 @@ details .fields tr > * { padding-block: .4rem }
 .from { color: var(--muted); font: 400 .8125rem/1.5 "Helvetica Neue", system-ui, sans-serif; font-variant-numeric: tabular-nums }
 .fields .from { margin-left: .35rem }
 .hidden { color: var(--muted) }
+.action { display: grid; grid-template-columns: 7rem minmax(0, 1fr); white-space: normal }
+.action + .action { margin-top: .5rem }
+.where { color: var(--muted); font-size: .8125rem; font-weight: 400 }
+.where a { text-decoration-color: transparent }
+.where a:hover, .where a:focus-visible { text-decoration-color: currentColor }
+th .where { display: block; margin-top: .15rem }
+.listed { display: block; margin-top: 0; border-top: 0 }
+.listed .about { padding: 0 }
+@media (min-width: 44.01rem) { .listed #routes th { width: 40% } td .where { margin-left: .5rem } }
+.filter { display: none; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .4rem 1rem; padding: .55rem 0 1rem }
+.js .filter { display: grid }
+.filter label { font-weight: 600 }
+.filter p { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums }
+.filter input { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid var(--muted); border-radius: .5rem; background: none; color: inherit; font: 1rem var(--mono) }
+.filter input::placeholder { color: var(--muted); opacity: 1 }
+.routes [hidden] { display: none }
 .raw { margin: 0; padding: 1.1rem 1.25rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere }
 .whole { margin-top: 2.5rem; border-block: 1px solid var(--rule) }
 .whole .raw { padding: 0 0 1.25rem }
@@ -158,6 +182,10 @@ header .copy { min-height: 2.5rem; padding: .4rem 1rem; border-color: #a8707c; f
 header .copy:hover { background: #7d2440 }
 header .main { border-color: transparent; background: #fcf9ed; color: var(--field) }
 header .main:hover { background: #f1c25d }
+/* Half this width reaches the gap between the copy buttons above. */
+@media (min-width: 44.01rem) { .working .cup { width: 14.75rem; justify-self: end } }
+.working .copy:not(.main) { border-color: #6f9683 }
+.working .copy:not(.main):hover { background: #14553f }
 :focus-visible { outline: 3px solid var(--warm); outline-offset: 3px }
 header :focus-visible { outline-color: #f1c25d }
 .code:focus-visible, .raw:focus-visible, .frame:focus-visible { outline-offset: -3px }
@@ -192,13 +220,14 @@ header :focus-visible { outline-color: #f1c25d }
 }
 </style>
 {{if .JSON}}<script nonce="{{.Nonce}}">document.documentElement.className = "js"</script>
-{{end}}<body class="{{if eq .Title "Rebuilding"}}waiting {{end}}{{if .Alone}}alone{{end}}">
+{{end}}<body class="{{if eq .Title "Rebuilding"}}waiting {{end}}{{if and .Miss .Miss.Listed}}working {{end}}{{if .Alone}}alone{{end}}">
 <header><div class="wrap">
 <div class="bar"><p>{{if ne .Title .Headline}}<strong>{{.Title}}</strong>{{if .Route}} in {{end}}{{end}}{{if .Route}}<code>{{.Route}}</code>{{end}}</p>
-{{if .JSON}}<div class="copies"><button type="button" class="copy" title="The error, your code, the trace and the request, as JSON">Copy JSON</button><textarea hidden>{{.JSON}}</textarea><button type="button" class="copy main" title="The error, your code, the trace and the request, as Markdown">Copy for AI</button><textarea hidden>{{.Markdown}}</textarea></div>{{end}}</div>
+{{if .JSON}}<div class="copies"><button type="button" class="copy" title="Everything on this page, as JSON">Copy JSON</button><textarea hidden>{{.JSON}}</textarea><button type="button" class="copy main" title="Everything on this page, as Markdown">Copy for AI</button><textarea hidden>{{.Markdown}}</textarea></div>{{end}}</div>
 <div class="stage"><div class="said">
 <h1{{with .HeadlineSize}} class="{{.}}"{{end}}{{if eq .HeadlineSize "long"}} tabindex="0"{{end}}>{{.Headline}}</h1>
-{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}
+{{with .Miss}}<p>{{if .Listed}}What your app answers, and the code behind each address.{{else if .Form}}HTML forms send only GET and POST. Add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Use a method that this address accepts, or add a route for it.{{else}}Check the address, or add a route for it.{{end}}</p>
+{{else}}{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}{{end}}
 {{if .Stopped}}<p>The app stopped. Save a Go file to start it again.</p>{{end}}
 {{if .Unsent}}<p>Your form was not sent. Go back and submit it again after the build succeeds.</p>{{end}}
 {{if .Reload}}<p role="status">This page updates when the next build finishes.</p>{{end}}
@@ -206,7 +235,8 @@ header :focus-visible { outline-color: #f1c25d }
 {{if and .Alone .RequestID}}<p>Request <code>{{.RequestID}}</code></p>{{end}}
 {{if .Unlocated}}<p>Go errors don't record the line they came from.{{if .Route}} Look in the code behind this route.{{end}}</p>{{end}}
 </div>
-{{if eq .Title "Rebuilding"}}<svg class="cup" viewBox="-108 -89 404 404" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
+{{if and .Miss .Miss.Listed}}<svg class="cup" viewBox="-123 -20 434 246" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
+{{else if eq .Title "Rebuilding"}}<svg class="cup" viewBox="-108 -89 404 404" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
 {{else}}<svg class="cup" viewBox="-100 -196 346 196" aria-hidden="true"><path fill="#ffda88" transform="translate(-62 -28) rotate(43) translate(-94 -59)" d="M94 20Q99 53 134 59Q99 65 94 98Q89 65 54 59Q89 53 94 20Z"/><path class="ground" d="M-100 0H246"/><g transform="rotate(-81.94)">{{template "cup"}}</g></svg>{{end}}
 </div></div></header>
 {{if not .Alone}}<main class="wrap">
@@ -215,6 +245,16 @@ header :focus-visible { outline-color: #f1c25d }
 {{range $i, $f := .AppFrames}}<figure id="source-{{$i}}"{{if $i}} class="off"{{end}}>{{template "source" .Source}}</figure>
 {{end}}</div>{{else}}{{range .Issues}}{{if $many}}<h2 class="issue">{{.Message}}</h2>{{end}}<figure>{{template "source" .Source}}</figure>
 {{end}}{{end}}
+{{with .Miss}}{{if .Near}}<h2>{{if .Allowed}}This address accepts{{else}}Did you mean{{end}}</h2>
+<table class="fields routes near">{{range .Near}}{{template "route" .}}{{end}}</table>
+{{end}}<section class="topic{{if .Listed}} listed{{end}}"><div class="about">{{if not .Listed}}<h2>Routes</h2>{{end}}
+{{if .Rows}}<p>{{if .More}}The first {{len .Routes}} routes{{else}}The routes{{end}} your app registered when it started.</p>
+{{else if not .Unknown}}<p>This app has no routes.</p>
+{{else}}<p>Grail can't list this app's routes. This version of Go may be newer than Grail supports.</p>{{end}}
+{{if not .Listed}}<p>See them any time at <a href="/_grail/routes">/_grail/routes</a>.</p>
+{{end}}{{if not .Sited}}{{with .Setup}}<p>Most apps set them up in {{if .Link}}<a href="{{.Link}}">{{.Path}}</a>{{else}}<code>{{.Path}}</code>{{end}}.</p>{{end}}{{end}}</div>
+<div>{{if .Rows}}<div class="filter"><label for="filter">Filter routes</label><p role="status" id="count"></p><input type="search" id="filter" placeholder="Address, method or handler" autocomplete="off" autocapitalize="off" spellcheck="false"{{if .Listed}} autofocus{{end}}></div>
+<table class="fields routes" id="routes">{{range .Rows}}{{template "actions" .}}{{end}}</table>{{end}}</div></section>{{end}}
 {{if and .Multiline (not .Issues)}}<figure><pre class="raw" tabindex="0">{{.Detail}}</pre></figure>{{end}}
 {{if .Frames}}<section class="trace"><div class="head"><h2>{{if .Truncated}}Start of the trace{{else}}Trace{{end}}</h2>
 {{if and .AppFrames (lt (len .AppFrames) (len .Frames))}}<div class="show" role="group" aria-label="Functions to show"><button type="button" data-show="app" aria-pressed="true">Your app <span class="from">{{len .AppFrames}}</span></button><button type="button" data-show="" aria-pressed="false">All <span class="from">{{len .Frames}}</span></button></div>{{end}}
@@ -254,6 +294,36 @@ for (const button of views) button.onclick = () => {
 for (const mark of document.querySelectorAll("mark")) {
 	const box = mark.closest(".code"), at = mark.getBoundingClientRect(), view = box.getBoundingClientRect()
 	if (at.right > view.right) box.scrollLeft += Math.min(at.right - view.right + 32, at.left - view.left - 80)
+}
+const filter = document.getElementById("filter")
+if (filter) {
+	const rows = [...document.querySelectorAll("#routes tr")], count = document.getElementById("count")
+	const plain = part => { try { return decodeURIComponent(part) } catch { return part } }
+	// Whether a pattern such as /rooms/{room} takes an address.
+	const takes = (pattern, path) => {
+		const have = pattern.replace(/^[^/]*/, "").replace(/\{\$\}$/, "").split("/"), want = path.split("/").map(plain)
+		for (const [i, raw] of have.entries()) {
+			const part = raw.includes("{") ? raw : plain(raw)
+			const at = part.indexOf("{")
+			if (part.endsWith("...}")) return want.length > i
+			if (part === "" && i === have.length - 1 && !pattern.endsWith("{$}")) return want.length > i
+			if (i >= want.length || (at < 0 ? part !== want[i] : !want[i].startsWith(part.slice(0, at)) || want[i].length === at)) return false
+		}
+		return have.length === want.length
+	}
+	const matches = (row, word) => (row.textContent + " " + row.dataset.files).toLowerCase().includes(word.toLowerCase()) || word.startsWith("/") && takes(row.dataset.path, word)
+	const show = () => {
+		const words = filter.value.trim().split(/\s+/).filter(Boolean).map(word => word.replace(/^https?:\/\/[^/]*/i, "").replace(/[?#].*/, "") || "/")
+		let shown = 0
+		for (const row of rows) {
+			row.hidden = !words.every(word => matches(row, word))
+			if (!row.hidden) shown++
+		}
+		const all = rows.length + (rows.length === 1 ? " address" : " addresses")
+		count.textContent = !words.length ? all : shown ? shown + " of " + all : "No matches in " + all
+	}
+	filter.oninput = show
+	show()
 }
 // Each copy button is followed by the text it copies.
 for (const copy of document.querySelectorAll(".copy")) {

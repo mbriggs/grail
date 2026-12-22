@@ -20,7 +20,7 @@ const (
 type report struct {
 	title string
 
-	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed or app_stopped.
+	Kind      string          `json:"kind"` // panic, application_error, template_error, build_failed, app_stopped, no_route, wrong_method or routes.
 	Error     string          `json:"error"`
 	Route     string          `json:"route,omitempty"`
 	RequestID string          `json:"request_id,omitempty"`
@@ -32,12 +32,14 @@ type report struct {
 	Errors    []reportError   `json:"errors,omitempty"`
 	Source    []reportSource  `json:"source,omitempty"`
 	Trace     []reportFrame   `json:"trace,omitempty"`
+	Routes    []reportRoute   `json:"routes,omitempty"` // Set when no route took the request.
 
 	// GrailReplaced means that go.mod uses another copy of Grail.
 	GrailReplaced   bool `json:"grail_replaced,omitzero"`
 	ErrorsTruncated bool `json:"errors_truncated,omitzero"`
 	SourceTruncated bool `json:"source_truncated,omitzero"`
 	TraceTruncated  bool `json:"trace_truncated,omitzero"`
+	RoutesTruncated bool `json:"routes_truncated,omitzero"`
 }
 
 type reportResponse struct {
@@ -60,6 +62,30 @@ type reportSource struct {
 	FirstLine int    `json:"first_line"`
 }
 
+type reportRoute struct {
+	Pattern string `json:"pattern"`
+	Handler string `json:"handler,omitempty"`
+	File    string `json:"file,omitempty"`
+	Line    int    `json:"line,omitzero"`
+
+	SetupFile string `json:"setup_file,omitempty"`
+	SetupLine int    `json:"setup_line,omitzero"`
+}
+
+func (r reportRoute) String() string {
+	text := r.Pattern
+	if r.Handler != "" {
+		text += "  " + r.Handler
+	}
+	if r.File != "" {
+		text += fmt.Sprintf("  %s:%d", r.File, r.Line)
+	}
+	if r.SetupFile != "" {
+		text += fmt.Sprintf("  (set up at %s:%d)", r.SetupFile, r.SetupLine)
+	}
+	return text
+}
+
 type reportFrame struct {
 	Function string `json:"function"`
 	File     string `json:"file"`
@@ -72,6 +98,9 @@ func (s appSource) report(b *buildStatus) *report {
 		title: b.Title, Kind: strings.ReplaceAll(strings.ToLower(b.Title), " ", "_"), Error: strings.TrimSpace(b.Detail), Route: b.Route, RequestID: b.RequestID,
 		Grail: s.grailVersion, GrailReplaced: s.grailReplaced, Go: s.goVersion, Request: b.Request,
 		ErrorsTruncated: b.More, TraceTruncated: b.Truncated(),
+	}
+	if b.Miss != nil {
+		r.Routes, r.RoutesTruncated = b.Miss.Routes, b.Miss.More
 	}
 	if b.Request != nil {
 		r.Response = &reportResponse{Headers: b.Request.Answer, Status: b.Request.Status}
@@ -146,6 +175,15 @@ func (r *report) markdown() string {
 		lines = append(lines, fmt.Sprintf("%s:%d  %s", f.File, f.Line, f.Function))
 	}
 	block(trace, "", strings.Join(lines, "\n")+r.Stack)
+	routes := "Routes"
+	if r.RoutesTruncated {
+		routes = "Some of the routes"
+	}
+	lines = lines[:0]
+	for _, route := range r.Routes {
+		lines = append(lines, route.String())
+	}
+	block(routes, "", strings.Join(lines, "\n"))
 	if r.Request != nil {
 		block("Request", "", r.Request.Text())
 		block("Repeat the request", "sh", r.Request.Curl)

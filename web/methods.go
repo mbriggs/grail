@@ -68,6 +68,7 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 				panic("web: action wrapper returned nil")
 			}
 		}
+		nameAction[C](h, name, fn)
 		return h
 	}
 	for _, entry := range standard {

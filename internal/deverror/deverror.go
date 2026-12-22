@@ -24,6 +24,8 @@ const (
 	Token = "Grail-Dev-Token" // #nosec G101 -- A header name. Each run creates its own value.
 	// Header is the response header that carries one.
 	Header = "Grail-Dev-Error"
+	// RoutesPath is the address of the development server's list of routes.
+	RoutesPath = "/_grail/routes"
 )
 
 // Truncated ends a message or stack that was too long to send.
@@ -31,13 +33,29 @@ const Truncated = "\n[truncated]"
 
 const limit = 8 << 10
 
-// Detail describes one failure. Stack is set for panics.
+// Detail describes one failure. Stack is set for panics. Method and Routes are
+// set when no route took the request.
 type Detail struct {
 	Title     string `json:"title"`
 	Message   string `json:"message"`
 	Stack     string `json:"stack,omitempty"`
 	Route     string `json:"route,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	Method    string `json:"method,omitempty"`
+
+	Routes     []Route `json:"routes,omitempty"`
+	MoreRoutes bool    `json:"more_routes,omitzero"`
+	NoRoutes   bool    `json:"no_routes,omitzero"` // The app could not read its list.
+}
+
+// Route is one registered pattern. Handler is a function or type written as
+// Go names it in a stack trace, or empty if only Grail's wrapper is known.
+// A # before the method marks an action whose own function isn't known.
+// Site is the file and line that registered it.
+type Route struct {
+	Pattern string `json:"pattern"`
+	Handler string `json:"handler,omitempty"`
+	Site    string `json:"site,omitempty"`
 }
 
 type key struct{}

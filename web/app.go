@@ -35,10 +35,11 @@ type App struct {
 // Handler validates deployment settings at startup. Request IDs are assigned
 // before rejection. Only accepted hosts reach proxy and form processing.
 // If API is set, pass a *http.ServeMux or the result of Routes.Handler.
+// Register every route first. The development server lists them from here.
 // Pass nil to serve only Public or API routes.
 func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	getenv := a.environment()
-	next, err := a.routes(mux)
+	next, err := a.routes(mux, getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +67,7 @@ func (a App) environment() func(string) string {
 	return func(key string) string { return settings[key] }
 }
 
-func (a App) routes(mux http.Handler) (http.Handler, error) {
+func (a App) routes(mux http.Handler, getenv func(string) string) (http.Handler, error) {
 	if mux == nil {
 		if a.Public == nil && a.API == nil {
 			return nil, fmt.Errorf("web: missing app handler")
@@ -85,6 +86,13 @@ func (a App) routes(mux http.Handler) (http.Handler, error) {
 		}
 		mux = orderedRoutes{api: a.API, groups: groups}
 	}
+	list := func(next http.Handler) http.Handler { return next }
+	if getenv(deverror.Env) != "" {
+		mux = a.explainMisses(mux)
+		if routes, ok := mux.(orderedRoutes); ok {
+			list = routes.list
+		}
+	}
 	next, err := a.browserHandler(mux)
 	if err != nil {
 		return nil, err
@@ -95,7 +103,22 @@ func (a App) routes(mux http.Handler) (http.Handler, error) {
 	if a.Public != nil {
 		next = routeOutsideForms(a.Public, nil, next)
 	}
-	return next, nil
+	return list(next), nil
+}
+
+// explainMisses gives the development server the routes to list. A handler
+// that is not a mux decides for itself what a missing route is.
+func (a App) explainMisses(mux http.Handler) http.Handler {
+	if m, ok := mux.(*http.ServeMux); ok {
+		mux = NewRoutes(m).Handler()
+	}
+	routes, ok := mux.(orderedRoutes)
+	if !ok {
+		return mux
+	}
+	known, readable := routes.registered(a)
+	routes.known, routes.unreadable = known, !readable
+	return routes
 }
 
 func (a App) securityHeaders(next http.Handler) http.Handler {

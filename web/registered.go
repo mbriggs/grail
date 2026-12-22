@@ -1,0 +1,164 @@
+package web
+
+import (
+	"cmp"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"weak"
+
+	"github.com/mbriggs/grail/internal/deverror"
+)
+
+// maxRegistered is how many bytes of patterns fit in a response header.
+const maxRegistered = 128 << 10
+
+// registered lists the routes on each mux for the development server.
+// ServeMux has no method for this. Recording them in Routes would miss the
+// handlers that apps add to a mux directly, so read its routing tree. If a Go
+// release changes that tree, ok is false or TestRegistered fails.
+func registered(muxes ...*http.ServeMux) (found []deverror.Route, ok bool) {
+	for _, mux := range muxes {
+		if mux == nil {
+			continue
+		}
+		tree := reflect.ValueOf(mux).Elem().FieldByName("tree")
+		// A missing field would hide some routes, so list none.
+		for _, name := range []string{"pattern", "children", "multiChild", "emptyChild"} {
+			if tree.Kind() != reflect.Struct || !tree.FieldByName(name).IsValid() {
+				return nil, false
+			}
+		}
+		for _, pattern := range appendPatterns(nil, tree, 0) {
+			route := deverror.Route{Pattern: pattern.text, Handler: handlerName(mux, pattern.text), Site: pattern.site}
+			if site, known := routeSites.Load(routeKey{weak.Make(mux), pattern.text}); known {
+				route.Site = site.(string)
+			}
+			found = append(found, route)
+		}
+	}
+	return sortRoutes(found), true
+}
+
+func sortRoutes(routes []deverror.Route) []deverror.Route {
+	slices.SortFunc(routes, func(a, b deverror.Route) int {
+		return cmp.Or(cmp.Compare(a.Pattern, b.Pattern), cmp.Compare(a.Handler, b.Handler))
+	})
+	return slices.Compact(routes)
+}
+
+type registration struct{ text, site string }
+
+func appendPatterns(found []registration, v reflect.Value, depth int) []registration {
+	// Each path segment takes a few levels. Stop if a new layout has a cycle.
+	if depth > 1000 {
+		return found
+	}
+	depth++
+	if v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if v.Kind() == reflect.Slice {
+		for i := range v.Len() {
+			found = appendPatterns(found, v.Index(i), depth)
+		}
+	}
+	if v.Kind() == reflect.Map {
+		for entries := v.MapRange(); entries.Next(); {
+			found = appendPatterns(found, entries.Value(), depth)
+		}
+	}
+	if v.Kind() != reflect.Struct {
+		return found
+	}
+	if text := v.FieldByName("str"); text.Kind() == reflect.String {
+		// Go keeps this for its message about conflicting patterns.
+		site := ""
+		if at := v.FieldByName("loc"); at.Kind() == reflect.String {
+			site = at.String()
+		}
+		return append(found, registration{text.String(), site})
+	}
+	// Follow only the tree. A handler can hold anything.
+	for _, name := range []string{"pattern", "children", "multiChild", "emptyChild", "s", "m", "value"} {
+		found = appendPatterns(found, v.FieldByName(name), depth)
+	}
+	return found
+}
+
+// registered includes every group and marks the prefix that
+// Routes.PrefixedMember checks outside its mux.
+func (routes orderedRoutes) registered(a App) ([]deverror.Route, bool) {
+	muxes := []*http.ServeMux{a.Public, routes.api}
+	var extra []deverror.Route
+	if a.Health {
+		extra = []deverror.Route{{Pattern: "GET /up"}, {Pattern: "GET /up.json"}}
+	}
+	for _, group := range routes.groups {
+		switch g := group.(type) {
+		case Routes:
+			muxes = append(muxes, g.mux)
+		case prefixedMember:
+			members, _ := registered(g.mux)
+			for _, route := range members {
+				at := strings.LastIndex(route.Pattern, "/") + 1
+				route.Pattern = route.Pattern[:at] + g.prefix + route.Pattern[at:]
+				extra = append(extra, route)
+			}
+		}
+	}
+	known, ok := registered(muxes...)
+	if !ok {
+		return nil, false
+	}
+	// Grail answers its health routes first, even if the app has its own.
+	known = slices.DeleteFunc(known, func(k deverror.Route) bool {
+		return slices.ContainsFunc(extra, func(e deverror.Route) bool { return k.Pattern == e.Pattern })
+	})
+	return sortRoutes(append(known, extra...)), true
+}
+
+// attachMiss tells the development server that no route took the request.
+// A matched handler's own 404 never reaches it.
+func (routes orderedRoutes) attachMiss(w http.ResponseWriter, r *http.Request) {
+	routes.attachRoutes(w, r, "No route")
+}
+
+func (routes orderedRoutes) attachRoutes(w http.ResponseWriter, r *http.Request, title string) {
+	if !deverror.Wanted(r.Context()) {
+		return
+	}
+	d := deverror.Detail{Title: title, Method: r.Method, RequestID: RequestID(r.Context()), Routes: routes.known, NoRoutes: routes.unreadable}
+	fits := func(routes []deverror.Route) int {
+		size := 0
+		return slices.IndexFunc(routes, func(route deverror.Route) bool {
+			size += len(route.Pattern) + len(route.Handler) + len(route.Site)
+			return size > maxRegistered
+		})
+	}
+	if fits(d.Routes) >= 0 {
+		// The patterns matter most, so drop everything else first.
+		d.Routes = make([]deverror.Route, 0, len(routes.known))
+		for _, route := range routes.known {
+			d.Routes = append(d.Routes, deverror.Route{Pattern: route.Pattern})
+		}
+	}
+	if end := fits(d.Routes); end >= 0 {
+		d.Routes, d.MoreRoutes = d.Routes[:end], true
+	}
+	deverror.Attach(r.Context(), w, d)
+}
+
+// list answers the development server's own page of routes. Other clients
+// reach the app as usual.
+func (routes orderedRoutes) list(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != deverror.RoutesPath || !deverror.Wanted(r.Context()) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		routes.attachRoutes(w, r, "Routes")
+		http.NotFound(w, r)
+	})
+}

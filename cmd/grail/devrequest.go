@@ -15,6 +15,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 const (
@@ -102,12 +104,15 @@ func (b *bodyCopy) copied() ([]byte, bool) {
 	return bytes.Clone(b.start.Bytes()), b.ended && !b.cut
 }
 
-func describeRequest(resp *http.Response, route string) *requestInfo {
+func describeRequest(resp *http.Response, route string, missed ...deverror.Detail) *requestInfo {
 	seen, ok := resp.Request.Context().Value(requestKey{}).(*seenRequest)
 	if !ok {
 		return nil
 	}
 	parameters, hidden := pathFields(route, seen.url.EscapedPath())
+	for _, d := range missed {
+		maps.Copy(hidden, hiddenValues(d, seen.url.EscapedPath()))
+	}
 	whole := true // Whether Parameters hold the entire body.
 	info := &requestInfo{Method: seen.method, Path: filterURL(seen.url.EscapedPath(), hidden), Status: resp.StatusCode}
 	query, err := url.ParseQuery(seen.url.RawQuery)
