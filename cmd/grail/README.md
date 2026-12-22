@@ -230,11 +230,26 @@ never sent to the app. Go back and submit it again. Other devices and requests
 through a tunnel see that the build failed or the app stopped, but not why.
 
 Template errors, unexpected errors and panics get a page too, with the
-message, route and request ID. Build errors, template errors and panics
-show the source around the failing line. A panic also lists the functions
-in your app that led to it. Select one to see its source, or **All** to
-include Grail and Go. Go errors do not record where they were returned, so
-other failures show no source.
+message, route and request ID. Build errors, template errors and panics show
+the source around the failing line. A panic also lists the functions in your
+app that led to it. Select one to see its source, or **All** to include
+Grail and Go.
+
+Go errors do not record the line they started on, so the page shows the
+nearest place that Grail knows. If a handler calls `web.Failure`, that is
+the call, with its trace. If a controller action returns the error, the page
+shows where that method starts, because a returned error leaves no trace. An
+error from a filter shows no source.
+
+If an error wraps others, **Error chain** draws each one below the error
+around it, with its type and any text it adds. Joined errors split into a
+line each, and a star marks the innermost error on a line. The page's
+headline shows the first of those in gold. Point at another step, or tab to
+it, to see the words that it added. Where it can, Grail gives the code to
+check for one, such as `errors.Is(err, sql.ErrNoRows)` or
+`errors.AsType[*sqlite.Error](err)`. It doesn't know the names of your own
+error variables. If a check can match several errors in the chain, Go
+returns the first.
 
 File names link to your editor. Grail reads `GRAIL_EDITOR`, then `VISUAL`
 and `EDITOR`, and knows `code`, `cursor`, `windsurf`, `zed`, `subl`,
@@ -299,7 +314,9 @@ In the JSON, `kind` is `panic`, `application_error`, `template_error`,
 `build_failed`, `app_stopped`, `worker_panic`, `worker_stopped`, `no_route`,
 `wrong_method`, `form_refused` or `routes`. A hidden value has `"redacted": true` and a
 shortened one `"truncated": true`. `errors_truncated`, `source_truncated`,
-`trace_truncated` and `routes_truncated` appear when a list is incomplete.
+`trace_truncated`, `causes_truncated` and `routes_truncated` appear when a
+list is incomplete. `causes` holds the error chain. `returned_by` names the
+method that returned the error.
 
 **Copy** beside the trace copies Go's own stack trace, which editors can read.
 

@@ -11,6 +11,18 @@
 {{define "place"}}{{if .Link}}{{base .File}}:{{.Line}}{{else}}{{template "breaks" .File}}:{{.Line}}{{end}}{{end -}}
 {{define "actions"}}<tr data-path="{{.Path}}" data-files="{{range .Sites}}{{.File}} {{end}}{{range .Actions}}{{.Handler.File}} {{end}}"><th scope="row">{{if .Link}}<a href="{{.Link}}">{{template "breaks" .Path}}</a>{{else}}{{template "breaks" .Path}}{{end}}{{range .Sites}}<span class="where">{{if .Link}}<a href="{{.Link}}" title="Open {{.File}}, where this route is set up">{{template "place" .}}</a>{{else}}{{template "place" .}}{{end}}</span>{{end}}</th><td>{{range .Actions}}<div class="action"><span>{{range $i, $m := .Methods}}{{if $i}} {{end}}{{$m}}{{end}}</span>{{with .Handler}}<span>{{if .Link}}<a href="{{.Link}}" title="Open {{.File}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .File}} <span class="where">{{template "place" .}}</span>{{end}}</span>{{end}}</div>{{end}}</td></tr>
 {{end}}
+{{define "star"}}<svg class="node" viewBox="0 0 28 28" role="img" aria-label="Innermost error"><path d="M14 1Q15.6 12.4 27 14Q15.6 15.6 14 27Q12.4 15.6 1 14Q12.4 12.4 14 1Z"/></svg>{{end -}}
+{{define "thread"}}<ol class="thread" role="list">
+{{range .}}<li><div class="link{{if .Root}} root{{else if .Threads}} fork{{else if .Cut}} open{{end}}"{{if .To}} data-from="{{.From}}" data-to="{{.To}}"{{end}}>{{if .Root}}{{template "star"}}{{else}}<svg class="node" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="5"/></svg>{{end}}
+<p class="added{{if not .Message}} hidden{{end}}">{{.Text}}</p><p class="made">{{.Made}}</p>
+{{if .Check}}<div class="check"><code>{{.Check}}</code><p>Import <code>{{.Import}}</code></p><button type="button" class="copy" aria-label="Copy {{.Check}}">Copy</button><textarea hidden>{{.Check}}</textarea></div>
+{{end}}{{if .Cut}}<p class="rest">More errors inside this one aren't listed.</p>
+{{end}}</div>{{if .Threads}}<div class="threads{{if .Lanes}} lanes{{end}}">{{range .Threads}}{{template "thread" .}}{{end}}</div>{{end}}</li>
+{{end}}</ol>{{end -}}
+{{define "chain"}}{{if .Causes}}<section class="causes"><h2>Error chain</h2>
+<p>{{if .MoreCauses}}Some of the errors in this one. {{end}}Each step down is an error inside the one above it, and a star marks the innermost one. A check finds the first match anywhere in the chain.</p>
+{{template "thread" (threads .Causes)}}</section>
+{{end}}{{end -}}
 {{define "breaks"}}{{range $i, $part := breaks .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end -}}
 {{define "rings"}}<g class="rings"><circle r="197"/><circle r="188" opacity=".55"/><circle r="154"/><g><circle cy="-197" r="4.5"/><circle cx="197" r="4.5"/><circle cy="197" r="4.5"/><circle cx="-197" r="4.5"/></g></g>{{end -}}
 {{define "cup"}}<clipPath id="cup"><path d="M0 0H188C188 70 163 97 122 120C108 128 103 141 103 163C103 199 118 214 148 221Q156 223 156 226H32Q32 223 40 221C70 214 85 199 85 163C85 141 80 128 66 120C25 97 0 70 0 0Z M94 20Q99 53 134 59Q99 65 94 98Q89 65 54 59Q89 53 94 20Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#cup)"><path fill="#f1c25d" d="M0 0H188V226H0Z"/><path fill="#ffda88" d="M0 0H60C59 19 63 39 70 51L54 59Q76 63 82 82L94 121C41 102 9 66 0 0Z M94 122V223H36Q98 206 94 122Z"/><path fill="#d19b3d" d="M120 0H188V13Q176 87 104 117Q152 88 157 0Z M104 180C106 209 132 215 152 225H93Q112 209 104 180Z"/></g>{{end -}}
@@ -43,6 +55,52 @@ code, pre, .code th, .fields th, .fields td, figcaption { font-family: var(--mon
 .routes { table-layout: fixed }
 .routes th { width: 68% }
 .near { margin-top: .5rem }
+/* Each wrapper hangs on a line that leads down to the error inside it. A join
+   splits the line. --mid is where lines and marks sit. */
+.causes { --mid: .875rem; --gap: 2.5rem; margin-bottom: 1rem }
+.trail + .causes { margin-top: 3rem }
+.causes h2 + p { margin: .35rem 0 1.75rem; color: var(--muted); font-size: .9375rem }
+.thread { margin: 0; min-width: 0 }
+.link { position: relative; padding: 0 0 1.5rem 2.75rem }
+.link::before { content: ""; position: absolute; top: .8rem; bottom: -.8rem; left: calc(var(--mid) - 1px); width: 2px; background: var(--gold) }
+.fork::before { bottom: 0 }
+.root::before { display: none }
+.open::before { bottom: 0; background: repeating-linear-gradient(var(--gold) 0 .3rem, transparent .3rem .6rem) }
+.open { padding-bottom: .75rem }
+.rest { margin-top: .4rem; color: var(--muted); font-size: .875rem }
+.root { padding-bottom: 0 }
+.node { position: absolute; top: 0; left: 0; width: 1.75rem; height: 1.75rem }
+.node circle { fill: var(--bg); stroke: var(--gold); stroke-width: 2 }
+.node path { fill: var(--gold) }
+.added { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500 }
+.made { color: var(--muted); font: .8125rem/1.6 var(--mono); overflow-wrap: anywhere }
+.root > .added { font: 700 1.375rem/1.3 var(--heading) }
+.root > .made { margin-top: .25rem }
+.check { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .75rem; margin-top: .4rem }
+.check code { overflow-wrap: anywhere; user-select: all }
+.check > code { padding: .3rem .6rem; border: 1px solid var(--code-line); border-radius: .4rem; background: var(--code) }
+.check .copy { padding: .2rem .5rem; margin-left: -.5rem; border: 0; color: var(--muted); font-size: .875rem }
+.check p { color: var(--muted); font-size: .8125rem }
+.check p code { font-size: inherit }
+/* Stacked threads branch off a line that ends at the last one. */
+.threads { padding-left: 2.75rem }
+.threads > .thread { position: relative; padding-bottom: 1.75rem }
+.threads > .thread:last-child { padding-bottom: 0 }
+.threads > .thread::before, .threads > .thread::after { box-sizing: border-box; position: absolute; left: calc(var(--mid) - 2.75rem - 1px) }
+.threads > .thread::before { content: ""; top: 0; width: 1.9rem; height: calc(var(--mid) + 1px); border: solid var(--gold); border-width: 0 0 2px 2px; border-bottom-left-radius: .8rem }
+.threads > .thread:not(:last-child)::after { content: ""; top: 0; bottom: 0; width: 2px; background: var(--gold) }
+::highlight(added) { color: #f1c25d }
+@media (min-width: 44.01rem) {
+	.lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); padding-left: 0 }
+	.lanes > .thread { padding: 1.5rem 0 0 }
+	.lanes > .thread::before { left: calc(var(--mid) - 1px); width: 2px; height: 2.4rem; border: 0; border-radius: 0; background: var(--gold) }
+	/* This reaches back past the last corner, so the line has no gaps. */
+	.lanes > .thread + .thread::before { left: calc(var(--mid) - 100% - var(--gap) - 1px); width: calc(100% + var(--gap) + 2px); border: solid var(--gold); border-width: 2px 2px 0 0; border-top-right-radius: .9rem; background: none }
+	.lanes > .thread + .thread + .thread::before { left: calc(var(--mid) - 100% - var(--gap) - 1rem); width: calc(100% + var(--gap) + 1rem + 1px) }
+	.lanes > .thread:not(:last-child)::after { display: none }
+}
+main > .topic:first-child { margin-top: 0 }
+.chain code { display: block; margin-top: .15rem; color: var(--muted); user-select: all }
 .also { margin-top: .5rem }
 header { overflow: hidden; background: var(--field); color: #fcf9ed; border-bottom: 1px solid #f1c25d }
 .waiting, .working { --field: #093b2d; --field-soft: #c4d7c9 }
@@ -237,7 +295,7 @@ header :focus-visible { outline-color: #f1c25d }
 {{if .Reload}}<p role="status">This page updates when the next build finishes.</p>{{end}}
 {{if and .Alone (not .Detail) (ne .Title "Rebuilding")}}<p>For details, see the terminal running <code>grail server</code>.</p>{{end}}
 {{if and .Alone .RequestID}}<p>Request <code>{{.RequestID}}</code></p>{{end}}
-{{if .Unlocated}}<p>Go errors don't record the line they came from.{{if .Route}} Look in the code behind this route.{{end}}</p>{{end}}
+{{if .Unlocated}}<p>Go errors don't record the line they started on. {{if .Returned}}The function below returned this one.{{else if .AppFrames}}The code below is where your app reported this one.{{else if .Route}}Look in the code behind this route.{{end}}</p>{{end}}
 </div>
 {{if and .Miss .Miss.Listed}}<svg class="cup" viewBox="-123 -20 434 246" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
 {{else if eq .Title "Rebuilding"}}<svg class="cup" viewBox="-108 -89 404 404" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
@@ -249,7 +307,7 @@ header :focus-visible { outline-color: #f1c25d }
 {{range $i, $f := .AppFrames}}<figure id="source-{{$i}}"{{if $i}} class="off"{{end}}>{{template "source" .Source}}</figure>
 {{end}}</div>{{else}}{{range .Issues}}{{if $many}}<h2 class="issue">{{.Message}}</h2>{{end}}<figure>{{template "source" .Source}}</figure>
 {{end}}{{end}}
-{{with .Miss}}{{if .Problem}}<h2>{{.Problem}}</h2>
+{{if not .AppFrames}}{{template "chain" .}}{{end}}{{with .Miss}}{{if .Problem}}<h2>{{.Problem}}</h2>
 <p class="also">{{if .Form}}Fix this too. HTML forms send only GET and POST, so add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Fix this too. The address accepts these methods:{{else}}Fix the form's address too.{{if .Near}} Did you mean one of these?{{end}}{{end}}</p>
 {{end}}{{if .Near}}{{if not .Problem}}<h2>{{if .Allowed}}This address accepts{{else}}Did you mean{{end}}</h2>{{end}}
 <table class="fields routes near">{{range .Near}}{{template "route" .}}{{end}}</table>
@@ -261,16 +319,17 @@ header :focus-visible { outline-color: #f1c25d }
 {{end}}{{if not .Sited}}{{with .Setup}}<p>Most apps set them up in {{if .Link}}<a href="{{.Link}}">{{.Path}}</a>{{else}}<code>{{.Path}}</code>{{end}}.</p>{{end}}{{end}}</div>
 <div>{{if .Rows}}<div class="filter"><label for="filter">Filter routes</label><p role="status" id="count"></p><input type="search" id="filter" placeholder="Address, method or handler" autocomplete="off" autocapitalize="off" spellcheck="false"{{if .Listed}} autofocus{{end}}></div>
 <table class="fields routes" id="routes">{{range .Rows}}{{template "actions" .}}{{end}}</table>{{end}}</div></section>{{end}}
-{{if and .Multiline (not .Issues)}}<figure><pre class="raw" tabindex="0">{{.Detail}}</pre></figure>{{end}}
-{{if .Frames}}<section class="trace"><div class="head"><h2>{{if .Truncated}}Start of the trace{{else}}Trace{{end}}</h2>
+{{if and .Multiline (not .Issues) (not .Retold)}}<figure><pre class="raw" tabindex="0">{{.Detail}}</pre></figure>{{end}}
+{{if .Frames}}<section class="trace"><div class="head"><h2>{{if .Returned}}Returned by{{else if .Truncated}}Start of the trace{{else}}Trace{{end}}</h2>
 {{if and .AppFrames (lt (len .AppFrames) (len .Frames))}}<div class="show" role="group" aria-label="Functions to show"><button type="button" data-show="app" aria-pressed="true">Your app <span class="from">{{len .AppFrames}}</span></button><button type="button" data-show="" aria-pressed="false">All <span class="from">{{len .Frames}}</span></button></div>{{end}}
-<button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea></div>
+{{if .Stack}}<button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea>{{end}}</div>
 <ol id="trace"{{if .AppFrames}} class="app"{{end}}>
 {{$app := 0}}{{range .Frames}}{{if and .Source (eq (len $.AppFrames) 1)}}<li><div class="frame on"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></div></li>
 {{else if .Source}}<li><button type="button" class="frame" data-source="source-{{$app}}" aria-controls="source-{{$app}}" aria-pressed="{{eq $app 0}}"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></button></li>{{$app = inc $app}}
 {{else}}<li class="lib"><div class="frame"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></div></li>
-{{end}}{{end}}</ol></section>{{if .AppFrames}}</div>{{end}}{{else if .Stack}}<div class="head"><h2>Trace</h2><button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea></div><figure><pre class="raw" tabindex="0">{{.Stack}}</pre></figure>{{end}}
-{{if and .Issues .Multiline}}<details class="whole"><summary>Complete message</summary><pre class="raw">{{.Detail}}</pre></details>{{end}}
+{{end}}{{end}}</ol></section>{{if .AppFrames}}</div>
+{{template "chain" .}}{{end}}{{else if .Stack}}<div class="head"><h2>Trace</h2><button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea></div><figure><pre class="raw" tabindex="0">{{.Stack}}</pre></figure>{{end}}
+{{if and .Issues .Multiline (not .Retold)}}<details class="whole"><summary>Complete message</summary><pre class="raw">{{.Detail}}</pre></details>{{end}}
 {{with .Request}}<section class="topic"><div class="about"><h2>Request</h2>
 <p>The app returned {{.Status}}{{if not $.Route}} for {{.Method}} <code>{{.Path}}</code>{{end}}.</p>
 {{if $.RequestID}}<p>Request <code>{{$.RequestID}}</code></p>{{end}}
@@ -300,6 +359,28 @@ for (const button of views) button.onclick = () => {
 for (const mark of document.querySelectorAll("mark")) {
 	const box = mark.closest(".code"), at = mark.getBoundingClientRect(), view = box.getBoundingClientRect()
 	if (at.right > view.right) box.scrollLeft += Math.min(at.right - view.right + 32, at.left - view.left - 80)
+}
+// The message is the chain in one line. Light up the words that a step added.
+const steps = [...document.querySelectorAll(".link[data-to]")]
+if (steps.length && window.Highlight) {
+	const line = document.querySelector("h1").firstChild
+	const light = step => {
+		if (!step) return CSS.highlights.delete("added")
+		const words = new Range()
+		words.setStart(line, step.dataset.from)
+		words.setEnd(line, step.dataset.to)
+		CSS.highlights.set("added", new Highlight(words))
+	}
+	const start = steps.find(step => step.matches(".root")), chain = document.querySelector(".causes")
+	const rest = () => light(chain.querySelector(".link[data-to]:focus-within") || start)
+	for (const step of steps) {
+		if (steps.length > 1) step.querySelector(".added").tabIndex = 0
+		step.onpointerenter = () => light(step)
+		step.addEventListener("focusin", () => light(step))
+	}
+	chain.onpointerleave = rest
+	chain.addEventListener("focusout", () => setTimeout(rest))
+	rest()
 }
 const filter = document.getElementById("filter")
 if (filter) {

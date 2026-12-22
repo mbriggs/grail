@@ -111,7 +111,9 @@ func (p PageAction[P, D]) InFrame(id func(D) string) PageAction[P, D] {
 
 // Run calls the action and renders its successful result with status 200.
 func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
+	forgetReturn(c.currentRequest())
 	data, err := p.action(c, ctx)
+	noteReturn(c.currentRequest(), err, p.action)
 	if err != nil {
 		return nil, err
 	}

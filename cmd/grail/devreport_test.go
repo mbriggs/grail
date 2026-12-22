@@ -91,7 +91,7 @@ func TestReport(t *testing.T) {
 		t.Error(b.JSON)
 	}
 	b = buildStatus{Title: "Application error", Detail: "no such table", Failed: true}
-	if s.explain(&b); !strings.Contains(b.Markdown, "start with the code behind the route") || strings.Contains(b.Markdown, "## Trace") {
+	if s.explain(&b); !strings.Contains(b.Markdown, "Start with the code behind the route") || strings.Contains(b.Markdown, "## Trace") {
 		t.Error(b.Markdown)
 	}
 	b = buildStatus{Title: "Panic", Detail: "boom", Stack: "unreadable [truncated]"}

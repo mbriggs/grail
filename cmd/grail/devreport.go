@@ -30,13 +30,16 @@ type report struct {
 	Response  *reportResponse `json:"response,omitzero"`
 	Stack     string          `json:"stack,omitempty"` // Set when Trace could not be read.
 	Errors    []reportError   `json:"errors,omitempty"`
+	Causes    []reportCause   `json:"causes,omitempty"` // The errors inside Error, from the outside in.
 	Source    []reportSource  `json:"source,omitempty"`
 	Trace     []reportFrame   `json:"trace,omitempty"`
-	Routes    []reportRoute   `json:"routes,omitempty"` // Set when no route took the request.
+	Returned  *reportFrame    `json:"returned_by,omitempty"` // The function that returned the error, from its first line.
+	Routes    []reportRoute   `json:"routes,omitempty"`      // Set when no route took the request.
 
 	// GrailReplaced means that go.mod uses another copy of Grail.
 	GrailReplaced   bool `json:"grail_replaced,omitzero"`
 	ErrorsTruncated bool `json:"errors_truncated,omitzero"`
+	CausesTruncated bool `json:"causes_truncated,omitzero"`
 	SourceTruncated bool `json:"source_truncated,omitzero"`
 	TraceTruncated  bool `json:"trace_truncated,omitzero"`
 	RoutesTruncated bool `json:"routes_truncated,omitzero"`
@@ -99,7 +102,7 @@ func (s appSource) report(b *buildStatus) *report {
 	r := &report{
 		title: b.Title, Kind: strings.ReplaceAll(strings.ToLower(b.Title), " ", "_"), Error: strings.TrimSpace(b.Detail), Route: b.Route, RequestID: b.RequestID,
 		Grail: s.grailVersion, GrailReplaced: s.grailReplaced, Go: s.goVersion, Request: b.Request,
-		ErrorsTruncated: b.More, TraceTruncated: b.Truncated(),
+		ErrorsTruncated: b.More, TraceTruncated: b.Truncated(), Causes: b.Causes, CausesTruncated: b.MoreCauses,
 	}
 	if b.Help != "" {
 		r.Error += "\n\n" + b.Help
@@ -113,7 +116,7 @@ func (s appSource) report(b *buildStatus) *report {
 	if b.Request != nil {
 		r.Response = &reportResponse{Headers: b.Request.Answer, Status: b.Request.Status}
 	}
-	if b.Stack == "" {
+	if b.Stack == "" && b.Returned == nil {
 		for _, i := range b.Issues {
 			r.Errors = append(r.Errors, reportError{Message: i.Message, File: i.Source.Path, Line: i.Source.Line, Column: i.Source.Column})
 		}
@@ -127,13 +130,28 @@ func (s appSource) report(b *buildStatus) *report {
 		}
 		r.Source = append(r.Source, reportSource{File: e.Path, Line: e.Line, FirstLine: e.Lines[0].Number, Code: strings.Join(lines, "\n")})
 	}
-	for _, f := range b.Frames {
+	frames := b.Frames
+	if a := b.Returned; a != nil {
+		r.Returned, frames = &reportFrame{Function: a.Func, File: a.File, Line: a.Line, App: true}, nil
+	}
+	for _, f := range frames {
 		r.Trace = append(r.Trace, reportFrame{Function: f.Func, File: f.File, Line: f.Line, App: f.App})
 	}
 	if len(r.Trace) == 0 {
 		r.Stack = strings.TrimSpace(b.Stack)
 	}
 	return r
+}
+
+// start says where to begin looking for a returned error.
+func (r *report) start() string {
+	switch {
+	case r.Returned != nil:
+		return fmt.Sprintf("`%s` returned this one. It starts in %s on line %d.", r.Returned.Function, r.Returned.File, r.Returned.Line)
+	case len(r.Trace) != 0:
+		return "The trace starts where the app passed this one to web.Failure."
+	}
+	return "Start with the code behind the route."
 }
 
 func (r *report) json() string {
@@ -154,6 +172,15 @@ func (r *report) markdown() string {
 		}
 	}
 	block("Error", "", r.Error)
+	causes := "Errors inside it, from the outside in"
+	if r.CausesTruncated {
+		causes = "Some of the errors inside it, from the outside in"
+	}
+	lines := make([]string, 0, len(r.Causes))
+	for _, c := range r.Causes {
+		lines = append(lines, c.String())
+	}
+	block(causes, "", strings.Join(lines, "\n"))
 	if r.Route != "" {
 		fmt.Fprintf(&out, "\nRoute: `%s`\n", r.Route)
 	}
@@ -161,7 +188,7 @@ func (r *report) markdown() string {
 		fmt.Fprintf(&out, "\nRequest ID, also in the server's log: `%s`\n", r.RequestID)
 	}
 	if r.Kind == "application_error" {
-		out.WriteString("\nThe app returned this error. Go errors don't record the line they came from, so start with the code behind the route.\n")
+		out.WriteString("\nGo errors don't record the line they started on. " + r.start() + "\n")
 	}
 	for _, s := range r.Source {
 		var code strings.Builder
@@ -178,7 +205,7 @@ func (r *report) markdown() string {
 	if r.TraceTruncated {
 		trace = "Start of the trace"
 	}
-	lines := make([]string, 0, len(r.Trace))
+	lines = lines[:0]
 	for _, f := range r.Trace {
 		lines = append(lines, fmt.Sprintf("%s:%d  %s", f.File, f.Line, f.Function))
 	}

@@ -254,11 +254,14 @@ type buildStatus struct {
 	Issues                  []issue
 	Frames, AppFrames       []frame
 	Request                 *requestInfo
-	Miss                    *routeMiss // Set when no route took the request.
-	Help                    string     // How to fix a form that Grail refused.
-	Form                    string     // The page that sent the form, if a link can open it.
+	Miss                    *routeMiss    // Set when no route took the request.
+	Help                    string        // How to fix a form that Grail refused.
+	Form                    string        // The page that sent the form, if a link can open it.
+	Causes                  []reportCause // Set when an error holds others or can be checked for.
+	MoreCauses              bool
 	Markdown, JSON          string
-	More                    bool // The build reported errors beyond Issues.
+	Returned                *frame // The function that returned the error to Grail.
+	More                    bool   // The build reported errors beyond Issues.
 }
 
 // Multiline reports whether the detail says more than the headline.
@@ -298,7 +301,7 @@ func (b *buildStatus) HeadlineSize() string {
 
 // Alone reports whether the headline says everything there is to show.
 func (b *buildStatus) Alone() bool {
-	return len(b.Issues) == 0 && b.Stack == "" && b.Request == nil && b.Miss == nil && !b.Multiline()
+	return len(b.Issues) == 0 && b.Stack == "" && b.Request == nil && b.Miss == nil && len(b.Causes) == 0 && !b.Multiline()
 }
 
 //go:embed devproxy.tmpl
@@ -310,8 +313,9 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"inc":    func(n int) int { return n + 1 },
 	"hidden": hidesValue,
 	// Every second part was in backticks.
-	"quoted": func(text string) []string { return strings.Split(text, "`") },
-	"odd":    func(n int) bool { return n%2 == 1 },
+	"quoted":  func(text string) []string { return strings.Split(text, "`") },
+	"odd":     func(n int) bool { return n%2 == 1 },
+	"threads": threads,
 	// A long path should wrap between directories.
 	"breaks": func(path string) []string { return strings.SplitAfter(path, "/") },
 }).Parse(statusSource))
@@ -380,6 +384,7 @@ func (s appSource) causeOf(resp *http.Response, detail deverror.Detail, missed b
 		Title: detail.Title, Detail: detail.Message, Stack: detail.Stack, Route: detail.Route, RequestID: detail.RequestID,
 		Failed: true, Repeat: !missed && resp.Request.Method != http.MethodGet && resp.StatusCode != http.StatusServiceUnavailable,
 	}
+	b.Causes, b.MoreCauses = s.causes(detail), detail.MoreCauses
 	switch {
 	case detail.Help != "":
 		s.explainRefusal(&b, detail, resp)
@@ -397,8 +402,10 @@ func (s appSource) causeOf(resp *http.Response, detail deverror.Detail, missed b
 		}
 	default:
 		b.Request = describeRequest(resp, detail.Route)
+		b.Returned = s.function(detail.ReturnedBy)
 	}
 	s.explain(&b)
+	b.showInHeadline(detail.Causes) // Last, because explain can change the headline.
 	return b
 }
 
