@@ -97,6 +97,15 @@ controls, hidden inputs, checkboxes, radio buttons, file inputs, buttons
 and template content. The assertion checks what the server sent. A
 browser may format a date or time differently.
 
+Use `AssertControlValue` for a hidden lock version or the unsaved values on
+a conflict page. It also reads disabled controls and those outside a form.
+Use `AssertChecked` for a checkbox. It ignores the hidden unchecked value.
+
+```go
+webtest.AssertControlValue(t, rejected, "version", "0")
+webtest.AssertChecked(t, rejected, "notify", true)
+```
+
 ## Test one controller
 
 Use `webtest.Files(t)` to load a controller’s views and assets without
