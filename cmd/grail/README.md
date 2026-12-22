@@ -164,6 +164,7 @@ and update (`int32` on PostgreSQL, `int64` on SQLite). Inside the write
 transaction compare it with the locked row before checking for changes.
 Keep it out of permitted attributes. When redisplaying errors, keep the
 submitted version so a retry cannot overwrite someone else's edit.
+Follow [the step-by-step edit](../../examples/guides/web/content/transactions.md#add-version).
 
 To associate reviews with products, run
 `bin/grail g scaffold Review product:references body:text` and

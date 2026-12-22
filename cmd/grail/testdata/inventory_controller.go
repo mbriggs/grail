@@ -9,20 +9,25 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
+type itemEditor struct {
+	web.Form[domain.Item]
+	Notify bool
+}
+
+func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (itemEditor, error) {
 	if f.ID != 0 {
 		c.Heading = "Editing " + current.Name
 	}
 	categories, err := domain.Categories.Order(domain.Categories.Name.Asc()).All(ctx, c.DB)
 	if err != nil {
-		return f, err
+		return itemEditor{}, err
 	}
 	choices := []web.Option{{Label: "Choose a category"}}
 	for _, category := range categories {
 		choices = append(choices, web.Option{Value: strconv.FormatInt(category.ID, 10), Label: category.Name})
 	}
 	err = f.Select(domain.Items.CategoryID, choices)
-	return f, err
+	return itemEditor{Form: f, Notify: c.notify}, err
 }
 
 type itemDetail struct {

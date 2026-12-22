@@ -122,6 +122,7 @@ func FormIDs(r *http.Request, name string) ([]int64, error) {
 
 // Permitted reads a new value from a parsed form or JSONOrForm input.
 // Omitted fields keep their zero values. Use pointers to track omission.
+// A request with none of the selected fields, such as a GET, returns an error.
 func Permitted[T any, B *http.Request | Input](body B, fields params.Selection[T]) (T, error) {
 	var zero T
 	return Edit(body, fields)(zero)

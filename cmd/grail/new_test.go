@@ -417,7 +417,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("missing next step %q in %s", step, notice)
 				}
 			}
-			evolveStock(t, app, webName, edit, copySource)
+			evolveStock(t, app, backend, webName, edit, copySource)
 			inApp("g", "scaffold", "Order", "number:string")
 			if after, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(after, userRoutes) {
 				t.Fatalf("modified application routes: %v", err)

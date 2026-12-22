@@ -26,6 +26,7 @@ named helper there when another feature needs the same test environment.
 | Show a low-stock warning and render a product card | Change Show and its template. Keep the lookup for Edit and rejected updates | [enrichProductShow and addStockCard](../cmd/grail/new_test.go) |
 | Add member and nested routes, then generate more resources and authentication | Preserve the application’s routing and controller edits | [TestNewApp](../cmd/grail/new_test.go) |
 | Enrich the editor | Rebuild page data on 422 and 409. Check access before redisplay and keep the submitted version | [TestEditorChoices and TestFormPageAccess](../web/form_pages_test.go), [Stockroom requests](../examples/store/store_test.go) |
+| Add a checkbox that is not a column | Keep `RecordForm`, the version check and the generated save. Queue a job with the write and keep the choice on 422 and 409 | [evolveStock](../cmd/grail/evolution_test.go), [stock requests](../cmd/grail/testdata/inventory_requests.go) and [the form guide](../examples/guides/web/content/forms.md#command) |
 | Bind a room, message or boost target | Use the same ID adapters for filters and actions. Keep membership checks and response negotiation in the application | [Campfire message frames](../examples/campfire/web/messages_test.go), [boost frames](../examples/campfire/web/boosts_test.go) and [room queries](../examples/campfire/web/history_test.go) |
 
 Run `bin/verify fast` while editing. For the generated shop run

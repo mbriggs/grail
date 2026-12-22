@@ -30,6 +30,8 @@ The module name gives your packages an import path. The source flag points the s
 
 A warehouse needs to know what’s on the shelf and how many units are left. Generate both fields together.
 
+If two people will edit the same product, add `lock_version:integer` to the end of this command. The second person then sees a warning instead of overwriting the first. You can also [add it later](/guides/transactions#add-version) by hand.
+
 ```bash
 bin/grail generate scaffold Product name:string inventory_count:integer
 ```

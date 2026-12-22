@@ -69,7 +69,7 @@ func SellOne(ctx context.Context, db record.DB, id int64) error {
 }
 ```
 
-The shop opens SQLite with immediate write transactions. The writer takes its turn before reading the count. Every operation inside the callback uses `tx`, including the enqueue. An enqueue error aborts the sale. When the caller supplies an existing Grail transaction, the inner operation uses a savepoint and the outer caller decides whether to commit.
+The shop opens SQLite with immediate write transactions. The writer takes its turn before reading the count. Every operation inside the callback uses `tx`, including the enqueue. An enqueue error aborts the sale. On SQLite, using the outer `db` by mistake waits on the lock this transaction holds, so the request appears to hang. Run `bin/grail lint` to find it. When the caller supplies an existing Grail transaction, the inner operation uses a savepoint and the outer caller decides whether to commit.
 
 The exported field becomes part of a JSON message. Keep the queue name and field readable across deployments while old jobs remain. Pass the ID so the worker can check the current stock before ordering anything.
 

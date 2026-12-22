@@ -106,4 +106,61 @@ When generating a scaffold for shared editing, include `lock_version:integer` al
 
 Both adapters return the same [`record.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record#ErrStale) when a version check fails. You can handle that conflict in a shared form without importing either database driver.
 
-For existing forms, adding the column alone leaves the browser unaware of the revision. Carry it from the original read to the write and check it before assigning fields. [Stockroom's product edit](https://github.com/mbriggs/grail/blob/main/examples/store/inventory/product.go) shows the domain check.
+## Add version checks to an existing form {#add-version}
+
+Adding the column alone leaves the browser unaware of the revision. Carry it from the page the seller read to the write. These steps change the product scaffold from the [shop tutorial](/guides/shop#scaffold). On PostgreSQL, use `int32` for the version instead of `int64`.
+
+Create a migration with `bin/grail generate migration AddLockVersionToProducts`. Put the first statement above its divider and the second below. Then run `bin/grail db:migrate`.
+
+```sql
+ALTER TABLE products ADD COLUMN lock_version INTEGER NOT NULL DEFAULT 0;
+```
+
+```sql
+ALTER TABLE products DROP COLUMN lock_version;
+```
+
+In `domain/product/input.go`, add `version int64` as the last argument of `Save`. Compare it inside the transaction, right after the check that the product was found.
+
+```go
+if row.LockVersion != version {
+	return domain.Product{}, record.ErrStale
+}
+```
+
+In the products controller, import `github.com/mbriggs/grail/record` and make these changes.
+
+- Add `.WithConflict(record.ErrStale)` to the end of the `productForms` line.
+- Bind `Update` and `Destroy` with `web.WithVersion` instead of `web.WithID`.
+- Add `version int64` as the last argument of `save` and `Destroy`. Pass it to `in.Save` and `domain.Products.Destroy`. `Create` calls `c.save(ctx, 0, 0)`.
+- Pass `domain.Product{LockVersion: version}` to `productFields`, so a rejected form keeps the version the seller saw.
+
+Replace the form in `web/views/products/edit.html.grail`.
+
+```grail
+{% if data.Stale %}
+	<p class="error" role="alert">This record changed while you were editing. Your changes were not saved.</p>
+	<p><a href="{{ data.EditorPath() }}">Review the latest version</a></p>
+	<fieldset disabled>
+		<legend>Your unsaved changes</legend>
+		{% render "shared/fields", data %}
+	</fieldset>
+{% else %}
+	{% render "shared/form", view.FormFor(data) do %}
+		<input type="hidden" name="version" value="{{ data.Version }}">
+		{% render "shared/fields", data %}
+		<button>Save Product</button>
+	{% end %}
+{% end %}
+```
+
+Replace the delete button in `show.html.grail` too.
+
+```grail
+{% render "shared/form", view.Submission(view.Paths.Show(data.ID), "DELETE") do %}
+	<input type="hidden" name="version" value="{{ data.LockVersion }}">
+	<button>Delete Product</button>
+{% end %}
+```
+
+The generated request test now fails because it sends no version. Send `version` with each edit and delete, then submit the same edit twice and expect 409 the second time.

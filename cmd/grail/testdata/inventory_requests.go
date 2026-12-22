@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"example.com/shop/domain"
+	"example.com/shop/domain/item"
 	"example.com/shop/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -35,7 +36,9 @@ func TestStockEditor(t *testing.T) {
 	page := client.Get("/items/new", 200)
 	token := webtest.Token(t, page)
 	values := url.Values{"authenticity_token": {token}, "item[name]": {"Mug"}, "item[quantity]": {"5"}, "item[category_id]": {kitchen}}
+	values["notify"] = []string{"0", "1"} // Create ignores the edit form's choice.
 	path := client.Post("/items", values, 303).Header().Get("Location")
+	values.Del("notify")
 	webtest.AssertValue(t, client.Get(path+"/edit", 200), "item[category_id]", kitchen)
 	shelf := category("Shelf & table")
 	values.Set("_method", "PATCH")
@@ -43,7 +46,20 @@ func TestStockEditor(t *testing.T) {
 	values.Set("item[category_id]", shelf)
 	values.Set("item[name]", "Cup")
 	values.Set("item[quantity]", "bad")
+	values["notify"] = []string{"0", "1"}
+	notices := func(want int64) {
+		t.Helper()
+		stats, err := item.Notices.Stats(ctx, db)
+		check(err)
+		if int64(stats.Ready) != want {
+			t.Fatalf("%d notices, want %d", stats.Ready, want)
+		}
+	}
+	webtest.AssertChecked(t, client.Get(path+"/edit", 200), "notify", false)
 	rejected := client.Post(path, values, 422)
+	webtest.AssertChecked(t, rejected, "notify", true)
+	webtest.AssertControlValue(t, rejected, "version", "0")
+	notices(0)
 	webtest.AssertText(t, rejected, "Editing Mug")
 	webtest.AssertValue(t, rejected, "item[name]", "Cup")
 	webtest.AssertValue(t, rejected, "item[category_id]", shelf)
@@ -52,18 +68,17 @@ func TestStockEditor(t *testing.T) {
 	values.Set("item[name]", "Mug")
 	values.Set("item[quantity]", "7")
 	client.Post(path, values, 303)
+	notices(1)
+	webtest.AssertChecked(t, client.Get(path+"/edit", 200), "notify", false)
 	category("New choice")
 	values.Set("item[category_id]", kitchen)
 	values.Set("item[name]", "Glass")
 	stale := client.Post(path, values, 409)
 	webtest.AssertText(t, stale, "Editing Mug")
-	// Stale values are shown in a disabled fieldset outside a form.
-	if !strings.Contains(stale.Body.String(), `name="item[name]" value="Glass"`) {
-		t.Fatal("lost stale name", stale.Body)
-	}
-	if !strings.Contains(stale.Body.String(), `<option value="`+kitchen+`" selected>Kitchen</option>`) {
-		t.Fatal("lost stale choice", stale.Body)
-	}
+	webtest.AssertControlValue(t, stale, "item[name]", "Glass")
+	webtest.AssertControlValue(t, stale, "item[category_id]", kitchen)
+	webtest.AssertChecked(t, stale, "notify", true)
+	notices(1)
 	webtest.AssertText(t, stale, "New choice")
 	row, err := domain.Items.Where(domain.Items.Name.Eq("Mug")).First(ctx, db)
 	check(err)
