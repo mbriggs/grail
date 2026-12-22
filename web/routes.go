@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 // Actions selects the routes to expose. Nil handlers register nothing.
@@ -98,6 +100,7 @@ func (r Routes) register(a Actions) {
 	add := func(method, path string, h http.HandlerFunc) {
 		if h != nil {
 			r.mux.HandleFunc(method+" "+path, h)
+			recordSite(r.mux, method+" "+path)
 		}
 	}
 	add("GET", r.collection, a.Index)
@@ -112,7 +115,9 @@ func (r Routes) register(a Actions) {
 
 // Member registers a custom action relative to one member.
 func (r Routes) Member(method, path string, h http.HandlerFunc) {
-	r.mux.HandleFunc(method+" "+r.Scope(path).member, h)
+	pattern := method + " " + r.Scope(path).member
+	r.mux.HandleFunc(pattern, h)
+	recordSite(r.mux, pattern)
 }
 
 // Collection registers a custom action without a member parameter.
@@ -188,10 +193,14 @@ func (r Routes) PrefixedMember(method, segment string, h http.HandlerFunc) Route
 	checkSegment(r.member, "{"+tail)
 	name := strings.TrimSuffix(tail, "}")
 	group := prefixedMember{mux: http.NewServeMux(), prefix: prefix}
-	group.mux.HandleFunc(method+" "+r.member+"/{"+tail, func(w http.ResponseWriter, req *http.Request) {
+	member := func(w http.ResponseWriter, req *http.Request) {
 		req.SetPathValue(name, strings.TrimPrefix(req.PathValue(name), prefix))
 		h(w, req)
-	})
+	}
+	copyActionName(member, h)
+	pattern := method + " " + r.member + "/{" + tail
+	group.mux.HandleFunc(pattern, member)
+	recordSite(group.mux, pattern)
 	return group
 }
 
@@ -245,6 +254,9 @@ func matchRoute(groups []RouteGroup, r *http.Request, misses []http.Handler) (*h
 type orderedRoutes struct {
 	api    *http.ServeMux
 	groups []RouteGroup
+	known  []deverror.Route // Set only behind the development server.
+
+	unreadable bool // This Go release hides the list.
 }
 
 func (routes orderedRoutes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -262,10 +274,10 @@ func (routes orderedRoutes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			misses = append(misses, h)
 		}
 	}
-	routeMiss(w, r, misses)
+	routes.miss(w, r, misses)
 }
 
-func routeMiss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
+func (routes orderedRoutes) miss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
 	// Only ServeMux-generated handlers remain. Ask them for Allow so
 	// custom methods and implicit HEAD work without a verb registry.
 	var allow []string
@@ -279,6 +291,9 @@ func routeMiss(w http.ResponseWriter, r *http.Request, misses []http.Handler) {
 		if methods := out.header.Get("Allow"); methods != "" {
 			allow = append(allow, strings.Split(methods, ", ")...)
 		}
+	}
+	if len(allow) != 0 || firstStatus == http.StatusNotFound {
+		routes.attachMiss(w, r)
 	}
 	if len(allow) == 0 && firstStatus == http.StatusNotFound && writeErrorPage(w, r, firstStatus) {
 		return
