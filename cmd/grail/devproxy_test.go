@@ -436,7 +436,7 @@ func TestStartupDeadline(t *testing.T) {
 	files := tree.edit(1)
 	gate.admit()
 	ready := filepath.Join(t.TempDir(), "address")
-	starting := startup{gate: gate, ready: ready}
+	starting := startup{gate: gate, ready: ready, exited: new(atomic.Bool)}
 	tree.edit(2)
 	starting.publish(files)
 	tree.edit(1)
@@ -568,16 +568,21 @@ func TestProxyStoppedApp(t *testing.T) {
 
 func TestFailureStatus(t *testing.T) {
 	t.Parallel()
+	crashed := func(worker bool, err error, output string) string {
+		return crashText(childExit{err: err, worker: worker, output: &outputTail{text: []byte(output)}})
+	}
 	for failure, want := range map[string]string{
-		"# demo\nmain.go:3: bad": "Build failed|# demo\nmain.go:3: bad||false",
-		crashText(errors.New("app: exit status 2"), "INFO panic: no\npanic: one\ntwo\n\ngoroutine 1 [running]:\nmain.main()"):                 "Panic|one\ntwo|goroutine 1 [running]:\nmain.main()|true",
-		crashText(errors.New("app: exit status 1"), "a\nb\n"):                                                                                 "App stopped|The app stopped: app: exit status 1\n\na\nb||true",
-		crashText(errors.New("app: exit status 1"), "panic: old\n\ngoroutine 1 [running]:\nx\n\x1b[31mred\x1b[0m\n"):                          "App stopped|The app stopped: app: exit status 1\n\npanic: old\n\ngoroutine 1 [running]:\nx\nred||true",
-		crashText(errors.New("app: exit status 2"), "panic: old\n\ngoroutine 1 [running]:\nx\nfatal error: new\n\ngoroutine 2 [running]:\ny"): "Panic|new|goroutine 2 [running]:\ny|true",
-		crashText(errors.New("app: signal: killed"), ""):                                                                                      "App stopped|The app stopped: app: signal: killed||true",
+		"# demo\nmain.go:3: bad": "Build failed|# demo\nmain.go:3: bad||",
+		crashed(false, errors.New("app: exit status 2"), "INFO panic: no\npanic: one\ntwo\n\ngoroutine 1 [running]:\nmain.main()"):                 "Panic|one\ntwo|goroutine 1 [running]:\nmain.main()|app",
+		crashed(false, errors.New("app: exit status 1"), "a\nb\n"):                                                                                 "App stopped|The app stopped: exit status 1\n\na\nb||app",
+		crashed(false, errors.New("app: exit status 1"), "panic: old\n\ngoroutine 1 [running]:\nx\n\x1b[31mred\x1b[0m\n"):                          "App stopped|The app stopped: exit status 1\n\npanic: old\n\ngoroutine 1 [running]:\nx\nred||app",
+		crashed(false, errors.New("app: exit status 2"), "panic: old\n\ngoroutine 1 [running]:\nx\nfatal error: new\n\ngoroutine 2 [running]:\ny"): "Panic|new|goroutine 2 [running]:\ny|app",
+		crashed(true, errors.New("worker: exit status 2"), "panic: one\n\ngoroutine 1 [running]:\nx"):                                              "Worker panic|one|goroutine 1 [running]:\nx|worker",
+		crashed(true, errors.New("worker: exit status 1"), "a\n"):                                                                                  "Worker stopped|The worker stopped: exit status 1\n\na||worker",
+		crashed(false, errors.New("app: signal: killed"), ""):                                                                                      "App stopped|The app stopped: signal: killed||app",
 	} {
 		b := failureStatus(failure)
-		if got := fmt.Sprintf("%s|%s|%s|%t", b.Title, b.Detail, b.Stack, b.Stopped); got != want {
+		if got := fmt.Sprintf("%s|%s|%s|%s", b.Title, b.Detail, b.Stack, b.Stopped); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
@@ -608,8 +613,34 @@ func testAppCrash(t *testing.T, worker string) {
 	if err := os.Mkdir(app.path("jobs"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(app.path("jobs/main.go"), []byte("package main\n\nimport (\n\t\"os\"\n\t\"os/signal\"\n)\n\nfunc main() {\n\tc := make(chan os.Signal, 1)\n\tsignal.Notify(c, os.Interrupt)\n\t<-c\n}\n"), 0600); err != nil {
+	if err := os.WriteFile(app.path("jobs/main.go"), []byte("package main\n\nimport (\n\t\"os\"\n\t\"os/signal\"\n)\n\nfunc main() {\n\tc := make(chan os.Signal, 1)\n\tsignal.Notify(c, os.Interrupt)\n\tf, _ := os.OpenFile(\"events\", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)\n\tf.WriteString(\"worker started\\n\")\n\t<-c\n\tf.WriteString(\"worker stopped\\n\")\n}\n"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	recording := strings.Replace(proxyFixture, "	http.HandleFunc(\"GET /\"", `	f, _ := os.OpenFile("events", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	f.WriteString("app " + ln.Addr().String() + "\n")
+	http.HandleFunc("GET /"`, 1)
+	if err := os.WriteFile(app.path("main.go"), []byte(recording), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// events returns the last app's address and how often each process ran.
+	events := func() (addr string, apps, started, stopped int) {
+		t.Helper()
+		data, err := readSource(app.dir, "events")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(data)) {
+			switch line = strings.TrimSpace(line); line {
+			case "worker started":
+				started++
+			case "worker stopped":
+				stopped++
+			default:
+				addr = strings.TrimPrefix(line, "app ")
+				apps++
+			}
+		}
+		return addr, apps, started, stopped
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -639,28 +670,69 @@ func testAppCrash(t *testing.T, worker string) {
 	if status, body := get(); status != 200 {
 		t.Fatal(status, body)
 	}
-	for _, crash := range []struct{ code, title, want string }{
-		{`panic("two routes match")`, "<title>Panic: two routes match</title>", "main.main"},
-		{`println("no such database"); os.Exit(3)`, "<title>App stopped", "no such database"},
-	} {
-		text := strings.Replace(proxyFixture, "func main() {\n", "func main() {\n\tif len(os.Args) > 0 { "+crash.code+" }\n", 1)
-		if text == proxyFixture {
-			t.Fatal("the fixture changed")
-		}
-		if err := os.WriteFile(app.path("main.go"), []byte(text), 0600); err != nil {
+	type crash struct{ file, code, title, want, next string }
+	crashes := []crash{
+		{"main.go", `panic("two routes match")`, "<title>Panic: two routes match</title>", "main.main", "The app stopped. Save a Go file to start it again."},
+		{"main.go", `println("no such database"); os.Exit(3)`, "<title>App stopped", "no such database", "The app stopped. Save a Go file to start it again."},
+	}
+	if worker != "" {
+		const next = "The worker stopped, so Grail stopped the app too. Save a Go file to start both again."
+		crashes = append(crashes,
+			crash{"jobs/main.go", `panic("bad queue")`, "<title>Worker panic: bad queue</title>", "jobs/main.go", next},
+			crash{"jobs/main.go", `println("no such queue"); os.Exit(3)`, "<title>Worker stopped", "no such queue", next},
+		)
+	}
+	for _, crash := range crashes {
+		good, err := readSource(app.dir, crash.file)
+		if err != nil {
 			t.Fatal(err)
 		}
-		status, body := get()
-		for _, want := range []string{crash.title, crash.want, "Save a Go file to start it again"} {
-			if status != 503 || !strings.Contains(body, want) {
+		text := strings.Replace(string(good), "func main() {\n", "func main() {\n\tif len(os.Args) > 0 { "+crash.code+" }\n", 1)
+		if text == string(good) {
+			t.Fatal("the fixture changed")
+		}
+		if err := os.WriteFile(app.path(crash.file), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		// A worker can fail just after the app starts to answer.
+		var status int
+		var body string
+		for status != 503 && ctx.Err() == nil {
+			if status, body = get(); status != 503 {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		for _, want := range []string{crash.title, crash.want, crash.next} {
+			if !strings.Contains(body, want) {
 				t.Errorf("%d: missing %q in %s", status, want, body)
 			}
 		}
-		if err := os.WriteFile(app.path("main.go"), []byte(proxyFixture), 0600); err != nil {
+		addr, apps, started, stopped := events()
+		for ctx.Err() == nil {
+			// The page can appear while the other process is stopping.
+			conn, err := new(net.Dialer).DialContext(ctx, "tcp", addr)
+			if err != nil && started == stopped {
+				break
+			}
+			if err == nil {
+				_ = conn.Close()
+			}
+			time.Sleep(10 * time.Millisecond)
+			addr, apps, started, stopped = events()
+		}
+		if err := os.WriteFile(app.path(crash.file), good, 0600); err != nil {
 			t.Fatal(err)
 		}
 		if status, body = get(); status != 200 {
 			t.Fatal("did not recover", status, body)
+		}
+		for wantWorkers := started + min(len(worker), 1); ; time.Sleep(10 * time.Millisecond) {
+			if _, nowApps, nowStarted, _ := events(); nowApps == apps+1 && nowStarted == wantWorkers {
+				break
+			}
+			if ctx.Err() != nil {
+				t.Fatal("did not start both again")
+			}
 		}
 	}
 	cancel()
@@ -705,5 +777,63 @@ func TestFrozenTerminal(t *testing.T) {
 	finish()
 	if exit, ok := errors.AsType[*exec.ExitError](runErr); !ok || exit.ExitCode() != 2 || !strings.Contains(tail.String(), "not-a-flag") {
 		t.Error(runErr, tail.String())
+	}
+}
+
+// The peer's result can arrive before the one that explains the failure.
+func TestCrashBlamesFirstExit(t *testing.T) {
+	t.Parallel()
+	for _, worker := range []bool{false, true} {
+		tree := &fakeTree{}
+		gate := newDevGate(tree.read)
+		files := tree.edit(1)
+		held := gate.admit()
+		done := make(chan childExit, 1)
+		done <- childExit{err: errors.New("exit status 7"), output: &outputTail{text: []byte("cause")}, first: true, worker: worker}
+		current := serverBuild{processes: make([]*exec.Cmd, 2), done: done}
+		starting := startup{gate: gate, ready: "address"}
+		waiting, err := starting.collect(t.Context(), &current, files, childExit{err: errors.New("interrupted"), output: &outputTail{text: []byte("effect")}, worker: !worker})
+		if !waiting || err != nil || current.done != nil || !held.settled() {
+			t.Fatal(waiting, err)
+		}
+		if got := failureStatus(held.failure); !strings.Contains(got.Detail, "cause") || (got.Stopped == "worker") != worker {
+			t.Errorf("%+v", got)
+		}
+	}
+}
+
+func TestGateRetiresStoppedApp(t *testing.T) {
+	t.Parallel()
+	tree := &fakeTree{}
+	gate := newDevGate(tree.read)
+	settleEdit(t, gate, tree, 1, page("running"), "")
+	files, err := gate.scan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.retireApp()
+	held := gate.admit()
+	if held.settled() {
+		t.Fatal("sent a request to a stopped app")
+	}
+	gate.settle(files, nil, "why")
+	if held.failure != "why" {
+		t.Error(held.failure)
+	}
+	gate.retireApp()
+	if again := gate.admit(); !again.settled() || again.failure != "why" {
+		t.Error("hid the failure")
+	}
+	// The app reports its address, but its worker has already failed.
+	ready := filepath.Join(t.TempDir(), "address")
+	if err := os.WriteFile(ready, []byte("127.0.0.1:1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files = tree.edit(2)
+	held = gate.admit()
+	starting := startup{gate: gate, ready: ready, exited: new(atomic.Bool)}
+	starting.exited.Store(true)
+	if starting.publish(files); held.settled() {
+		t.Error("published a stopped app")
 	}
 }

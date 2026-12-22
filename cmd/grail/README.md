@@ -223,12 +223,11 @@ production without one.
 
 If a SQL or Go error stops the build, the terminal and browser show it. The
 page reloads after the next build finishes. The previous processes keep
-running but receive no requests until then. If the app builds and then stops,
-for example because it panics while starting, the page shows why. Save a Go
-file to start it again. A form submitted during a failed
-build is never sent to the app. Go back and submit it again. Other devices
-and requests through a tunnel see that the build failed or the app stopped, but
-not why.
+running but receive no requests until then. If the app or its worker builds
+and then fails, for example because it panics while starting, the page shows
+why. Save a Go file to start again. A form submitted during a failed build is
+never sent to the app. Go back and submit it again. Other devices and requests
+through a tunnel see that the build failed or the app stopped, but not why.
 
 Template errors, unexpected errors and panics get a page too, with the
 message, route and request ID. Build errors, template errors and panics
@@ -269,14 +268,14 @@ another name still shows.
 **Copy for AI** and **Copy JSON** copy the same report as Markdown and as
 JSON: the error, more of the code around each of your functions, the whole
 trace, the request and the versions in `go.mod`. Both include your source.
-After the app stops, they can also hold its last lines of log output, which
-Grail doesn't filter. Check them before you share them.
+After the app or worker stops, they can also hold its last lines of log
+output, which Grail doesn't filter. Check them before you share them.
 
 In the JSON, `kind` is `panic`, `application_error`, `template_error`,
-`build_failed`, `app_stopped`, `no_route`, `wrong_method` or `routes`. A
-hidden value has `"redacted": true` and a shortened one `"truncated": true`.
-`errors_truncated`, `source_truncated`, `trace_truncated` and
-`routes_truncated` appear when a list is incomplete.
+`build_failed`, `app_stopped`, `worker_panic`, `worker_stopped`, `no_route`,
+`wrong_method` or `routes`. A hidden value has `"redacted": true` and a
+shortened one `"truncated": true`. `errors_truncated`, `source_truncated`,
+`trace_truncated` and `routes_truncated` appear when a list is incomplete.
 
 **Copy** beside the trace copies Go's own stack trace, which editors can read.
 
@@ -449,13 +448,14 @@ New applications use `cmd/worker`. Existing `cmd/passwords` commands keep
 working at their original path. Register additional polls in `queues` so
 both startup and `check` validate them. See [stock reviews](../../examples/guides/web/content/restocks.md#worker).
 
-Use `--worker` with one local Go command. Grail builds both commands
-before starting either. Ctrl-C or SIGTERM to the CLI interrupts both.
-When either exits, the CLI interrupts the other and waits up to 15 seconds
-before killing a stuck child. A failed child makes the command fail. While
-reloading, a failed app doesn't: the CLI waits for an edit, then starts both.
-Run `bin/grail server` alone for HTTP only. In production, supervise the
-compiled commands directly if you need independent restarts.
+Use `--worker` with one local Go command. Grail builds both commands before
+starting either. Ctrl-C or SIGTERM to the CLI interrupts both. When either
+exits, the CLI interrupts the other and waits up to 15 seconds before killing
+a stuck child. A failed child makes the command fail. While reloading, it
+doesn't: the CLI shows the error in the browser, waits for an edit and starts
+both again. Use `--no-reload` in a script that needs the failure. Run
+`bin/grail server` alone for HTTP only. In production, supervise the compiled
+commands directly if you need independent restarts.
 
 Share the same dedicated key and database between the server and workers.
 Keep the key stable across restarts. Replacing it invalidates outstanding

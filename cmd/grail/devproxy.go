@@ -163,6 +163,17 @@ func (g *devGate) retire() {
 	}
 }
 
+// retireApp holds new requests once a running process has stopped, until the
+// server knows why. It leaves a newer build failure in place.
+func (g *devGate) retireApp() {
+	g.mu.Lock()
+	running := g.last != nil && g.last.app != nil
+	g.mu.Unlock()
+	if running {
+		g.retire()
+	}
+}
+
 func (g *devGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if after := r.Header.Get(buildHeader); after != "" {
 		g.awaitBuild(w, r, after)
@@ -191,8 +202,8 @@ func (g *devGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			// Another device learns only which of the two happened.
 			title := "Build failed"
-			if status.Stopped {
-				title = "App stopped"
+			if status.Stopped != "" {
+				title, status.Stopped = "App stopped", "app"
 			}
 			status = buildStatus{Title: title, Stopped: status.Stopped}
 		}
@@ -238,8 +249,8 @@ type buildStatus struct {
 	Stack, Route, RequestID string
 	After                   int64
 	Unsent, Reload          bool
-	Stopped                 bool // The app exited, so only an edit starts it again.
-	Failed, Repeat          bool // The app ran. Repeat warns that it may have saved.
+	Stopped                 string // The app or worker that exited. Only an edit starts it again.
+	Failed, Repeat          bool   // The app ran. Repeat warns that it may have saved.
 	Issues                  []issue
 	Frames, AppFrames       []frame
 	Request                 *requestInfo

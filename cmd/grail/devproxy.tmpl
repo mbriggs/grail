@@ -228,7 +228,8 @@ header :focus-visible { outline-color: #f1c25d }
 <h1{{with .HeadlineSize}} class="{{.}}"{{end}}{{if eq .HeadlineSize "long"}} tabindex="0"{{end}}>{{.Headline}}</h1>
 {{with .Miss}}<p>{{if .Listed}}What your app answers, and the code behind each address.{{else if .Form}}HTML forms send only GET and POST. Add a hidden <code>_method</code> field to send another method.{{else if .Allowed}}Use a method that this address accepts, or add a route for it.{{else}}Check the address, or add a route for it.{{end}}</p>
 {{else}}{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}{{end}}
-{{if .Stopped}}<p>The app stopped. Save a Go file to start it again.</p>{{end}}
+{{if eq .Stopped "worker"}}<p>The worker stopped, so Grail stopped the app too. Save a Go file to start both again.</p>
+{{else if .Stopped}}<p>The app stopped. Save a Go file to start it again.</p>{{end}}
 {{if .Unsent}}<p>Your form was not sent. Go back and submit it again after the build succeeds.</p>{{end}}
 {{if .Reload}}<p role="status">This page updates when the next build finishes.</p>{{end}}
 {{if and .Alone (not .Detail) (ne .Title "Rebuilding")}}<p>For details, see the terminal running <code>grail server</code>.</p>{{end}}

@@ -13,23 +13,23 @@ import (
 // childExit is the result of one process. The first to stop takes the other
 // down, so only its result says what went wrong.
 type childExit struct {
-	err   error
-	first bool
-	app   bool
+	err    error
+	output *outputTail // Set while reloading.
+	first  bool
+	worker bool
 }
 
-// crashed reports whether the app itself failed, not a worker beside it.
-func (e childExit) crashed() bool { return e.first && e.app && e.err != nil }
-
-// outputTail keeps the end of what the app printed, which says why it stopped.
+// outputTail keeps the end of what a process printed, which says why it
+// stopped.
 type outputTail struct {
 	text []byte
 	mu   sync.Mutex
 }
 
 // follow copies a process's stderr to the terminal and keeps the end of it.
-// The process gets the pipe itself. If exec copied the output, a frozen
-// terminal would keep it from noticing that the process had stopped.
+// The process gets the pipe itself. If exec copied the output, a paused
+// terminal would keep it from noticing that the process had stopped. While
+// paused, the terminal still holds up a process that prints a lot, as usual.
 func (o *outputTail) follow(cmd *exec.Cmd) (finish func()) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -49,7 +49,9 @@ func (o *outputTail) follow(cmd *exec.Cmd) (finish func()) {
 		_ = w.Close()
 		select {
 		case <-copied:
-		case <-time.After(time.Second): // Another process still has the pipe.
+		case <-time.After(time.Second):
+			// A process the app started still has the pipe. Keep copying its
+			// output, because closing the pipe could kill it.
 		}
 	}
 }
@@ -71,19 +73,31 @@ func (o *outputTail) String() string {
 	return string(o.text)
 }
 
-// stopped starts the failure text of an app that exited.
-const stopped = "The app stopped: "
+// These start the failure text of a process that exited.
+const (
+	appStopped    = "The app stopped: "
+	workerStopped = "The worker stopped: "
+)
 
-func crashText(err error, output string) string {
-	return stopped + err.Error() + "\n" + output
+func crashText(exit childExit) string {
+	prefix, name := appStopped, "app: "
+	if exit.worker {
+		prefix, name = workerStopped, "worker: "
+	}
+	return prefix + strings.TrimPrefix(exit.err.Error(), name) + "\n" + exit.output.String()
 }
 
 // escapes matches terminal colors.
 var escapes = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
-// failureStatus describes a failed build, or an app that built and stopped.
+// failureStatus describes a failed build, or an app or worker that built and
+// stopped.
 func failureStatus(failure string) buildStatus {
-	text, crashed := strings.CutPrefix(failure, stopped)
+	who, title, panicked, prefix := "app", "App stopped", "Panic", appStopped
+	if strings.HasPrefix(failure, workerStopped) {
+		who, title, panicked, prefix = "worker", "Worker stopped", "Worker panic", workerStopped
+	}
+	text, crashed := strings.CutPrefix(failure, prefix)
 	if !crashed {
 		return buildStatus{Title: "Build failed", Detail: failure}
 	}
@@ -99,11 +113,11 @@ func failureStatus(failure string) buildStatus {
 	}
 	if at >= 0 && strings.HasSuffix(reason, "exit status 2") {
 		if message, stack, ok := strings.Cut(output[at+size:], "\n\ngoroutine "); ok {
-			return buildStatus{Title: "Panic", Detail: strings.TrimSpace(message), Stack: "goroutine " + stack, Stopped: true}
+			return buildStatus{Title: panicked, Detail: strings.TrimSpace(message), Stack: "goroutine " + stack, Stopped: who}
 		}
 	}
 	const shown = 20
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	lines = lines[max(0, len(lines)-shown):]
-	return buildStatus{Title: "App stopped", Detail: strings.TrimSpace(stopped + reason + "\n\n" + strings.Join(lines, "\n")), Stopped: true}
+	return buildStatus{Title: title, Detail: strings.TrimSpace(prefix + reason + "\n\n" + strings.Join(lines, "\n")), Stopped: who}
 }

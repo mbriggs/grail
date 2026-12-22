@@ -81,23 +81,28 @@ type serverBuild struct {
 	stop      context.CancelFunc
 	done      chan childExit
 	processes []*exec.Cmd
-	output    *outputTail // What the app printed to stderr while reloading.
+	exited    *atomic.Bool // Set when the first process stops.
+	reload    bool         // Keep what each process prints, to explain a failure.
 }
 
-func (b serverBuild) start() {
-	var stopping atomic.Bool
+// start runs the pair. It calls retire when one stops, before it stops the
+// other.
+func (b serverBuild) start(retire func()) {
 	for i, cmd := range b.processes {
 		go func() {
+			exit := childExit{output: &outputTail{}, worker: i > 0}
 			finish := func() {}
-			if i == 0 && b.output != nil {
-				finish = b.output.follow(cmd)
+			if b.reload {
+				finish = exit.output.follow(cmd)
 			}
-			err := serveProcess(cmd)
+			exit.err = serveProcess(cmd)
 			// Settle who stopped first before stopping the other.
-			first := stopping.CompareAndSwap(false, true)
+			if exit.first = b.exited.CompareAndSwap(false, true); exit.first {
+				retire()
+			}
 			b.stop()
 			finish()
-			b.done <- childExit{err: err, first: first, app: i == 0}
+			b.done <- exit
 		}()
 	}
 }
@@ -197,8 +202,8 @@ func (c cli) watchBuilds(ctx context.Context, dir, worker string, gate *devGate)
 				fmt.Fprintln(os.Stderr, "previous server exited:", drainErr)
 			}
 			current = build
-			current.start()
-			starting.ready, starting.deadline = current.ready, time.Now().Add(startupLimit)
+			current.start(gate.retireApp)
+			starting.exited, starting.ready, starting.deadline = current.exited, current.ready, time.Now().Add(startupLimit)
 			slot = nextBuildSlot(slot)
 		}
 		if err == nil && build.done == nil {
@@ -234,7 +239,7 @@ func (c cli) waitForEdit(ctx context.Context, current *serverBuild, files source
 	for {
 		select {
 		case exit := <-current.done:
-			if waiting, err := starting.exited(ctx, current, files, exit); !waiting {
+			if waiting, err := starting.collect(ctx, current, files, exit); !waiting {
 				return nil, err
 			}
 		case <-ctx.Done():
@@ -258,6 +263,7 @@ const startupLimit = 30 * time.Second
 type startup struct {
 	deadline time.Time
 	gate     *devGate
+	exited   *atomic.Bool
 	ready    string
 	failure  string
 	trust    proxyTrust
@@ -275,8 +281,14 @@ func (s *startup) publish(files sourceTree) {
 		s.done = true
 		return
 	}
+	if s.exited.Load() {
+		return // The reason follows.
+	}
 	if addr, err := os.ReadFile(s.ready); err == nil {
 		s.gate.settle(files, s.trust.app(string(addr)), "")
+		if s.exited.Load() {
+			s.gate.retireApp()
+		}
 		s.done = true
 		return
 	}
@@ -348,24 +360,28 @@ func (c cli) rebuildServer(ctx context.Context, dir, addr, worker string) (serve
 	return replacement, snapshot, nil
 }
 
-// exited collects the results after a process stops. If the app failed, it
-// keeps the public address so the browser can show why, and reports that the
-// server is waiting for an edit.
-func (s *startup) exited(ctx context.Context, current *serverBuild, files sourceTree, exit childExit) (waiting bool, err error) {
+// collect waits for both results after a process stops. If it failed, the server
+// keeps the public address so the browser can show why, and collect reports
+// that it is waiting for an edit.
+func (s *startup) collect(ctx context.Context, current *serverBuild, files sourceTree, exit childExit) (waiting bool, err error) {
 	left := len(current.processes) - 1
 	err = exit.err
 	for ; !exit.first; left-- {
 		exit = <-current.done
 		err = errors.Join(err, exit.err)
 	}
-	crashed := exit.crashed() && ctx.Err() == nil
+	crashed := exit.err != nil && ctx.Err() == nil
 	if crashed {
-		// Publish before the worker drains, so no request reaches a dead app.
+		// Publish first. The other can drain slowly, and a paused terminal
+		// blocks the message.
+		s.crash(files, crashText(exit))
 		fmt.Fprintln(os.Stderr, "waiting for a source edit to start again:", exit.err)
-		s.crash(files, crashText(exit.err, current.output.String()))
 	}
 	for ; left > 0; left-- {
-		err = errors.Join(err, (<-current.done).err)
+		peer := <-current.done
+		if err = errors.Join(err, peer.err); crashed && peer.err != nil {
+			fmt.Fprintln(os.Stderr, "while stopping:", peer.err)
+		}
 	}
 	if !crashed {
 		return false, err
