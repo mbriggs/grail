@@ -34,7 +34,8 @@ const Truncated = "\n[truncated]"
 const limit = 8 << 10
 
 // Detail describes one failure. Stack is set for panics. Method and Routes are
-// set when no route took the request.
+// set when no route took the request. Help is set when Grail refused a form,
+// and says how to fix it. Method is then empty unless the address is wrong too.
 type Detail struct {
 	Title     string `json:"title"`
 	Message   string `json:"message"`
@@ -42,6 +43,8 @@ type Detail struct {
 	Route     string `json:"route,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
 	Method    string `json:"method,omitempty"`
+	Help      string `json:"help,omitempty"`
+	Allow     string `json:"allow,omitempty"` // Methods that a refused form's address accepts.
 
 	Routes     []Route `json:"routes,omitempty"`
 	MoreRoutes bool    `json:"more_routes,omitzero"`

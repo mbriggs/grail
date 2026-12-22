@@ -87,13 +87,14 @@ func (a App) routes(mux http.Handler, getenv func(string) string) (http.Handler,
 		mux = orderedRoutes{api: a.API, groups: groups}
 	}
 	list := func(next http.Handler) http.Handler { return next }
+	var explain func(http.ResponseWriter, *http.Request, *formRefusal)
 	if getenv(deverror.Env) != "" {
 		mux = a.explainMisses(mux)
 		if routes, ok := mux.(orderedRoutes); ok {
-			list = routes.list
+			list, explain = routes.list, routes.explainRefusal
 		}
 	}
-	next, err := a.browserHandler(mux)
+	next, err := a.browserHandler(mux, explain)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func (a App) securityHeaders(next http.Handler) http.Handler {
 
 // browserHandler assembles the layers that independently authenticated API
 // endpoints must bypass. Host and proxy checks apply to both paths.
-func (a App) browserHandler(mux http.Handler) (http.Handler, error) {
+func (a App) browserHandler(mux http.Handler, explain func(http.ResponseWriter, *http.Request, *formRefusal)) (http.Handler, error) {
 	if a.DisableCSP && a.Scripts != nil {
 		return nil, fmt.Errorf("web: cannot configure scripts with CSP disabled")
 	}
@@ -156,5 +157,5 @@ func (a App) browserHandler(mux http.Handler) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return a.Forms.Handler(next), nil
+	return a.Forms.handler(next, explain), nil
 }

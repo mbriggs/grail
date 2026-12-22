@@ -34,35 +34,61 @@ type routeMiss struct {
 	Rows    []routeRow
 	Routes  []reportRoute
 	Method  string
-	Allowed bool // The path exists under another method.
-	Form    bool // The browser needs _method to send an accepted method.
-	More    bool // The app has more routes than it could send.
-	Unknown bool // The app could not read its routes.
-	Sited   bool // At least one row says where it is set up.
-	Listed  bool // The developer asked for the list. No request failed.
+	Problem string // Set when Grail refused the form before it looked for a route.
+	Allowed bool   // The path exists under another method.
+	Form    bool   // The browser needs _method to send an accepted method.
+	More    bool   // The app has more routes than it could send.
+	Unknown bool   // The app could not read its routes.
+	Sited   bool   // At least one row says where it is set up.
+	Listed  bool   // The developer asked for the list. No request failed.
 }
 
-func (s appSource) explainMiss(b *buildStatus, d deverror.Detail, resp *http.Response) {
+// explainMiss adds the routes to the page. It returns a title and the problem.
+// The app already worked out the allowed methods, so it doesn't guess them.
+func (s appSource) explainMiss(b *buildStatus, d deverror.Detail, allowed string) (title, problem string) {
 	m := s.listRoutes(d)
-	m.Allowed = resp.StatusCode == http.StatusMethodNotAllowed
 	b.Miss = m
 	path := b.Request.Path
-	b.Detail = "No route matches " + d.Method + " " + path
-	if !m.Allowed {
+	if allowed == "" {
 		m.Near = nearRows(m.Rows, path, d.Method)
-		return
+		return "No route", "No route matches " + d.Method + " " + path
 	}
-	b.Title = "Wrong method"
-	b.Detail = path + " doesn't accept " + d.Method
-	// The app already worked out the methods, so don't guess from the list.
-	allow := strings.Split(resp.Header.Get("Allow"), ", ")
+	m.Allowed = true
+	allow := strings.Split(allowed, ", ")
 	slices.SortFunc(allow, compareMethods)
-	if allow[0] != "" {
-		m.Near = []routeRow{{Path: path, Methods: allow}}
-	}
+	m.Near = []routeRow{{Path: path, Methods: allow}}
 	m.Form = d.Method == http.MethodPost && slices.ContainsFunc(allow, func(method string) bool {
 		return method == http.MethodPatch || method == http.MethodPut || method == http.MethodDelete
 	})
+	return "Wrong method", path + " doesn't accept " + d.Method
+}
+
+// explainRefusal says why Grail refused a form. Its address can be wrong too.
+func (s appSource) explainRefusal(b *buildStatus, d deverror.Detail, resp *http.Response) {
+	b.Help, b.Repeat = d.Help, false
+	b.Request = describeRequest(resp, d.Route, d)
+	if b.Request == nil {
+		return
+	}
+	if d.Method != "" {
+		_, problem := s.explainMiss(b, d, d.Allow)
+		b.Miss.Problem = problem
+	}
+	b.Form = b.Request.sender(cmp.Or(resp.Request.Header.Get("X-Forwarded-Proto"), "http") + "://" + resp.Request.Host)
+}
+
+// sender links to the page that sent a form, unless it has another origin or
+// part of its address is hidden.
+func (r *requestInfo) sender(origin string) string {
+	at := slices.IndexFunc(r.Headers, func(f field) bool { return f.Name == "Referer" })
+	if at < 0 || hidesValue(r.Headers[at].Value) || r.Headers[at].Truncated {
+		return ""
+	}
+	u, err := url.Parse(r.Headers[at].Value)
+	if err != nil || u.Scheme+"://"+u.Host != origin || strings.HasPrefix(u.Path, "//") {
+		return ""
+	}
+	return cmp.Or(u.RequestURI(), "/")
 }
 
 // longerRows finds routes that end with the address, such as /me/profile for

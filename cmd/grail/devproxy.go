@@ -255,6 +255,8 @@ type buildStatus struct {
 	Frames, AppFrames       []frame
 	Request                 *requestInfo
 	Miss                    *routeMiss // Set when no route took the request.
+	Help                    string     // How to fix a form that Grail refused.
+	Form                    string     // The page that sent the form, if a link can open it.
 	Markdown, JSON          string
 	More                    bool // The build reported errors beyond Issues.
 }
@@ -307,6 +309,9 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"base":   path.Base,
 	"inc":    func(n int) int { return n + 1 },
 	"hidden": hidesValue,
+	// Every second part was in backticks.
+	"quoted": func(text string) []string { return strings.Split(text, "`") },
+	"odd":    func(n int) bool { return n%2 == 1 },
 	// A long path should wrap between directories.
 	"breaks": func(path string) []string { return strings.SplitAfter(path, "/") },
 }).Parse(statusSource))
@@ -376,13 +381,19 @@ func (s appSource) causeOf(resp *http.Response, detail deverror.Detail, missed b
 		Failed: true, Repeat: !missed && resp.Request.Method != http.MethodGet && resp.StatusCode != http.StatusServiceUnavailable,
 	}
 	switch {
+	case detail.Help != "":
+		s.explainRefusal(&b, detail, resp)
 	case missed && detail.Title == "Routes":
 		b.Miss, b.RequestID = s.listRoutes(detail), ""
 		b.Miss.Listed = true
 		resp.StatusCode, resp.Status = http.StatusOK, "200 OK"
 	case missed:
 		if b.Request = describeRequest(resp, "", detail); b.Request != nil {
-			s.explainMiss(&b, detail, resp)
+			allow := ""
+			if resp.StatusCode == http.StatusMethodNotAllowed {
+				allow = resp.Header.Get("Allow")
+			}
+			b.Title, b.Detail = s.explainMiss(&b, detail, allow)
 		}
 	default:
 		b.Request = describeRequest(resp, detail.Route)
@@ -391,12 +402,19 @@ func (s appSource) causeOf(resp *http.Response, detail deverror.Detail, missed b
 	return b
 }
 
+// unanswered reports whether a request reached no handler, because no route
+// took it or because Grail refused its form.
+func unanswered(status int, d deverror.Detail) (missed, refused bool) {
+	missed = d.Method != "" && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed)
+	return missed, d.Help != "" && status == http.StatusForbidden
+}
+
 // showCause replaces a failed document with the app's explanation. Every
 // response loses the private header, whether or not it is shown.
 func (s appSource) showCause(resp *http.Response) error {
 	detail, ok := deverror.Take(resp.Header)
-	missed := detail.Method != "" && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed)
-	if !ok || resp.StatusCode < 500 && !missed || resp.Request.Header.Get(deverror.Token) == "" {
+	missed, refused := unanswered(resp.StatusCode, detail)
+	if !ok || resp.StatusCode < 500 && !missed && !refused || resp.Request.Header.Get(deverror.Token) == "" {
 		return nil
 	}
 	media, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))

@@ -97,7 +97,11 @@ func (p FormProtection) Check() (err error) {
 	return nil
 }
 
-func (p FormProtection) Handler(next http.Handler) http.Handler {
+func (p FormProtection) Handler(next http.Handler) http.Handler { return p.handler(next, nil) }
+
+// handler calls explain, if set, before it refuses a form. The development
+// server uses it to say why. The response itself stays the same.
+func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWriter, *http.Request, *formRefusal)) http.Handler {
 	if p.SessionCookie != "" && !p.SessionCookie.valid() {
 		panic("web: invalid or reserved session cookie name")
 	}
@@ -115,7 +119,20 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		p.MaxBytes = 64 << 10
 	}
 	streams := streamPatterns(p.StreamLimits)
-	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	reject := func(w http.ResponseWriter, r *http.Request, why *formRefusal) {
+		if explain != nil {
+			explain(w, r, why)
+		}
+		http.Error(w, "Reload the form and try again.", http.StatusForbidden)
+	}
+	origins := http.NewCrossOriginProtection()
+	if explain != nil {
+		origins.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			explain(w, r, otherOrigin(r))
+			http.Error(w, origins.Check(r).Error(), http.StatusForbidden)
+		}))
+	}
+	return origins.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
 			next.ServeHTTP(w, r)
 			return
@@ -125,7 +142,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		secret := csrfSecret(r)
 		if len(secret) != sha256.Size {
 			if !safe {
-				rejectToken(w)
+				reject(w, r, noFormCookie)
 				return
 			}
 			secret = make([]byte, sha256.Size)
@@ -150,12 +167,16 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		if r.MultipartForm != nil {
 			defer removeUploads(r, r.MultipartForm)
 		}
+		if why, refused := errors.AsType[*formRefusal](err); refused {
+			reject(w, r, why)
+			return
+		}
 		if err != nil {
 			formParseError(w, err)
 			return
 		}
 		if !matches(token, r.PostForm.Get("authenticity_token")) && !matches(token, r.Header.Get("X-CSRF-Token")) {
-			rejectToken(w)
+			reject(w, r, tokenRefusal(r, r.PostForm.Get("authenticity_token"), noToken))
 			return
 		}
 		if r.Method == http.MethodPost && !applyFormMethod(r) {
@@ -167,10 +188,6 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 }
 
 func formParseError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errMultipartToken) {
-		rejectToken(w)
-		return
-	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		http.Error(w, "Form too large.", http.StatusRequestEntityTooLarge)
@@ -203,10 +220,6 @@ func csrfSecret(r *http.Request) []byte {
 		return nil
 	}
 	return decoded
-}
-
-func rejectToken(w http.ResponseWriter) {
-	http.Error(w, "Reload the form and try again.", http.StatusForbidden)
 }
 
 // ServeMux may return a redirect with the same pattern as a registered
@@ -279,8 +292,6 @@ func Token(r *http.Request) string {
 	return token
 }
 
-var errMultipartToken = errors.New("web: missing or invalid early multipart token")
-
 // Authenticate a bounded prefix before ParseMultipartForm can spool a file.
 // Replay every byte read, including the multipart reader's lookahead.
 func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
@@ -292,14 +303,17 @@ func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
 	reader := multipart.NewReader(io.TeeReader(input, &prefix), boundary)
 	for {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) || prefix.Len() == 64<<10 && err != nil {
-			return errMultipartToken
+		if prefix.Len() == 64<<10 && err != nil {
+			return tokenRefusal(r, "", lateToken) // The limit can look like the end of the form.
+		}
+		if errors.Is(err, io.EOF) {
+			return tokenRefusal(r, "", noToken)
 		}
 		if err != nil {
 			return err
 		}
 		if part.FileName() != "" {
-			return errMultipartToken
+			return tokenRefusal(r, "", lateToken)
 		}
 		if part.FormName() != "authenticity_token" {
 			continue
@@ -309,7 +323,7 @@ func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
 			return err
 		}
 		if !matches(token, string(value)) {
-			return errMultipartToken
+			return tokenRefusal(r, string(value), noToken)
 		}
 		r.Body = struct {
 			io.Reader

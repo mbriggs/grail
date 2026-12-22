@@ -271,9 +271,16 @@ Grail names a controller, such as `ProductsController (Edit)`, when a helper
 supplies the action or hides its method. A handler mounted on a whole path can
 have others that it doesn't show. For a method that the address doesn't
 accept, it shows the ones that it does. This replaces your own not found page,
-so open a missing record such as `/products/0` to see that one. An unmatched
-form without a valid token still gets a 403, because Grail checks the token
-first.
+so open a missing record such as `/products/0` to see that one.
+
+When Grail refuses a form with a 403, the page says why. The token may be
+missing, out of date or after a file, the browser may not have sent its form
+cookie, or the form may have come from another origin. Grail checks these
+before it looks for a route, so the page also says if the form's address or
+method is wrong. For a form from another origin, it leaves the address out.
+For one that Grail refused before reading its fields, it can't check the
+method. Scripts, other devices and production get the same short message as
+before. Your own 403 responses stay as they are.
 
 Below the error, the page lists the request's path, query and form
 parameters, its headers and cookies, and the app's response headers. It
@@ -290,7 +297,7 @@ output, which Grail doesn't filter. Check them before you share them.
 
 In the JSON, `kind` is `panic`, `application_error`, `template_error`,
 `build_failed`, `app_stopped`, `worker_panic`, `worker_stopped`, `no_route`,
-`wrong_method` or `routes`. A hidden value has `"redacted": true` and a
+`wrong_method`, `form_refused` or `routes`. A hidden value has `"redacted": true` and a
 shortened one `"truncated": true`. `errors_truncated`, `source_truncated`,
 `trace_truncated` and `routes_truncated` appear when a list is incomplete.
 
