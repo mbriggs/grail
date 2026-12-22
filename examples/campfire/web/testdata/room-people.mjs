@@ -14,7 +14,8 @@ try {
   const search = page.getByRole("searchbox",{name:"Filter people"})
   const nameInput = page.getByLabel("Room name")
   assert.equal(await page.title(), "New chat room")
-  assert.ok(await nameInput.evaluate(el=>el===document.activeElement))
+  // Browsers apply autofocus when they next draw, which can follow the load event.
+  await page.waitForFunction(el => el === document.activeElement, await nameInput.elementHandle())
   const access = page.locator(".room-access menu")
   const avatar = access.locator("[data-person] figure img").first()
   await avatar.evaluate(el=>el.decode())

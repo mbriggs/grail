@@ -44,7 +44,8 @@ try {
   assert.equal(await page.locator("legend").innerText(),"37signals")
   const email = page.getByLabel("Email address")
   const password = page.getByLabel("Password")
-  assert.ok(await email.evaluate(e => e === document.activeElement))
+  // Browsers apply autofocus when they next draw, which can follow the load event.
+  await page.waitForFunction(e => e === document.activeElement, await email.elementHandle())
   assert.equal(await password.getAttribute("maxlength"),"72")
   assert.equal(await page.getByText("Forgot your password?").getAttribute("href"),"/session/password_resets/new")
   assert.equal(await page.getByRole("link",{name:"david@37signals.com"}).getAttribute("href"),"mailto:david@37signals.com")
