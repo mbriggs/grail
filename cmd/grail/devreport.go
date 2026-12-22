@@ -64,6 +64,8 @@ type reportSource struct {
 
 type reportRoute struct {
 	Pattern string `json:"pattern"`
+	Method  string `json:"method"` // Any for a pattern without one.
+	Path    string `json:"path"`
 	Handler string `json:"handler,omitempty"`
 	File    string `json:"file,omitempty"`
 	Line    int    `json:"line,omitzero"`

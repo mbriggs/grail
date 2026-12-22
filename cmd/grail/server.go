@@ -153,7 +153,7 @@ func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, erro
 	build := exec.CommandContext(ctx, "go", "build", "-o", path, pkg)
 	build.Dir = c.dir
 	build.Env = c.environ()
-	build.Stdout, build.Stderr = os.Stdout, os.Stderr
+	build.Stdout, build.Stderr = os.Stderr, os.Stderr // Commands such as routes print their result to stdout.
 	if c.buildLog != nil {
 		build.Stderr = c.buildLog
 	}

@@ -88,7 +88,8 @@ func (s appSource) listRoutes(d deverror.Detail) *routeMiss {
 	find := handlers{source: s, packages: map[string]map[string]place{}}
 	for _, route := range d.Routes {
 		h, site := find.find(route.Handler), s.site(route.Site)
-		m.Routes = append(m.Routes, reportRoute{Pattern: route.Pattern, Handler: h.Name, File: h.File, Line: h.Line, SetupFile: site.File, SetupLine: site.Line})
+		method, path := splitPattern(route.Pattern)
+		m.Routes = append(m.Routes, reportRoute{Pattern: route.Pattern, Method: method, Path: path, Handler: h.Name, File: h.File, Line: h.Line, SetupFile: site.File, SetupLine: site.Line})
 	}
 	m.Rows = routeRows(d.Routes)
 	for i := range m.Rows {
@@ -141,13 +142,18 @@ func compareMethods(a, b string) int {
 	return cmp.Or(cmp.Compare(place(a), place(b)), cmp.Compare(a, b))
 }
 
+// splitPattern separates the method as ServeMux does. A path can hold spaces.
+func splitPattern(pattern string) (method, path string) {
+	if at := strings.IndexAny(pattern, " \t"); at >= 0 {
+		return pattern[:at], strings.TrimLeft(pattern[at:], " \t")
+	}
+	return "Any", pattern
+}
+
 func routeRows(routes []deverror.Route) []routeRow {
 	var rows []routeRow
 	for _, route := range routes {
-		method, path := "Any", route.Pattern
-		if parts := strings.Fields(route.Pattern); len(parts) == 2 {
-			method, path = parts[0], parts[1]
-		}
+		method, path := splitPattern(route.Pattern)
 		at := slices.IndexFunc(rows, func(r routeRow) bool { return r.Path == path })
 		if at < 0 {
 			at = len(rows)

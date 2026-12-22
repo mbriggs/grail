@@ -250,6 +250,23 @@ answers it and the line that sets it up. Open
 time. Filter it by address, method, handler or file. A real address such as
 `/rooms/5` finds `/rooms/{room}`.
 
+`bin/grail routes` prints the same list in the terminal. Add an
+address to list only the routes that accept it, a method in capitals, or part
+of a path, handler or file name. `--json` prints the route format that **Copy
+JSON** uses:
+
+```sh
+bin/grail routes
+bin/grail routes PATCH /products/5
+bin/grail routes --json products
+```
+
+The command builds the app, starts it on a private address and stops it again.
+The app therefore needs its database and runs its startup code, including any
+writes, even while `bin/grail server` is running. The command works only in
+development. If the app can't start, or no route matches, it fails and says
+why.
+
 Grail names a controller, such as `ProductsController (Edit)`, when a helper
 supplies the action or hides its method. A handler mounted on a whole path can
 have others that it doesn't show. For a method that the address doesn't

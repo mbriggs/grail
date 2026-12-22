@@ -12,7 +12,7 @@ import (
 // linting and project creation deliberately keep the caller's working directory.
 func (c cli) applicationRoot(command string) (string, error) {
 	switch command {
-	case "generate", "g", "server", "s":
+	case "generate", "g", "server", "s", "routes":
 	default:
 		if !strings.HasPrefix(command, "db:") && !strings.HasPrefix(command, "jobs:") {
 			return c.dir, nil
