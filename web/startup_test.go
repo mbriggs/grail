@@ -18,7 +18,7 @@ func TestFormStartup(t *testing.T) {
 func TestProduction(t *testing.T) {
 	env := map[string]string{"GRAIL_ENV": "production", "GRAIL_ALLOWED_HOSTS": "shop.example, static.example", "GRAIL_TRUSTED_PROXIES": "127.0.0.1/32"}
 	get := func(k string) string { return env[k] }
-	for k, v := range map[string]string{"GRAIL_ENV": "", "GRAIL_DEBUG_ERRORS": "1", "GRAIL_RELOAD_VIEWS": "1", "GRAIL_ALLOWED_HOSTS": "*", "GRAIL_TRUSTED_PROXIES": "0.0.0.0/0"} {
+	for k, v := range map[string]string{"GRAIL_ENV": "", "GRAIL_DEBUG_ERRORS": "1", "GRAIL_RELOAD_VIEWS": "1", "GRAIL_DEV_ERRORS": "token", "GRAIL_ALLOWED_HOSTS": "*", "GRAIL_TRUSTED_PROXIES": "0.0.0.0/0"} {
 		old := env[k]
 		env[k] = v
 		if _, err := Production(get); err == nil {

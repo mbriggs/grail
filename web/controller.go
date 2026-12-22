@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 // Controller holds the current request. Embed it by value and initialize
@@ -49,15 +51,17 @@ func (c *Controller) Header() http.Header {
 
 func (c *Controller) currentRequest() *http.Request { return c.Request }
 
-func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) bool {
+func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) (ready bool, rejected error) {
 	c.out = out
 	c.Request = r
 	c.Query = query
 	if c.Views != nil {
-		c.snapshot = c.Views.Snapshot()
-		return c.snapshot != nil
+		c.snapshot, rejected = c.Views.Latest()
+		// A page that ignores the latest edit looks like a working one. The
+		// development server can show the error, so refuse it there.
+		return c.snapshot != nil && (rejected == nil || !deverror.Active(r.Context())), rejected
 	}
-	return true
+	return true, nil
 }
 
 // Response writes a buffered HTTP result. Return an error to discard it.
@@ -65,7 +69,7 @@ func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) 
 type Response func(http.ResponseWriter) error
 
 type requestSetter interface {
-	setRequest(*http.Request, url.Values, *buffer) bool
+	setRequest(*http.Request, url.Values, *buffer) (ready bool, rejected error)
 }
 
 type controller interface {
@@ -118,9 +122,12 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	}
 	out := newBuffer(w)
 	out.head = r.Method == http.MethodHead
-	if !controller.setRequest(r, query, out) {
-		// A broken initial development template must not allow an action
-		// to commit a change that cannot be rendered.
+	if ready, rejected := controller.setRequest(r, query, out); !ready {
+		// A broken development template must not allow an action to commit
+		// a change that cannot be rendered.
+		if rejected != nil {
+			attachCause(out, r, "Template error", rejected)
+		}
 		out.Header().Set("Cache-Control", "no-store")
 		return out.send(ctx, w, RenderText("Fix the template error in the server log, then reload this page.", http.StatusServiceUnavailable))
 	}

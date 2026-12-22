@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 func (c cli) server(ctx context.Context, args []string) error {
@@ -115,7 +117,7 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 	app.Env = append(app.Env, "GRAIL_ADDR="+addr, "GRAIL_RELOAD_VIEWS="+views)
 	ready := ""
 	if !reload {
-		app.Env = append(app.Env, "GRAIL_READY_FILE=")
+		app.Env = append(app.Env, "GRAIL_READY_FILE=", deverror.Env+"=")
 	} else {
 		ready = filepath.Join(tmp, "address")
 		// Each slot is reused, so drop the previous app's address.
@@ -123,7 +125,7 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 			stop()
 			return serverBuild{}, err
 		}
-		app.Env = append(app.Env, "GRAIL_READY_FILE="+ready, "GRAIL_TRUSTED_PROXIES="+c.trust.env)
+		app.Env = append(app.Env, "GRAIL_READY_FILE="+ready, "GRAIL_TRUSTED_PROXIES="+c.trust.env, deverror.Env+"="+c.trust.token)
 	}
 	commands := []*exec.Cmd{app}
 	if worker == "" {

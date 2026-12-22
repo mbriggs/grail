@@ -199,7 +199,8 @@ The layout uses `view.Assets.Path("app.css")` to link the fingerprinted file.
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
 If a template fails on the first load, controllers using the affected views
 return 503 before running actions. Read the error in the terminal, fix the
-file and refresh. Later failed edits leave the last working page available.
+file and refresh. Later failed edits show the error in the browser until
+you repair them.
 
 The development server watches application Go files, `queries.sql` and
 `web/assets`. It regenerates changed SQL and builds the app and optional
@@ -212,7 +213,52 @@ page reloads after the next build finishes. The previous processes keep
 running but receive no requests until then. A form submitted during a failed
 build is never sent to the app. Go back and submit it again. Other devices
 and requests through a tunnel see that the build failed without the compiler
-output. Template errors still appear only in the terminal.
+output.
+
+Template errors, unexpected errors and panics get a page too, with the
+message, route and request ID. Build errors, template errors and panics
+show the source around the failing line. A panic also lists the functions
+in your app that led to it. Select one to see its source, or **All** to
+include Grail and Go. Go errors do not record where they were returned, so
+other failures show no source.
+
+File names link to your editor. Grail reads `GRAIL_EDITOR`, then `VISUAL`
+and `EDITOR`, and knows `code`, `cursor`, `windsurf`, `zed`, `subl`,
+`mate`, `mvim`, `idea` and `goland`. For another editor that opens URLs,
+set a pattern such as `GRAIL_EDITOR='editor://open{path}:{line}'`.
+Terminal editors get plain file names.
+
+Below the error, the page lists the request's path, query and form
+parameters, its headers and cookies, and the app's response headers. It
+hides every cookie value, and any other value whose name looks private,
+such as `password`, `token` or `email`. In links such as `Referer`, it
+also hides path segments that look like random codes. Private data under
+another name still shows.
+
+**Copy for AI** and **Copy JSON** copy the same report as Markdown and as
+JSON: the error, more of the code around each of your functions, the whole
+trace, the request and the versions in `go.mod`. Both include your source, so
+check them before you share them.
+
+In the JSON, `kind` is `panic`, `application_error`, `template_error` or
+`build_failed`. A hidden value has `"redacted": true` and a shortened one
+`"truncated": true`. `errors_truncated`, `source_truncated` and
+`trace_truncated` appear when a list is incomplete.
+
+**Copy** beside the trace copies Go's own stack trace, which editors can read.
+
+**Copy curl command** repeats the request from a POSIX shell. Hidden values
+stay as `[FILTERED]`, so fill in the cookies and form token of a request that
+needs them. Uploads name the original file, which must be in the current
+directory. It leaves out only headers about the browser's connection. There
+is no command when the page has only part of the request, or when curl can't
+express it. **Copy request** copies the whole section with the same values
+hidden.
+
+The app may have saved changes before the error, so check before you submit
+a form again. Only full page requests from this machine to a local host name
+see the details. JSON, Turbo Frames and other clients get the app's own
+response. Logs still omit error messages unless you pass `--debug-errors`.
 
 The server listens on the public address and forwards to the app on a
 private one. `web.Serve` reports that address through `GRAIL_READY_FILE`.

@@ -243,6 +243,26 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 	return log.data.String()
 }
 
+func checkRejected(t *testing.T, ctx context.Context, target string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept", "text/html")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Error(closeErr)
+	}
+	if err != nil || resp.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(data, []byte("shared/_form.html.grail:2:")) {
+		t.Fatalf("expected the template error, got %s %q, %v", resp.Status, data, err)
+	}
+}
+
 // Use one listener across all edits. Check both the CLI environment
 // and the generated application's template source selection.
 func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app string, development bool) {
@@ -321,8 +341,15 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 		write(append([]byte("revision-a\n"), original...))
 		check("revision-a")
 		write([]byte("revision-x\n{{ data. }}"))
-		check("revision-a")
-		check("revision-a")
+		// Development refuses a page that would hide the broken edit. The
+		// second request finds the source unchanged since the failure.
+		for range 2 {
+			if development {
+				checkRejected(t, ctx, target)
+			} else {
+				check("")
+			}
+		}
 		write(append([]byte("revision-b\n"), original...))
 		check("revision-b")
 	})

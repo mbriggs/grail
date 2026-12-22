@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"sync/atomic"
 
+	"github.com/mbriggs/grail/internal/deverror"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/failurehook"
 	"github.com/mbriggs/grail/report"
@@ -64,10 +66,37 @@ func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 				r = matched
 			}
 			reportRequest(r, nil, err)
+			sendPanic(w, r, v)
 			panic(v)
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+func attachCause(w http.ResponseWriter, r *http.Request, title string, err error) {
+	if err == nil || !deverror.Wanted(r.Context()) {
+		return
+	}
+	deverror.Attach(r.Context(), w, deverror.Detail{Title: title, Message: err.Error(), Route: r.Pattern, RequestID: RequestID(r.Context())})
+}
+
+// sendPanic gives the development server the cause before net/http drops the
+// connection. If the response has started, flushing it here could make a
+// broken response look complete, so leave it alone.
+func sendPanic(w http.ResponseWriter, r *http.Request, v any) {
+	if !deverror.Wanted(r.Context()) {
+		return
+	}
+	deverror.Attach(r.Context(), w, deverror.Detail{
+		Title: "Panic", Message: fmt.Sprint(v), Stack: string(debug.Stack()),
+		Route: r.Pattern, RequestID: RequestID(r.Context()),
+	})
+	// These described the response that the panic interrupted.
+	w.Header().Del("Content-Length")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusInternalServerError)
+	// The connection closes either way. A failed flush loses only the cause.
+	_ = http.NewResponseController(w).Flush()
 }
 
 // Only the dispatcher supplies a matched route pattern. Other sources may

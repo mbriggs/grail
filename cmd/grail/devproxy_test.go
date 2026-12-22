@@ -97,7 +97,7 @@ func TestGateHoldsRequests(t *testing.T) {
 		t.Fatal("a later repair replaced the failed attempt")
 	}
 	settleEdit(t, gate, tree, 4, nil, "main.go:1: broken")
-	if w := serveLocal(t, gate, "POST"); w.Code != 503 || writes.Load() != 0 || !strings.Contains(w.Body.String(), "was not sent") || strings.Contains(w.Body.String(), "<script") {
+	if w := serveLocal(t, gate, "POST"); w.Code != 503 || writes.Load() != 0 || !strings.Contains(w.Body.String(), "was not sent") || strings.Contains(w.Body.String(), buildHeader) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if w := serveLocal(t, gate, "GET"); !strings.Contains(w.Body.String(), "main.go:1: broken") || w.Header().Get("Cache-Control") != "no-store" {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	_ "embed"
@@ -9,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"mime"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -18,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/internal/deverror"
 )
 
 // A navigation waits this long before showing progress. Other requests
@@ -55,6 +60,7 @@ func (a *attempt) settled() bool {
 // Requests for later edits keep waiting, so a form held by a failed build is
 // never sent to the repair.
 type devGate struct {
+	source   appSource
 	sources  func() (sourceTree, error)
 	current  *attempt   // The latest version seen.
 	pending  []*attempt // Unsettled versions, oldest first.
@@ -181,6 +187,7 @@ func (g *devGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status := buildStatus{Title: "Build failed", After: a.id}
 		if localRequest(r) {
 			status.Detail = a.failure
+			g.source.explain(&status)
 		}
 		writeStatus(w, r, status)
 		return
@@ -219,32 +226,85 @@ func (g *devGate) awaitBuild(w http.ResponseWriter, r *http.Request, after strin
 }
 
 type buildStatus struct {
-	Title, Detail, Nonce string
-	After                int64
-	Unsent, Reload       bool
+	Title, Detail, Nonce    string
+	Stack, Route, RequestID string
+	After                   int64
+	Unsent, Reload          bool
+	Failed, Repeat          bool // The app ran. Repeat warns that it may have saved.
+	Issues                  []issue
+	Frames, AppFrames       []frame
+	Request                 *requestInfo
+	Markdown, JSON          string
+	More                    bool // The build reported errors beyond Issues.
+}
+
+// Multiline reports whether the detail says more than the headline.
+func (b *buildStatus) Multiline() bool { return strings.Contains(strings.TrimSpace(b.Detail), "\n") }
+
+// Truncated reports whether the app cut the trace to fit a header.
+func (b *buildStatus) Truncated() bool { return strings.HasSuffix(b.Stack, deverror.Truncated) }
+
+// Unlocated reports whether the app returned an error with no known source.
+func (b *buildStatus) Unlocated() bool { return b.Title == "Application error" }
+
+// Headline is the error itself, a count when a build reports several, or the
+// title when there is no error to show.
+func (b *buildStatus) Headline() string {
+	switch {
+	case len(b.Issues) > 1 && b.More:
+		return fmt.Sprintf("More than %d errors", len(b.Issues))
+	case len(b.Issues) > 1:
+		return fmt.Sprintf("%d errors", len(b.Issues))
+	case len(b.Issues) == 1:
+		return cmp.Or(b.Issues[0].Message, b.Title)
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(b.Detail), "\n")
+	return cmp.Or(first, b.Title)
+}
+
+// HeadlineSize picks a type size, so a long message leaves room for the code.
+func (b *buildStatus) HeadlineSize() string {
+	switch h := b.Headline(); {
+	case len(h) > 240 || strings.Contains(h, "\n"):
+		return "long"
+	case len(h) > 60:
+		return "mid"
+	}
+	return ""
+}
+
+// Alone reports whether the headline says everything there is to show.
+func (b *buildStatus) Alone() bool {
+	return len(b.Issues) == 0 && b.Stack == "" && b.Request == nil && !b.Multiline()
 }
 
 //go:embed devproxy.tmpl
 var statusSource string
 
-var statusPage = template.Must(template.New("status").Parse(statusSource))
+var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
+	"group":  func(name string, fields []field) fieldGroup { return fieldGroup{Name: name, Fields: fields} },
+	"inc":    func(n int) int { return n + 1 },
+	"hidden": hidesValue,
+	// A long path should wrap between directories.
+	"breaks": func(path string) []string { return strings.SplitAfter(path, "/") },
+}).Parse(statusSource))
+
+type fieldGroup struct {
+	Name   string
+	Fields []field
+}
 
 func writeStatus(w http.ResponseWriter, r *http.Request, s buildStatus) {
 	// Reloading the result of a form would ask the browser to resend it.
 	s.Reload = r.Method == http.MethodGet
 	s.Unsent = !s.Reload && r.Method != http.MethodHead
-	s.Nonce = rand.Text()
 	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; style-src 'nonce-"+s.Nonce+"'; script-src 'nonce-"+s.Nonce+"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	s.secure(h)
 	var err error
-	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+	if acceptsHTML(r) {
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		err = statusPage.Execute(w, s)
+		err = statusPage.Execute(w, &s)
 	} else {
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -257,6 +317,70 @@ func writeStatus(w http.ResponseWriter, r *http.Request, s buildStatus) {
 	if err != nil && r.Context().Err() == nil {
 		slog.Error("write build status", "error", err)
 	}
+}
+
+// secure sets the page's own policy, replacing any the app chose.
+func (b *buildStatus) secure(h http.Header) {
+	b.Nonce = rand.Text()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; style-src 'nonce-"+b.Nonce+"'; script-src 'nonce-"+b.Nonce+"'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+}
+
+// acceptsHTML ignores wildcards, which scripts and command-line clients send.
+func acceptsHTML(r *http.Request) bool {
+	for item := range strings.SplitSeq(strings.Join(r.Header.Values("Accept"), ","), ",") {
+		media, params, err := mime.ParseMediaType(item)
+		if err != nil || media != "text/html" {
+			continue
+		}
+		q, err := strconv.ParseFloat(cmp.Or(params["q"], "1"), 64)
+		return err == nil && q > 0
+	}
+	return false
+}
+
+// wantsCause limits error pages to whole documents. A Turbo frame needs its
+// own element back, and other clients cannot use a page.
+func wantsCause(r *http.Request) bool {
+	return r.Method != http.MethodHead && r.Header.Get("Turbo-Frame") == "" && acceptsHTML(r) && localRequest(r)
+}
+
+// showCause replaces a failed document with the app's explanation. Every
+// response loses the private header, whether or not it is shown.
+func (s appSource) showCause(resp *http.Response) error {
+	detail, ok := deverror.Take(resp.Header)
+	if !ok || resp.StatusCode < 500 || resp.Request.Header.Get(deverror.Token) == "" {
+		return nil
+	}
+	media, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if media != "" && media != "text/html" && media != "text/plain" {
+		return nil
+	}
+	b := buildStatus{
+		Title: detail.Title, Detail: detail.Message, Stack: detail.Stack, Route: detail.Route, RequestID: detail.RequestID,
+		Failed: true, Repeat: resp.Request.Method != http.MethodGet && resp.StatusCode != http.StatusServiceUnavailable,
+	}
+	b.Request = describeRequest(resp, detail.Route)
+	s.explain(&b)
+	b.secure(resp.Header)
+	var page bytes.Buffer
+	if err := statusPage.Execute(&page, &b); err != nil {
+		return err
+	}
+	if err := resp.Body.Close(); err != nil {
+		slog.Warn("close failed response", "error", err)
+	}
+	for _, name := range []string{"Content-Disposition", "Content-Encoding", "Etag", "Last-Modified", "Trailer"} {
+		resp.Header.Del(name)
+	}
+	resp.Header.Set("Content-Type", "text/html; charset=utf-8")
+	resp.Header.Set("Content-Length", strconv.Itoa(page.Len()))
+	resp.ContentLength, resp.TransferEncoding, resp.Trailer = int64(page.Len()), nil, nil
+	resp.Body = io.NopCloser(&page)
+	return nil
 }
 
 // Build output quotes source code. Show it only to a browser on this machine
@@ -291,6 +415,8 @@ func peerAddr(r *http.Request) netip.Addr {
 // proxyTrust records which upstream proxies the developer trusts. The app
 // must also trust this process, which reports the browser's address to it.
 type proxyTrust struct {
+	source   appSource
+	token    string // Lets the app recognize this process.
 	env      string
 	prefixes []netip.Prefix
 }
@@ -298,9 +424,9 @@ type proxyTrust struct {
 func newProxyTrust(cidrs string) (proxyTrust, error) {
 	const local = "127.0.0.1/32,::1/128"
 	if strings.TrimSpace(cidrs) == "" {
-		return proxyTrust{env: local}, nil
+		return proxyTrust{env: local, token: rand.Text()}, nil
 	}
-	trust := proxyTrust{env: cidrs + "," + local}
+	trust := proxyTrust{env: cidrs + "," + local, token: rand.Text()}
 	for raw := range strings.SplitSeq(cidrs, ",") {
 		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
 		if err != nil {
@@ -332,6 +458,11 @@ func (t proxyTrust) rewrite(addr string) func(*httputil.ProxyRequest) {
 				p.Out.Header[name] = v
 			}
 		}
+		p.Out.Header.Del(deverror.Token)
+		if wantsCause(p.In) {
+			p.Out.Header.Set(deverror.Token, t.token)
+			p.Out = remember(p.In, p.Out)
+		}
 		peer := peerAddr(p.In)
 		if !t.contains(peer) {
 			p.Out.Header.Set("X-Forwarded-Proto", "http")
@@ -352,9 +483,10 @@ func (t proxyTrust) rewrite(addr string) func(*httputil.ProxyRequest) {
 // a write is never replayed after an idle connection closes.
 func (t proxyTrust) app(addr string) http.Handler {
 	return &httputil.ReverseProxy{
-		Rewrite:       t.rewrite(addr),
-		Transport:     &http.Transport{DisableKeepAlives: true, DisableCompression: true},
-		FlushInterval: -1,
+		Rewrite:        t.rewrite(addr),
+		Transport:      &http.Transport{DisableKeepAlives: true, DisableCompression: true},
+		FlushInterval:  -1,
+		ModifyResponse: t.source.showCause,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if r.Context().Err() != nil {
 				return

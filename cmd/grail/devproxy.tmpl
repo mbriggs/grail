@@ -1,19 +1,276 @@
+{{define "value"}}{{if eq . "[FILTERED]"}}<span class="hidden">{{.}}</span>{{else if .}}{{.}}{{else}}<span class="hidden">empty</span>{{end}}{{end -}}
+{{define "facts"}}{{if .Fields}}<details><summary>{{.Name}} <span class="from">{{len .Fields}}</span></summary>{{if ne .Name "Cookies"}}<button type="button" class="copy" aria-label="Copy {{.Name}}">Copy</button><textarea hidden>{{.Text}}</textarea>{{end}}<table class="fields">
+{{range .Fields}}<tr><th scope="row">{{.Name}}</th><td>{{template "value" .Value}}</td></tr>
+{{end}}</table></details>{{end}}{{end -}}
+{{define "pieces"}}{{range .}}{{if .Class}}<span class="{{.Class}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{end -}}
+{{define "code"}}<div class="code" tabindex="0" role="region" aria-label="Source of {{.Path}}, line {{.Line}}"><table>
+{{range .Lines}}<tr{{if .Active}} class="active" aria-current="true"{{end}}><th scope="row">{{.Number}}</th><td><pre>{{template "pieces" .Before}}{{if .Mark}}<mark>{{template "pieces" .Mark}}</mark>{{end}}{{template "pieces" .After}}</pre></td></tr>
+{{end}}</table></div>{{end -}}
+{{define "breaks"}}{{range $i, $part := breaks .}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}{{end -}}
+{{define "rings"}}<g class="rings"><circle r="197"/><circle r="188" opacity=".55"/><circle r="154"/><g><circle cy="-197" r="4.5"/><circle cx="197" r="4.5"/><circle cy="197" r="4.5"/><circle cx="-197" r="4.5"/></g></g>{{end -}}
+{{define "cup"}}<clipPath id="cup"><path d="M0 0H188C188 70 163 97 122 120C108 128 103 141 103 163C103 199 118 214 148 221Q156 223 156 226H32Q32 223 40 221C70 214 85 199 85 163C85 141 80 128 66 120C25 97 0 70 0 0Z M94 20Q99 53 134 59Q99 65 94 98Q89 65 54 59Q89 53 94 20Z" clip-rule="evenodd"/></clipPath><g clip-path="url(#cup)"><path fill="#f1c25d" d="M0 0H188V226H0Z"/><path fill="#ffda88" d="M0 0H60C59 19 63 39 70 51L54 59Q76 63 82 82L94 121C41 102 9 66 0 0Z M94 122V223H36Q98 206 94 122Z"/><path fill="#d19b3d" d="M120 0H188V13Q176 87 104 117Q152 88 157 0Z M104 180C106 209 132 215 152 225H93Q112 209 104 180Z"/></g>{{end -}}
+{{define "source"}}<figcaption>{{if .Link}}<a href="{{.Link}}" title="Open in your editor">{{template "breaks" .Path}}:{{.Line}}</a>{{else}}{{template "breaks" .Path}}:{{.Line}}{{end}}</figcaption>
+{{template "code" .}}{{end -}}
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>{{.Title}}</title>
+<meta name="turbo-visit-control" content="reload">
+<title>{{.Title}}{{if ne .Title .Headline}}: {{.Headline}}{{end}}</title>
 <style nonce="{{.Nonce}}">
-:root { color-scheme: light dark }
-body { font: 1rem/1.5 system-ui, sans-serif; max-width: 60rem; margin: 3rem auto; padding: 0 1rem }
-pre { padding: 1rem; border: 1px solid; overflow-x: auto; white-space: pre-wrap }
+/* Grail Modern, from the guides. Green means working and wine means failed. */
+:root { color-scheme: light dark; accent-color: var(--warm); scrollbar-color: var(--muted) transparent;
+	--bg: light-dark(#fcf9ed, #0d1c17); --ink: light-dark(#093b2d, #fcf9ed); --muted: light-dark(#436154, #c4d7c9);
+	--rule: light-dark(#d6d9c8, #2c4239); --tint: light-dark(#e9eedf, #1c3a30); --gold: light-dark(#b58222, #f1c25d);
+	--warm: light-dark(#895c12, #f1c25d); --code: light-dark(#f0f2e7, #14271f); --code-line: light-dark(#d2dacb, #2c4239);
+	--field: #64162d; --field-soft: #ecccc4; --bad: light-dark(#8a1c38, #ffb0b4);
+	--row: light-dark(#f4d9d6, #4e1f2e); --mark: light-dark(#e8aeb0, #8a2b45);
+	--heading: Optima, "Optima Nova", Candara, "Segoe UI", system-ui, sans-serif;
+	--mono: Menlo, ui-monospace, "Cascadia Mono", monospace }
+* { box-sizing: border-box }
+::selection { color: var(--bg); background: var(--ink) }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 "Helvetica Neue", system-ui, sans-serif }
+.wrap { width: min(92%, 74rem); margin: 0 auto }
+h1, h2 { font-family: var(--heading); font-weight: 700; line-height: 1.15; letter-spacing: -.014em; text-wrap: balance }
+p { margin: 0; max-width: 66ch; text-wrap: pretty }
+code, pre, .code th, .fields th, .fields td, figcaption { font-family: var(--mono); font-size: .875rem; font-variant-ligatures: none }
+
+header { overflow: hidden; background: var(--field); color: #fcf9ed; border-bottom: 1px solid #f1c25d }
+.waiting { --field: #093b2d; --field-soft: #c4d7c9 }
+header ::selection { color: var(--field); background: #fcf9ed }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; min-height: 4.75rem }
+.bar p { min-width: 0; max-width: none; color: var(--field-soft); overflow-wrap: anywhere }
+.bar strong { color: #f1c25d; font-weight: 600 }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 3rem; align-items: end }
+.said { align-self: center; padding: 1.25rem 0 3rem }
+h1 { margin: 0; font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.02em; text-wrap: pretty; white-space: pre-wrap; overflow-wrap: anywhere }
+h1.mid { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem); line-height: 1.2; letter-spacing: .015em }
+h1.long { font: 500 1.0625rem/1.55 "Helvetica Neue", system-ui, sans-serif; letter-spacing: 0; text-wrap: wrap; max-height: 9.5lh; overflow-y: auto }
+.said p { max-width: 44rem; margin-top: .4rem; color: var(--field-soft); font-size: 1.0625rem }
+.said h1 + p { margin-top: 1rem }
+.ground { display: none; stroke: #f1c25d }
+.alone .ground { display: inline }
+.cup { display: block; width: 100%; height: auto; overflow: visible }
+.rings { fill: none; stroke: #f1c25d; stroke-width: 1; opacity: .8 }
+.rings g { fill: #f1c25d; stroke: none }
+/* With nothing to inspect, the state is the whole page. */
+.alone header { display: grid; align-content: center; min-height: 100vh; min-height: 100dvh; border: 0 }
+.alone .bar { min-height: 0; margin-bottom: 2.25rem }
+.alone .stage { align-items: center }
+.alone .said { padding: 0 }
+@media (prefers-reduced-motion: no-preference) {
+	.waiting .rings g { animation: turn 9s linear infinite }
+	@keyframes turn { to { transform: rotate(1turn) } }
+}
+
+main { padding: 2.75rem 0 5rem }
+.trail { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; align-items: start }
+.sources { position: sticky; top: 1.5rem; display: grid; gap: 1.5rem; min-width: 0 }
+.js .off, .js .app .lib, .show { display: none } /* Without scripts, everything shows. */
+.js .show { display: flex }
+figure { min-width: 0; margin: 0; scroll-margin-top: 1.5rem; background: var(--code); border: 1px solid var(--code-line); border-radius: .7rem; overflow: hidden }
+figcaption { padding: .75rem 1.25rem; border-bottom: 1px solid var(--code-line); font-weight: 600; overflow-wrap: anywhere }
+.issue { margin: 3rem 0 1rem; font: 600 1.125rem/1.5 "Helvetica Neue", system-ui, sans-serif; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty }
+.issue:first-child { margin-top: 0 }
+.code { overflow-x: auto; padding: .9rem 0 }
+table { border-collapse: collapse; min-width: 100% }
+.code tr { background: var(--code) }
+.code th { position: sticky; left: 0; width: 1%; min-width: 3.75rem; padding: 0 1rem 0 1.25rem; background: inherit; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted); user-select: none }
+.code td { padding: 0 1.25rem 0 0 }
+.code pre { margin: 0; line-height: 1.75; min-height: 1.75em; tab-size: 4 }
+.code .active { background: var(--row) }
+.active th { color: var(--bad); font-weight: 700 }
+mark { background: var(--mark); color: inherit; border-radius: 3px; padding: .15rem 0 }
+.c { color: light-dark(#506759, #a4c6b6) }
+.f { color: light-dark(#006064, #77e6d4) }
+.k { color: light-dark(#874300, #ffd77e); font-weight: 600 }
+.n { color: light-dark(#a63732, #ffad8f) }
+.s { color: light-dark(#45651e, #c1e998) }
+.t { color: light-dark(#285592, #a8d6ff) }
+.active .n { color: light-dark(#96302b, #ffad8f) }
+.active .s { color: light-dark(#3b5819, #c1e998) }
+mark .c, mark .f, mark .k, mark .n, mark .s, mark .t { color: inherit }
+
+.trace { min-width: 0 }
+figure + .trace { margin-top: 2.5rem }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-height: 2.875rem; padding-bottom: .6rem; border-bottom: 1px solid var(--gold) }
+h2 { margin: 0; font-size: 1.5rem }
+.head h2 { margin-right: auto }
+.show { gap: .15rem }
+.show button { padding: .3rem .5rem; font-size: .875rem; border: 0; background: none; color: var(--muted) }
+.show button:hover { background: var(--tint) }
+.show button[aria-pressed=true] { background: var(--tint); color: var(--ink); font-weight: 600 }
+/* Text lines up with the heading, and the highlight hangs outside it. */
+ol { list-style: none; margin: .5rem -.8rem 0; padding: 0 }
+@media (min-width: 64.01rem) {
+	.js #trace { max-height: 34rem; overflow-y: auto; scrollbar-width: thin }
+	.js #trace:not(.app) { padding-bottom: 3rem; mask-image: linear-gradient(#000 calc(100% - 4rem), transparent) }
+}
+.frame { display: block; width: 100%; padding: .6rem .8rem; border: 0; border-radius: .5rem; background: none; color: inherit; text-align: left; overflow-wrap: anywhere }
+.frame span { display: block; font: .8125rem/1.55 var(--mono); color: var(--muted) }
+.frame span:first-child { color: var(--ink); font-weight: 600 }
+.lib .frame span:first-child { font-weight: 400 }
+.lib .frame span:last-child { font-size: .75rem }
+button.frame:hover { background: var(--tint) }
+button.frame[aria-pressed=true], .on { background: var(--row) }
+button.frame[aria-pressed=true] span, .on span { color: var(--ink) }
+
+.topic { display: grid; grid-template-columns: 27% minmax(0, 1fr); margin-top: 3.5rem; border-top: 1px solid var(--gold) }
+.about { padding: 1.3rem 2.5rem 0 0; color: var(--muted); font-size: .9375rem }
+.about h2 { margin-bottom: .6rem; color: var(--ink) }
+.about p + p { margin-top: .6rem }
+.about code { font-size: .8125rem; overflow-wrap: anywhere; user-select: all }
+.fields { width: 100%; table-layout: fixed }
+.fields tr + tr, .topic details, .topic .note { border-top: 1px solid var(--rule) }
+.fields th, .fields td { padding: .7rem 0; vertical-align: top; text-align: left; overflow-wrap: anywhere }
+.fields th { width: 17rem; padding-right: 1.5rem; font-weight: 600 }
+.fields td { white-space: pre-wrap }
+.topic > div:last-child { padding-top: .75rem }
+.note { max-width: none; padding: .8rem 0; color: var(--muted) }
+.topic .note:first-child { border-top: 0 }
+summary { display: flex; align-items: center; gap: .6rem; padding: .85rem 0; cursor: pointer; font-weight: 600; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; width: .4rem; height: .4rem; margin: 0 .4rem 0 auto; border: solid var(--warm); border-width: 0 1.5px 1.5px 0; transform: translateY(-.1rem) rotate(45deg) }
+details[open] > summary::after { transform: translateY(.1rem) rotate(225deg) }
+summary:hover { color: var(--warm) }
+details .fields { margin-bottom: 1rem }
+details .fields tr > * { padding-block: .4rem }
+.from { color: var(--muted); font: 400 .8125rem/1.5 "Helvetica Neue", system-ui, sans-serif; font-variant-numeric: tabular-nums }
+.fields .from { margin-left: .35rem }
+.hidden { color: var(--muted) }
+.raw { margin: 0; padding: 1.1rem 1.25rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere }
+.whole { margin-top: 2.5rem; border-block: 1px solid var(--rule) }
+.whole .raw { padding: 0 0 1.25rem }
+
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px }
+a:hover { color: var(--warm) }
+button { font: inherit; font-size: .9375rem; cursor: pointer; border-radius: .5rem }
+.copy { display: none; padding: .35rem .8rem; border: 1px solid var(--rule); background: none; color: inherit; font-weight: 550 }
+.js .copy { display: inline-block }
+.copy:hover { background: var(--tint) }
+.copies { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem }
+details { position: relative }
+details > .copy, .head > .copy { padding: .3rem .6rem; border: 0; color: var(--muted); font-size: .875rem }
+details > .copy { position: absolute; top: .5rem; right: 2rem }
+.head + figure { margin-top: 1rem }
+header .copies { flex: none; margin: 0 }
+header .copy { min-height: 2.5rem; padding: .4rem 1rem; border-color: #a8707c; font-weight: 600 }
+header .copy:hover { background: #7d2440 }
+header .main { border-color: transparent; background: #fcf9ed; color: var(--field) }
+header .main:hover { background: #f1c25d }
+:focus-visible { outline: 3px solid var(--warm); outline-offset: 3px }
+header :focus-visible { outline-color: #f1c25d }
+.code:focus-visible, .raw:focus-visible, .frame:focus-visible { outline-offset: -3px }
+@media (pointer: coarse) { .copy, .show button, .frame, summary { min-height: 2.75rem }
+	details > .copy { top: .25rem } }
+@media (max-width: 64rem) {
+	.trail { grid-template-columns: minmax(0, 1fr) }
+	.sources { position: static }
+	.stage { grid-template-columns: minmax(0, 1fr) 13rem; gap: 2rem }
+}
+@media (max-width: 44rem) {
+	.stage { grid-template-columns: minmax(0, 1fr) }
+	/* The cup shares the last row with the copy button. */
+	body:not(.alone) header .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center }
+	body:not(.alone) :is(.bar, .stage) { display: contents }
+	.bar p, .said { grid-column: 1 / -1 }
+	.bar p { padding-top: 1.1rem }
+	header .copies, .cup { grid-row: 3 }
+	header .copies { flex-direction: column; padding-bottom: 1.25rem }
+	.said { padding: 1rem 0 1.25rem }
+	.cup { width: 9rem; max-width: 100%; grid-column: 2; align-self: end; margin-left: auto }
+	.alone .stage { gap: 3rem }
+	.alone .cup { grid-area: 1 / 1; width: 11rem; margin: 0 }
+	main { padding-top: 1.75rem }
+	.topic { display: block; margin-top: 2.5rem }
+	.about { padding-right: 0 }
+	.fields th, .fields td { display: block; width: auto }
+	.fields th { padding-bottom: 0 }
+	.fields td { padding-top: .1rem }
+	figcaption, .raw { padding-inline: 1rem }
+	.code th { min-width: 3rem; padding: 0 .75rem }
+}
 </style>
-<main>
-<h1 role="status">{{.Title}}</h1>
-{{if .Detail}}<pre tabindex="0">{{.Detail}}</pre>{{else}}<p>See the terminal running <code>grail server</code>.</p>{{end}}
+{{if .JSON}}<script nonce="{{.Nonce}}">document.documentElement.className = "js"</script>
+{{end}}<body class="{{if eq .Title "Rebuilding"}}waiting {{end}}{{if .Alone}}alone{{end}}">
+<header><div class="wrap">
+<div class="bar"><p>{{if ne .Title .Headline}}<strong>{{.Title}}</strong>{{if .Route}} in {{end}}{{end}}{{if .Route}}<code>{{.Route}}</code>{{end}}</p>
+{{if .JSON}}<div class="copies"><button type="button" class="copy" title="The error, your code, the trace and the request, as JSON">Copy JSON</button><textarea hidden>{{.JSON}}</textarea><button type="button" class="copy main" title="The error, your code, the trace and the request, as Markdown">Copy for AI</button><textarea hidden>{{.Markdown}}</textarea></div>{{end}}</div>
+<div class="stage"><div class="said">
+<h1{{with .HeadlineSize}} class="{{.}}"{{end}}{{if eq .HeadlineSize "long"}} tabindex="0"{{end}}>{{.Headline}}</h1>
+{{if .Repeat}}<p>The app may have saved changes before this error. Check before you submit the form again.</p>{{else if .Failed}}<p>Fix the error, then refresh this page.</p>{{end}}
 {{if .Unsent}}<p>Your form was not sent. Go back and submit it again after the build succeeds.</p>{{end}}
-{{if .Reload}}<p>This page updates when the next build finishes.</p>{{end}}
-</main>
+{{if .Reload}}<p role="status">This page updates when the next build finishes.</p>{{end}}
+{{if and .Alone (not .Detail) (ne .Title "Rebuilding")}}<p>For details, see the terminal running <code>grail server</code>.</p>{{end}}
+{{if and .Alone .RequestID}}<p>Request <code>{{.RequestID}}</code></p>{{end}}
+{{if .Unlocated}}<p>Go errors don't record the line they came from.{{if .Route}} Look in the code behind this route.{{end}}</p>{{end}}
+</div>
+{{if eq .Title "Rebuilding"}}<svg class="cup" viewBox="-108 -89 404 404" aria-hidden="true"><g transform="translate(94 113)">{{template "rings"}}</g>{{template "cup"}}</svg>
+{{else}}<svg class="cup" viewBox="-100 -196 346 196" aria-hidden="true"><path fill="#ffda88" transform="translate(-62 -28) rotate(43) translate(-94 -59)" d="M94 20Q99 53 134 59Q99 65 94 98Q89 65 54 59Q89 53 94 20Z"/><path class="ground" d="M-100 0H246"/><g transform="rotate(-81.94)">{{template "cup"}}</g></svg>{{end}}
+</div></div></header>
+{{if not .Alone}}<main class="wrap">
+{{$many := gt (len .Issues) 1}}
+{{if .AppFrames}}<div class="trail"><div class="sources">
+{{range $i, $f := .AppFrames}}<figure id="source-{{$i}}"{{if $i}} class="off"{{end}}>{{template "source" .Source}}</figure>
+{{end}}</div>{{else}}{{range .Issues}}{{if $many}}<h2 class="issue">{{.Message}}</h2>{{end}}<figure>{{template "source" .Source}}</figure>
+{{end}}{{end}}
+{{if and .Multiline (not .Issues)}}<figure><pre class="raw" tabindex="0">{{.Detail}}</pre></figure>{{end}}
+{{if .Frames}}<section class="trace"><div class="head"><h2>{{if .Truncated}}Start of the trace{{else}}Trace{{end}}</h2>
+{{if and .AppFrames (lt (len .AppFrames) (len .Frames))}}<div class="show" role="group" aria-label="Functions to show"><button type="button" data-show="app" aria-pressed="true">Your app <span class="from">{{len .AppFrames}}</span></button><button type="button" data-show="" aria-pressed="false">All <span class="from">{{len .Frames}}</span></button></div>{{end}}
+<button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea></div>
+<ol id="trace"{{if .AppFrames}} class="app"{{end}}>
+{{$app := 0}}{{range .Frames}}{{if and .Source (eq (len $.AppFrames) 1)}}<li><div class="frame on"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></div></li>
+{{else if .Source}}<li><button type="button" class="frame" data-source="source-{{$app}}" aria-controls="source-{{$app}}" aria-pressed="{{eq $app 0}}"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></button></li>{{$app = inc $app}}
+{{else}}<li class="lib"><div class="frame"><span>{{.Func}}</span><span>{{template "breaks" .Where}}</span></div></li>
+{{end}}{{end}}</ol></section>{{if .AppFrames}}</div>{{end}}{{else if .Stack}}<div class="head"><h2>Trace</h2><button type="button" class="copy" aria-label="Copy stack trace">Copy</button><textarea hidden>{{.Stack}}</textarea></div><figure><pre class="raw" tabindex="0">{{.Stack}}</pre></figure>{{end}}
+{{if and .Issues .Multiline}}<details class="whole"><summary>Complete message</summary><pre class="raw">{{.Detail}}</pre></details>{{end}}
+{{with .Request}}<section class="topic"><div class="about"><h2>Request</h2>
+<p>The app returned {{.Status}}{{if not $.Route}} for {{.Method}} <code>{{.Path}}</code>{{end}}.</p>
+{{if $.RequestID}}<p>Request <code>{{$.RequestID}}</code></p>{{end}}
+<p>Values are hidden when their name looks private, such as a password, token or email.{{if hidden .Curl}} Fill them in before you run the curl command.{{end}}</p>
+<div class="copies">{{if .Curl}}<button type="button" class="copy">Copy curl command</button><textarea hidden>{{.Curl}}</textarea>{{end}}<button type="button" class="copy">Copy request</button><textarea hidden>{{.Text}}</textarea></div></div>
+<div>{{if .Parameters}}<table class="fields">
+{{range .Parameters}}<tr><th scope="row">{{.Name}} <span class="from">{{.From}}</span></th><td>{{template "value" .Value}}</td></tr>
+{{end}}</table>{{else}}<p class="note">No parameters</p>{{end}}
+{{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+{{template "facts" (group "Request headers" .Headers)}}{{template "facts" (group "Cookies" .Cookies)}}{{template "facts" (group "Response headers" .Answer)}}</div></section>
+{{else}}{{if .RequestID}}<p class="note">Request <code>{{.RequestID}}</code></p>{{end}}{{end}}
+</main>{{end}}
+{{if .JSON}}<script nonce="{{.Nonce}}">
+const press = (button, all) => { for (const b of all) b.setAttribute("aria-pressed", b === button) }
+const frames = document.querySelectorAll("[data-source]"), views = document.querySelectorAll("[data-show]")
+for (const button of frames) button.onclick = () => {
+	press(button, frames)
+	for (const figure of document.querySelectorAll(".sources > figure")) figure.classList.toggle("off", figure.id !== button.dataset.source)
+	const source = document.getElementById(button.dataset.source)
+	if (source.getBoundingClientRect().top < 0) source.scrollIntoView()
+}
+for (const button of views) button.onclick = () => {
+	press(button, views)
+	document.getElementById("trace").className = button.dataset.show
+}
+// A narrow window can start with the marked text out of sight.
+for (const mark of document.querySelectorAll("mark")) {
+	const box = mark.closest(".code"), at = mark.getBoundingClientRect(), view = box.getBoundingClientRect()
+	if (at.right > view.right) box.scrollLeft += Math.min(at.right - view.right + 32, at.left - view.left - 80)
+}
+// Each copy button is followed by the text it copies.
+for (const copy of document.querySelectorAll(".copy")) {
+	const label = copy.textContent
+	let reset
+	copy.onclick = async () => {
+		copy.style.minWidth = copy.offsetWidth + "px"
+		clearTimeout(reset)
+		try {
+			await navigator.clipboard.writeText(copy.nextElementSibling.value)
+			copy.textContent = "Copied"
+		} catch {
+			copy.textContent = "Could not copy"
+		}
+		reset = setTimeout(() => copy.textContent = label, 1500)
+	}
+}
+</script>{{end}}
 {{if .Reload}}<script nonce="{{.Nonce}}">
 const wait = async () => {
 	try {

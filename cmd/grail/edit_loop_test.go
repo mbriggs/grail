@@ -213,7 +213,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	write(view, "<p>live template</p>")
 	expect("live template", "")
 	write(view, "{{ data.MissingField }}")
-	expect("live template", "MissingField")
+	waitFor(http.StatusServiceUnavailable, "template error", "MissingField")
 	write(view, "<p>{{ view.Heading }}</p>")
 	expect("Products", "")
 	const query = "domain/queries.sql"

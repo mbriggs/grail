@@ -11,6 +11,7 @@ type watch struct {
 	files          fs.FS
 	checked        map[string]source
 	report         func(error)
+	rejected       error // Set until a compilation succeeds.
 	recoverStartup bool
 }
 
@@ -40,6 +41,7 @@ func (s *Set) refresh() error {
 		}
 		checked := make(map[string]source)
 		compileErr := s.compile(w.files, checked)
+		w.rejected = compileErr
 		if compileErr == nil || len(checked) != 0 {
 			w.checked = checked
 		}

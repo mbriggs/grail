@@ -123,10 +123,14 @@ Move the two lines starting with `opts :=` and `report.Send` above the empty-sta
 
 What if all the log tells you is `error_type=*errors.errorString`?
 Reproduce the request with test data in a private development shop.
-Start it with `bin/grail server --debug-errors` and look up the new
-request ID in the terminal. The `error` field now includes the message.
-For database errors, look for PostgreSQL’s `sqlstate` or SQLite’s
-`error_code` as well. The browser still gets the same error page.
+Under `bin/grail server`, the browser shows the message, route and request
+ID in place of the error page. A panic also shows the failing line. If the request was a form, check what the
+shop saved before you submit it again.
+
+Jobs, JSON clients and Turbo Frames have no page to show. For those, start
+the server with `--debug-errors` and look up the request ID in the
+terminal. The `error` field now includes the message. For database errors,
+look for PostgreSQL’s `sqlstate` or SQLite’s `error_code` as well.
 
 The flag applies to the server and any worker it starts. Error messages
 can include customer data or credentials. Restart without the flag before

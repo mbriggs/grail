@@ -116,6 +116,8 @@ func (c cli) watchServer(ctx context.Context, dir, addr, worker string) error {
 		return err
 	}
 	gate := newDevGate(c.serverSources)
+	trust.source = newAppSource(c.dir, c.getenv)
+	gate.source = trust.source
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return err
