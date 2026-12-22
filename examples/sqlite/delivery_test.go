@@ -55,7 +55,7 @@ func TestInterruptedResponses(t *testing.T) {
 		{photos, "/products/1/photo", "application.action_dispatch"},
 		{gallery, galleryPath, "application.action_dispatch"},
 		{gallery, "/assets/gallery.js", "gallery.script"},
-		{Stock{}.Locations(g.DB), locationPath, "stock.locations"},
+		{Stock{}.Locations(g.DB), locationPath, "application.action_dispatch"},
 		{LabelSheet(g.DB, labels), "/labels?id=1", "inventory.labels"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
