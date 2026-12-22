@@ -42,7 +42,7 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 		{addr: ":3000", args: []string{"-b", "127.0.0.1"}, want: "127.0.0.1:3000"},
 	} {
 		app.env["GRAIL_ADDR"] = tc.addr
-		if err := app.run(t.Context(), append([]string{"s"}, tc.args...)); err != nil {
+		if err := app.run(t.Context(), append([]string{"s", "--no-reload"}, tc.args...)); err != nil {
 			t.Fatal(err)
 		}
 		got, err := readSource(dir, "listen")

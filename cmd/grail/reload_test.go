@@ -58,7 +58,7 @@ func TestDevelopmentReload(t *testing.T) {
 	}
 	cmd := testcases.Reexec(ctx, "-test.run=^TestDevelopmentReload$")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=", "GOWORK=off", "GRAIL_ADDR=", "DATABASE_URL=", "GRAIL_SQLITE_PATH=shop.db")
+	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0", "DATABASE_URL=", "GRAIL_SQLITE_PATH=shop.db")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

@@ -193,7 +193,7 @@ to exercise the resource through the router.
 
 The router builds one `ApplicationController` in `web/routes.go` and passes it to
 each resource. Add shared dependencies there. Put public stylesheets beside
-`web/assets/app.css` and rebuild to update the embedded asset snapshot.
+`web/assets/app.css` and refresh. The development server rebuilds the embedded assets.
 The layout uses `view.Assets.Path("app.css")` to link the fingerprinted file.
 
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
@@ -201,12 +201,22 @@ If a template fails on the first load, controllers using the affected views
 return 503 before running actions. Read the error in the terminal, fix the
 file and refresh. Later failed edits leave the last working page available.
 
-The development server watches application Go files and `queries.sql`. It
-regenerates changed SQL and builds the app and optional worker before
-interrupting the running processes. If a SQL or Go error prevents the first
-build, the terminal shows the error and waits for a source edit. Fix the
-file and save to start both commands. If a later build fails, the previous
-binaries keep serving. Use
+The development server watches application Go files, `queries.sql` and
+`web/assets`. It regenerates changed SQL and builds the app and optional
+worker before interrupting the running processes. Requests wait for the
+build that includes your latest edit. If it takes over a second, the browser
+shows a progress page and opens the real one when it's ready.
+
+If a SQL or Go error stops the build, the terminal and browser show it. The
+page reloads after the next build finishes. The previous processes keep
+running but receive no requests until then. A form submitted during a failed
+build is never sent to the app. Go back and submit it again. Other devices
+and requests through a tunnel see that the build failed without the compiler
+output. Template errors still appear only in the terminal.
+
+The server listens on the public address and forwards to the app on a
+private one. `web.Serve` reports that address through `GRAIL_READY_FILE`.
+An app that listens another way must run with `--no-reload`. Use
 `bin/grail server --no-reload` to disable automatic reloads. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/resources.go`. Keep the marker on its own line inside `registerResources`. The generator leaves `web/routes.go` alone so you can configure `web.App` and add your own routes there. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the adapter in `internal/boot/database.go` before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.

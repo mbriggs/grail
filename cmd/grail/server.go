@@ -113,6 +113,18 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 		views = "1"
 	}
 	app.Env = append(app.Env, "GRAIL_ADDR="+addr, "GRAIL_RELOAD_VIEWS="+views)
+	ready := ""
+	if !reload {
+		app.Env = append(app.Env, "GRAIL_READY_FILE=")
+	} else {
+		ready = filepath.Join(tmp, "address")
+		// Each slot is reused, so drop the previous app's address.
+		if err := os.Remove(ready); err != nil && !os.IsNotExist(err) {
+			stop()
+			return serverBuild{}, err
+		}
+		app.Env = append(app.Env, "GRAIL_READY_FILE="+ready, "GRAIL_TRUSTED_PROXIES="+c.trust.env)
+	}
 	commands := []*exec.Cmd{app}
 	if worker == "" {
 		app.Stdin = os.Stdin
@@ -124,7 +136,7 @@ func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload
 		}
 		commands = append(commands, jobs)
 	}
-	return serverBuild{processes: commands, stop: stop, done: make(chan error, len(commands))}, nil
+	return serverBuild{ready: ready, processes: commands, stop: stop, done: make(chan error, len(commands))}, nil
 }
 
 func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, error) {
@@ -136,6 +148,9 @@ func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, erro
 	build.Dir = c.dir
 	build.Env = c.environ()
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
+	if c.buildLog != nil {
+		build.Stderr = c.buildLog
+	}
 	if err := build.Run(); err != nil {
 		return nil, err
 	}

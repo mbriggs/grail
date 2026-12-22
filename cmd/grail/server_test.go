@@ -83,7 +83,7 @@ func TestServerGroup(t *testing.T) {
 		})
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
-		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": ""}}
+		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": "127.0.0.1:0"}}
 		if err := app.server(ctx, []string{"--worker", "./jobs"}); err == nil || !strings.Contains(err.Error(), "worker: exit status 7") || ctx.Err() != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestServerGroup(t *testing.T) {
 		})
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
-		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": ""}}
+		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": "127.0.0.1:0"}}
 		if err := app.server(ctx, []string{"--worker", "./jobs"}); err == nil || !strings.Contains(err.Error(), "executable package") {
 			t.Fatalf("accepted library: %v", err)
 		}

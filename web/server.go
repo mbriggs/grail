@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -25,8 +26,26 @@ func Serve(ctx context.Context, server *http.Server, shutdown ...func(context.Co
 	if err != nil {
 		return err
 	}
-	slog.Info("listening", "addr", ln.Addr().String())
+	if err := announce(ln.Addr().String()); err != nil {
+		return errors.Join(err, ln.Close())
+	}
 	return serve(ctx, server, ln, shutdown...)
+}
+
+// grail server owns the public address during development and logs it. It
+// names a file for the private address its proxy should use. Rename the
+// file into place so the proxy never reads part of an address.
+func announce(addr string) error {
+	path := os.Getenv("GRAIL_READY_FILE")
+	if path == "" {
+		slog.Info("listening", "addr", addr)
+		return nil
+	}
+	// #nosec G703 -- The parent development server chooses this private path.
+	if err := os.WriteFile(path+".tmp", []byte(addr), 0600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path) // #nosec G703 -- The same private path.
 }
 
 func listenAddress(addr string) string {
