@@ -330,7 +330,8 @@ in escaped data, outside template source.
 Pass `""` as the second argument to `web.MustLoadApplicationViews` to use
 embedded templates. Have application startup pass `"web/views"` when
 `GRAIL_RELOAD_VIEWS=1` to enable reloads. Run `bin/grail server`
-and refresh after editing a file under `web/views`. Grail checks pages,
+and refresh after editing a file under `web/views`. Asset edits
+[rebuild the app](../cmd/grail/README.md) before the next response. Grail checks pages,
 partials and layouts together. A rejected edit prints the error in the
 server terminal and leaves the last working snapshot available.
 

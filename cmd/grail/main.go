@@ -65,8 +65,11 @@ func main() {
 }
 
 type cli struct {
-	env map[string]string
-	dir string
+	buildLog io.Writer                  // Receives compiler errors. Nil writes to stderr.
+	scan     func() (sourceTree, error) // Overrides reading the source files.
+	env      map[string]string
+	dir      string
+	trust    proxyTrust
 }
 
 func (c cli) getenv(key string) string {

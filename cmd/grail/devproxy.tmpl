@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{.Title}}</title>
+<style nonce="{{.Nonce}}">
+:root { color-scheme: light dark }
+body { font: 1rem/1.5 system-ui, sans-serif; max-width: 60rem; margin: 3rem auto; padding: 0 1rem }
+pre { padding: 1rem; border: 1px solid; overflow-x: auto; white-space: pre-wrap }
+</style>
+<main>
+<h1 role="status">{{.Title}}</h1>
+{{if .Detail}}<pre tabindex="0">{{.Detail}}</pre>{{else}}<p>See the terminal running <code>grail server</code>.</p>{{end}}
+{{if .Unsent}}<p>Your form was not sent. Go back and submit it again after the build succeeds.</p>{{end}}
+{{if .Reload}}<p>This page updates when the next build finishes.</p>{{end}}
+</main>
+{{if .Reload}}<script nonce="{{.Nonce}}">
+const wait = async () => {
+	try {
+		const response = await fetch(location.href, {headers: {"Grail-Dev-Build": "{{.After}}"}, cache: "no-store"})
+		if (response.status !== 202) return location.reload()
+	} catch {
+		await new Promise(resolve => setTimeout(resolve, 1000))
+	}
+	wait()
+}
+wait()
+</script>{{end}}
+</html>

@@ -221,7 +221,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 		return fmt.Sprintf("-- name: StockHeading :one\n-- result: heading string\nSELECT %s AS heading FROM products;", expr)
 	}
 	write(query, sql("missing_stock_field"))
-	expect("Products", "missing_stock_field")
+	waitFor(http.StatusServiceUnavailable, "missing_stock_field", "missing_stock_field")
 	write(query, sql("coalesce(max(name), 'Checked stock')"))
 	src, err := files.ReadFile(file)
 	if err != nil {
@@ -233,7 +233,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	write(query, sql("coalesce(max(name), 'Fresh stock')"))
 	expect("Fresh stock", "")
 	write(file, changed+"\nvar _ = missingStockValue\n")
-	expect("Fresh stock", "missingStockValue")
+	waitFor(http.StatusServiceUnavailable, "missingStockValue", "missingStockValue")
 	write(file, strings.Replace(changed, "c.Heading=title", "c.Heading=title+\" repaired\"", 1))
 	expect("Fresh stock repaired", "")
 }

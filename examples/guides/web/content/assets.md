@@ -2,7 +2,7 @@
 
 Change one color in the Guides stylesheet. How does a browser that cached the old file for a year know to fetch the new one?
 
-Your generated shop already links `web/assets/app.css` from its layout. Add public files beside it and rebuild. The public mux in `web/routes.go` serves them without setting a form cookie.
+Your generated shop already links `web/assets/app.css` from its layout. Add public files beside it and refresh. `bin/grail server` rebuilds them into the app. The public mux in `web/routes.go` serves them without setting a form cookie.
 
 The HTML points to a different URL after the edit. Follow the stylesheet for this page from the Go binary to your browser to see how Grail builds that URL.
 
