@@ -25,6 +25,7 @@ func FormPages[C, T, I any, P formController[C]](dir string, find func(P, contex
 // FormPagesWith builds extra page data for New, Edit and rejected writes.
 // Build receives the current row for edits and the zero value for new records.
 // Redisplay reloads the row to check access and keeps the submitted form intact.
+// Build also runs on GET, before anything has been submitted.
 // Return an error to abort rendering, for example if loading choices fails.
 func FormPagesWith[C, T, I, D any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I), build func(P, context.Context, T, Form[T]) (D, error)) ResourceForms[P, T, D] {
 	newPage := Page(dir+"/new", func(c P, ctx context.Context) (D, error) {

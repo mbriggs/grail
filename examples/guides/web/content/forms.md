@@ -180,6 +180,82 @@ The editor reads the categories in display order. Give each `web.Option` the ID 
 
 Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For large or private catalogs, scope the query to the seller and use a search page when a full list would be too expensive.
 
+## Add a choice that isn’t a column {#command}
+
+A seller ticks **Notify subscribers** for one save. The choice belongs to that request, so the product has no column for it. `web.RecordForm` requires a column for every tagged field and stops the server at startup if one is missing. Keep the product fields in `Input` and read this one yourself. The example assumes a scaffold with `lock_version:integer` and a [job queue](/guides/restocks#install).
+
+Give the controller a field for the choice and give the editor page its own type. Replace `web.FormPages` with `web.FormPagesWith` and pass the editor as the last argument.
+
+```go
+type ProductsController struct {
+	controllers.ApplicationController
+	notify bool
+}
+
+type productEditor struct {
+	web.Form[domain.Product]
+	Notify bool
+}
+
+var productForms = web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor).WithConflict(record.ErrStale)
+
+func (c *ProductsController) editor(_ context.Context, _ domain.Product, f web.Form[domain.Product]) (productEditor, error) {
+	return productEditor{Form: f, Notify: c.notify}, nil
+}
+```
+
+Grail copies the controller for each request, so `notify` starts false every time. The copy is shallow. Keep submitted values in plain fields. A map, slice or pointer set at startup is shared by every request.
+
+Read the choice at the top of `save`, before `productFields`. The editor also runs on GET, when nothing has been submitted, so don’t read the form there.
+
+```go
+if values := c.Request.PostForm["notify"]; id != 0 && len(values) > 0 {
+	notify, err := params.Checkbox(values)
+	if err != nil {
+		return web.InvalidInput(err)
+	}
+	c.notify = notify
+}
+```
+
+Only the edit form offers the choice, so `id != 0` ignores it on Create. A request without the field means no. A malformed value returns 400. Then replace the call to `in.Save`.
+
+```go
+save := in.Save
+if c.notify {
+	save = in.SaveAndNotify
+}
+row, err := save(ctx, c.DB, id, version)
+```
+
+`SaveAndNotify` goes beside `Save` in the domain. `Notices` is a queue you declare as in [the restock guide](/guides/restocks#sale). Both writes use `tx`, so neither survives without the other. On PostgreSQL, declare `version` as `int32`.
+
+```go
+func (in Input) SaveAndNotify(ctx context.Context, db record.DB, id, version int64) (domain.Product, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (domain.Product, error) {
+		row, err := in.Save(ctx, tx, id, version)
+		if err != nil {
+			return domain.Product{}, err
+		}
+		return row, Notices.Enqueue(ctx, tx, Notice{ProductID: row.ID, Name: row.Name})
+	})
+}
+```
+
+Saving with nothing changed still succeeds, so it still sends a notice. Compare the version before and after if you want to skip that case.
+
+Save the control as `web/views/products/_notify.html.grail`. Add `{% render "products/notify", data.Notify %}` to `edit.html.grail` twice, above the save button and inside the disabled fieldset.
+
+```grail
+<div class="field">
+	<input type="hidden" name="notify" value="0">
+	<input type="checkbox" id="notify" name="notify" value="1"{% if data %} checked{% end %}>
+	<label for="notify">Notify subscribers</label>
+</div>
+```
+
+In a request test, tick the box and submit a count of `twelve`. [AssertChecked](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertChecked) confirms the rejected page kept the choice. [AssertControlValue](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertControlValue) reads the hidden version and the unsaved values on a conflict page.
+
 ## Keep an existing file {#optional-file}
 
 For a combined name and photo edit, include a `*multipart.FileHeader` in the input. Submit a multipart form and use [Selection.ApplyMultipart](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.ApplyMultipart). Leaving the chooser empty preserves the old value. Start with a nil file pointer, update the name and replace the stored photo only when a new file arrives. Read it before the request ends. Use an explicit remove action for deletion.
