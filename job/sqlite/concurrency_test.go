@@ -291,8 +291,8 @@ func TestConcurrencyWorkers(t *testing.T) {
 	}
 }
 
+// The first claim must outlast 501 writes, so other tests can't run beside it.
 func TestScheduledConflictPage(t *testing.T) {
-	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"

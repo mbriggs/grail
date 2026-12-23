@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 	"testing"
 
@@ -97,8 +96,9 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 	return fileURL(filepath.Join(root, "proxy")) + "," + fileURL(filepath.Join(strings.TrimSpace(string(cache)), "cache/download"))
 }
 
+// Building one shop at a time fills the Go build cache for later tests. From an
+// empty cache, parallel builds compile the same packages and use 46% more CPU.
 func TestReleasedShop(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	proxy := releaseProxy(t, root, firstRelease, secondRelease)
 	env := append(os.Environ(),
@@ -108,9 +108,7 @@ func TestReleasedShop(t *testing.T) {
 	run := testcases.Expect(t, 2)
 	for _, backend := range []string{"sqlite", "postgres"} {
 		run(backend, func(t *testing.T) {
-			t.Parallel()
-			// Each backend appends its own variables.
-			releasedShop(t, backend, slices.Clip(env))
+			releasedShop(t, backend, env)
 		})
 	}
 }
