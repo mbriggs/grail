@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
-import {nextPost, transferFiles} from "./actions.mjs"
+import {decoded, nextPost, transferFiles} from "./actions.mjs"
 
 const [url,token] = process.argv.slice(2)
 const browser = await launchMedia()
@@ -58,7 +58,7 @@ try {
   }
   const postWithPicture = page.locator('article:has(a.message-file[download="picture.png"])')
   const picture = postWithPicture.locator("a.message-file")
-  await picture.locator("img").evaluate(img=>img.decode())
+  await decoded(picture.locator("img"))
   assert.equal(await postWithPicture.locator("message-file .reply").count(),0)
   for (const name of ["big.png","bad.png"]) {
     await page.locator(".message--failed").filter({hasText:name}).getByRole("button",{name:"Dismiss"}).click()
@@ -107,7 +107,7 @@ try {
   await editor.waitFor()
   const pendingSize = await picture.locator("img").evaluate(img => [img.naturalWidth,img.offsetWidth,img.offsetHeight])
   pendingImage.resolve()
-  await picture.locator("img").evaluate(img=>img.decode())
+  await decoded(picture.locator("img"))
   await page.unroute(thumbnail)
   assert.deepEqual(pendingSize,[0,142,156])
   await copyFileLink()
@@ -123,7 +123,7 @@ try {
     await page.setViewportSize({width,height:844})
     await page.emulateMedia({colorScheme:width === 390 ? "dark" : "light"})
     await editor.focus()
-    await picture.locator("img").evaluate(img=>img.decode())
+    await decoded(picture.locator("img"))
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     assert.equal(await page.locator(".room-header h1").count(),1)
     const composer = await editor.boundingBox()
@@ -496,7 +496,7 @@ try {
   }
   await page.reload()
   const updated = page.locator('article a.message-file[download="updated.png"]')
-  await updated.locator("img").evaluate(img=>img.decode())
+  await decoded(updated.locator("img"))
   assert.deepEqual(await (await context.request.get(await updated.evaluate(a=>a.href))).body(),other)
   // The standalone page has no enclosing article for a stream to remove.
   const added = page.locator('article a.message-file[download="added.png"]')

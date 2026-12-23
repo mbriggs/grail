@@ -6,7 +6,8 @@ const browser = await launchMedia()
 try {
   const setup = async () => {
     const page = await browser.newPage()
-    page.setDefaultTimeout(5000)
+    // A click waits for animation frames, which WebKit can delay for seconds on a busy machine.
+    page.setDefaultTimeout(20000)
     await page.goto(url+"/first_run")
     return page
   }

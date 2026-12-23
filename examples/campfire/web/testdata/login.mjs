@@ -178,6 +178,7 @@ try {
   const stale = editor.waitForResponse(r => r.request().method()==="POST" && r.url()===profile)
   await editor.getByRole("button",{name:"Save profile"}).click()
   assert.equal((await stale).status(),403)
+  await editor.getByText("Reload the form and try again.").waitFor()
 
   // Only the browser remembers the destination while the link travels by mail.
   const destination = profile + "?tab=one%20two&filter=all"

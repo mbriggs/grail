@@ -91,7 +91,9 @@ try {
   await page.goto(url+"/rooms/1")
   await check("light","light")
   const errors = []
-  page.on("pageerror", error => errors.push(error.message))
+  // A visit may interrupt the last one's animation, which Turbo doesn't catch.
+  const skipped = "Transition was skipped. New ViewTransition started"
+  page.on("pageerror", ({message}) => { if (message !== skipped) errors.push(message) })
   const composer = page.locator("#composer [contenteditable=true]")
   async function room(id) {
     await page.locator(`#messages_room_${id}[data-connected]`).waitFor({state:"attached"})

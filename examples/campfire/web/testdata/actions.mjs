@@ -29,6 +29,16 @@ export function nextPost(page, pattern, handle) {
   return page.route(pattern, intercept)
 }
 
+// WebKit rejects decode() on a lazy image that hasn't started loading.
+export function decoded(image) {
+  return image.evaluate(async img => {
+    if (!img.complete) await new Promise(resolve => {
+      for (const type of ["load", "error"]) img.addEventListener(type, resolve, {once:true})
+    })
+    await img.decode()
+  })
+}
+
 // Read a real response, let a competing change reach the browser,
 // then wait until Turbo has applied the older response.
 export async function delayedFrame(frame, path, button, during, status = 200) {
