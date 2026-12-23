@@ -149,6 +149,7 @@ func TestCloseDuringRead(t *testing.T) {
 
 // Go's SQLite driver defaults to 32766 bind slots. Force a failure on
 // the last insert after crossing that limit, then replay the same batch.
+// Inserts follow topic order, so the rejected topic sorts after the others.
 func TestSQLiteLargeBroadcast(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -159,6 +160,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	check(t, err)
 	defer testcases.Close(t, db)
 	log := cable.Log{DB: sqlite.Wrap(db)}
+	const last = "zz-last"
 	const topic = "café '🍵\n\""
 	_, err = log.Broadcast(ctx, topic, []byte("old"))
 	check(t, err)
@@ -176,14 +178,15 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 		batch[i] = cable.Broadcast{Topic: key, Payload: payload}
 		want[key] = append(want[key], payload)
 	}
-	batch = append(batch, cable.Broadcast{Topic: "last"}) //nolint:makezero // Fill every entry before appending the rejected broadcast.
+	batch = append(batch, cable.Broadcast{Topic: last}) //nolint:makezero // Fill every entry before appending the rejected broadcast.
+	// Reject only after the old message and the whole ordinary batch are written.
 	_, err = db.ExecContext(ctx, `CREATE TRIGGER reject_last BEFORE INSERT ON grail_cable_messages
- WHEN NEW.topic='last' BEGIN SELECT RAISE(ABORT,'last insert rejected'); END`)
+ WHEN NEW.topic='zz-last' AND (SELECT count(*) FROM grail_cable_messages)=16386 BEGIN SELECT RAISE(ABORT,'last insert rejected'); END`)
 	check(t, err)
 	if broadcastBatchErr := log.BroadcastBatch(ctx, batch); broadcastBatchErr == nil || !strings.Contains(broadcastBatchErr.Error(), "last insert rejected") {
 		t.Fatalf("expected failure on last insert, got %v", broadcastBatchErr)
 	}
-	for key, n := range map[string]int64{topic: 1, "other": 0, "last": 0} {
+	for key, n := range map[string]int64{topic: 1, "other": 0, last: 0} {
 		if got, headErr := log.Head(ctx, key); headErr != nil || got != n {
 			t.Fatalf("head %q = %d, want %d: %v", key, got, n, headErr)
 		}
@@ -191,7 +194,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	_, err = db.ExecContext(ctx, "DROP TRIGGER reject_last")
 	check(t, err)
 	check(t, log.BroadcastBatch(ctx, batch))
-	want["last"] = [][]byte{nil}
+	want[last] = [][]byte{nil}
 	for key, expected := range want {
 		got, err := log.Read(ctx, key, 0, len(batch))
 		check(t, err)
