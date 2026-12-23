@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mbriggs/grail/tools/crap"
 	"github.com/mbriggs/grail/tools/testlog"
 )
 
@@ -31,7 +32,7 @@ type runner struct {
 	tmp      string
 	metrics  string
 	env      []string
-	longFuzz bool
+	fuzzJobs int
 }
 
 func (r runner) with(vars ...string) runner {
@@ -181,7 +182,8 @@ func fast(r runner) error {
 		}
 	}
 	slices.Sort(pkgs)
-	return r.events([]string{"-require", strings.Join(required, " "), "-repeat", repeat}, append([]string{"-count=" + repeat, "-shuffle=on", "-run", "^(" + strings.Join(names, "|") + ")$"}, pkgs...)...)
+	err := r.events([]string{"-require", strings.Join(required, " "), "-repeat", repeat}, append([]string{"-count=" + repeat, "-shuffle=on", "-run", "^(" + strings.Join(names, "|") + ")$"}, pkgs...)...)
+	return errors.Join(crap.CheckComplexity(r.out), err)
 }
 
 func (r runner) perform(job task, mu *sync.Mutex) error {

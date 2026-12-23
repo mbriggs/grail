@@ -62,6 +62,34 @@ func TestRiskBoundary(t *testing.T) {
 	}
 }
 
+func TestComplexityCeiling(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".crap.toml", "threshold = 15.0\nmissing = \"pessimistic\"\nuncovered-hints = true\n")
+	source := func(branches int) string {
+		return "package sample\nfunc Busy(a bool) {" + strings.Repeat("if a {};", branches) + "}\n"
+	}
+	// One path plus one per branch. Fifteen can pass with full coverage.
+	write("sample.go", source(14))
+	if err := CheckComplexity(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	write("sample.go", source(15))
+	var out bytes.Buffer
+	if err := CheckComplexity(&out); err == nil || !strings.Contains(out.String(), "Busy") || !strings.Contains(out.String(), "sample.go:2") {
+		t.Fatal(err, out.String())
+	}
+	write(".crap.toml", "threshold = 15.0\nmissing = \"pessimistic\"\nallow = [\"sample.go:Busy\"]\n")
+	if err := CheckComplexity(io.Discard); err != nil {
+		t.Fatal("allowed function rejected", err)
+	}
+}
+
 func TestBranchCount(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "sample.go", `package sample
  func f(a,b bool){if a && b || a {for {break}}; switch {case a: return; default: return}}`, 0)

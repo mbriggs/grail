@@ -3,11 +3,17 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +117,10 @@ func scoreCoverage(r runner, flags ...string) error {
 }
 
 func coverageGate(r runner) error {
+	// Tests can't bring these functions under the ceiling. Reject them first.
+	if err := crap.CheckComplexity(r.out); err != nil {
+		return err
+	}
 	return coverage(r, "--fail-above", "--strict-allow")
 }
 
@@ -175,7 +185,43 @@ func cross(r runner) error {
 }
 
 func smoke(r runner) error {
-	return r.run("go", "test", "-run=^$", "-bench=.", "-benchmem", "-benchtime=1x", "-count=1", all)
+	pkgs, err := r.declaring("Benchmark")
+	if err != nil {
+		return err
+	}
+	return r.run("go", append([]string{"test", "-run=^$", "-bench=.", "-benchmem", "-benchtime=1x", "-count=1"}, pkgs...)...)
+}
+
+// declaring lists packages whose test files declare a function with the given
+// prefix under the active build tags. Linking the other test binaries takes
+// longer than running the matching ones.
+func (r runner) declaring(prefix string) ([]string, error) {
+	const files = `{{range .TestGoFiles}}{{$.ImportPath}}{{"\t"}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$.ImportPath}}{{"\t"}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}`
+	raw, err := r.command("go", "list", "-f="+files, all).Output()
+	if err != nil {
+		return nil, err
+	}
+	var pkgs []string
+	for line := range strings.Lines(string(raw)) {
+		pkg, name, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || slices.Contains(pkgs, pkg) {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(file.Decls, func(d ast.Decl) bool {
+			fn, ok := d.(*ast.FuncDecl)
+			return ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, prefix)
+		}) {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	if len(pkgs) == 0 {
+		return nil, fmt.Errorf("no packages declare %s functions", prefix)
+	}
+	return pkgs, nil
 }
 
 func drivers(r runner) error {
@@ -189,18 +235,18 @@ func drivers(r runner) error {
 
 func fuzz(r runner) error { return fuzzTime(r, setting("GRAIL_FUZZTIME", "5s")) }
 func fuzzTime(r runner, duration string) error {
-	workers := "6"
-	if r.longFuzz {
-		workers = "4"
-	}
-	jobs, err := strconv.Atoi(setting("GRAIL_FUZZ_JOBS", workers))
+	jobs, err := strconv.Atoi(setting("GRAIL_FUZZ_JOBS", strconv.Itoa(cmp.Or(r.fuzzJobs, 6))))
 	if err != nil {
 		return err
 	}
 	if err = r.run("go", "test", "-count=1", "-run=^TestVerificationContracts$", "./tools/testlog"); err != nil {
 		return err
 	}
-	raw, err := r.command("go", "test", "-json", "-list=^Fuzz", all).Output()
+	pkgs, err := r.declaring("Fuzz")
+	if err != nil {
+		return err
+	}
+	raw, err := r.command("go", append([]string{"test", "-json", "-list=^Fuzz"}, pkgs...)...).Output()
 	if err != nil {
 		return err
 	}
@@ -208,14 +254,33 @@ func fuzzTime(r runner, duration string) error {
 	if testlog.Run([]string{"-list-fuzz"}, bytes.NewReader(raw), &list, r.out) != 0 {
 		return errors.New("invalid fuzz list")
 	}
+	cache, err := r.command("go", "env", "GOCACHE").Output()
+	if err != nil {
+		return err
+	}
 	var tasks []task
-	for line := range strings.Lines(list.String()) {
-		pkg, name, _ := strings.Cut(strings.TrimSpace(line), "\t")
+	for _, target := range replayOrder(filepath.Join(strings.TrimSpace(string(cache)), "fuzz"), strings.Fields(strings.ReplaceAll(list.String(), "\t", "/"))) {
+		pkg, name := path.Split(target)
+		pkg = strings.TrimSuffix(pkg, "/")
 		tasks = append(tasks, task{pkg + "." + name, func(r runner) error {
 			return fuzzTarget(r, pkg, name, duration)
 		}})
 	}
 	return r.parallel(jobs, tasks)
+}
+
+// replayOrder starts targets with the most cached inputs first. They can use
+// a short budget on replay and need a one-minute retry, which would otherwise
+// run alone after the other targets finish.
+func replayOrder(cache string, targets []string) []string {
+	inputs := make(map[string]int, len(targets))
+	for _, target := range targets {
+		// A target without a cache directory has nothing extra to replay.
+		entries, _ := os.ReadDir(filepath.Join(cache, filepath.FromSlash(target)))
+		inputs[target] = len(entries)
+	}
+	slices.SortStableFunc(targets, func(a, b string) int { return cmp.Compare(inputs[b], inputs[a]) })
+	return targets
 }
 
 func references(r runner) runner {
@@ -344,7 +409,7 @@ func fuzzTarget(r runner, pkg, name, duration string) error {
 		if err != nil {
 			return err
 		}
-		raw, err := r.with("GOMAXPROCS=2").command("go", "test", pkg, "-run=^$", "-fuzz=^"+name+"$", "-fuzztime="+duration, timeout, "-parallel="+setting("GRAIL_FUZZ_PARALLEL", "1")).Output()
+		raw, err := r.with("GOMAXPROCS=2").command("go", "test", pkg, "-run=^$", "-fuzz=^"+name+"$", "-fuzztime="+duration, minimizeBudget(duration), timeout, "-parallel="+setting("GRAIL_FUZZ_PARALLEL", "1")).Output()
 		if err == nil {
 			if testlog.Run([]string{"-fuzz-count"}, bytes.NewReader(raw), r.out, r.out) == 0 {
 				if r.metrics != "" {
@@ -361,6 +426,15 @@ func fuzzTarget(r runner, pkg, name, duration string) error {
 		_, _ = r.out.Write(raw)
 		return err
 	}
+}
+
+// Go spends up to a minute minimizing each interesting input, during which it
+// makes no new mutations. Short runs would spend their whole budget there.
+func minimizeBudget(duration string) string {
+	if d, err := time.ParseDuration(duration); err == nil && d < time.Minute {
+		return "-fuzzminimizetime=1x"
+	}
+	return "-fuzzminimizetime=60s"
 }
 
 func warmupBudget(duration string, raw []byte) string {

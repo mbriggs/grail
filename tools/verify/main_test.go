@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -521,6 +522,66 @@ func TestDiscoveryBudgets(t *testing.T) {
 	}
 	if err := recordFuzz(t.TempDir(), "pkg", "FuzzExample", nil); err == nil {
 		t.Fatal("empty samples")
+	}
+}
+
+// The gate must reject a hopeless function before it pays for the tests.
+func TestComplexityPrecedesCoverage(t *testing.T) {
+	r := fixture(t)
+	if err := os.WriteFile("busy.go", []byte("package sample\nfunc Busy(a bool) {"+strings.Repeat("if a {};", 15)+"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VERIFY_EDIT_SOURCE", "1")
+	if err := coverageGate(r); err == nil || !strings.Contains(err.Error(), "exceed CRAP") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("sample.go"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("ran go before checking complexity", err)
+	}
+	if err := fast(r); err == nil || !strings.Contains(err.Error(), "exceed CRAP") {
+		t.Fatal(err)
+	}
+}
+
+func TestDeclaringPackages(t *testing.T) {
+	r := fixture(t)
+	for _, prefix := range []string{"Fuzz", "Benchmark"} {
+		if pkgs, err := r.declaring(prefix); err != nil || len(pkgs) != 1 || pkgs[0] != "p" {
+			t.Fatal(prefix, pkgs, err)
+		}
+	}
+	// An empty selection must fail instead of testing the current directory.
+	if pkgs, err := r.declaring("Missing"); err == nil {
+		t.Fatal(pkgs)
+	}
+}
+
+func TestReplayOrder(t *testing.T) {
+	t.Parallel()
+	cache := t.TempDir()
+	for target, inputs := range map[string]int{"example.org/z/FuzzLarge": 3, "example.org/a/FuzzSmall": 1} {
+		dir := filepath.Join(cache, filepath.FromSlash(target))
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for i := range inputs {
+			if err := os.WriteFile(filepath.Join(dir, fmt.Sprint(i)), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	got := replayOrder(cache, []string{"example.org/a/FuzzNew", "example.org/a/FuzzSmall", "example.org/b/FuzzNew", "example.org/z/FuzzLarge"})
+	want := []string{"example.org/z/FuzzLarge", "example.org/a/FuzzSmall", "example.org/a/FuzzNew", "example.org/b/FuzzNew"}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestMinimizeBudget(t *testing.T) {
+	for duration, want := range map[string]string{"5s": "1x", "20s": "1x", "1m": "60s", "3m": "60s"} {
+		if got := minimizeBudget(duration); got != "-fuzzminimizetime="+want {
+			t.Error(duration, got)
+		}
 	}
 }
 
