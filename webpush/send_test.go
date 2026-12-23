@@ -237,6 +237,8 @@ func TestPushCancellation(t *testing.T) {
 	send, _ := pushService(t, func(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		<-r.Context().Done()
+		// Returning would answer 200, which can arrive before the client closes.
+		panic(http.ErrAbortHandler)
 	})
 	if err := send(ctx, "example.com"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
