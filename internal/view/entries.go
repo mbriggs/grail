@@ -260,6 +260,16 @@ func (e Entry[C, D]) Execute(w io.Writer, s Pinned, c C, data D) error {
 	return Resolve(s).execute(w, e.key(), c, data, true)
 }
 
+// ExecuteShared renders HTML that many visitors receive. Its helper must have
+// no fields, so it cannot hold one visitor's request.
+func ExecuteShared[H, D any](w io.Writer, s Pinned, entry Entry[H, D], data D) error {
+	if t := reflect.TypeFor[H](); t.Kind() != reflect.Struct || t.Size() != 0 {
+		return fmt.Errorf("web: %v holds data, so shared HTML cannot use it", t)
+	}
+	var helpers H
+	return entry.Execute(w, s, helpers, data)
+}
+
 // ExecuteHTML checks both concrete types against the registered entry,
 // including when a controller passes an interface value.
 func ExecuteHTML[C, D any](s *Snapshot, w io.Writer, entry Entry[C, D], c C, data D, layout bool) error {

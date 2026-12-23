@@ -1,0 +1,276 @@
+package helper
+
+import (
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"html/template"
+	"maps"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Tokens is a list of names such as classes: text, a list, or a group whose
+// true entries are kept, as in class: ["btn", {active: data.Current}].
+type Tokens any
+
+// Attrs are the HTML attributes every tag helper accepts. Put a less common one
+// in Other, as in attrs: {popovertarget: "menu"}. Data and aria names use
+// underscores or dashes. Data values other than text are written as JSON.
+type Attrs struct {
+	Class        Tokens
+	TabIndex     *int `option:"tabindex"`
+	Data, Aria   map[string]any
+	Other        map[string]any `option:"attrs"`
+	ID           string         `option:"id"`
+	Title        string
+	Role         string
+	Rel          string
+	Target       string
+	Style        string
+	Lang         string
+	Dir          string
+	Placeholder  string
+	Autocomplete string
+	Hidden       bool
+	Disabled     bool
+	Required     bool
+	Readonly     bool `option:"readonly"`
+	Autofocus    bool
+}
+
+var attributeName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.:-]*$`)
+
+// These accept a URL or code. A helper that needs one checks its value.
+var reservedAttributes = []string{"href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href", "ping", "poster", "background", "cite", "data", "codebase", "http-equiv"}
+
+// CheckAttribute rejects an attribute name that attrs: cannot set. Templates
+// check literal names with it when they load.
+func CheckAttribute(name string) error {
+	lower := strings.ToLower(name)
+	if !attributeName.MatchString(name) || lower == "data-" || lower == "aria-" || strings.HasPrefix(lower, "on") || slices.Contains(reservedAttributes, lower) {
+		return fmt.Errorf("helper: attribute %q is not allowed here", name)
+	}
+	return nil
+}
+
+type tag struct {
+	seen map[string]bool
+	err  error
+	out  strings.Builder
+}
+
+func openTag(name string, a Attrs, own ...string) *tag {
+	t := &tag{seen: map[string]bool{}}
+	t.out.WriteString("<" + name)
+	// A helper's own attributes win. Pairs come first so a caller cannot repeat one.
+	for i := 0; i+1 < len(own); i += 2 {
+		t.set(own[i], own[i+1])
+	}
+	t.attrs(a)
+	return t
+}
+
+func (t *tag) fail(err error) {
+	if t.err == nil {
+		t.err = err
+	}
+}
+
+func (t *tag) set(name, value string) {
+	key := strings.ToLower(name)
+	if t.seen[key] {
+		t.fail(fmt.Errorf("helper: duplicate attribute %q", name))
+		return
+	}
+	t.seen[key] = true
+	t.out.WriteString(" " + name + `="` + escape(value) + `"`)
+}
+
+func (t *tag) attrs(a Attrs) {
+	classes, err := tokens(a.Class)
+	if err != nil {
+		t.fail(err)
+	}
+	for _, pair := range [][2]string{
+		{"id", a.ID}, {"class", strings.Join(classes, " ")}, {"title", a.Title}, {"role", a.Role}, {"rel", a.Rel}, {"target", a.Target},
+		{"style", a.Style}, {"lang", a.Lang}, {"dir", a.Dir}, {"placeholder", a.Placeholder}, {"autocomplete", a.Autocomplete},
+	} {
+		if pair[1] != "" {
+			t.set(pair[0], pair[1])
+		}
+	}
+	if a.TabIndex != nil {
+		t.set("tabindex", strconv.Itoa(*a.TabIndex))
+	}
+	for _, flag := range []struct {
+		name string
+		on   bool
+	}{{"hidden", a.Hidden}, {"disabled", a.Disabled}, {"required", a.Required}, {"readonly", a.Readonly}, {"autofocus", a.Autofocus}} {
+		if flag.on {
+			t.set(flag.name, flag.name)
+		}
+	}
+	t.group("data-", a.Data, dataValue)
+	t.group("aria-", a.Aria, ariaValue)
+	t.group("", a.Other, plainValue)
+}
+
+func (t *tag) group(prefix string, values map[string]any, format func(any) (string, bool, error)) {
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		name := key
+		if prefix != "" {
+			name = prefix + strings.ReplaceAll(key, "_", "-")
+		}
+		if err := CheckAttribute(name); err != nil {
+			t.fail(err)
+			return
+		}
+		value, ok, err := format(present(values[key]))
+		if err != nil {
+			t.fail(fmt.Errorf("helper: attribute %q: %w", name, err))
+			return
+		}
+		if ok {
+			t.set(name, value)
+		}
+	}
+}
+
+// body must already be escaped.
+func (t *tag) wrap(name, body string) (template.HTML, error) {
+	if t.err != nil {
+		return "", t.err
+	}
+	return trusted(t.out.String() + ">" + body + "</" + name + ">"), nil
+}
+
+// scalar accepts text and numbers, including an application's own named types.
+func scalar(v any) (string, bool) {
+	if s, ok := v.(fmt.Stringer); ok {
+		return s.String(), true
+	}
+	rv := reflect.ValueOf(v)
+	switch k := rv.Kind(); {
+	case k == reflect.String:
+		return rv.String(), true
+	case k >= reflect.Int && k <= reflect.Float64 && k != reflect.Uintptr:
+		return fmt.Sprint(v), true
+	}
+	return "", false
+}
+
+// Stimulus reads numbers, booleans and objects from data attributes as JSON.
+func dataValue(v any) (string, bool, error) {
+	if v == nil {
+		return "", false, nil
+	}
+	if s, ok := scalar(v); ok {
+		return s, true, nil
+	}
+	encoded, err := json.Marshal(v, json.Deterministic(true))
+	return string(encoded), true, err
+}
+
+// false is meaningful to assistive technology, so it stays in the output.
+func ariaValue(v any) (string, bool, error) {
+	switch v := v.(type) {
+	case nil:
+		return "", false, nil
+	case bool:
+		return strconv.FormatBool(v), true, nil
+	case []any, map[string]any, []string:
+		list, err := tokens(v)
+		return strings.Join(list, " "), len(list) > 0, err
+	}
+	if s, ok := scalar(v); ok {
+		return s, true, nil
+	}
+	return "", false, fmt.Errorf("unsupported value %T", v)
+}
+
+func plainValue(v any) (string, bool, error) {
+	switch v := v.(type) {
+	case nil:
+		return "", false, nil
+	case bool:
+		return "", v, nil
+	}
+	if s, ok := scalar(v); ok {
+		return s, true, nil
+	}
+	return "", false, fmt.Errorf("unsupported value %T", v)
+}
+
+type tokenList []string
+
+func tokens(v Tokens) ([]string, error) {
+	var out tokenList
+	err := out.visit(v)
+	return out, err
+}
+
+func (l *tokenList) add(text string) {
+	for name := range strings.FieldsSeq(text) {
+		if !slices.Contains(*l, name) {
+			*l = append(*l, name)
+		}
+	}
+}
+
+func (l *tokenList) visit(v any) error {
+	switch v := present(v).(type) {
+	case nil:
+	case []string:
+		for _, name := range v {
+			l.add(name)
+		}
+	case []any:
+		for _, item := range v {
+			if err := l.visit(item); err != nil {
+				return err
+			}
+		}
+	case map[string]bool:
+		conditions := make(map[string]any, len(v))
+		for name, on := range v {
+			conditions[name] = on
+		}
+		return l.conditions(conditions)
+	case map[string]any:
+		return l.conditions(v)
+	default:
+		text, ok := scalar(v)
+		if !ok {
+			return errors.New("helper: expected names, a list or a group of conditions")
+		}
+		l.add(text)
+	}
+	return nil
+}
+
+func (l *tokenList) conditions(v map[string]any) error {
+	for _, name := range slices.Sorted(maps.Keys(v)) {
+		on, ok := v[name].(bool)
+		if !ok {
+			return fmt.Errorf("helper: %q needs true or false, got %T", name, v[name])
+		}
+		if on {
+			l.add(name)
+		}
+	}
+	return nil
+}
+
+// ClassNames joins names and drops repeats and false conditions.
+func (Base) ClassNames(names ...Tokens) (string, error) {
+	list := make([]any, len(names))
+	for i, name := range names {
+		list[i] = name
+	}
+	out, err := tokens(list)
+	return strings.Join(out, " "), err
+}

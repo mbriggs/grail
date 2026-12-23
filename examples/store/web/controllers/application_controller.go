@@ -13,7 +13,6 @@ import (
 
 type ApplicationController struct {
 	web.Controller
-	Assets  *web.Assets
 	DB      record.DB
 	notices *web.FlashStore[string]
 	web.Paths

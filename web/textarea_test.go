@@ -63,7 +63,7 @@ func TestTextArea(t *testing.T) {
 				initial = "old"
 			}
 			f, body := noteForm(initial, values)
-			if body != text || !f.Valid(model.Errors[note]{}) {
+			if body != text || !f.OK() {
 				t.Fatal(f, body)
 			}
 			var out bytes.Buffer

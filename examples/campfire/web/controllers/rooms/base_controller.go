@@ -2,8 +2,6 @@ package rooms
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -31,7 +29,7 @@ func (c *BaseController) destroyRoom(ctx context.Context, id int64, namespace st
 // A stale room link takes the reader home. Nested requests for messages
 // and files keep their own error responses.
 func (c *BaseController) roomResult(page web.Response, err error) (web.Response, error) {
-	if errors.Is(err, sql.ErrNoRows) {
+	if web.ErrorStatus(err) == http.StatusNotFound {
 		return c.missingRoom()
 	}
 	return controllers.PermissionResult(page, err)

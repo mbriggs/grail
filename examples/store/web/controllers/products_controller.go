@@ -130,7 +130,8 @@ func (c *ProductsController) Update(ctx context.Context, id int64) (web.Response
 
 func (c *ProductsController) save(ctx context.Context, id, version int64) (web.Response, error) {
 	f, input := productFields(c.Form(id), inventory.Product{LockVersion: version}, c.Request)
-	if !f.Valid(input.Validate()) {
+	f.AddErrors(input.Validate())
+	if !f.OK() {
 		return productForms.Invalid(c, ctx, f)
 	}
 	// Staff reports follow the submitting editor. Customer mail has

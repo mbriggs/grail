@@ -77,14 +77,39 @@ func (pages ResourceForms[P, T, D]) redisplay(c P, ctx context.Context, f Form[T
 	return page.Render(c, data, status), nil
 }
 
+// rejected moves validation errors from a write onto the form. Anything joined
+// to them, such as a failed rollback, stays an error.
+func (f *Form[T]) rejected(err error) bool {
+	issues, ok := errors.AsType[model.Errors[T]](err)
+	if !ok || issues.Len() == 0 || !errtree.Single(err, nil) {
+		return false
+	}
+	f.AddErrors(issues)
+	return true
+}
+
+// Save runs write if the form and errs hold no mistakes. A validation error
+// from write, such as a taken name, goes on the form too. When it reports false
+// without an error, show the form again with status 422. Use it for a form
+// inside another page. ResourceForms covers New and Edit pages.
+func (f *Form[T]) Save(errs model.Errors[T], write func() error) (saved bool, err error) {
+	f.AddErrors(errs)
+	if !f.OK() {
+		return false, nil
+	}
+	if err = write(); f.rejected(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // AfterSave redisplays validation errors. If WithConflict is configured,
 // a stale edit keeps the submitted fields and version. When Form.Stale is
 // true, link to EditorPath so the reader can review the latest version.
 // Database and cleanup failures still reach the application's error handler.
 func (pages ResourceForms[P, T, D]) AfterSave(c P, ctx context.Context, f Form[T], success Response, err error) (Response, error) {
 	if err != nil && errtree.Single(err, nil) {
-		if issues, ok := errors.AsType[model.Errors[T]](err); ok && issues.Len() > 0 {
-			f.AddErrors(issues)
+		if f.rejected(err) {
 			return pages.Invalid(c, ctx, f)
 		}
 		if f.ID != 0 && f.submitted != nil && errors.Is(err, pages.conflict) {

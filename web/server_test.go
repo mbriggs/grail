@@ -213,3 +213,96 @@ func TestServePublicListener(t *testing.T) {
 		}
 	}
 }
+
+// A hijacked connection outlives http.Server.Shutdown, so its handler registers
+// how to close it.
+func TestOnShutdown(t *testing.T) {
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	failed := errors.New("socket drain failed")
+	type baseKey struct{}
+	ran := make(chan string, 4)
+	var accepted context.Context //nolint:containedctx // Stands in for a late handler.
+	// #nosec G112 -- The test requires serve to supply the missing timeouts.
+	srv := &http.Server{
+		BaseContext: func(net.Listener) context.Context { return context.WithValue(context.Background(), baseKey{}, true) },
+		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			accepted = context.WithoutCancel(r.Context()) //nolint:fatcontext // The server handles one request.
+			for range 2 {
+				if !OnShutdown(r.Context(), //nolint:contextcheck // The hook outlives its request.
+					"sockets", func(context.Context) error { ran <- "sockets"; return failed }) || r.Context().Value(baseKey{}) == nil {
+					t.Error("not registered")
+				}
+			}
+		}),
+	}
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, srv, ln) }()
+	response, err := http.Get("http://" + ln.Addr().String()) //nolint:noctx // The server stops first.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, failed) {
+		t.Fatal("did not wait for the hook", err)
+	}
+	OnShutdown(accepted, "late", func(context.Context) error { ran <- "late"; return nil })
+	if first, second := <-ran, <-ran; first != "sockets" || second != "late" || len(ran) != 0 {
+		t.Fatal(first, second, len(ran))
+	}
+	if OnShutdown(t.Context(), "x", nil) {
+		t.Error("registered without a server")
+	}
+}
+
+// A request accepted before shutdown can reach its handler after the hooks ran.
+func TestLateShutdownHook(t *testing.T) {
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	entered, finished := make(chan struct{}), false
+	failed := errors.New("late drain failed")
+	// #nosec G112 -- The test requires serve to supply the missing timeouts.
+	srv := &http.Server{Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(entered)
+		hooks, _ := r.Context().Value(shutdownKey{}).(*shutdownHooks)
+		for collected := false; !collected; {
+			hooks.mu.Lock()
+			collected = hooks.late != nil
+			hooks.mu.Unlock()
+			time.Sleep(time.Millisecond)
+		}
+		OnShutdown(r.Context(), "sockets", func(context.Context) error { finished = true; return failed }) //nolint:contextcheck // The hook outlives its request.
+		if !finished {
+			t.Error("accepted new work before the hook ran")
+		}
+	})}
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, srv, ln) }()
+	requested := make(chan error, 1)
+	go func() {
+		response, err := http.Get("http://" + ln.Addr().String()) //nolint:noctx // The server stops first.
+		if err == nil {
+			err = response.Body.Close()
+		}
+		requested <- err
+	}()
+	<-entered
+	cancel()
+	if err := <-done; !errors.Is(err, failed) {
+		t.Fatal("did not wait for the late hook", err)
+	}
+	if err := <-requested; err != nil {
+		t.Error(err)
+	}
+}

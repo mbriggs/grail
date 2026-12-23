@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"html/template"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,12 +16,28 @@ type value struct {
 	code string
 }
 
-type scope map[string]value
+// Names visible at one point of a template. Funcs belongs to the program that
+// the enclosing block compiles into.
+type scope struct {
+	names map[string]value
+	funcs template.FuncMap
+	plain bool
+}
+
+func (s scope) clone() scope {
+	s.names = maps.Clone(s.names)
+	return s
+}
+
+func (s scope) empty() scope {
+	s.names = map[string]value{}
+	return s
+}
 
 func (s scope) expr(x ast.Expr) value {
 	switch n := x.(type) {
 	case *ast.Ident:
-		if v, ok := s[n.Name]; ok {
+		if v, ok := s.names[n.Name]; ok {
 			return v
 		}
 		reject("unknown name %s", n.Name)
@@ -36,11 +54,7 @@ func (s scope) expr(x ast.Expr) value {
 		if arg, ok := s.lengthArg(n); ok {
 			return value{code: "(len " + arg + ")", typ: reflect.TypeFor[int]()}
 		}
-		m, r, args := s.method(n, false)
-		if m.Type.NumOut() != 1 && !(m.Type.NumOut() == 2 && m.Type.Out(1) == errorType) {
-			reject("invalid result from %s", m.Name)
-		}
-		return value{code: "(" + r.code + "." + m.Name + args + ")", typ: m.Type.Out(0)}
+		return s.call(n)
 	}
 	reject("unsupported expression")
 	return value{}
@@ -63,35 +77,6 @@ func (s scope) lengthArg(x ast.Expr) (string, bool) {
 	}
 	reject("unsupported len argument %v", v.typ)
 	return "", false
-}
-
-func (s scope) method(call *ast.CallExpr, block bool) (reflect.Method, value, string) {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || call.Ellipsis.IsValid() {
-		reject("expected method call")
-	}
-	r := s.expr(sel.X)
-	m, ok := r.typ.MethodByName(sel.Sel.Name)
-	if !ok || r.typ.Kind() == reflect.Interface || m.Type.IsVariadic() {
-		reject("unsupported method %v.%s", r.typ, sel.Sel.Name)
-	}
-	count := m.Type.NumIn() - 1
-	if block {
-		count--
-	}
-	if len(call.Args) != count {
-		reject("wrong argument count for %s", m.Name)
-	}
-	var args string
-	for i, x := range call.Args {
-		v := s.expr(x)
-		want := m.Type.In(i + 1)
-		if !v.typ.AssignableTo(want) {
-			reject("%s argument %d expects %v, got %v", m.Name, i+1, want, v.typ)
-		}
-		args += " " + v.code
-	}
-	return m, r, args
 }
 
 type diagnostic string

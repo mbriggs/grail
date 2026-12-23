@@ -1,6 +1,6 @@
 # Stockroom
 
-Use a fresh database if switching from the previous [job migrations](../../job/README.md#postgresql-jobs).
+Use a fresh database if switching from the previous [job migrations](../../job/README.md#jobs).
 
 A small inventory app for exercising Grail as it evolves. It uses the repository's Go module, the real Grail CLI and a PostgreSQL database. The routes, model rules, controllers, templates and tests are hand-written. Only `inventory/records.gen.go` is generated.
 

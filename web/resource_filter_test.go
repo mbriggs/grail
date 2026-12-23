@@ -2,11 +2,14 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/failurehook"
 )
 
 type productActions struct{ Controller }
@@ -175,6 +178,57 @@ func TestNamedMemberMiddleware(t *testing.T) {
 		actions.Show(w, r)
 		if w.Code != tc.status || tc.status == 200 && w.Body.String() != "42" || !slices.Equal(trace, []string{"outer", "inner", "/inner", "/outer"}) {
 			t.Fatal(w.Code, w.Body.String(), trace)
+		}
+	}
+}
+
+func TestMissingPathParameter(t *testing.T) {
+	read := func(_ *memberActions, _ context.Context, _ int64) (Response, error) { return Head(204), nil }
+	for _, tc := range []struct {
+		pattern, path, name string
+		status              int
+	}{
+		{"/products/{product}", "/products/7", "id", 500},
+		{"/products/{id}", "/products/7", "id", 204},
+		{"/products/{id}", "/products/zero", "id", 404},
+		{"/files/{id...}", "/files/", "id", 404},
+		{"/products/{id}/reviews/{review}", "/products/7/reviews/8", "review", 204},
+	} {
+		var failure error
+		mux := http.NewServeMux()
+		mux.HandleFunc(tc.pattern, BindActions(memberActions{}, Methods[*memberActions]{Show: WithPathID(tc.name, read)}).Show)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", tc.path+"?allowed", nil)
+		r = r.WithContext(failurehook.With(r.Context(), func(err error) { failure = err }))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%s returned %d, want %d", tc.path, w.Code, tc.status)
+		}
+		if tc.status == 500 && (failure == nil || failure.Error() != `web: route "/products/{product}" has no {id} parameter`) {
+			t.Error(failure)
+		}
+	}
+}
+
+func TestWithIDs(t *testing.T) {
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("accepted one name twice")
+			}
+		}()
+		WithIDs("id", "id", func(*memberActions, context.Context, int64, int64) (Response, error) { return Head(204), nil })
+	}()
+	mux := http.NewServeMux()
+	action := WithIDs("id", "review", func(_ *memberActions, _ context.Context, parent, child int64) (Response, error) {
+		return RenderText(fmt.Sprint(parent, " ", child), 200), nil
+	})
+	mux.HandleFunc("/products/{id}/reviews/{review}", BindActions(memberActions{}, Methods[*memberActions]{Show: action}).Show)
+	for path, want := range map[string]string{"/products/3/reviews/4": "3 4", "/products/x/reviews/4": "", "/products/3/reviews/0": ""} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path+"?allowed", nil))
+		if want != "" && w.Body.String() != want || want == "" && w.Code != 404 {
+			t.Error(path, w.Code, w.Body)
 		}
 	}
 }

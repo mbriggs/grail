@@ -138,9 +138,48 @@ Decimal comparisons
 (template
   (if_block
     (binary_expression
-      (binary_expression (identifier) (number))
-      (binary_expression (identifier) (number)))
+      (binary_expression
+        (identifier)
+        (number))
+      (binary_expression
+        (identifier)
+        (number)))
     (text)
-    (else_if_tag (binary_expression (identifier) (number)))
+    (else_if_tag
+      (binary_expression
+        (identifier)
+        (number)))
     (text)
     (end)))
+
+==================
+Named options
+==================
+{{ LinkTo("Edit", data.Path, class: ["a", {on: data.On}], data: {count: -1}) }}
+---
+
+(template
+  (output
+    (call
+      function: (identifier)
+      (arguments
+        (string)
+        (selector
+          (identifier)
+          member: (identifier))
+        (option
+          name: (identifier)
+          value: (list
+            (string)
+            (group
+              (option
+                name: (identifier)
+                value: (selector
+                  (identifier)
+                  member: (identifier))))))
+        (option
+          name: (identifier)
+          value: (group
+            (option
+              name: (identifier)
+              value: (signed_number))))))))

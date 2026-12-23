@@ -41,7 +41,8 @@ func TestBrowserTextArea(t *testing.T) {
 			if body != "corrected\r\ntext" {
 				issues.Add(noteBody, "Try again.")
 			}
-			if !f.Valid(issues) {
+			f.AddErrors(issues)
+			if !f.OK() {
 				status = http.StatusUnprocessableEntity
 			} else {
 				w.WriteHeader(http.StatusNoContent)
@@ -79,7 +80,7 @@ func TestBrowserTaggedEdit(t *testing.T) {
 		}
 		form, next := bind(web.Paths("/items").Form(2), old, submission)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if !form.Valid(model.Errors[item]{}) {
+		if !form.OK() {
 			if old != (item{Quantity: 4}) {
 				t.Errorf("rejected edit changed item to %+v", old)
 			}

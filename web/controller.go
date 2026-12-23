@@ -21,11 +21,15 @@ import (
 // Controller holds the current request. Embed it by value and initialize
 // only dependencies and immutable defaults on the value passed to BindActions.
 type Controller struct {
-	Request  *http.Request
-	Query    url.Values // Read-only query parameters at dispatch. Nil for an empty query.
-	Views    *ViewSet
-	snapshot *ViewSnapshot
-	out      *buffer
+	Request *http.Request
+	Query   url.Values // Read-only query parameters at dispatch. Nil for an empty query.
+	Views   *ViewSet
+	// Assets supplies ImageTag and the other asset helpers.
+	Assets *Assets
+	// Importmap supplies ImportmapTags. Set it when the app serves scripts.
+	Importmap *Importmap
+	snapshot  *ViewSnapshot
+	out       *buffer
 }
 
 // HeaderWriter lets cookie helpers work with a controller or an HTTP writer.

@@ -18,7 +18,7 @@ Use a separate mux for public endpoints that bypass form protection.
 
 ```go
 public := http.NewServeMux()
-public.Handle("GET /assets/{name}", assets)
+public.Handle("GET /assets/{name...}", assets)
 return web.App{
     Env: os.Getenv,
     Health: true,
@@ -52,6 +52,29 @@ for generated URLs and served bytes. Fingerprints identify original
 content. Request the identity encoding for byte ranges. See the
 [assets guide](../examples/guides/web/content/assets.md).
 
+## Import maps
+
+`grail generate javascript` [sets this up](../cmd/grail/README.md#add-turbo-stimulus-and-the-action-cable-client).
+`Pins` name the modules that scripts can import. The value is a file in your
+assets, a folder ending in a slash, or an `https` URL.
+
+```go
+app.Importmap, err = web.NewImportmap(assets, web.Pins{
+    "application": "application.js",
+    "controllers": "controllers/",
+    "chart":       "vendor/chart.min.js",
+})
+```
+
+Call `ImportmapTags()` in the head of the layout, before any other module. It
+writes the map, preloads the pinned files and loads the script pinned as
+`application`. Every module gets a fingerprinted URL, including one reached
+through a relative import such as `./menu.js`.
+
+Pass the same map to `ScriptPolicy{Importmap: app.Importmap}`. The policy then
+allows that exact map by its hash. Other inline scripts stay blocked. To load a
+pinned `https` URL, also add its directory to `Scripts`.
+
 ## Scaffolded forms
 
 Declare the editable fields on a separate input struct. The generated
@@ -70,8 +93,9 @@ Each tagged input must match the record's Go field name, type and
 `db` tag. Grail checks that contract at setup. Leave server-owned fields
 off the input. Call `productFields(target, row, request)` to get both
 the form and the typed input. Use a nil request to display the initial
-values. Use `f.OK()` to check parsing, then `f.AddErrors(issues)` to
-include domain errors. `f.Valid(in.Validate())` checks both at once.
+values. Call `f.AddErrors(in.Validate())` to include domain errors,
+then `f.OK()` to check parsing and domain errors together. Errors you
+already added stay on the form.
 
 `RecordForm` accepts strings, booleans, calendar dates, signed integers
 (`int`, `int16`, `int32`, `int64`), finite `float64` values and pointers
@@ -124,8 +148,9 @@ Existing editor methods can add `_ domain.Product` before the form.
 Use the supplied form to preserve raw values, errors and versions.
 See [Stockroom](../examples/store/web/controllers/products_controller.go).
 
-For a single select, build a slice of `web.Option{Value: id, Label: name}`
-in the editor and check the error from `f.Select(domain.Items.CategoryID, choices)`.
+For a single select, list the choices in the editor with
+`web.Options(categories, func(c domain.Category) (any, string) { return c.ID, c.Name })`
+and check the error from `f.Select(domain.Items.CategoryID, choices)`.
 The standard control preserves the submitted value even if it disappears
 from the choices. To show a label such as “Unavailable” for a missing
 category, read the raw value with `f.Field("category_id")` and include
@@ -133,7 +158,7 @@ one option with that value and label before calling `Select`. Validate
 the choice when writing the record.
 See the [inventory editor](../cmd/grail/testdata/inventory_controller.go).
 
-* If `f.Valid(in.Validate())` fails, return `pages.Invalid(c, ctx, f)`.
+* Call `f.AddErrors(in.Validate())`. If `f.OK()` is false, return `pages.Invalid(c, ctx, f)`.
 * After creating or updating a record, return
   `pages.AfterSave(c, ctx, f, redirect, err)`. A write can reveal a
   validation error, such as a duplicate barcode. Return it as
@@ -141,6 +166,10 @@ See the [inventory editor](../cmd/grail/testdata/inventory_controller.go).
   and shows the issue with status 422.
 * After a deletion, use `pages.AfterWrite(redirect, err)`. There is no
   form to redisplay.
+* For a form inside another page, such as a review form on a product page, call
+  `saved, err := f.Save(in.Validate(), write)`. It runs `write` only when the
+  form is valid and puts its validation errors on the form. If `saved` is false
+  and `err` is nil, render that page again with status 422.
 
 Both methods return the redirect on success. Set
 `pages = pages.WithConflict(stale)` to return 409 when a write fails
@@ -199,7 +228,7 @@ whether the record was removed or belongs to another parent.
 `RecordForm` uses the input struct to determine which controls to display
 and bind. Pass nil for display and a parsed request for submission.
 A complete control requires a value. A checkbox needs a hidden 0 before
-the optional 1. Check `Form.Valid` with domain errors before saving.
+the optional 1. Add domain errors, then check `Form.OK` before saving.
 Invalid submissions retain the entered text for correction.
 
 For a partial edit, apply [a permitted selection](../params/README.md#request-structs)

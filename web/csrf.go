@@ -14,6 +14,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/failurehook"
 )
 
 type csrfKey struct{}
@@ -120,18 +122,21 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 	}
 	streams := streamPatterns(p.StreamLimits)
 	reject := func(w http.ResponseWriter, r *http.Request, why *formRefusal) {
+		failurehook.Notify(r.Context(), why)
 		if explain != nil {
 			explain(w, r, why)
 		}
 		http.Error(w, "Reload the form and try again.", http.StatusForbidden)
 	}
 	origins := http.NewCrossOriginProtection()
-	if explain != nil {
-		origins.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			explain(w, r, otherOrigin(r))
-			http.Error(w, origins.Check(r).Error(), http.StatusForbidden)
-		}))
-	}
+	origins.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		why := otherOrigin(r)
+		failurehook.Notify(r.Context(), why)
+		if explain != nil {
+			explain(w, r, why)
+		}
+		http.Error(w, origins.Check(r).Error(), http.StatusForbidden)
+	}))
 	return origins.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
 			next.ServeHTTP(w, r)

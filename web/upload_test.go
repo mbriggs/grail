@@ -116,7 +116,7 @@ func TestMultipartControls(t *testing.T) {
 		}
 		f, _ := bind(web.Paths("/products").Form(0), product{}, &http.Request{PostForm: submitted, MultipartForm: parts})
 		for range 2 {
-			if f.Valid(model.Errors[product]{}) != (tc.rejected == "") {
+			if f.OK() != (tc.rejected == "") {
 				t.Fatal(key, f)
 			}
 			if tc.rejected != "" && (len(f.Issues) != 1 || f.Issues[0].Code != "unexpected_file") {
@@ -191,7 +191,7 @@ func TestMultipartEdit(t *testing.T) {
 		if tc.partial {
 			want = item{"new", tc.on}
 		}
-		if f.Valid(model.Errors[item]{}) != tc.full || tc.full && (flag != tc.on || title != "new") || (err == nil) != tc.partial || got != want {
+		if f.OK() != tc.full || tc.full && (flag != tc.on || title != "new") || (err == nil) != tc.partial || got != want {
 			t.Fatalf("%+v: full %+v, edit %+v, %v", tc, f.Fields, got, err)
 		}
 	}

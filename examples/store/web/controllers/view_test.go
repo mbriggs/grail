@@ -110,7 +110,7 @@ func editFixture(t testing.TB, id int64, invalid, stale bool, name string) edito
 	}
 	f, input := productFields(p.Paths.Form(id), inventory.Product{ID: id, Name: name, InventoryCount: 9}, submitted)
 	if invalid {
-		f.Valid(input.Validate())
+		f.AddErrors(input.Validate())
 		f.Summary = []string{name, "Second error"}
 	}
 	p.Form = f
@@ -198,7 +198,8 @@ func TestProductFormAlternateKeys(t *testing.T) {
 	for _, key := range []string{"product[inventory_count]0", "product[inventory_count][]", "product[inventory_count(1i)]", "product[other][]"} {
 		values := url.Values{"product[name]": {"Tea"}, "product[inventory_count]": {"2"}, key: {"4"}}
 		form, input := productFields(web.Paths("/products").Form(0), inventory.Product{}, &http.Request{PostForm: values})
-		if form.Valid(input.Validate()) != (key == "product[other][]") {
+		form.AddErrors(input.Validate())
+		if form.OK() != (key == "product[other][]") {
 			t.Fatal(key, form.Issues)
 		}
 	}

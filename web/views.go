@@ -128,14 +128,14 @@ func (p PageAction[P, D]) Render(c P, data D, status int) Response {
 
 // Renderer binds a standalone HTML view to one template revision for a job
 // or transactional broadcast. Pass the current controller or a snapshot.
-// Only the snapshot is retained. The helper must be an empty struct so the
-// callback cannot capture request fields. Each call owns its output and
-// discards partial bytes on error.
-func Renderer[H ~struct{}, D any](from PinnedViews, entry View[H, D]) func(D) ([]byte, error) {
+// Only the snapshot is retained. The helper must have no fields, so the callback
+// cannot capture a request. An application helper that embeds helper.Base
+// qualifies. Each call owns its output and discards partial bytes on error.
+func Renderer[H, D any](from PinnedViews, entry View[H, D]) func(D) ([]byte, error) {
 	snapshot := view.Resolve(from)
 	return func(data D) ([]byte, error) {
 		var b bytes.Buffer
-		if err := entry.Execute(&b, snapshot, H{}, data); err != nil {
+		if err := view.ExecuteShared(&b, snapshot, entry, data); err != nil {
 			return nil, err
 		}
 		return b.Bytes(), nil

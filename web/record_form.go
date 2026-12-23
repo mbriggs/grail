@@ -74,8 +74,12 @@ func recordControls(row, input reflect.Type) recordFields {
 			panic("web: missing label for " + name)
 		}
 		source, ok := formvalue.DatabaseField(row, columns, name)
-		if !ok || len(source.Index) != 1 || source.Name != field.Name || source.Type != field.Type {
-			panic("web: record field mismatch for " + name)
+		if !ok || len(source.Index) != 1 {
+			panic("web: record field mismatch for " + name + ": the record needs exactly one exported field tagged db:\"" + name + "\"")
+		}
+		if source.Name != field.Name || source.Type != field.Type {
+			panic("web: record field mismatch for " + name + ": the input has " + field.Name + " " + field.Type.String() +
+				" but the record has " + source.Name + " " + source.Type.String())
 		}
 		i := field.Index[0]
 		bind := recordBinding(meta, label, source.Index[0])

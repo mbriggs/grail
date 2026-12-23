@@ -29,7 +29,8 @@ func TestFields(t *testing.T) {
 	}
 	var e model.Errors[item]
 	e.Require(title, "", "name required")
-	if f.Valid(e) || len(f.Fields) != 2 || f.Fields[0].Value != "7x" || f.Fields[0].Error == "" || f.Fields[1].Error != "name required" || f.Action != "/items/7" {
+	f.AddErrors(e)
+	if f.OK() || len(f.Fields) != 2 || f.Fields[0].Value != "7x" || f.Fields[0].Error == "" || f.Fields[1].Error != "name required" || f.Action != "/items/7" {
 		t.Fatal(f)
 	}
 }
@@ -56,7 +57,7 @@ func TestScalarFormInput(t *testing.T) {
 			web.Text(&f, title, "Title", "")
 			web.Integer(&f, count, "Count", 5)
 			for range 2 {
-				if f.Valid(model.Errors[item]{}) != test.valid {
+				if f.OK() != test.valid {
 					t.Fatalf("%s = %q: %+v", key, test.values, f.Fields)
 				}
 				for _, field := range f.Fields {
@@ -83,8 +84,9 @@ func TestValidationSummary(t *testing.T) {
 	e.AddCode(name, "blank", "Missing.")
 	e.AddCode(name, "too_short", "Too short.")
 	e.Add(count, "Must be positive.")
+	f.AddErrors(e)
 	for range 2 {
-		if f.Valid(e) {
+		if f.OK() {
 			t.Fatal("accepted invalid form")
 		}
 	}
@@ -130,9 +132,6 @@ func TestValidationSummary(t *testing.T) {
 	if !slices.Equal(f.Issues, wantIssues) || f.Fields[0].Error != "Missing. Too short." || f.Summary[0] != "Store <closed>" {
 		t.Fatal(f)
 	}
-	if f.Valid(model.Errors[item]{}) || len(f.Summary) != 0 || !slices.Equal(f.Issues, wantIssues[:1]) || f.Fields[0].Error != "" || f.Fields[1].Error == "" {
-		t.Fatal(f)
-	}
 }
 
 func TestRailsFormErrors(t *testing.T) {
@@ -145,7 +144,8 @@ func TestRailsFormErrors(t *testing.T) {
 	errs.AddCode(name, "blank", "en-blank")
 	errs.AddCode(name, "too_short", "en-short")
 	errs.AddBase("closed", "en-closed")
-	if f.Valid(errs) {
+	f.AddErrors(errs)
+	if f.OK() {
 		t.Fatal("accepted invalid product")
 	}
 	var got [][]any
@@ -177,8 +177,7 @@ func TestInt64Form(t *testing.T) {
 	for _, raw := range []string{"9223372036854775807", "9223372036854775808"} {
 		f := web.NewForm[item]("item", "/items", 0, url.Values{"item[count]": {raw}})
 		n := web.Integer(&f, count, "Count", 0)
-		var errs model.Errors[item]
-		valid := f.Valid(errs)
+		valid := f.OK()
 		if f.Fields[0].Value != raw || valid != (raw == "9223372036854775807") || valid && n != 9223372036854775807 {
 			t.Fatal(raw, n, f)
 		}
@@ -209,7 +208,7 @@ func TestBoundForm(t *testing.T) {
 					if input.Secret != "" || len(f.Fields) != 2 {
 						t.Fatal("unselected control disclosed data", f)
 					}
-					valid := f.Valid(model.Errors[item]{})
+					valid := f.OK()
 					if (err != nil && row != old) || row.Secret != old.Secret || valid != (err == nil && counts != nil) {
 						t.Fatalf("%q %q: row=%+v err=%v form=%+v", titles, counts, row, err, f)
 					}
@@ -350,7 +349,7 @@ func TestCheckbox(t *testing.T) {
 	} {
 		f, input := bind(web.Paths("/items").Form(7), item{Active: true}, formRequest(test.raw))
 		checked := input.Active
-		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid || !test.valid && (len(f.Issues) != 1 || f.Issues[0].Code != "invalid_checkbox") {
+		if checked != test.checked || f.OK() != test.valid || !test.valid && (len(f.Issues) != 1 || f.Issues[0].Code != "invalid_checkbox") {
 			t.Fatalf("%#v: %+v", test, f)
 		}
 		var out bytes.Buffer
@@ -363,6 +362,57 @@ func TestCheckbox(t *testing.T) {
 		if hidden < 0 || box <= hidden || strings.Contains(html, " checked") != test.checked || strings.Contains(html, `aria-invalid="true"`) == test.valid {
 			t.Fatalf("%#v: %s", test, html)
 		}
+	}
+}
+
+// A choice without a column binds, redisplays and rejects like the others.
+// Leaving it out means no, so a form that never offered it still saves.
+func TestFormCheckbox(t *testing.T) {
+	type item struct {
+		Name string `db:"name" form:"name" label:"Name"`
+	}
+	bind := web.RecordForm[item, item]("item")
+	for _, test := range []struct {
+		raw            []string
+		initial        bool
+		valid, checked bool
+	}{
+		{nil, true, true, false},
+		{[]string{"0"}, true, true, false},
+		{[]string{"0", "1"}, false, true, true},
+		{[]string{"yes"}, false, false, false},
+		{[]string{"1", "0"}, false, false, false},
+	} {
+		raw := url.Values{"item[name]": {"Tea"}}
+		if test.raw != nil {
+			raw["item[notify]"] = test.raw
+		}
+		f, _ := bind(web.Paths("/items").Form(7), item{}, formRequest(raw))
+		if got := f.Checkbox("notify", "Notify subscribers", test.initial); got != test.checked || f.OK() != test.valid {
+			t.Fatalf("%+v: checked %t, form %+v", test, got, f)
+		}
+		field, err := f.Field("notify")
+		if err != nil || field.Checked != test.checked || field.Name != "item[notify]" || field.ID != "item-notify" || (field.Error == "") != test.valid {
+			t.Fatalf("%+v: %+v, %v", test, field, err)
+		}
+	}
+	f, _ := bind(web.Paths("/items").Form(7), item{Name: "Tea"}, nil)
+	if !f.Checkbox("notify", "Notify subscribers", true) {
+		t.Fatal("ignored the initial choice")
+	}
+	f, _ = bind(web.Paths("/items").Form(7), item{}, formRequest(url.Values{"item[name]": {"Tea"}, "item[notify][x]": {"1"}}))
+	if f.Checkbox("notify", "Notify subscribers", false) || f.OK() {
+		t.Fatal("accepted a nested choice")
+	}
+	for _, bad := range [][2]string{{"name", "Name"}, {"notify", "Again"}, {"a[b]", "Nested"}, {"other", ""}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("accepted %q", bad)
+				}
+			}()
+			f.Checkbox(bad[0], bad[1], false)
+		}()
 	}
 }
 
@@ -409,7 +459,7 @@ end
 			values.Add("setting[active]", "1")
 		}
 		edit, next := bind(web.Paths("/settings").Form(0), setting{}, &http.Request{PostForm: values})
-		if !edit.Valid(model.Errors[setting]{}) {
+		if !edit.OK() {
 			t.Fatal(edit.Issues)
 		}
 		cases = append(cases, [2]any{initial, b.String()})
@@ -439,7 +489,7 @@ func TestDateControl(t *testing.T) {
 	for _, raw := range [][]string{nil, {""}, {"2023-02-29"}, {"2024-02-29", "2024-02-29"}, {"2024-02-29"}} {
 		f, edit := deliveryFields(web.Paths("/deliveries").Form(1), delivery{Day: time.Unix(1, 0)}, formRequest(url.Values{"delivery[day]": raw}))
 		got := edit.Day
-		valid := f.Valid(model.Errors[delivery]{})
+		valid := f.OK()
 		ok := len(raw) == 1 && raw[0] == "2024-02-29"
 		var want time.Time
 		if ok {
@@ -555,7 +605,7 @@ func TestBoundEmptySubmission(t *testing.T) {
 	if got := in.Title; got != "" {
 		t.Fatalf("missing title = %q", got)
 	}
-	if f.Valid(model.Errors[item]{}) || len(f.Issues) != 1 || f.Issues[0].Field != "count" {
+	if f.OK() || len(f.Issues) != 1 || f.Issues[0].Field != "count" {
 		t.Fatal(f.Issues)
 	}
 }

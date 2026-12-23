@@ -32,7 +32,6 @@ type ApplicationController struct {
 	ViewDir string
 	Upgrade *web.ViewSet
 	events.Store
-	Assets      *web.Assets
 	Alerts      *web.FlashStore[Feedback]
 	Destination *web.EncryptedCookie[string]
 	web.ViewContent
@@ -64,7 +63,8 @@ func NewApplicationController(store events.Store, files fs.FS, devDir string, as
 		return ApplicationController{}, err
 	}
 	return ApplicationController{
-		Store: store, Files: files, ViewDir: devDir, Assets: assets,
+		Controller: web.Controller{Assets: assets},
+		Store:      store, Files: files, ViewDir: devDir,
 		Alerts: alerts, Destination: destination,
 		Limits:  memory.NewCounters(1 << 20),
 		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage.WithLayout("application")),

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/helper"
 	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
@@ -90,6 +91,18 @@ func (f Form[T]) Field(name string) (Field, error) {
 
 // Option pairs the submitted value of a select option with its visible label.
 type Option struct{ Value, Label string }
+
+// Options makes a choice from each row, as in
+//
+//	web.Options(categories, func(c domain.Category) (any, string) { return c.ID, c.Name })
+func Options[T any](rows []T, choice func(T) (value any, label string)) []Option {
+	list := make([]Option, len(rows))
+	for i, row := range rows {
+		value, label := choice(row)
+		list[i] = Option{Value: helper.Text(value), Label: label}
+	}
+	return list
+}
 
 // Select renders a bound field as a single-choice list. It copies the choices.
 // Rebuild them on each display. A missing value stays visible on rejection.
@@ -196,6 +209,24 @@ func checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 	return field.Checked
 }
 
+// Checkbox adds a choice that has no column, such as notifying subscribers
+// about one save. Call it after RecordForm binds the columns. The choice keeps
+// its value when the form is rejected. Leaving it out of a submission means no.
+func (f *Form[T]) Checkbox(name, label string, initial bool) bool {
+	if f.scope == "" || !formvalue.ValidName(name) || label == "" {
+		panic("web: a checkbox needs a bound form, a name and a label")
+	}
+	if _, err := f.Field(name); err == nil {
+		panic("web: duplicate form field " + name)
+	}
+	col := model.Field[T, bool](name)
+	if f.submitted == nil || f.submitted.Has(f.scope+"["+name+"]") {
+		return checkbox(f, col, label, initial)
+	}
+	f.field(col, label, "checkbox", "1")
+	return false
+}
+
 func bindField[T any, V string | int | int16 | int32 | int64 | float64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
 	field := f.field(col, label, kind, display)
 	value := initial
@@ -281,10 +312,14 @@ func integer[T any, V int | int16 | int32 | int64](f *Form[T], col model.TypedFi
 }
 
 // OK checks submitted values and any errors added so far.
-func (f *Form[T]) OK() bool { return f.Valid(f.validation) }
+func (f *Form[T]) OK() bool {
+	f.rebuild()
+	return len(f.Issues) == 0
+}
 
-// AddErrors adds domain errors after binding. Invalid submitted values
-// retain their parsing messages and take precedence over domain errors.
+// AddErrors adds domain errors after binding and keeps those already added.
+// Invalid submitted values retain their parsing messages and take precedence
+// over domain errors. Then call OK to check the whole form.
 func (f *Form[T]) AddErrors(errs model.Errors[T]) {
 	if f.validation.Len() == 0 {
 		f.validation = errs
@@ -293,14 +328,13 @@ func (f *Form[T]) AddErrors(errs model.Errors[T]) {
 			f.validation.Import("", issue)
 		}
 	}
-	f.OK()
+	f.rebuild()
 }
 
-// Valid replaces Issues with parsing failures in
-// control order and model issues in validation order. A rejected raw value
-// takes precedence over validation of the resulting zero value.
-func (f *Form[T]) Valid(errs model.Errors[T]) bool {
-	f.validation = errs
+// rebuild lists parsing failures in control order, then domain errors in the
+// order they were added. A rejected raw value takes precedence over
+// validation of the resulting zero value.
+func (f *Form[T]) rebuild() {
 	f.Issues = nil
 	for i := range f.Fields {
 		field := &f.Fields[i]
@@ -311,13 +345,12 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 			f.Issues = append(f.Issues, model.Issue{Field: field.column, Code: field.parseCode, Message: field.parseError})
 		}
 	}
-	for issue := range errs.All() {
+	for issue := range f.validation.All() {
 		if !f.parseFailed(issue.Field) {
 			f.Issues = append(f.Issues, issue)
 		}
 	}
 	f.Localize(f.localize)
-	return len(f.Issues) == 0
 }
 
 func (f *Form[T]) parseFailed(name string) bool {
@@ -330,7 +363,7 @@ func (f *Form[T]) parseFailed(name string) bool {
 	return false
 }
 
-// Localize rebuilds field errors and the summary from the last Valid call.
+// Localize rebuilds field errors and the summary from the errors found so far.
 // Return an empty string to use the original message. A nil function restores
 // all defaults. Later validations reuse this localizer.
 func (f *Form[T]) Localize(message func(model.Issue) string) {

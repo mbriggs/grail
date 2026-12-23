@@ -69,6 +69,10 @@ func printExpression(src string, x ast.Expr) string {
 	if strings.Contains(src, "//") || strings.Contains(src, "/*") || strings.Contains(src, "\n") {
 		return src
 	}
+	return printGroups(x)
+}
+
+func printGo(x ast.Expr) string {
 	var buf bytes.Buffer
 	if err := format.Node(&buf, token.NewFileSet(), x); err != nil {
 		reject("%v", err)

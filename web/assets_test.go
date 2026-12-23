@@ -32,7 +32,7 @@ func TestAssetVersion(t *testing.T) {
 	}
 	initial := version()
 	source[".private"] = &fstest.MapFile{}
-	source["dir/ignored"] = &fstest.MapFile{}
+	source[".git/config"] = &fstest.MapFile{}
 	if initial == "" || version() != initial {
 		t.Fatal("unchanged public files must produce a stable version")
 	}
@@ -119,6 +119,42 @@ func TestAssetSnapshot(t *testing.T) {
 	source[version] = &fstest.MapFile{Data: []byte("new")}
 	if _, err := web.LoadAssets(source, "."); err == nil {
 		t.Fatal("accepted an old fingerprint as a logical name")
+	}
+}
+
+func TestNestedAsset(t *testing.T) {
+	t.Parallel()
+	a, err := web.LoadAssets(fstest.MapFS{
+		"public/controllers/a b.js":     {Data: []byte("run()")},
+		"public/controllers/.env":       {Data: []byte("private")},
+		"public/.git/config":            {Data: []byte("private")},
+		"public/controllers/.x/file.js": {Data: []byte("private")},
+		"secret.js":                     {Data: []byte("private")},
+	}, "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := a.Path("controllers/a b.js")
+	if err != nil || !strings.HasPrefix(version, "/assets/controllers/a%20b-") {
+		t.Fatal(version, err)
+	}
+	nested, flat := http.NewServeMux(), http.NewServeMux()
+	nested.Handle("GET /assets/{name...}", a)
+	flat.Handle("GET /assets/{name}", a)
+	status := func(mux http.Handler, target string) int {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", target, nil))
+		return w.Code
+	}
+	for _, target := range []string{version, "/assets/controllers/a%20b.js"} {
+		if status(nested, target) != 200 || status(flat, target) != 404 {
+			t.Fatal(target)
+		}
+	}
+	for _, target := range []string{"/assets/controllers/.env", "/assets/.git/config", "/assets/controllers/.x/file.js", "/assets/secret.js", "/assets/controllers", "/assets/controllers/"} {
+		if status(nested, target) != 404 {
+			t.Fatal("served", target)
+		}
 	}
 }
 

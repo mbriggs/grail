@@ -4,10 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"html/template"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -42,20 +40,22 @@ func (c *compiler) compile(data, receiver reflect.Type) (*Template, error) {
 }
 
 func rootScope(data, receiver reflect.Type) scope {
-	s := scope{"data": {code: "$.Data", typ: data}}
+	s := scope{names: map[string]value{"data": {code: "$.Data", typ: data}}}
 	if receiver != nil {
-		s["view"] = value{code: "$.View", typ: receiver}
+		s.names["view"] = value{code: "$.View", typ: receiver}
 	}
 	return s
 }
 
 func (c *compiler) compileText(data, receiver reflect.Type) (*text.Template, error) {
 	c.plain = true
+	s := rootScope(data, receiver)
+	s.funcs, s.plain = template.FuncMap{}, true
 	var out program
-	if err := c.emit(&out, rootScope(data, receiver), 0, false); err != nil {
+	if err := c.emit(&out, s, 0, false); err != nil {
 		return nil, err
 	}
-	return text.New(c.name).Parse(out.String())
+	return text.New(c.name).Funcs(s.funcs).Parse(out.String())
 }
 
 func (c *compiler) location() string {
@@ -70,6 +70,7 @@ func (c *compiler) locationAt(start int) string {
 func (c *compiler) tag(close string) string {
 	start := c.start + 2
 	var quote byte
+	depth := 0 // {{ F(data: {a: "b"}) }} has braces of its own.
 	for i := start; i < len(c.src); i++ {
 		b := c.src[i]
 		if quote != 0 {
@@ -84,6 +85,14 @@ func (c *compiler) tag(close string) string {
 			quote = b
 			continue
 		}
+		if b == '{' {
+			depth++
+			continue
+		}
+		if b == '}' && depth > 0 {
+			depth--
+			continue
+		}
 		if strings.HasPrefix(c.src[i:], close) {
 			c.pos = i + 2
 			return strings.TrimSpace(c.src[start:i])
@@ -93,14 +102,6 @@ func (c *compiler) tag(close string) string {
 	return ""
 }
 
-func expression(src string) ast.Expr {
-	x, err := parser.ParseExpr(src)
-	if err != nil {
-		reject("%v", err)
-	}
-	return x
-}
-
 type branch struct {
 	outer     scope
 	otherwise bool
@@ -108,14 +109,14 @@ type branch struct {
 }
 
 func reservedBinding(name string) bool {
-	return name == "_" || name == "view" || name == "nil" || name == "len"
+	return name == "_" || name == "view" || name == "nil" || name == "len" || name == "true" || name == "false"
 }
 
 func (s scope) declare(name string, v value) {
-	if !token.IsIdentifier(name) || reservedBinding(name) || s[name].typ != nil {
+	if !token.IsIdentifier(name) || reservedBinding(name) || s.names[name].typ != nil {
 		reject("invalid binding %q", name)
 	}
-	s[name] = v
+	s.names[name] = v
 }
 
 func (s scope) loop(tag syntaxTag, pos int) (scope, string) {
@@ -123,7 +124,7 @@ func (s scope) loop(tag syntaxTag, pos int) (scope, string) {
 	if v.typ.Kind() != reflect.Slice && v.typ.Kind() != reflect.Array {
 		reject("loop requires slice or array, got %v", v.typ)
 	}
-	inner := maps.Clone(s)
+	inner := s.clone()
 	local := fmt.Sprintf("$local%d", pos)
 	inner.declare(tag.names[0], value{code: local, typ: v.typ.Elem()})
 	return inner, "{{range " + local + " := " + v.code + "}}"
@@ -150,6 +151,7 @@ func (p *program) mark(c *compiler) {
 
 func (c *compiler) body(name string, s scope, depth int, nested bool) (*template.Template, error) {
 	out := &program{funcs: template.FuncMap{}, blocks: map[string]string{}}
+	s.funcs, s.plain = out.funcs, false
 	if err := c.emit(out, s, depth, nested); err != nil {
 		return nil, err
 	}
@@ -229,18 +231,18 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 // A block executes as its own template. Pass live range and partial variables alongside
 // the helper's arguments so its body sees the same lexical environment.
 func (s scope) capture(depth int) (scope, []string) {
-	inner := maps.Clone(s)
+	inner := s.clone()
 	var locals []string
-	for name, v := range s {
+	for name, v := range s.names {
 		if strings.HasPrefix(v.code, "$local") {
 			locals = append(locals, name)
 		}
 	}
 	slices.Sort(locals)
 	for i, name := range locals {
-		v := s[name]
+		v := s.names[name]
 		locals[i] = v.code
-		inner[name] = argument(depth+i, v.typ)
+		inner.names[name] = argument(depth+i, v.typ)
 	}
 	return inner, locals
 }
@@ -272,11 +274,13 @@ func blockCall(tag string) (string, *ast.CallExpr, []string) {
 
 func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs template.FuncMap) (string, error) {
 	call, names := tag.expr.(*ast.CallExpr), tag.names
-	m, r, args := s.method(call, true)
-	sig := m.Type.In(m.Type.NumIn() - 1)
-	if !returnsHTML(m.Type) || sig.Kind() != reflect.Func || sig.IsVariadic() || !returnsHTML(sig) {
+	m, r := s.resolve(call, true)
+	in := m.Type.NumIn()
+	if in < 2 || !returnsHTML(m.Type) || !blockSignature(m.Type.In(in-1)) {
 		reject("invalid block signature for %s", m.Name)
 	}
+	sig := m.Type.In(in - 1)
+	build, args := s.arguments(call, m, in-1)
 	if len(names) != sig.NumIn() {
 		reject("%s yields %d values", m.Name, sig.NumIn())
 	}
@@ -289,8 +293,12 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 	if err != nil {
 		return "", err
 	}
-	funcs[id] = bind(body, m, len(locals))
-	return "{{" + id + " $ " + r.code + " " + strings.Join(locals, " ") + args + "}}", nil
+	funcs[id] = bind(body, m, len(locals), build)
+	return "{{" + strings.Join(slices.Concat([]string{id, "$", r.code}, locals, args), " ") + "}}", nil
+}
+
+func blockSignature(t reflect.Type) bool {
+	return t.Kind() == reflect.Func && !t.IsVariadic() && returnsHTML(t)
 }
 
 func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) error {

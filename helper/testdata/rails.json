@@ -1,0 +1,685 @@
+{
+  "rails": "8.1.4.1",
+  "cases": [
+    {
+      "call": "NumberToCurrency(1234567.891)",
+      "html": "$1,234,567.89"
+    },
+    {
+      "call": "NumberToCurrency(\"1.005\")",
+      "html": "$1.01"
+    },
+    {
+      "call": "NumberToCurrency(1.005)",
+      "html": "$1.01"
+    },
+    {
+      "call": "NumberToCurrency(2.675, precision: 2)",
+      "html": "$2.68"
+    },
+    {
+      "call": "NumberToCurrency(-0.004)",
+      "html": "$0.00"
+    },
+    {
+      "call": "NumberToCurrency(-0.005)",
+      "html": "-$0.01"
+    },
+    {
+      "call": "NumberToCurrency(\"-1234567890.50\", precision: 1)",
+      "html": "-$1,234,567,890.5"
+    },
+    {
+      "call": "NumberToCurrency(1234.5, unit: \"&pound;<\", separator: \",\", delimiter: \".\", format: \"%n %u\")",
+      "html": "1.234,50 &amp;pound;&lt;"
+    },
+    {
+      "call": "NumberToCurrency(-1234.5, unit: \"R$\", format: \"%u %n\")",
+      "html": "-R$ 1,234.50"
+    },
+    {
+      "call": "NumberToCurrency(-1234.5, negative_format: \"(%u%n)\")",
+      "html": "($1,234.50)"
+    },
+    {
+      "call": "NumberToCurrency(\"123a456\")",
+      "html": "$123a456"
+    },
+    {
+      "call": "NumberToCurrency(\"-abc\")",
+      "html": "-$abc"
+    },
+    {
+      "call": "NumberToCurrency(0, precision: 0)",
+      "html": "$0"
+    },
+    {
+      "call": "NumberToCurrency(1234567890.5, strip_insignificant_zeros: true)",
+      "html": "$1,234,567,890.5"
+    },
+    {
+      "call": "NumberToCurrency(\"99999999999999999999.995\")",
+      "html": "$100,000,000,000,000,000,000.00"
+    },
+    {
+      "call": "NumberWithPrecision(111.2345)",
+      "html": "111.235"
+    },
+    {
+      "call": "NumberWithPrecision(13, precision: 5, significant: true)",
+      "html": "13.000"
+    },
+    {
+      "call": "NumberWithPrecision(389.32314, precision: 0)",
+      "html": "389"
+    },
+    {
+      "call": "NumberWithPrecision(111.2345, significant: true)",
+      "html": "111"
+    },
+    {
+      "call": "NumberWithPrecision(0.00123456, precision: 2, significant: true)",
+      "html": "0.0012"
+    },
+    {
+      "call": "NumberWithPrecision(9.999, precision: 2, significant: true)",
+      "html": "10"
+    },
+    {
+      "call": "NumberWithPrecision(123456, precision: 2, significant: true)",
+      "html": "120000"
+    },
+    {
+      "call": "NumberWithPrecision(-0.0001, precision: 2)",
+      "html": "0.00"
+    },
+    {
+      "call": "NumberWithPrecision(1111.2345, precision: 2, separator: \",\", delimiter: \".\")",
+      "html": "1.111,23"
+    },
+    {
+      "call": "NumberWithPrecision(\"x\", precision: 2)",
+      "html": "x"
+    },
+    {
+      "call": "NumberWithPrecision(\"1.50\", strip_insignificant_zeros: true)",
+      "html": "1.5"
+    },
+    {
+      "call": "NumberWithPrecision(\"100\", precision: 0, strip_insignificant_zeros: true)",
+      "html": "100"
+    },
+    {
+      "call": "NumberToPercentage(100)",
+      "html": "100.000%"
+    },
+    {
+      "call": "NumberToPercentage(\"98\")",
+      "html": "98.000%"
+    },
+    {
+      "call": "NumberToPercentage(1000, delimiter: \".\", separator: \",\")",
+      "html": "1.000,000%"
+    },
+    {
+      "call": "NumberToPercentage(302.24398923423, precision: 5)",
+      "html": "302.24399%"
+    },
+    {
+      "call": "NumberToPercentage(\"98a\")",
+      "html": "98a%"
+    },
+    {
+      "call": "NumberToPercentage(100, format: \"%n  %\", precision: 0)",
+      "html": "100  %"
+    },
+    {
+      "call": "NumberWithDelimiter(12345678)",
+      "html": "12,345,678"
+    },
+    {
+      "call": "NumberWithDelimiter(\"-123456.050\")",
+      "html": "-123,456.050"
+    },
+    {
+      "call": "NumberWithDelimiter(12345678.05, delimiter: \" \", separator: \",\")",
+      "html": "12 345 678,05"
+    },
+    {
+      "call": "NumberWithDelimiter(\"112a\")",
+      "html": "112a"
+    },
+    {
+      "call": "NumberWithDelimiter(100)",
+      "html": "100"
+    },
+    {
+      "call": "NumberToHumanSize(0)",
+      "html": "0 Bytes"
+    },
+    {
+      "call": "NumberToHumanSize(1)",
+      "html": "1 Byte"
+    },
+    {
+      "call": "NumberToHumanSize(123)",
+      "html": "123 Bytes"
+    },
+    {
+      "call": "NumberToHumanSize(1023)",
+      "html": "1023 Bytes"
+    },
+    {
+      "call": "NumberToHumanSize(1024)",
+      "html": "1 KB"
+    },
+    {
+      "call": "NumberToHumanSize(1234)",
+      "html": "1.21 KB"
+    },
+    {
+      "call": "NumberToHumanSize(1234567890)",
+      "html": "1.15 GB"
+    },
+    {
+      "call": "NumberToHumanSize(1234567890123456, precision: 2)",
+      "html": "1.1 PB"
+    },
+    {
+      "call": "NumberToHumanSize(-1234567)",
+      "html": "-1.18 MB"
+    },
+    {
+      "call": "NumberToHumanSize(483989, precision: 2)",
+      "html": "470 KB"
+    },
+    {
+      "call": "NumberToHumanSize(524288000, precision: 5, strip_insignificant_zeros: false)",
+      "html": "500.00 MB"
+    },
+    {
+      "call": "NumberToHumanSize(\"x\")",
+      "html": "x"
+    },
+    {
+      "call": "NumberToHuman(123)",
+      "html": "123"
+    },
+    {
+      "call": "NumberToHuman(1234)",
+      "html": "1.23 Thousand"
+    },
+    {
+      "call": "NumberToHuman(999999)",
+      "html": "1 Million"
+    },
+    {
+      "call": "NumberToHuman(1234567890)",
+      "html": "1.23 Billion"
+    },
+    {
+      "call": "NumberToHuman(1234567890123456789)",
+      "html": "1230 Quadrillion"
+    },
+    {
+      "call": "NumberToHuman(-489939, precision: 4)",
+      "html": "-489.9 Thousand"
+    },
+    {
+      "call": "NumberToHuman(489939, precision: 2)",
+      "html": "490 Thousand"
+    },
+    {
+      "call": "NumberToHuman(0)",
+      "html": "0"
+    },
+    {
+      "call": "NumberToHuman(0.5)",
+      "html": "0.5"
+    },
+    {
+      "call": "NumberToHuman(1234567, precision: 1, significant: false)",
+      "html": "1.2 Million"
+    },
+    {
+      "call": "NumberToHuman(543934, units: {thousand: \"K<\", million: \"M\"}, format: \"%n%u\")",
+      "html": "544K&lt;"
+    },
+    {
+      "call": "NumberToHuman(54, units: {thousand: \"K\", million: \"M\"})",
+      "html": "54"
+    },
+    {
+      "call": "NumberToHuman(0.05, units: {centi: \"cm\", unit: \"m\"})",
+      "html": "5 cm"
+    },
+    {
+      "call": "NumberToPhone(5551234)",
+      "html": "555-1234"
+    },
+    {
+      "call": "NumberToPhone(\"5551234\")",
+      "html": "555-1234"
+    },
+    {
+      "call": "NumberToPhone(1235551234)",
+      "html": "123-555-1234"
+    },
+    {
+      "call": "NumberToPhone(1235551234, area_code: true)",
+      "html": "(123) 555-1234"
+    },
+    {
+      "call": "NumberToPhone(1235551234, delimiter: \" \")",
+      "html": "123 555 1234"
+    },
+    {
+      "call": "NumberToPhone(1235551234, area_code: true, extension: 555)",
+      "html": "(123) 555-1234 x 555"
+    },
+    {
+      "call": "NumberToPhone(1235551234, country_code: 1)",
+      "html": "+1-123-555-1234"
+    },
+    {
+      "call": "NumberToPhone(\"123a456<\")",
+      "html": "123a456&lt;"
+    },
+    {
+      "call": "NumberToPhone(1235551234, country_code: 1, extension: 1343, delimiter: \".\")",
+      "html": "+1.123.555.1234 x 1343"
+    },
+    {
+      "call": "Truncate(\"Once upon a time in a world far far away\")",
+      "html": "Once upon a time in a world..."
+    },
+    {
+      "call": "Truncate(\"Once upon a time in a world far far away\", length: 17)",
+      "html": "Once upon a ti..."
+    },
+    {
+      "call": "Truncate(\"Once upon a time in a world far far away\", length: 17, separator: \" \")",
+      "html": "Once upon a..."
+    },
+    {
+      "call": "Truncate(\"And they found that many people were sleeping better.\", length: 25, omission: \"... (continued)\")",
+      "html": "And they f... (continued)"
+    },
+    {
+      "call": "Truncate(\"<p>Once upon a time in a world far far away</p>\")",
+      "html": "&lt;p&gt;Once upon a time in a wo..."
+    },
+    {
+      "call": "Truncate(\"ééééé日本語日本語\", length: 8)",
+      "html": "ééééé..."
+    },
+    {
+      "call": "Truncate(\"abc\", length: 2)",
+      "html": "..."
+    },
+    {
+      "call": "Truncate(\"abcdef\", length: 3)",
+      "html": "..."
+    },
+    {
+      "call": "Truncate(\"short\")",
+      "html": "short"
+    },
+    {
+      "call": "Pluralize(1, \"person\")",
+      "html": "1 person"
+    },
+    {
+      "call": "Pluralize(2, \"review\")",
+      "html": "2 reviews"
+    },
+    {
+      "call": "Pluralize(0, \"category\")",
+      "html": "0 categories"
+    },
+    {
+      "call": "Pluralize(\"1.0\", \"box\")",
+      "html": "1.0 box"
+    },
+    {
+      "call": "Pluralize(\"1.5\", \"box\")",
+      "html": "1.5 boxes"
+    },
+    {
+      "call": "Pluralize(3, \"person\", plural: \"users\")",
+      "html": "3 users"
+    },
+    {
+      "call": "Pluralize(2, \"Person\")",
+      "html": "2 People"
+    },
+    {
+      "call": "WordWrap(\"Once upon a time\")",
+      "html": "Once upon a time"
+    },
+    {
+      "call": "WordWrap(\"Once upon a time, in a kingdom called Far Far Away, a king fell ill, and finding a successor to the throne turned out to be more trouble than anyone could have imagined...\")",
+      "html": "Once upon a time, in a kingdom called Far Far Away, a king fell ill, and finding\na successor to the throne turned out to be more trouble than anyone could have\nimagined..."
+    },
+    {
+      "call": "WordWrap(\"Once upon a time\", line_width: 8)",
+      "html": "Once\nupon a\ntime"
+    },
+    {
+      "call": "WordWrap(\"Once upon a time\", line_width: 1)",
+      "html": "Once\nupon\na\ntime"
+    },
+    {
+      "call": "WordWrap(\"Once upon a time\", line_width: 1, break_sequence: \"|\")",
+      "html": "Once|upon|a|time"
+    },
+    {
+      "call": "WordWrap(\"averyveryverylongword x\", line_width: 5)",
+      "html": "averyveryverylongword\nx"
+    },
+    {
+      "call": "WordWrap(\"a\\n\\nb  c\\n\", line_width: 3)",
+      "html": "a\n\nb \nc"
+    },
+    {
+      "call": "Excerpt(\"This is an example\", \"an\", radius: 5)",
+      "html": "...s is an exam..."
+    },
+    {
+      "call": "Excerpt(\"This is an example\", \"is\", radius: 5)",
+      "html": "This is a..."
+    },
+    {
+      "call": "Excerpt(\"This is an example\", \"is\")",
+      "html": "This is an example"
+    },
+    {
+      "call": "Excerpt(\"This next thing is an example\", \"ex\", radius: 2)",
+      "html": "...next..."
+    },
+    {
+      "call": "Excerpt(\"This is also an example\", \"an\", radius: 8, omission: \"<chop> \")",
+      "html": "&lt;chop&gt; is also an example"
+    },
+    {
+      "call": "Excerpt(\"This is a very beautiful morning\", \"very\", separator: \" \", radius: 1)",
+      "html": "...a very beautiful..."
+    },
+    {
+      "call": "Excerpt(\"This is a very beautiful morning\", \"VERY\", separator: \" \", radius: 2)",
+      "html": "...is a very beautiful morning"
+    },
+    {
+      "call": "Excerpt(\"nothing here\", \"missing\")",
+      "html": ""
+    },
+    {
+      "call": "Excerpt(\"a.b*c\", \".b*\", radius: 0)",
+      "html": "....b*..."
+    },
+    {
+      "call": "SafeJoin([\"<p>\", \"a\", 3], \"<br>\")",
+      "html": "&lt;p&gt;&lt;br&gt;a&lt;br&gt;3"
+    },
+    {
+      "call": "SafeJoin([[\"a\", \"b\"], \"c\"], \", \")",
+      "html": "a, b, c"
+    },
+    {
+      "call": "SafeJoin([], \", \")",
+      "html": ""
+    },
+    {
+      "call": "ToSentence([])",
+      "html": ""
+    },
+    {
+      "call": "ToSentence([\"<one>\"])",
+      "html": "&lt;one&gt;"
+    },
+    {
+      "call": "ToSentence([\"one\", \"two\"])",
+      "html": "one and two"
+    },
+    {
+      "call": "ToSentence([\"one\", \"two\", \"three\"])",
+      "html": "one, two, and three"
+    },
+    {
+      "call": "ToSentence([\"one\", \"two\", \"three\"], words_connector: \" & \", last_word_connector: \" or \")",
+      "html": "one &amp; two or three"
+    },
+    {
+      "call": "ToSentence([\"one\", \"two\"], two_words_connector: \"-\")",
+      "html": "one-two"
+    },
+    {
+      "call": "ClassNames(\"foo\", \"bar\")",
+      "html": "foo bar"
+    },
+    {
+      "call": "ClassNames({foo: true, bar: false})",
+      "html": "foo"
+    },
+    {
+      "call": "ClassNames(\"a b\", [\"b\", {c: true}], \"\", \"a\")",
+      "html": "a b c"
+    },
+    {
+      "call": "LinkTo(\"Profile\", \"/profiles/1\")",
+      "html": "<a href=\"/profiles/1\">Profile</a>"
+    },
+    {
+      "call": "LinkTo(\"<b>\", \"/a?b=1&c=\\\"2\\\"\", class: \"x\", id: \"news\")",
+      "html": "<a class=\"x\" id=\"news\" href=\"/a?b=1&amp;c=&quot;2&quot;\">&lt;b&gt;</a>"
+    },
+    {
+      "call": "LinkTo(\"Go\", \"/x\", class: [\"a\", {b: true, c: false}], data: {turbo_frame: \"_top\", count: 3, on: true, opts: {a: [1, \"x\"]}}, aria: {label: \"It's\", expanded: false})",
+      "html": "<a class=\"a b\" data-turbo-frame=\"_top\" data-count=\"3\" data-on=\"true\" data-opts=\"{&quot;a&quot;:[1,&quot;x&quot;]}\" aria-label=\"It&#39;s\" aria-expanded=\"false\" href=\"/x\">Go</a>"
+    },
+    {
+      "call": "LinkTo(\"Go\", \"https://example.org/\", target: \"_blank\", rel: \"nofollow\")",
+      "html": "<a target=\"_blank\" rel=\"nofollow\" href=\"https://example.org/\">Go</a>"
+    },
+    {
+      "call": "MailTo(\"me@domain.com\", \"\")",
+      "html": "<a href=\"mailto:me@domain.com\">me@domain.com</a>"
+    },
+    {
+      "call": "MailTo(\"me@domain.com\", \"My email\", cc: \"ccaddress@domain.com\", subject: \"This is an example email & more\")",
+      "html": "<a href=\"mailto:me@domain.com?cc=ccaddress%40domain.com&amp;subject=This%20is%20an%20example%20email%20%26%20more\">My email</a>"
+    },
+    {
+      "call": "MailTo(\"me+x@domain.com\", \"Write\", class: \"mail\", body: \"a\\nb\", reply_to: \"r@x.org\")",
+      "html": "<a class=\"mail\" href=\"mailto:me%2Bx@domain.com?body=a%0Ab&amp;reply-to=r%40x.org\">Write</a>"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 0)",
+      "html": "less than a minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 29)",
+      "html": "less than a minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 30)",
+      "html": "1 minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 89)",
+      "html": "1 minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 90)",
+      "html": "2 minutes"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 2669)",
+      "html": "44 minutes"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 2670)",
+      "html": "about 1 hour"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 5369)",
+      "html": "about 1 hour"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 5370)",
+      "html": "about 2 hours"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 86369)",
+      "html": "about 24 hours"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 86370)",
+      "html": "1 day"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 151169)",
+      "html": "1 day"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 151170)",
+      "html": "2 days"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 2591969)",
+      "html": "30 days"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 2591970)",
+      "html": "about 1 month"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 5183969)",
+      "html": "about 2 months"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 5183970)",
+      "html": "2 months"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 31535969)",
+      "html": "12 months"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 31535970)",
+      "html": "about 1 year"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 39000000)",
+      "html": "about 1 year"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 47000000)",
+      "html": "over 1 year"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 60000000)",
+      "html": "almost 2 years"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 2524608000)",
+      "html": "about 80 years"
+    },
+    {
+      "call": "DistanceOfTimeInWords(2524608000, 0)",
+      "html": "about 80 years"
+    },
+    {
+      "call": "DistanceOfTimeInWords(68169600, 951782400)",
+      "html": "about 28 years"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 4, include_seconds: true)",
+      "html": "less than 5 seconds"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 9, include_seconds: true)",
+      "html": "less than 10 seconds"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 19, include_seconds: true)",
+      "html": "less than 20 seconds"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 39, include_seconds: true)",
+      "html": "half a minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 59, include_seconds: true)",
+      "html": "less than a minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 80, include_seconds: true)",
+      "html": "1 minute"
+    },
+    {
+      "call": "DistanceOfTimeInWords(0, 63000000000)",
+      "html": "over 1996 years"
+    },
+    {
+      "call": "SimpleFormat(\"one\\ntwo\\n\\nthree\\r\\nfour\\n\\n\\n\\nfive\")",
+      "html": "<p>one\n<br />two</p>\n\n<p>three\n<br />four</p>\n\n<p>five</p>"
+    },
+    {
+      "call": "SimpleFormat(\"\")",
+      "html": "<p></p>"
+    },
+    {
+      "call": "SimpleFormat(\"a\", class: \"note\")",
+      "html": "<p class=\"note\">a</p>"
+    },
+    {
+      "call": "SimpleFormat(\"a & b\\n\")",
+      "html": "<p>a &amp; b\n</p>"
+    },
+    {
+      "call": "Highlight(\"Green tea and black TEA\", \"tea\")",
+      "html": "Green <mark>tea</mark> and black <mark>TEA</mark>"
+    },
+    {
+      "call": "Highlight(\"Green tea and milk\", [\"milk\", \"green\"])",
+      "html": "<mark>Green</mark> tea and <mark>milk</mark>"
+    },
+    {
+      "call": "Highlight(\"a.b\", \".\")",
+      "html": "a<mark>.</mark>b"
+    },
+    {
+      "call": "Highlight(\"nothing\", \"\")",
+      "html": "nothing"
+    },
+    {
+      "call": "Highlight(\"nothing\", \"missing\")",
+      "html": "nothing"
+    },
+    {
+      "call": "PhoneTo(\"1234567890\", \"\")",
+      "html": "<a href=\"tel:1234567890\">1234567890</a>"
+    },
+    {
+      "call": "PhoneTo(\"1234567890\", \"Call us\", country_code: \"01\", class: \"btn\")",
+      "html": "<a class=\"btn\" href=\"tel:+011234567890\">Call us</a>"
+    },
+    {
+      "call": "SMSTo(\"5155555785\", \"\")",
+      "html": "<a href=\"sms:5155555785;\">5155555785</a>"
+    },
+    {
+      "call": "SMSTo(\"5155555785\", \"Text me\", country_code: \"1\", body: \"Hello & hi\")",
+      "html": "<a href=\"sms:+15155555785;?&amp;body=Hello%20%26%20hi\">Text me</a>"
+    },
+    {
+      "call": "StripTags(\"Strip <i>these</i> tags\")",
+      "html": "Strip these tags"
+    },
+    {
+      "call": "StripTags(\"a &amp; <b>b</b> < c\")",
+      "html": "a &amp; b &lt; c"
+    }
+  ]
+}

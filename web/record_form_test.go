@@ -115,8 +115,8 @@ func TestRecordFormMismatch(t *testing.T) {
 		register func()
 		want     string
 	}{
-		"mismatched type":   {func() { web.RecordForm[row, mismatch]("item") }, "record field mismatch for count"},
-		"ambiguous column":  {func() { web.RecordForm[ambiguous, input]("item") }, "record field mismatch for count"},
+		"mismatched type":   {func() { web.RecordForm[row, mismatch]("item") }, "record field mismatch for count: the input has Count string but the record has Count int32"},
+		"ambiguous column":  {func() { web.RecordForm[ambiguous, input]("item") }, "record field mismatch for count: the record needs exactly one exported field tagged db:\"count\""},
 		"repeated field":    {func() { web.RecordForm[row, repeated]("item") }, "duplicate record field count"},
 		"invalid format":    {func() { web.RecordForm[row, invalid]("item") }, "invalid format uuid"},
 		"invalid timestamp": {func() { web.RecordForm[row, badTime]("item") }, "expected time.Time"},

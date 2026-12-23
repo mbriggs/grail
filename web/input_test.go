@@ -109,7 +109,7 @@ func FuzzFormControls(f *testing.F) {
 			t.Fatalf("partial edit %q: %+v, %v", body, got, err)
 		}
 		valid := flat && (on || slices.Equal(flags, []string{"0"})) && len(names) <= 1 && utf8.ValidString(raw) && !strings.ContainsRune(raw, 0)
-		if form.Valid(model.Errors[item]{}) != valid || checked != on || valid && title != raw || len(form.Fields) != 2 || form.Fields[0].Value != raw {
+		if form.OK() != valid || checked != on || valid && title != raw || len(form.Fields) != 2 || form.Fields[0].Value != raw {
 			t.Fatalf("body %q: fields %+v", body, form.Fields)
 		}
 	})

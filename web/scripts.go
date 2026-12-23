@@ -13,6 +13,8 @@ import (
 // value blocks scripts and workers. Other resource types such as styles,
 // images and connections remain unrestricted.
 type ScriptPolicy struct {
+	// Importmap admits its own inline map and no other inline content.
+	Importmap *Importmap
 	// Worker is the exact root-relative path of a worker script.
 	Worker string
 	// Scripts contains root-relative or absolute HTTPS directories ending
@@ -58,6 +60,9 @@ func (p ScriptPolicy) handler(next http.Handler) (http.Handler, error) {
 			return nil, errors.New("web: invalid script directory")
 		}
 	}
+	if p.Importmap != nil && p.Importmap.source == "" {
+		return nil, errors.New("web: build the import map with NewImportmap")
+	}
 	if p.Worker != "" && !validScriptSource(p.Worker, false) {
 		return nil, errors.New("web: invalid worker path")
 	}
@@ -78,6 +83,9 @@ func (p ScriptPolicy) header(host string) string {
 			dir = host + dir
 		}
 		scripts = append(scripts, dir)
+	}
+	if p.Importmap != nil {
+		scripts = append(scripts, p.Importmap.hash())
 	}
 	if len(scripts) == 0 {
 		scripts = append(scripts, "'none'")

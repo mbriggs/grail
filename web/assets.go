@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Assets serves a snapshot of public files. Mount it on GET /assets/{name}
+// Assets serves a snapshot of public files. Mount it on GET /assets/{name...}
 // outside session middleware. Logical names revalidate on each use and
 // fingerprinted names can be cached for a year.
 type Assets struct {
@@ -37,32 +37,33 @@ type asset struct {
 // Reserve these names across deployments, including after a file is removed.
 var fingerprinted = regexp.MustCompile(`-[a-f0-9]{64}(\.[^.]*)?$`)
 
-// LoadAssets reads the regular files directly in dir. Supply a trusted
-// directory containing only public assets. Dotfiles and subdirectories are skipped.
+// LoadAssets reads the regular files in dir and its subdirectories. Supply a
+// trusted directory containing only public assets. Names starting with a dot are
+// skipped. A route on /assets/{name} serves just the files directly in dir.
 func LoadAssets(source fs.FS, dir string) (*Assets, error) {
-	entries, err := fs.ReadDir(source, dir)
+	source, err := fs.Sub(source, dir)
 	if err != nil {
 		return nil, err
 	}
-	a := &Assets{files: make(map[string]*asset, 2*len(entries))}
+	names, err := assetNames(source)
+	if err != nil {
+		return nil, err
+	}
+	a := &Assets{files: make(map[string]*asset, 2*len(names))}
 	manifest := sha256.New()
 	var compressor assetCompressor
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.Type().IsRegular() || strings.HasPrefix(name, ".") {
-			continue
-		}
+	for _, name := range names {
 		if fingerprinted.MatchString(name) {
 			return nil, fmt.Errorf("web: reserved fingerprinted asset name %q", name)
 		}
-		body, err := fs.ReadFile(source, path.Join(dir, name))
+		body, err := fs.ReadFile(source, name)
 		if err != nil {
 			return nil, err
 		}
 		ext := path.Ext(name)
 		digest := fmt.Sprintf("%x", sha256.Sum256(body))
 		version := strings.TrimSuffix(name, ext) + "-" + digest + ext
-		// ReadDir sorts by name. Quote each fingerprint to delimit unusual names.
+		// Names arrive in a fixed order. Quote each fingerprint to delimit unusual names.
 		if _, writeErr := fmt.Fprintf(manifest, "%q\n", version); writeErr != nil {
 			return nil, writeErr
 		}
@@ -81,13 +82,42 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 	return a, nil
 }
 
-// Path resolves a logical filename to a content-addressed URL path.
+func assetNames(source fs.FS) ([]string, error) {
+	var names []string
+	err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case name != "." && strings.HasPrefix(entry.Name(), "."):
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+		case entry.Type().IsRegular():
+			names = append(names, name)
+		}
+		return nil
+	})
+	return names, err
+}
+
+// Path resolves a logical filename, such as app.css or controllers/menu.js,
+// to a content-addressed URL path.
 func (a *Assets) Path(name string) (string, error) {
 	file := a.files[name]
 	if file == nil || name == file.fingerprint {
 		return "", fmt.Errorf("web: unknown asset %q", name)
 	}
-	return "/assets/" + url.PathEscape(file.fingerprint), nil
+	return file.url(), nil
+}
+
+func (f *asset) url() string { return assetURL(f.fingerprint) }
+
+func assetURL(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return "/assets/" + strings.Join(parts, "/")
 }
 
 func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/mbriggs/grail/helper"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -537,5 +538,30 @@ func TestTurboResponses(t *testing.T) {
 			w.Header().Get("Content-Length") == "1" || w.Body.String() != prefix+"A&amp;B"+suffix {
 			t.Fatal(err, w.Code, w.Header(), w.Body)
 		}
+	}
+}
+
+type appHelper struct{ helper.Base }
+
+func (appHelper) Shout(s string) string { return strings.ToUpper(s) }
+
+type heldHelper struct{ User *string }
+
+// A broadcast can use the application's helpers but cannot hold a request.
+func TestRendererHelper(t *testing.T) {
+	const card web.View[appHelper, string] = "card"
+	const held web.View[heldHelper, string] = "held"
+	views, err := web.LoadViews(fstest.MapFS{
+		"card.html.grail": {Data: []byte(`{{ LinkTo(Shout(data), "/x") }}`)},
+		"held.html.grail": {Data: []byte(`{{ data }}`)},
+	}, card, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := web.Renderer(views.Snapshot(), card)("tea"); err != nil || string(out) != `<a href="/x">TEA</a>` {
+		t.Fatalf("%s %v", out, err)
+	}
+	if out, err := web.Renderer(views.Snapshot(), held)("tea"); err == nil {
+		t.Fatalf("accepted a helper with fields: %s", out)
 	}
 }

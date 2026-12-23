@@ -155,14 +155,16 @@ func (s lintScope) check(c *compiler, t syntaxTag) (err error) {
 }
 
 func (s lintScope) value(x ast.Expr) {
+	if literal(x) != nil {
+		return
+	}
+	if s.literal(x) {
+		return
+	}
 	switch n := x.(type) {
 	case *ast.Ident:
 		if !s[n.Name] {
 			reject("unknown name %s", n.Name)
-		}
-	case *ast.BasicLit:
-		if n.Kind != token.STRING {
-			reject("unsupported expression")
 		}
 	case *ast.SelectorExpr:
 		s.value(n.X)
@@ -183,15 +185,51 @@ func (s lintScope) value(x ast.Expr) {
 	}
 }
 
+func (s lintScope) literal(x ast.Expr) bool {
+	kind, lit := literalNode(x)
+	switch kind {
+	case optionsNode:
+		s.options(lit)
+	case dictNode:
+		s.group(lit)
+	case listNode:
+		for _, item := range lit.Elts {
+			s.value(item)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
 func (s lintScope) method(call *ast.CallExpr) {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || call.Ellipsis.IsValid() {
+	if call.Ellipsis.IsValid() {
 		reject("expected method call")
 	}
-	s.value(sel)
+	switch fun := call.Fun.(type) {
+	case *ast.Ident: // A helper. Only the compiler knows which ones exist.
+		if !fun.IsExported() {
+			reject("unknown function %s", fun.Name)
+		}
+	case *ast.SelectorExpr:
+		s.value(fun)
+	default:
+		reject("expected method call")
+	}
 	for _, arg := range call.Args {
 		s.value(arg)
 	}
+}
+
+func (s lintScope) options(lit *ast.CompositeLit) {
+	pairs(lit, func(key string, x ast.Expr) {
+		checkNames(key, x)
+		s.value(x)
+	})
+}
+
+func (s lintScope) group(lit *ast.CompositeLit) {
+	pairs(lit, func(_ string, x ast.Expr) { s.value(x) })
 }
 
 func (s lintScope) condition(x ast.Expr) {

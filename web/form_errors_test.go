@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
@@ -33,7 +34,12 @@ func TestFormAdditionalErrors(t *testing.T) {
 	if len(f.Summary) != 1 || !f.Issues[2].Matches(nil, "conflict") {
 		t.Fatal(f.Issues)
 	}
-	if f.Valid(model.Errors[item]{}) || len(f.Issues) != 1 || count.Name() != parse.Field {
-		t.Fatal(f.Issues)
+	// Valid domain input must not hide an error found earlier.
+	f.AddErrors(model.Errors[item]{})
+	f.Localize(func(model.Issue) string { return "Réessayez" })
+	for range 2 {
+		if f.OK() || len(f.Issues) != 3 || f.Issues[0] != parse || !slices.Equal(f.Summary, []string{"Réessayez"}) || f.Fields[1].Error != "Réessayez" {
+			t.Fatal(f.Issues, f.Summary)
+		}
 	}
 }

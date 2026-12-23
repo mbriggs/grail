@@ -1,0 +1,347 @@
+package view
+
+import (
+	"html/template"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	helpers "github.com/mbriggs/grail/helper"
+)
+
+type linkPage struct {
+	Label, Path string
+	Current     bool
+	Count       int
+	Rows        []linkRow
+	Section     section
+	Markup      template.HTML
+}
+
+type section string
+
+type linkRow struct{ Name string }
+
+type appHelper struct{ helpers.Base }
+
+func (appHelper) Shout(s string) string { return strings.ToUpper(s) }
+
+func (h appHelper) LinkTo(label helpers.Content, target string, options ...helpers.LinkOptions) (template.HTML, error) {
+	return h.Base.LinkTo(label, "/app"+target, options...)
+}
+
+type pageReceiver struct{ prefix string }
+
+func (pageReceiver) OnPage(name string) string { return "on " + name }
+func (p pageReceiver) Helpers() pageHelper     { return pageHelper{prefix: p.prefix} }
+
+type pageHelper struct {
+	prefix string
+	helpers.Base
+}
+
+func (p pageHelper) Prefix(n int) string { return strings.Repeat(p.prefix, n) }
+
+func render(t *testing.T, src string, receiver any) (string, error) {
+	t.Helper()
+	page := linkPage{Label: `<b> & "q"`, Path: "/a?b=1&c=2", Current: true, Count: 3, Rows: []linkRow{{"one"}, {"two"}}, Section: "/s", Markup: "<i>"}
+	v, err := Compile("page.html.grail", src, reflect.TypeOf(page), reflect.TypeOf(receiver))
+	if err != nil {
+		return "", err
+	}
+	out, err := v.Render(page, receiver)
+	return string(out), err
+}
+
+func TestHelperCall(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		receiver  any
+		src, want string
+	}{
+		{struct{}{}, `{{ LinkTo(data.Label, data.Path) }}`, `<a href="/a?b=1&amp;c=2">&lt;b&gt; &amp; &quot;q&quot;</a>`},
+		{struct{}{}, `{{ LinkTo("Edit", "/e", class: ["btn", {on: data.Current, off: false}], data: {turbo_frame: "_top", id: data.Count, ok: true}, tabindex: -1) }}`,
+			`<a href="/e" class="btn on" tabindex="-1" data-id="3" data-ok="true" data-turbo-frame="_top">Edit</a>`},
+		{struct{}{}, `{{LinkTo("}}", "/e", data: {a: "{"})}}`, `<a href="/e" data-a="{">}}</a>`},
+		{struct{}{}, `{% for row in data.Rows %}{% LinkTo("/r", title: row.Name) do %}<i>{{ row.Name }}</i>{% end %}{% end %}`,
+			`<a href="/r" title="one"><i>one</i></a><a href="/r" title="two"><i>two</i></a>`},
+		{struct{}{}, `{{ ClassNames({nav_item: true, "nav-item": data.Current}) }}`, `nav-item nav_item`},
+		{struct{}{}, `{% LinkTo("/r") do %}x{% end %}`, `<a href="/r">x</a>`},
+		{struct{}{}, `<p class="{{ ClassNames("a", "a b", data.Label) }}">`, `<p class="a b &lt;b&gt; &amp; &#34;q&#34;">`},
+		{appHelper{}, `{{ LinkTo(Shout("hi"), "/x", id: "n") }}`, `<a href="/app/x" id="n">HI</a>`},
+		{struct{}{}, `{{ LinkTo("a", data.Section) }}{{ LinkTo("a", data.Section, title: data.Section) }}`, `<a href="/s">a</a><a href="/s" title="/s">a</a>`},
+		{appHelper{}, `{{ Shout(data.Section) }}`, `/S`},
+		{pageReceiver{"-"}, `{{ OnPage("a") }}`, `on a`},
+		{pageReceiver{"-"}, `{{ Prefix(2) }}{{ LinkTo("a", "/b") }}`, `--<a href="/b">a</a>`},
+		{struct{}{}, `{{ LinkTo("Edit", "/e", attrs: {type: "text/html", "x-y": "z"}) }}`, `<a href="/e" type="text/html" x-y="z">Edit</a>`},
+	} {
+		got, err := render(t, test.src, test.receiver)
+		if err != nil || got != test.want {
+			t.Errorf("%s\n got %s, %v\nwant %s", test.src, got, err, test.want)
+		}
+	}
+}
+
+// A mistake in a call must stop the template from loading.
+func TestHelperCallRejected(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]string{
+		`{{ LinkTo("a", "/b", clas: "x") }}`:                    `LinkTo has no option "clas"`,
+		`{{ LinkTo("a", "/b", title: 3) }}`:                     `option "title" expects string`,
+		`{{ LinkTo("a", data.Markup) }}`:                        `expects string, got template.HTML`,
+		`{{ LinkTo("a", "/b", title: data.Count) }}`:            `option "title" expects string, got int`,
+		`{{ LinkTo("a", "/b", tabindex: 1.5) }}`:                `option "tabindex" expects`,
+		`{{ LinkTo("a", "/b", title: "x", title: "y") }}`:       `duplicate option "title"`,
+		`{{ LinkTo("a", "/b", data: {a_b: "x", "a-b": "y"}) }}`: `duplicate option "a-b"`,
+		`{{ LinkTo("a", title: "x", "/b") }}`:                   `expected name: value`,
+		`{{ LinkTo("a") }}`:                                     `wrong argument count for LinkTo`,
+		`{{ LinkTo("a", "/b", "c") }}`:                          `wrong argument count for LinkTo`,
+		`{{ LinkTo("a", data.Missing) }}`:                       `unknown field Missing`,
+		`{{ LinkTo("a" "b", title: "x") }}`:                     `missing ','`,
+		`{{ linkTo("a", "/b") }}`:                               `unknown function linkTo`,
+		`{{ Nothing("a") }}`:                                    `unknown helper Nothing`,
+		`{{ LinkOptions{Title: "x"} }}`:                         `unexpected {`,
+		`{{ dict{} }}`:                                          `unexpected {`,
+		`{{ data.Rows[0] }}`:                                    `unexpected [`,
+		`{{ LinkTo("a", "/b", data: {x: [1, 2}) }}`:             `unexpected }`,
+		`<p title="{% LinkTo("/r") do %}x{% end %}">`:           `block requires HTML element content`,
+		`{% ClassNames("a") do %}x{% end %}`:                    `invalid block signature`,
+		`{{ title: "x" }}`:                                      `expects a method call`,
+		`{{ LinkTo("a", "\q", title: "x") }}`:                   `unknown escape`,
+		`{{ NumberToCurrency(data.Current) }}`:                  `expects`,
+		`{{ NumberToCurrency(true) }}`:                          `expects`,
+		`{{ NumberToCurrency(data.Rows) }}`:                     `expects`,
+		`{{ NumberToCurrency({amount: 1}) }}`:                   `expects`,
+		`{{ NumberToCurrency([1, 2]) }}`:                        `expects`,
+		`{{ SafeJoin("abc", ",") }}`:                            `expects`,
+		`{{ SafeJoin(data.Count, ",") }}`:                       `expects`,
+		`{{ TimeAgoInWords("yesterday") }}`:                     `expects`,
+		`{{ TimeAgoInWords(data.Label) }}`:                      `expects`,
+		`{{ LinkTo(data.Rows, "/b") }}`:                         `expects`,
+		`{{ LinkTo(["a"], "/b") }}`:                             `expects`,
+		`{{ LinkTo("a", "/b", class: true) }}`:                  `expects`,
+		`{{ LinkTo("a", data.Path, attrs: {onclick: "x"}) }}`:   `onclick`,
+		`{{ LinkTo("a", data.Path, attrs: {href: "/x"}) }}`:     `href`,
+		`{{ LinkTo("a", "javascript:x") }}`:                     `links accept`,
+		`{{ ContentTag("script", "x") }}`:                       `cannot write`,
+		`{{ NumberWithPrecision(1, precision: 200) }}`:          `precision must be`,
+		`{{ NumberToCurrency(1e309) }}`:                         `expects`,
+	} {
+		_, err := Compile("page.html.grail", src, reflect.TypeFor[linkPage](), reflect.TypeFor[struct{}]())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", src, err, want)
+		}
+	}
+	if err := Lint("x.text.grail", `{{ ClassNames("a", data.B) }}`); err != nil {
+		t.Error(err)
+	}
+	if _, err := Load(fstest.MapFS{"x.text.grail": {Data: []byte(`{{ LinkTo("a", "/b") }}`)}}, Text[struct{}, string]("x.text.grail")); err == nil || !strings.Contains(err.Error(), "returns HTML") {
+		t.Error("text template accepted HTML", err)
+	}
+}
+
+// Requests share a compiled template, so a call may not reuse a map or slice.
+func TestHelperOptionsAreFresh(t *testing.T) {
+	t.Parallel()
+	v, err := Compile("page.html.grail", `{{ view.Mark(data: {a: "1"}) }}`, reflect.TypeFor[string](), reflect.TypeFor[marker]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if out, err := v.Render("", marker{}); err != nil || out != "1" {
+			t.Fatal(out, err)
+		}
+	}
+}
+
+type marker struct{}
+
+func (marker) Mark(o helpers.LinkOptions) int {
+	o.Data["b"+strconv.Itoa(len(o.Data))] = "x"
+	return len(o.Data) - 1
+}
+
+func TestFormatHelperCall(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]string{
+		`{{LinkTo( "a",data.B , class:"x",data:{turbo_frame:"_top","x.y":[1,-2]} )}}`: `{{ LinkTo("a", data.B, class: "x", data: {turbo_frame: "_top", "x.y": [1, -2]}) }}`,
+		`{%LinkTo("/a",for:"x") do%}b{%end%}`:                                         `{% LinkTo("/a", for: "x") do %}b{% end %}`,
+		`{% if data.A && view.F(a: true) %}{% end %}`:                                 `{% if data.A && view.F(a: true) %}{% end %}`,
+		`{% if !(view.F(a:true)==view.G( b:1 )) %}{% end %}`:                          `{% if !(view.F(a: true) == view.G(b: 1)) %}{% end %}`,
+	} {
+		got, err := Format("x.html.grail", src)
+		if err != nil || got != want {
+			t.Errorf("got %s, %v\nwant %s", got, err, want)
+		}
+		if again, err := Format("x.html.grail", got); err != nil || again != got {
+			t.Errorf("unstable: %s, %v", again, err)
+		}
+	}
+}
+
+func TestLintHelperCall(t *testing.T) {
+	t.Parallel()
+	if err := Lint("x.html.grail", `{{ LinkTo("a", data.B, class: ["x"], data: {n: 1, on: true}) }}`); err != nil {
+		t.Error(err)
+	}
+	for _, src := range []string{
+		`{{ LinkTo("a", "/b", data: {online: true, on: 1}, class: {online: data.C}) }}`,
+		`{{ ClassNames({online: true}) }}`,
+	} {
+		if err := Lint("x.html.grail", src); err != nil {
+			t.Errorf("%s: %v", src, err)
+		}
+	}
+	for src, want := range map[string]string{
+		`{{ LinkTo("a", "/b", onclick: "x()") }}`:          "event handler",
+		`{{ LinkTo("a", "/b", attrs: {onclick: "x()"}) }}`: "event handler",
+		`{{ LinkTo("a", "/b", title: missing) }}`:          "unknown name missing",
+		`{{ LinkTo("a", data.b) }}`:                        "unexported member b",
+		`{{ LinkTo("a", -data.B) }}`:                       "unsupported expression",
+	} {
+		if err := Lint("x.html.grail", src); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", src, err)
+		}
+	}
+}
+
+type sized struct{}
+
+type SizeOptions struct {
+	Small  int8
+	Count  uint8
+	Ratio  float32
+	Loaded *int
+}
+
+func (sized) Sizes(o SizeOptions) string {
+	loaded := "none"
+	if o.Loaded != nil {
+		loaded = strconv.Itoa(*o.Loaded)
+	}
+	return strconv.Itoa(int(o.Small)) + " " + strconv.Itoa(int(o.Count)) + " " + strconv.FormatFloat(float64(o.Ratio), 'g', -1, 32) + " " + loaded
+}
+
+// A number that does not fit its field is a mistake, not a different number.
+func TestNumericOption(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]string{
+		`{{ view.Sizes(small: -128, count: 255, ratio: 0.5, loaded: 0) }}`: "-128 255 0.5 0",
+		`{{ view.Sizes(ratio: 2) }}`:                                       "0 0 2 none",
+	} {
+		if got, err := render(t, src, sized{}); err != nil || got != want {
+			t.Errorf("%s: %q %v", src, got, err)
+		}
+	}
+	for _, option := range []string{"small: 128", "small: 1.0", "count: 256", "count: -1", "ratio: 1e99", `small: "1"`, "loaded: 1.5", "loaded: 99999999999999999999"} {
+		if _, err := render(t, `{{ view.Sizes(`+option+`) }}`, sized{}); err == nil || !strings.Contains(err.Error(), "expects") {
+			t.Errorf("%s: %v", option, err)
+		}
+	}
+}
+
+type cents int64
+
+func (c cents) MarshalText() ([]byte, error) {
+	return []byte(strconv.FormatFloat(float64(c)/100, 'f', 2, 64)), nil
+}
+
+type price struct{ Amount string }
+
+func (p price) String() string { return p.Amount }
+
+type prices struct {
+	Cents  cents
+	Price  price
+	Count  *int
+	Markup template.HTML
+}
+
+func TestNumberArgument(t *testing.T) {
+	t.Parallel()
+	count := 4
+	page := prices{Cents: 1250, Price: price{"3.5"}, Count: &count}
+	src := `{{ NumberToCurrency(data.Cents) }} {{ NumberToCurrency(data.Price) }} {{ NumberToCurrency(data.Count) }}`
+	v, err := Compile("page.html.grail", src, reflect.TypeOf(page), reflect.TypeFor[struct{}]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := v.Render(page, struct{}{}); err != nil || out != "$12.50 $3.50 $4.00" {
+		t.Error(out, err)
+	}
+	if _, err := Compile("page.html.grail", `{{ NumberToCurrency(data.Markup) }}`, reflect.TypeOf(page), reflect.TypeFor[struct{}]()); err == nil {
+		t.Error("accepted HTML as a number")
+	}
+}
+
+type tick struct{}
+
+type TickOptions struct{ Count *int }
+
+func (tick) Tick(o TickOptions) int {
+	*o.Count++
+	return *o.Count
+}
+
+// A helper that changes its option must not change the next visitor's page.
+func TestPointerOptionIsFresh(t *testing.T) {
+	t.Parallel()
+	v, err := Compile("page.html.grail", `{{ view.Tick(count: 0) }}`, reflect.TypeFor[string](), reflect.TypeFor[tick]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if out, err := v.Render("", tick{}); err != nil || out != "1" {
+			t.Fatal(out, err)
+		}
+	}
+}
+
+type status string
+
+func TestNamedText(t *testing.T) {
+	t.Parallel()
+	v, err := Compile("page.html.grail", `{{ LinkTo(data, "/", class: data, data: {state: data}) }}`, reflect.TypeFor[status](), reflect.TypeFor[struct{}]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := v.Render(status("paid"), struct{}{}); err != nil || out != `<a href="/" class="paid" data-state="paid">paid</a>` {
+		t.Error(out, err)
+	}
+}
+
+type MailHelper struct {
+	helpers.Base
+	Origin string
+}
+
+func (m MailHelper) NumberToCurrency(helpers.Number, ...helpers.CurrencyOptions) string {
+	return m.Origin
+}
+
+func TestHelperWithFields(t *testing.T) {
+	t.Parallel()
+	if got, err := render(t, `{{ NumberToCurrency(1) }}`, MailHelper{Origin: "own"}); err != nil || got != "own" {
+		t.Error(got, err)
+	}
+}
+
+type echoHelper struct{}
+
+func (echoHelper) Echo(s string) string { return s }
+
+// Nested calls must not multiply the work of compiling their arguments.
+func TestNestedCalls(t *testing.T) {
+	t.Parallel()
+	const depth = 60 // Doubling at each level would never finish.
+	src := "{{ " + strings.Repeat("Echo(", depth) + "data" + strings.Repeat(")", depth) + " }}"
+	v, err := Compile("page.html.grail", src, reflect.TypeFor[section](), reflect.TypeFor[echoHelper]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := v.Render(section("tea"), echoHelper{}); err != nil || string(out) != "tea" {
+		t.Fatal(out, err)
+	}
+}

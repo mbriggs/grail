@@ -5,27 +5,62 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // WithID passes a positive {id} path parameter to an action after its
-// Before filters have run. Missing or invalid IDs return sql.ErrNoRows
-// without calling the action. The result can also feed Page.
+// Before filters have run. Invalid IDs return sql.ErrNoRows without calling
+// the action. A route without {id} reports an error instead. The result can also feed Page.
 func WithID[P controller, D any](action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
 	return WithPathID("id", action)
 }
 
+// WithIDs passes the IDs of a nested route such as /products/{id}/reviews/{review}.
+// Check in the query that the child belongs to the parent.
+func WithIDs[P controller, D any](parent, child string, action func(c P, ctx context.Context, parent, child int64) (D, error)) func(P, context.Context) (D, error) {
+	if parent == "" || child == "" || parent == child || action == nil {
+		panic("web: WithIDs requires two different path names and an action")
+	}
+	return func(c P, ctx context.Context) (D, error) {
+		var zero D
+		outer, err := routeID(c.currentRequest(), parent)
+		if err != nil {
+			return zero, err
+		}
+		inner, err := routeID(c.currentRequest(), child)
+		if err != nil {
+			return zero, err
+		}
+		forgetReturn(c.currentRequest())
+		out, err := action(c, ctx, outer, inner)
+		noteReturn(c.currentRequest(), err, action)
+		return out, err
+	}
+}
+
+// routeID reads one path ID and reports a route that has no such parameter.
+func routeID(r *http.Request, name string) (int64, error) {
+	id, err := PathID(r, name)
+	if err != nil && missingParameter(r, name) {
+		return 0, fmt.Errorf("web: route %q has no {%s} parameter", r.Pattern, name)
+	}
+	return id, err
+}
+
 // WithPathID passes a named positive path ID to an action after filters run.
+// A route without that parameter reports an error instead of a 404.
 func WithPathID[P controller, D any](name string, action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
 	if name == "" || action == nil {
 		panic("web: WithPathID requires a path name and action")
 	}
 	return func(c P, ctx context.Context) (D, error) {
-		id, err := PathID(c.currentRequest(), name)
+		id, err := routeID(c.currentRequest(), name)
 		if err != nil {
 			var zero D
 			return zero, err
@@ -35,6 +70,12 @@ func WithPathID[P controller, D any](name string, action func(P, context.Context
 		noteReturn(c.currentRequest(), err, action)
 		return out, err
 	}
+}
+
+// A test can call an action directly, without a pattern to check.
+func missingParameter(r *http.Request, name string) bool {
+	return r.Pattern != "" && r.PathValue(name) == "" &&
+		!strings.Contains(r.Pattern, "{"+name+"}") && !strings.Contains(r.Pattern, "{"+name+"...}")
 }
 
 // PathID reads a positive int64 from a named route parameter, such as

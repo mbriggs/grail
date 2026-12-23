@@ -127,7 +127,7 @@ func (b *callback) finish() error {
 	return failure
 }
 
-func bind(body *template.Template, method reflect.Method, captures int) any {
+func bind(body *template.Template, method reflect.Method, captures int, build builder) any {
 	sig := method.Type.In(method.Type.NumIn() - 1)
 	return func(outer frame, receiver any, args ...any) (html template.HTML, err error) {
 		b := callback{body: body, outer: outer, locals: args[:captures]}
@@ -144,17 +144,8 @@ func bind(body *template.Template, method reflect.Method, captures int) any {
 			}
 			return []reflect.Value{reflect.ValueOf(result), reflect.Zero(errorType)}
 		})
-		in := make([]reflect.Value, len(args)+2)
-		in[0] = reflect.ValueOf(receiver)
-		for i, arg := range args {
-			if arg == nil {
-				in[i+1] = reflect.Zero(method.Type.In(i + 1))
-			} else {
-				in[i+1] = reflect.ValueOf(arg)
-			}
-		}
-		in[len(in)-1] = yield
-		result := method.Func.Call(in)
+		in := append([]reflect.Value{reflect.ValueOf(receiver)}, build(args)...)
+		result := method.Func.Call(append(in, yield))
 		if !result[1].IsNil() {
 			return "", result[1].Interface().(error)
 		}

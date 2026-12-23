@@ -47,15 +47,15 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag syntaxTag)
 	}
 	child := compiler{name: name, src: src, read: c.read, parent: c, plain: c.plain}
 	// Only explicit input binds data. Caller locals stay in the yielded block.
-	inner := scope{}
+	inner := caller.empty()
 	if tag.expr != nil {
 		v := caller.expr(tag.expr)
 		local := fmt.Sprintf("$local%d", out.Len())
 		out.writeString("{{" + local + " := " + v.code + "}}")
-		inner["data"] = value{code: local, typ: v.typ}
+		inner.names["data"] = value{code: local, typ: v.typ}
 	}
-	if receiver, ok := caller["view"]; ok {
-		inner["view"] = receiver
+	if receiver, ok := caller.names["view"]; ok {
+		inner.names["view"] = receiver
 	}
 	if tag.open {
 		child.yield = func(target *program) error {

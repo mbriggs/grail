@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,7 +21,8 @@ import (
 // allows ten seconds for active handlers to finish, then closes connections.
 // Default header, read/write, and idle timeouts are five, thirty, and sixty
 // seconds. Negative values explicitly disable the respective timeout.
-// The application owns signals and long-lived hijacked connections.
+// The application owns signals. A handler that hijacks connections, such as a
+// WebSocket server, closes them with OnShutdown or a shutdown hook.
 // Shutdown hooks run concurrently with HTTP shutdown under the same deadline.
 // Each hook must honor cancellation.
 func Serve(ctx context.Context, server *http.Server, shutdown ...func(context.Context) error) error {
@@ -65,6 +69,15 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	if server.IdleTimeout == 0 {
 		server.IdleTimeout = time.Minute
 	}
+	hooks := new(shutdownHooks)
+	base := server.BaseContext
+	server.BaseContext = func(ln net.Listener) context.Context {
+		parent := context.Background()
+		if base != nil {
+			parent = base(ln)
+		}
+		return context.WithValue(parent, shutdownKey{}, hooks)
+	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ln) }()
 	select {
@@ -77,6 +90,7 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	}
 	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	shutdown = append(shutdown, hooks.drain)
 	extra := make(chan error, len(shutdown))
 	for _, hook := range shutdown {
 		if hook != nil {
@@ -95,7 +109,76 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	for range shutdown {
 		err = errors.Join(err, <-extra)
 	}
-	return err
+	return errors.Join(err, hooks.lateErrors())
+}
+
+type shutdownKey struct{}
+
+// shutdownHooks collects what handlers register while the server runs.
+type shutdownHooks struct {
+	hooks map[any]func(context.Context) error
+	mu    sync.Mutex
+	late  context.Context //nolint:containedctx // A handler that starts during shutdown shares its deadline.
+	errs  error
+}
+
+// OnShutdown runs hook when the Serve call that accepted this request stops,
+// and Serve waits for it. A handler can call it on every request. Only the first
+// hook for an owner counts. During shutdown it runs a new hook before returning,
+// so the owner can refuse the request. It reports false under any other server.
+func OnShutdown(ctx context.Context, owner any, hook func(context.Context) error) bool { //nolint:contextcheck // The hook outlives its request.
+	s, ok := ctx.Value(shutdownKey{}).(*shutdownHooks)
+	if !ok {
+		return false
+	}
+	s.mu.Lock()
+	_, known := s.hooks[owner]
+	if !known {
+		if s.hooks == nil {
+			s.hooks = map[any]func(context.Context) error{}
+		}
+		var once sync.Once
+		var err error
+		s.hooks[owner] = func(ctx context.Context) error {
+			once.Do(func() { err = hook(ctx) })
+			return err
+		}
+	}
+	run, stopping := s.hooks[owner], s.late
+	s.mu.Unlock()
+	if stopping == nil {
+		return true
+	}
+	// Shutdown may have collected its hooks already. Wait for this one.
+	err := run(stopping) //nolint:contextcheck // The hook shares the shutdown deadline.
+	if !known {
+		s.mu.Lock()
+		s.errs = errors.Join(s.errs, err)
+		s.mu.Unlock()
+	}
+	return true
+}
+
+// lateErrors reports hooks that started too late for drain. Read it once the
+// server has no handlers left.
+func (s *shutdownHooks) lateErrors() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.errs
+}
+
+func (s *shutdownHooks) drain(ctx context.Context) error {
+	s.mu.Lock()
+	s.late = ctx
+	hooks := slices.Collect(maps.Values(s.hooks))
+	s.mu.Unlock()
+	errs := make([]error, len(hooks))
+	var running sync.WaitGroup
+	for i, hook := range hooks {
+		running.Go(func() { errs[i] = hook(ctx) })
+	}
+	running.Wait()
+	return errors.Join(errs...)
 }
 
 // withHealth serves GET and HEAD on /up and /up.json before next.
