@@ -11,6 +11,7 @@ import (
 )
 
 func TestBotMessageCommit(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "")
 	records := sqlite.Wrap(db)
@@ -48,6 +49,7 @@ func TestBotMessageCommit(t *testing.T) {
 }
 
 func TestBotCredentials(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -159,6 +161,7 @@ func TestBotCredentials(t *testing.T) {
 // The controller's administrator filter can run before a concurrent demotion.
 // Each query returning secrets must independently enforce the current role.
 func TestBotDirectory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestFormatEditorBuffer(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	err := (cli{}).format([]string{"--stdin-filename", "notice.text.grail"}, strings.NewReader("  {{data}}\n"), &out)
 	if err != nil || out.String() != "  {{ data }}\n" {
@@ -16,6 +17,7 @@ func TestFormatEditorBuffer(t *testing.T) {
 }
 
 func TestFormatCommand(t *testing.T) {
+	t.Parallel()
 	c := cli{dir: t.TempDir()}
 	path := filepath.Join(c.dir, "page.grail")
 	write := func(src string) {
@@ -57,6 +59,7 @@ func TestFormatCommand(t *testing.T) {
 }
 
 func TestRootedSourceUpdates(t *testing.T) {
+	t.Parallel()
 	dir, elsewhere := t.TempDir(), t.TempDir()
 	tree := sourceRoot(t, dir)
 	other := sourceRoot(t, elsewhere)

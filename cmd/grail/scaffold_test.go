@@ -74,6 +74,7 @@ func railsShop(t *testing.T, script string) []byte {
 }
 
 func TestScaffoldReferenceFields(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}, {""}, {"name:string:uniq:extra"}, {"code:string:"}, {"code:string:uniq", "save_tx"}} {
 		var r resource
 		if err := r.bindFields(args, packages{}); err == nil {
@@ -354,6 +355,7 @@ func TestOwnership(t *testing.T) {
 `
 
 func TestScaffoldRoutePreflight(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                       string
 		marker                     string
@@ -415,6 +417,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 }
 
 func TestEditedScaffoldRoutes(t *testing.T) {
+	t.Parallel()
 	const src = `package web
  import local "database/sql"
 

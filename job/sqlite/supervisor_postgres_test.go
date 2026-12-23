@@ -10,6 +10,7 @@ import (
 )
 
 func TestRejectMixedSupervisors(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	s := job.Supervisor{}
 	clock := Scheduler{}.Process("local")

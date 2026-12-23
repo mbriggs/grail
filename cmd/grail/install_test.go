@@ -54,6 +54,7 @@ func TestInstall(t *testing.T) {
 }
 
 func TestInstallPackageConflict(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"install", "job", "cable"}, {"install", "--sqlite", "job", "cable"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := t.TempDir()
@@ -161,6 +162,7 @@ func TestJobReinstall(t *testing.T) {
 // Campfire's launcher selects SQLite. Inventory passes the flag explicitly.
 // Neither command should change the application's interleaved history.
 func TestSQLiteReinstall(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"campfire", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -206,6 +208,7 @@ func migrationContents(t *testing.T, dir string) map[string]string {
 // Leave one slot too few, then let exactly one more timestamp become
 // valid. A locally edited scoped migration needs no new slot.
 func TestPackageInstallTimestampLimit(t *testing.T) {
+	t.Parallel()
 	t.Run("single", func(t *testing.T) { checkInstallLimit(t, []string{"install", "cache"}, 0) })
 	t.Run("multiple", func(t *testing.T) {
 		files, err := fs.Glob(job.Migrations(), "*.sql")

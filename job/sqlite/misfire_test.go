@@ -10,6 +10,7 @@ import (
 )
 
 func TestRecurringCoalescesDowntime(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	s := Scheduler{Static: []Task{scheduleTask(t, "minute", "* * * * *", 1, job.Options{})}}
 	mustOK(t, s.Sync(t.Context(), sqlite.Wrap(db)))

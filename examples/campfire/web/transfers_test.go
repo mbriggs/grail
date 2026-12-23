@@ -17,6 +17,7 @@ import (
 )
 
 func TestSessionTransfer(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -103,6 +104,7 @@ func TestSessionTransfer(t *testing.T) {
 }
 
 func TestQRCode(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -132,6 +134,7 @@ func TestBrowserTransfers(t *testing.T) {
 }
 
 func TestTransferReports(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

@@ -18,6 +18,7 @@ import (
 )
 
 func TestFirstRun(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	h, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -106,6 +107,7 @@ func rejectOversizedAvatar(t *testing.T, client *webtest.Session, path string, f
 }
 
 func TestRegistrationFields(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -127,6 +129,7 @@ func TestRegistrationFields(t *testing.T) {
 }
 
 func TestFirstRunRetry(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -163,6 +166,7 @@ func TestFirstRunRetry(t *testing.T) {
 // All visitors open setup before any of them submits it. Only the winner
 // gets a cookie, even when other submissions hit preventRepeats.
 func TestFirstRunVisitors(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(5)

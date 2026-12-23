@@ -16,6 +16,7 @@ import (
 )
 
 func TestCustomStyles(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

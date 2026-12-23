@@ -64,6 +64,7 @@ func TestBrowserProfileEmail(t *testing.T) {
 }
 
 func TestProfileBackPath(t *testing.T) {
+	t.Parallel()
 	db, _, member := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -249,6 +250,7 @@ func TestProfileCredentials(t *testing.T) {
 }
 
 func TestProfileEmailConflict(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -286,6 +288,7 @@ func TestProfileEmailConflict(t *testing.T) {
 }
 
 func TestProfileChallengeLimit(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -335,6 +338,7 @@ func TestProfileChallengeLimit(t *testing.T) {
 }
 
 func TestProfileParameterShapes(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

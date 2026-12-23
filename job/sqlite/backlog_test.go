@@ -15,6 +15,7 @@ import (
 )
 
 func TestClaimPlan(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	check := func(query, arg string, multi bool) {
 		t.Helper()
@@ -67,6 +68,7 @@ func backlog(t testing.TB, ahead, due int) (*sql.DB, *sql.DB) {
 }
 
 func TestClaimTail(t *testing.T) {
+	t.Parallel()
 	for _, ahead := range []int{31, 32, 33, 127, 128, 129, 20000} {
 		db, other := backlog(t, ahead, 65)
 		for i := 1; i <= 65; i++ {

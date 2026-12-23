@@ -55,6 +55,7 @@ echo '{"streams":[{}]}'
 }
 
 func TestRepairPreviews(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

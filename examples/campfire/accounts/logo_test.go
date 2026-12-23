@@ -10,6 +10,7 @@ import (
 )
 
 func TestSmallLogoVersion(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

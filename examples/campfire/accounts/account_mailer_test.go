@@ -32,6 +32,7 @@ func accountPoll(t *testing.T, db *sql.DB, links MailLinks, sent *[]mailer.Messa
 }
 
 func TestAccountMailRecovery(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -91,6 +92,7 @@ func TestAccountMailRecovery(t *testing.T) {
 }
 
 func TestVerificationRecipient(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -139,9 +141,10 @@ func TestVerificationRecipient(t *testing.T) {
 }
 
 func TestDelayedAccountMail(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
-		db, _ := presenceDB(t)
+		db, _ := freshPresenceDB(t)
 		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		links, err := NewMailLinks(strings.Repeat("ab", 32))
@@ -208,6 +211,7 @@ func TestDelayedAccountMail(t *testing.T) {
 
 // Replay the same address change as testdata/grail_account_mail_test.rb.
 func TestAccountMailAddressChange(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -264,6 +268,7 @@ func TestAccountMailAddressChange(t *testing.T) {
 }
 
 func TestAccountMailLayout(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -311,6 +316,7 @@ INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02'
 }
 
 func TestResetDeliveryChange(t *testing.T) {
+	t.Parallel()
 	for _, change := range []record.Assignment[User]{Users.EmailAddress.Set("new@example.org"), Users.PasswordDigest.Set("changed")} {
 		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
@@ -360,6 +366,7 @@ func TestResetDeliveryChange(t *testing.T) {
 }
 
 func TestAccountMailPreviews(t *testing.T) {
+	t.Parallel()
 	messages, err := MailPreviews(accountMailFiles, []byte("sample icon"))
 	if err != nil || len(messages) != 3 {
 		t.Fatal(len(messages), err)

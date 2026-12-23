@@ -12,6 +12,7 @@ import (
 )
 
 func TestRoomFormSubmissions(t *testing.T) {
+	t.Parallel()
 	db, admin, member, _ := roomActors(t)
 	records := sqlite.Wrap(db)
 	const path = "/rooms/closeds/1"

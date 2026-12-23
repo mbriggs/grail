@@ -46,6 +46,7 @@ func postgresInstaller(t *testing.T, db *pgxpool.Pool) (cli, func(...string)) {
 // Start with a genuinely fresh database in both cases. Rolling back the
 // current schema would let a leftover function mask an install dependency.
 func TestQueueInstall(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"fresh", "upgrade"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()

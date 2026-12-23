@@ -37,6 +37,7 @@ func (s *sessionHandoff) QueryContext(ctx context.Context, query string, args ..
 }
 
 func TestSessionHandoff(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"active", "banned", "deactivated"} {
 		t.Run(status, func(t *testing.T) {
 			ctx := t.Context()

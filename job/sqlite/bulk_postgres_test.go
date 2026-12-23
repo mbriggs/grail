@@ -11,6 +11,7 @@ import (
 )
 
 func TestPostgresBulkAdmission(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, job.Migrations())
 	id, err := job.StartBatch(ctx, pg.Wrap(db), job.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {

@@ -44,6 +44,7 @@ func TestAccountVersion(t *testing.T) {
 }
 
 func TestAccountSettingsFrame(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	pool, count := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(sqlite.Wrap(pool))
@@ -80,6 +81,7 @@ func TestAccountSettingsFrame(t *testing.T) {
 }
 
 func TestAccountSwitches(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

@@ -38,6 +38,7 @@ func (*profileProbe) Filters() web.Filters[*profileProbe] {
 }
 
 func TestProfileStaging(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})

@@ -15,6 +15,7 @@ import (
 )
 
 func TestMessageSounds(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("assets/*.mp3")
 	if err != nil || len(files) != 56 {
 		t.Fatal("sound catalog", len(files), err)

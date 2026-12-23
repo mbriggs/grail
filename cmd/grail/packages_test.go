@@ -31,6 +31,7 @@ func TestInvalidOwnership(t *testing.T) {
 }
 
 func TestSQLOnlyTables(t *testing.T) {
+	t.Parallel()
 	app := cli{dir: t.TempDir()}
 	read := func(config string) (packages, error) {
 		t.Helper()

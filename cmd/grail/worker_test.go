@@ -7,6 +7,7 @@ import (
 )
 
 func TestWorkerGeneration(t *testing.T) {
+	t.Parallel()
 	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": "app.db"}}
 	root := sourceRoot(t, app.dir)
 	if err := writeGoMod(root, "example.org/shop", "../.."); err != nil {

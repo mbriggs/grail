@@ -21,6 +21,7 @@ import (
 )
 
 func TestBotAdministration(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -129,6 +130,7 @@ func TestBotAdministration(t *testing.T) {
 }
 
 func TestBotPartialEdit(t *testing.T) {
+	t.Parallel()
 	db, admin, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

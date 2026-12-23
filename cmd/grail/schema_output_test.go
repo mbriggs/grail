@@ -38,6 +38,7 @@ func TestSchemaOutput(t *testing.T) {
 }
 
 func TestReplaceGeneratedSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := sourceRoot(t, dir)
 	p := filepath.Join(dir, "records.gen.go")

@@ -34,6 +34,7 @@ type roomModel struct {
 // revoked grant must never come back with its old identity. Check the same
 // committed history through the application, the job queue and the cable log.
 func TestRoomSchedule(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

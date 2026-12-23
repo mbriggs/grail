@@ -106,6 +106,7 @@ func TestAttemptEvents(t *testing.T) {
 }
 
 func TestQueueObservation(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	const q Queue[int] = "print"
 	var events []job.Event
@@ -136,6 +137,7 @@ func TestQueueObservation(t *testing.T) {
 }
 
 func TestJobEvents(t *testing.T) {
+	t.Parallel()
 	const want = "enqueue\nstarted 1\nretry_scheduled 1\nstarted 2\ncompleted 2\n"
 	if got := retryEvents(t); got != want {
 		t.Fatalf("event history %q, want %q", got, want)

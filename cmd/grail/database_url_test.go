@@ -9,6 +9,7 @@ import (
 )
 
 func TestDatabaseURLParseErrorsHideCredentials(t *testing.T) {
+	t.Parallel()
 	raw := "postgres://user:private-password@localhost:invalid/database"
 	c := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": raw}}
 	checks := []func() error{

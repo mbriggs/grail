@@ -12,6 +12,7 @@ import (
 )
 
 func TestTransfer(t *testing.T) {
+	t.Parallel()
 	db, previous := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -63,6 +64,7 @@ func TestTransfer(t *testing.T) {
 }
 
 func TestTransferRecheck(t *testing.T) {
+	t.Parallel()
 	for _, change := range []record.Assignment[User]{Users.PasswordDigest.Set("changed"), Users.Status.Set("banned")} {
 		db, previous := presenceDB(t)
 		records := sqlite.Wrap(db)
@@ -99,10 +101,11 @@ func TestTransferRecheck(t *testing.T) {
 }
 
 func TestTransferExpiry(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Start after the migrations, beyond synctest's initial clock.
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
-		db, previous := presenceDB(t)
+		db, previous := freshPresenceDB(t)
 		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		token, err := TransferToken(ctx, records, 2, 2)

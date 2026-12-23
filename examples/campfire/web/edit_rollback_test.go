@@ -23,6 +23,7 @@ import (
 )
 
 func TestMessageEditRollback(t *testing.T) {
+	t.Parallel()
 	db, token, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	path := testdb.SQLitePath(t, db)

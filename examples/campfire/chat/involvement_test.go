@@ -14,6 +14,7 @@ import (
 )
 
 func TestInvolvementCommit(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -48,6 +49,7 @@ func TestInvolvementCommit(t *testing.T) {
 }
 
 func TestInvolvementSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)

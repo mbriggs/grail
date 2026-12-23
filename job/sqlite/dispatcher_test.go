@@ -17,6 +17,7 @@ import (
 )
 
 func TestDispatchPages(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -78,6 +79,7 @@ func TestDispatchPages(t *testing.T) {
 }
 
 func TestDispatchRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
@@ -186,6 +188,7 @@ func TestDispatcherRun(t *testing.T) {
 }
 
 func TestDispatchConfiguration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -303,6 +306,7 @@ func TestPromotionCommit(t *testing.T) {
 }
 
 func TestDispatcherStartup(t *testing.T) {
+	t.Parallel()
 	if err := (Dispatcher{}).Check(); err != nil {
 		t.Fatal(err)
 	}

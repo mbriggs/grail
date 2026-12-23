@@ -34,6 +34,7 @@ func queryApp(t *testing.T) (cli, func(string), func() string) {
 }
 
 func TestSQLiteQueryGeneration(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	path := app.path("example.db")
 	db, err := sql.Open("sqlite", path)
@@ -121,6 +122,7 @@ INSERT INTO items(name) VALUES ('abc');`
 }
 
 func TestPostgresQueryGeneration(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	db := testdb.Postgres(t)
 	ctx := t.Context()
@@ -159,6 +161,7 @@ DELETE FROM items WHERE id=$1;`)
 }
 
 func TestQueryInputStructs(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	path := app.path("example.db")
 	db, err := sql.Open("sqlite", path)
@@ -222,6 +225,7 @@ func TestQueryInputStructs(t *testing.T) {
 }
 
 func TestServerQueryRefresh(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	app.env = map[string]string{"GRAIL_SQLITE_PATH": "shop.db", "GRAIL_ENV": "development"}
 	path := app.path("shop.db")
@@ -274,6 +278,7 @@ func TestServerQueryRefresh(t *testing.T) {
 }
 
 func TestServerQueryStructRefresh(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	app.env = map[string]string{"GRAIL_SQLITE_PATH": "shop.db", "GRAIL_ENV": "development"}
 	db, err := sql.Open("sqlite", app.path("shop.db"))
@@ -331,6 +336,7 @@ UPDATE items SET name=:name, unit=:unit WHERE id=:id RETURNING name,unit;`)
 }
 
 func TestQueryResultStructs(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	path := app.path("shop.db")
 	db, err := sql.Open("sqlite", path)
@@ -385,6 +391,7 @@ SELECT name,id FROM items WHERE id=1;`)
 }
 
 func TestQueryOnlyPackage(t *testing.T) {
+	t.Parallel()
 	app, write, read := queryApp(t)
 	if err := os.WriteFile(app.path("grail.json"), []byte(`{"records":[{"package":"main","output":"store/records.gen.go","tables":[]},{"package":"inventory","output":"inventory/records.gen.go"}]}`), 0600); err != nil {
 		t.Fatal(err)

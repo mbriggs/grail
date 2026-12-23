@@ -49,6 +49,7 @@ func TestServiceFailureOrder(t *testing.T) {
 }
 
 func TestParkedDiagnostics(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

@@ -71,13 +71,15 @@ func TestHighlightKeepsText(t *testing.T) {
 	}
 }
 
+// Rescanning a file for each unfinished tag would take minutes. Measure CPU
+// time, because a busy host can stretch a fast scan past the limit. The figure
+// covers the whole process, so this test doesn't run beside others.
 func TestHighlightUnclosed(t *testing.T) {
-	t.Parallel()
 	for _, line := range []string{"{{ x\n", "{% \"\n", "{{ `\n", "{{ ` ` \n", "<a \"\n"} {
-		start := time.Now()
+		start := cpuTime(t)
 		highlight("a.html.grail", strings.Repeat(line, maxSource/len(line)))
-		if took := time.Since(start); took > 10*time.Second {
-			t.Errorf("%q took %s", line, took)
+		if took := cpuTime(t) - start; took > 10*time.Second {
+			t.Errorf("%q took %s of CPU time", line, took)
 		}
 	}
 }

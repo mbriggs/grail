@@ -15,6 +15,7 @@ import (
 )
 
 func TestBoosts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -99,6 +100,7 @@ func TestBoosts(t *testing.T) {
 }
 
 func TestBoostTransaction(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

@@ -43,6 +43,7 @@ func TestRailsConnectedShop(t *testing.T) {
 }
 
 func TestConnectedShop(t *testing.T) {
+	t.Parallel()
 	for _, engine := range []string{"postgres", "sqlite"} {
 		t.Run(engine, func(t *testing.T) { t.Parallel(); connectedShop(t, engine == "sqlite") })
 	}

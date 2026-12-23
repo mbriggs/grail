@@ -12,6 +12,7 @@ import (
 )
 
 func TestClearAdmissions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"

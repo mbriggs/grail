@@ -21,6 +21,7 @@ func checkSetup(t *testing.T, db *sql.DB, want int) {
 }
 
 func TestSetupRace(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(5)
@@ -62,6 +63,7 @@ func TestSetupRace(t *testing.T) {
 }
 
 func TestSetupRollback(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {

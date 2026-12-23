@@ -24,6 +24,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestRequestIDs(t *testing.T) {
+	t.Parallel()
 	app, err := web.Routes(nil)
 	if err != nil {
 		t.Fatal(err)

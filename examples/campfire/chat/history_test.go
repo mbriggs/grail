@@ -18,6 +18,7 @@ import (
 )
 
 func TestPermalinkPlan(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
 		_, err := aroundPosts(t.Context(), sqlite.Wrap(reader), 1, 1, []int64{99999, 10000}, HistoryPageSize)
@@ -63,6 +64,7 @@ func beforeSecondRead(write func()) *readProbe {
 }
 
 func TestPermalinkSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -89,6 +91,7 @@ func TestPermalinkSnapshot(t *testing.T) {
 const snapshotPragmas = 3
 
 func TestRoomMessageCounts(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	run := func(sql string) {
 		t.Helper()
@@ -125,6 +128,7 @@ func countAndRead(ctx context.Context, db record.DB, h History) (countedPage, er
 }
 
 func TestBotHistorySnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -147,6 +151,7 @@ func TestBotHistorySnapshot(t *testing.T) {
 }
 
 func TestHistoryPreviews(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	_, err := db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<40)
@@ -212,6 +217,7 @@ func TestHistoryPreviews(t *testing.T) {
 }
 
 func TestHistoryBoundary(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	h := History{Viewer: 1, Room: 1}
@@ -255,6 +261,7 @@ func TestHistoryBoundary(t *testing.T) {
 // Resolve the session before a concurrent ban. The membership survives
 // the ban, but a history snapshot started afterward must reject the viewer.
 func TestHistoryAccess(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -296,6 +303,7 @@ func TestHistoryAccess(t *testing.T) {
 }
 
 func TestRoomTimelineSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(2)

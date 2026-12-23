@@ -8,6 +8,7 @@ import (
 )
 
 func TestBanAddresses(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	private := []string{"192.168.1.20", "10.0.0.1", "127.0.0.1", "::1", "169.254.1.1", "::ffff:192.168.1.20", "fd12::1", "fe80::1", "not an address", ""}
 	public := []string{"203.0.113.1", "::ffff:203.0.113.1", "2001:0db8::1"}
@@ -52,6 +53,7 @@ func TestBanAddresses(t *testing.T) {
 }
 
 func TestBanRollback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

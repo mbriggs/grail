@@ -128,6 +128,7 @@ func checkDelivery(t testing.TB, ctx context.Context, id int, ch actioncable.Cha
 }
 
 func TestConcurrentMessageDelivery(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -183,6 +184,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 }
 
 func TestQueuedMessageEdits(t *testing.T) {
+	t.Parallel()
 	db, author, peer := twoReaders(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}

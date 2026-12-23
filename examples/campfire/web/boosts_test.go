@@ -18,6 +18,7 @@ import (
 )
 
 func TestBoostFrames(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -102,6 +103,7 @@ func TestBoostFrames(t *testing.T) {
 }
 
 func TestBoostQueries(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	pool, takeCount := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(sqlite.Wrap(pool))

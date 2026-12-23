@@ -26,6 +26,7 @@ func (ref MessageRef) displayAndEditor(ctx context.Context, db *sql.DB) (Message
 }
 
 func TestRemoveUnrenderableMessage(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -57,6 +58,7 @@ func TestRemoveUnrenderableMessage(t *testing.T) {
 }
 
 func TestMessagePrivileges(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)

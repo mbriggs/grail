@@ -58,6 +58,7 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 }
 
 func TestCopyUsage(t *testing.T) {
+	t.Parallel()
 	app := cli{dir: t.TempDir()}
 	for _, args := range [][]string{{"g", "copy"}, {"g", "copy", "audit"}, {"generate", "copy", "audit", "db", "extra"}} {
 		if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "grail generate copy SCOPE SOURCE") {
@@ -67,6 +68,7 @@ func TestCopyUsage(t *testing.T) {
 }
 
 func TestNewAppTidyEnvironment(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)

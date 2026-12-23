@@ -29,6 +29,7 @@ import (
 const importsPath = "/account/imports"
 
 func TestImportAdministration(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -114,6 +115,7 @@ func TestImportAdministration(t *testing.T) {
 }
 
 func TestImportProgress(t *testing.T) {
+	t.Parallel()
 	db, admin, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -208,6 +210,7 @@ func (f duringUpload) Read([]byte) (int, error) {
 }
 
 func TestOverlappingImports(t *testing.T) {
+	t.Parallel()
 	db, admin, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	if err := accounts.CreateBot(t.Context(), records, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {

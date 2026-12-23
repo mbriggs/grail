@@ -190,6 +190,7 @@ func TestMessageDelivery(t *testing.T) {
 }
 
 func TestClientMessageIDs(t *testing.T) {
+	t.Parallel()
 	db, token, _ := roomMembers(t, "Grace")
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -227,6 +228,7 @@ func TestClientMessageIDs(t *testing.T) {
 }
 
 func TestMessageAdministration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -349,6 +351,7 @@ func TestMessageAdministration(t *testing.T) {
 }
 
 func TestMessageRemovalStream(t *testing.T) {
+	t.Parallel()
 	db, admin, author := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -396,6 +399,7 @@ func TestMessageRemovalStream(t *testing.T) {
 }
 
 func TestSidebarIdentity(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db := testapp.Database(t)
@@ -442,6 +446,7 @@ func TestSidebarIdentity(t *testing.T) {
 }
 
 func TestMentionPicker(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
@@ -523,19 +528,20 @@ func BenchmarkMentionPicker(b *testing.B) {
 }
 
 func TestTypingIdentity(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
+	token, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn := socketFor(t, app, token)
+	// Bound the streams. Password hashing can take seconds on a busy host.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	subscribe := conn.Channels["TypingNotificationsChannel"]
 	for _, v := range []string{`{}`, `{"room_id":0}`, `{"room_id":2}`} {
 		if _, subscribeErr := subscribe(ctx, json.RawMessage(v)); !errors.Is(subscribeErr, actioncable.ErrReject) {
@@ -591,6 +597,7 @@ func TestTypingIdentity(t *testing.T) {
 }
 
 func TestPresenceIdentity(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -663,6 +670,7 @@ func TestPresenceIdentity(t *testing.T) {
 }
 
 func TestSocketSession(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -704,6 +712,7 @@ func TestSocketSession(t *testing.T) {
 }
 
 func TestPrivateRoomStreams(t *testing.T) {
+	t.Parallel()
 	db, member, outsider := twoReaders(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -758,6 +767,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 }
 
 func TestMessageLinks(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -827,6 +837,7 @@ func TestMissingComposerRoom(t *testing.T) {
 // Once accepts an invalid signature to recover historical User mentions.
 // A user ID in an old payload cannot establish identity in this database.
 func TestUnverifiedMentions(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -850,6 +861,7 @@ func TestUnverifiedMentions(t *testing.T) {
 }
 
 func TestMessageEditFrame(t *testing.T) {
+	t.Parallel()
 	db, token, readerToken := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -958,6 +970,7 @@ func checkAttachmentEditor(t *testing.T, body string, frame bool) {
 }
 
 func TestUnreadableMessage(t *testing.T) {
+	t.Parallel()
 	db, token, other := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

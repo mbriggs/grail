@@ -24,6 +24,7 @@ import (
 )
 
 func TestCustomEmoji(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -147,6 +148,7 @@ func TestCustomEmoji(t *testing.T) {
 }
 
 func TestEmojiPicker(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO custom_emojis(name,image,content_type) VALUES
  ('basecamp',x'01','image/png'),('campfire',x'02','image/png');
@@ -171,6 +173,7 @@ func TestEmojiPicker(t *testing.T) {
 }
 
 func TestEmojiNameRace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)

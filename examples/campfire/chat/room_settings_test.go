@@ -11,6 +11,7 @@ import (
 )
 
 func TestRoomSettingsSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(2)

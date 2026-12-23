@@ -16,6 +16,7 @@ import (
 )
 
 func TestRecentSearches(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -246,6 +247,7 @@ func TestMessageSearch(t *testing.T) {
 }
 
 func TestSearchPlan(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	plan := func(query string, args ...any) string {
 		t.Helper()
@@ -279,6 +281,7 @@ func TestSearchPlan(t *testing.T) {
 }
 
 func TestSearchRooms(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -330,6 +333,7 @@ func TestSearchRooms(t *testing.T) {
 }
 
 func TestReindexBatches(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	users, err := (UserSearch{RoomID: 1, Query: "Grace"}).Suggestions(ctx, sqlite.Wrap(db), 1)
@@ -360,6 +364,7 @@ func TestReindexBatches(t *testing.T) {
 }
 
 func TestReindexRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -401,6 +406,7 @@ func TestReindexRecovery(t *testing.T) {
 }
 
 func TestSearchHistory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -443,6 +449,7 @@ func TestSearchHistory(t *testing.T) {
 }
 
 func TestBlankSearchSkipsDatabase(t *testing.T) {
+	t.Parallel()
 	for _, query := range []string{"", " ! ... ", "\x00 ... "} {
 		if hits, err := SearchMessages(t.Context(), nil, 1, query, ""); err != nil || len(hits) != 0 {
 			t.Fatalf("blank search %q returned %v, %v", query, hits, err)
@@ -451,6 +458,7 @@ func TestBlankSearchSkipsDatabase(t *testing.T) {
 }
 
 func TestSearchFilteredMarkup(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

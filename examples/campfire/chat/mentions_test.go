@@ -15,6 +15,7 @@ import (
 )
 
 func TestInlineLabels(t *testing.T) {
+	t.Parallel()
 	const label = "Kim & 'Max' <\"Lee\">"
 	const escaped = "Kim &amp; &#39;Max&#39; &lt;&#34;Lee&#34;&gt;"
 	file, err := (attachments{}).displayAttachment(richtext.Inline{ID: "file:7", Label: label})
@@ -41,6 +42,7 @@ func TestInlineLabels(t *testing.T) {
 }
 
 func TestSuggestionCasefold(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -66,6 +68,7 @@ func TestSuggestionCasefold(t *testing.T) {
 }
 
 func TestDirectoryFilter(t *testing.T) {
+	t.Parallel()
 	db := testdb.SQLite(t)
 	// Compare already-folded inputs to the same LIKE expression Rails uses.
 	terms := []string{"", "%", "_", "a", "界", ".", "+", "[", "(", "\\", "\n"}
@@ -90,6 +93,7 @@ func TestDirectoryFilter(t *testing.T) {
 }
 
 func TestRoomMentions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -193,6 +197,7 @@ func TestRoomMentions(t *testing.T) {
 }
 
 func TestEmojiAttachments(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -257,6 +262,7 @@ func TestEmojiAttachments(t *testing.T) {
 }
 
 func TestMovedMention(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -299,6 +305,7 @@ func TestMovedMention(t *testing.T) {
 }
 
 func TestChatDirectory(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -341,6 +348,7 @@ func TestChatDirectory(t *testing.T) {
 }
 
 func TestMentionPortraits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

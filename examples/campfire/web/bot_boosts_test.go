@@ -19,6 +19,7 @@ import (
 )
 
 func TestBotBoosts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestDeploymentCheck(t *testing.T) {
+	t.Parallel()
 	c := cli{env: map[string]string{"GRAIL_ENV": "production", "GRAIL_ALLOWED_HOSTS": "shop.example", "GRAIL_TRUSTED_PROXIES": "127.0.0.1/32", "RESET_KEY": strings.Repeat("ab", 32), "GRAIL_DEBUG_ERRORS": "", "GRAIL_RELOAD_VIEWS": ""}}
 	if err := c.command(t.Context(), []string{"check", "--deploy"}); err != nil {
 		t.Fatal(err)
