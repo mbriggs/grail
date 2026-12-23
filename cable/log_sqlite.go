@@ -34,6 +34,8 @@ func (p Log) trimSQLite(ctx context.Context, before *float64, age time.Duration,
 
 // BroadcastBatch computes positions before the first insert fires its
 // trigger. One statement keeps the batch atomic on connections and transactions.
+// Insert in primary key order. Input order scatters a large batch across the
+// table and spills SQLite's page cache.
 func (p Log) broadcastSQLite(ctx context.Context, batch []Broadcast) error {
 	var size int64
 	for _, b := range batch {
@@ -53,10 +55,10 @@ func (p Log) broadcastSQLite(ctx context.Context, batch []Broadcast) error {
 		}
 	}
 	_, err := p.DB.Exec(ctx, `WITH input(topic,body,ord) AS (`+input+`), positioned AS MATERIALIZED (
- SELECT topic,coalesce(position,0)+row_number() OVER (PARTITION BY topic ORDER BY ord) AS pos,body,ord
+ SELECT topic,coalesce(position,0)+row_number() OVER (PARTITION BY topic ORDER BY ord) AS pos,body
  FROM input LEFT JOIN grail_cable_topics USING(topic)
  ) INSERT INTO grail_cable_messages(topic,position,payload)
- SELECT topic,pos,body FROM positioned ORDER BY ord`, args...)
+ SELECT topic,pos,body FROM positioned ORDER BY topic,pos`, args...)
 	return err
 }
 
