@@ -95,6 +95,15 @@ func main() {
 		fmt.Println("fuzz: elapsed: 0s, gathering baseline coverage: 1/1 completed, now fuzzing with 1 workers\nfuzz: elapsed: 5s, execs: 20 (4/sec), new interesting: 2 (total: 3)")
 		return
 	}
+	if args[0] == "list" && strings.Contains(args[1], ".TestGoFiles") {
+		for name, body := range map[string]string{"p_test.go": "func /* unusual spelling */ FuzzOne(f *testing.F) {}\nfunc BenchmarkOne(b *testing.B) {}\n", "q_test.go": "func TestOne(t *testing.T) {}\n"} {
+			if err := os.WriteFile(name, []byte("package sample\n"+body), 0600); err != nil {
+				panic(err)
+			}
+			fmt.Println(strings.TrimSuffix(name, "_test.go") + "\t" + name)
+		}
+		return
+	}
 	if args[0] == "list" {
 		fmt.Println("github.com/mbriggs/grail/cache")
 		return

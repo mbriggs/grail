@@ -56,7 +56,7 @@ func discovery(r runner) error {
 }
 
 func discoveryFuzz(r runner) error {
-	r.longFuzz = true
+	r.fuzzJobs = 4
 	return replayAndFuzz(r, setting("GRAIL_FUZZTIME", "30m"))
 }
 

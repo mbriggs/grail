@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -194,10 +196,21 @@ func deep(r runner) error {
 	isolated := r.parallel(1, []task{{"bench", bench}, {"controls", controls}})
 	first := append(linuxSoaks("15m"), task{"drivers", drivers}, task{"upgrade", upgrade}, task{"formal", formal}, task{"browsers", browsers}, task{"external", external})
 	soakErr := r.parallel(4, first)
-	return errors.Join(isolated, soakErr, matrix(r, task{"fuzz", deepFuzz}))
+	// Fuzzing outlasts the whole matrix. A shared limit would leave the
+	// PostgreSQL majors one worker and run them in sequence.
+	var fuzzErr error
+	var fuzzing sync.WaitGroup
+	fuzzing.Go(func() { fuzzErr = r.parallel(1, []task{{"fuzz", deepFuzz}}) })
+	matrixErr := matrix(r)
+	fuzzing.Wait()
+	return errors.Join(isolated, soakErr, matrixErr, fuzzErr)
 }
 
-func deepFuzz(r runner) error { return replayAndFuzz(r, setting("GRAIL_FUZZTIME", "3m")) }
+// Each target keeps about one CPU busy. Leave half for the database containers.
+func deepFuzz(r runner) error {
+	r.fuzzJobs = max(2, runtime.NumCPU()/2)
+	return replayAndFuzz(r, setting("GRAIL_FUZZTIME", "3m"))
+}
 
 func replayAndFuzz(r runner, duration string) error {
 	if err := r.events(nil, "-race", "-count=1", "-run=^Fuzz", all); err != nil {

@@ -169,9 +169,9 @@ cluster unless you set `GRAIL_TEST_URL`. Use a dedicated test database.
 
 | Command | Scope |
 | --- | --- |
-| `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing. |
+| `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing, and reject functions too complex to meet the [CRAP ceiling](#crap-ceiling) at any coverage. |
 | `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, driver isolation checks, cross-builds, benchmark smoke and short fuzz runs. |
-| `bin/verify deep` | Run bench and controls serially, then Linux soaks alongside bounded host checks, then the PostgreSQL matrix with race seed replay and longer fuzz runs. |
+| `bin/verify deep` | Run bench and controls serially, then Linux soaks alongside bounded host checks, then the PostgreSQL matrix alongside race seed replay and longer fuzz runs. |
 | `bin/verify release` | Start from a clean checkout. Check a cold Linux module cache, two-hour soak, PostgreSQL matrix and 100-table compile. Read the dated JSON result in the repository root. |
 
 For optional overnight exploration, run `bin/verify discovery` with Docker or
@@ -194,6 +194,8 @@ For a short check use `GRAIL_FUZZTIME=10s GRAIL_SIM_RUNS=90 GRAIL_SOAK=15s bin/v
 If a target spends the entire short budget replaying cached seeds and exits
 successfully without reporting executions, the verifier gives it one minute
 to reach mutations. A failing test still stops that target immediately.
+Budgets under a minute skip input minimization, which can otherwise use the
+whole run. Fuzz a failing input for longer to minimize it.
 The summary and timing history link to a persistent `metrics_dir` beside
 the history file. Each target's JSONL captures Go's execution count, new
 interesting inputs and corpus size over time. Use these as signals of
