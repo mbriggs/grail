@@ -76,7 +76,14 @@ func TestNewApp(t *testing.T) {
 			t.Parallel()
 			app := filepath.Join(t.TempDir(), "my shop")
 			args := []string{"new", "--source", root, "--module", "example.com/shop"}
-			env := append(os.Environ(), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development", "SHOP_IMPORT_KEY=demo-import-key")
+			// Share one set of build flags, so each stage, including lint and the
+			// server's own builds, reuses packages an earlier one compiled. Without
+			// a pattern, -gcflags covers only the packages a command names.
+			goflags := os.Getenv("GOFLAGS") + " -trimpath '-gcflags=example.com/shop/...=-N -l -dwarf=false' '-ldflags=-s -w'"
+			if raceEnabled {
+				goflags += " -race"
+			}
+			env := append(os.Environ(), "GOFLAGS="+strings.TrimSpace(goflags), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development", "SHOP_IMPORT_KEY=demo-import-key")
 			if backend == "sqlite" {
 				args = append(args, "--sqlite")
 				env = append(env, "GRAIL_SQLITE_PATH=", "DATABASE_URL=invalid")
@@ -124,11 +131,7 @@ func TestNewApp(t *testing.T) {
 					t.Fatalf("grail %v: %v", args, err)
 				}
 			}
-			subTest := []string{"test", "-v", "-trimpath", "-count=1", "-shuffle=on"}
-			if raceEnabled {
-				subTest = append(subTest, "-race")
-			}
-			subTest = append(subTest, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
+			subTest := []string{"test", "-v", "-count=1", "-shuffle=on", "./..."}
 			testShop := func() []byte {
 				t.Helper()
 				out := command("go", subTest...)
@@ -529,11 +532,7 @@ func TestNewApp(t *testing.T) {
 			}
 			inApp("db:seed")
 			executables := t.TempDir()
-			build := []string{"build", "-o", executables}
-			if raceEnabled {
-				build = append(build, "-race")
-			}
-			command("go", append(build, ".", "./cmd/worker", frameworkModule+"/cmd/grail")...)
+			command("go", "build", "-o", executables, ".", "./cmd/worker", frameworkModule+"/cmd/grail")
 			checkShopBoot(t, backend, app, executables, env)
 			if !bytes.Contains(out, []byte("--- PASS: TestPreview (")) {
 				t.Fatalf("standalone preview did not run:\n%s", out)

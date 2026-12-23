@@ -104,7 +104,7 @@ func connectedShop(t *testing.T, lite bool) {
 	must(err)
 	write("shop_test.go", string(src))
 	run := func() ([]byte, error) {
-		args := []string{"test", "-trimpath", "-count=1", "-v"}
+		args := []string{"test", "-trimpath", "-count=1", "-v", "-gcflags=example.com/shop/...=-N -l -dwarf=false", "-ldflags=-s -w"}
 		if raceEnabled {
 			args = append(args, "-race")
 		}
