@@ -26,6 +26,7 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web/browsertest"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -348,15 +349,8 @@ func runBrowser(t *testing.T, app *web.Application, script string, args ...strin
 	t.Helper()
 	server := httptest.NewServer(app)
 	defer server.Close()
-	// Allow startup and teardown around Playwright's own 30s navigation
-	// deadline so a stalled page reports the action and its call log.
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
 	defer shutdownSockets(t, app)
-	cmd := testcases.Node(ctx, append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%s: %v (context: %v)\n%s", script, err, ctx.Err(), out)
-	}
+	browsertest.Run(t, "testdata/"+script+".mjs", append([]string{server.URL}, args...)...)
 }
 
 func TestBrowserPushRegistration(t *testing.T) {

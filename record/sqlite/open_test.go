@@ -307,7 +307,7 @@ func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err = Transaction(ctx, db, func(*Tx) (int, error) { t.Fatal("entered locked writer"); return 0, nil })
+	_, err = transaction(ctx, db, func(*Tx) (int, error) { t.Fatal("entered locked writer"); return 0, nil })
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
 		t.Fatal(err, time.Since(start))
 	}

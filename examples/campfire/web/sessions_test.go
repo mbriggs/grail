@@ -39,17 +39,6 @@ func signInForTest(t *testing.T, db *sql.DB) string {
 	return token
 }
 
-func responseCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *http.Cookie {
-	t.Helper()
-	for _, c := range w.Result().Cookies() {
-		if c.Name == name {
-			return c
-		}
-	}
-	t.Fatalf("missing cookie %s", name)
-	return nil
-}
-
 func TestForwardedSignIn(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
@@ -74,12 +63,12 @@ func TestForwardedSignIn(t *testing.T) {
 	const saved = "__Host-sign_in_destination"
 	const csrf = "__Host-grail_csrf"
 	const session = "__Host-session_token"
-	back := responseCookie(t, guest, saved)
+	back := webtest.Cookie(t, guest, saved)
 	if !back.Secure || !back.HttpOnly || back.Path != "/" || back.Domain != "" || back.MaxAge <= 0 || back.MaxAge > 900 {
 		t.Fatal("invalid destination cookie")
 	}
 	form := client.Get(login, 200)
-	before := responseCookie(t, guest, csrf)
+	before := webtest.Cookie(t, guest, csrf)
 	if !before.Secure || !before.HttpOnly || !strings.Contains(form.Body.String(), `name="return_to" value="`+destination+`"`) {
 		t.Fatal("missing protected form or destination")
 	}
@@ -88,9 +77,9 @@ func TestForwardedSignIn(t *testing.T) {
 		"email_address": {"ada@example.org"}, "password": {"secret123456"},
 	}, 302)
 	webtest.AssertRedirect(t, signedIn, destination)
-	auth := responseCookie(t, signedIn, session)
+	auth := webtest.Cookie(t, signedIn, session)
 	if !auth.Secure || !auth.HttpOnly || auth.Domain != "" || auth.Path != "/" ||
-		responseCookie(t, signedIn, csrf).MaxAge >= 0 || responseCookie(t, signedIn, saved).MaxAge >= 0 {
+		webtest.Cookie(t, signedIn, csrf).MaxAge >= 0 || webtest.Cookie(t, signedIn, saved).MaxAge >= 0 {
 		t.Fatal("sign-in did not rotate cookies")
 	}
 	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), records)
@@ -98,7 +87,7 @@ func TestForwardedSignIn(t *testing.T) {
 		t.Fatal("wrong client address", started.IPAddress, err)
 	}
 	page := client.Get(destination, 200)
-	if responseCookie(t, page, csrf).Value == before.Value {
+	if webtest.Cookie(t, page, csrf).Value == before.Value {
 		t.Fatal("reused pre-login CSRF cookie")
 	}
 	settings := client.Get("/account/edit", 200)
@@ -107,7 +96,7 @@ func TestForwardedSignIn(t *testing.T) {
 	}
 	out := client.Post("/session", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, settings)}}, 302)
 	webtest.AssertRedirect(t, out, "/")
-	if responseCookie(t, out, csrf).MaxAge >= 0 || responseCookie(t, out, session).MaxAge >= 0 {
+	if webtest.Cookie(t, out, csrf).MaxAge >= 0 || webtest.Cookie(t, out, session).MaxAge >= 0 {
 		t.Fatal("logout retained cookies")
 	}
 }
@@ -137,7 +126,7 @@ func TestSessions(t *testing.T) {
 	guest.Get("/users/me/profile", 302)
 	form := client.Get("/session/new", 200)
 	pre := webtest.Token(t, form)
-	previousSecret := responseCookie(t, form, "__Host-grail_csrf")
+	previousSecret := webtest.Cookie(t, form, "__Host-grail_csrf")
 	values := url.Values{"email_address": {" ADA@Example.org "}, "password": {"do not redisplay"}, "authenticity_token": {pre}, "return_to": {"//other.example"}}
 	if strings.Contains(client.Post("/session", values, 401).Body.String(), "do not redisplay") {
 		t.Fatal("password redisplayed")
@@ -166,7 +155,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(path)
 	}
 	const name = "__Host-session_token"
-	first := responseCookie(t, login, name)
+	first := webtest.Cookie(t, login, name)
 	if !first.HttpOnly || !first.Secure || first.SameSite != http.SameSiteLaxMode || first.Path != "/" {
 		t.Fatal("bad cookie")
 	}
@@ -183,7 +172,7 @@ func TestSessions(t *testing.T) {
 	if path := login.Header().Get("Location"); path != "/users/me/profile?tab=security" {
 		t.Fatal(path)
 	}
-	current := responseCookie(t, login, name)
+	current := webtest.Cookie(t, login, name)
 	if current.Value == first.Value {
 		t.Fatal("no rotation")
 	}
@@ -195,7 +184,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	logout.Set("authenticity_token", csrf())
-	if responseCookie(t, client.Post("/session", logout, 302), name).MaxAge >= 0 {
+	if webtest.Cookie(t, client.Post("/session", logout, 302), name).MaxAge >= 0 {
 		t.Fatal("session cookie survived sign out")
 	}
 	client.SetCookie(current)

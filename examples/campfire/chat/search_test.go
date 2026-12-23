@@ -278,6 +278,11 @@ func TestSearchPlan(t *testing.T) {
 	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
 		t.Fatal("expected ordered FTS scan with primary key lookups")
 	}
+	// Discard hits in rooms the viewer can't see before reading their files.
+	member, file := strings.Index(search, "SEARCH a USING"), strings.Index(search, "SEARCH f USING")
+	if member < 0 || file < member {
+		t.Fatal("expected the membership check before the file lookup")
+	}
 }
 
 func TestSearchRooms(t *testing.T) {

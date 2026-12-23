@@ -9,7 +9,7 @@ Require a counterexample or a measured improvement before adding a second way.
 
 ## Database handles
 
-Choose the adapter at application startup. `pg.Open(pool)` borrows a
+Choose the adapter at application startup. `pg.Wrap(pool)` borrows a
 PostgreSQL pool. `sqlite.Open(ctx, path)` opens an existing SQLite database and
 the caller closes it. Register the SQLite driver in the application. For
 an existing pool or connection, use `pg.Wrap` or `sqlite.Wrap`.

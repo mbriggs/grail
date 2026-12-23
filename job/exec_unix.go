@@ -39,7 +39,8 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 	if db.missing() {
 		return errors.New("job: missing supervisor database")
 	}
-	scheduler, err := s.settings(db.sqlite(), children)
+	children = bindProcesses(db.sqlite(), children)
+	scheduler, err := s.settings(children)
 	if err != nil {
 		return err
 	}
@@ -286,11 +287,11 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 // Check validates the service group and child deadlines without
 // registering signal handlers or starting any processes.
 func (s ExecSupervisor) Check(children ...Process) error {
-	_, err := s.settings(usesSQLite(children), children)
+	_, err := s.settings(children)
 	return err
 }
 
-func (s *ExecSupervisor) settings(lite bool, children []Process) (scheduleConfig, error) {
+func (s *ExecSupervisor) settings(children []Process) (*Scheduler, error) {
 	if s.BootTimeout == 0 {
 		s.BootTimeout = 5 * time.Minute
 	}
@@ -300,5 +301,5 @@ func (s *ExecSupervisor) settings(lite bool, children []Process) (scheduleConfig
 	if s.BootTimeout < 0 || s.ShutdownTimeout < 0 {
 		return nil, errors.New("job: invalid process deadlines")
 	}
-	return s.configure(lite, children)
+	return s.configure(children)
 }

@@ -118,7 +118,7 @@ func TestSubscriptionAttribution(t *testing.T) {
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	product, err := Products.Create(ctx, records, Products.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestSubscriptionAttribution(t *testing.T) {
 // The previous binary sees the same check diagnostic on the same Save.
 func TestReusedStockRule(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	reject := func(sql string) diagnostic {
 		t.Helper()
 		if _, err := db.Exec(ctx, sql); err != nil {

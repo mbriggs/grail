@@ -396,6 +396,15 @@ SELECT u.id, u.name, a.version AS avatar_version, u.bio
 FROM users u LEFT JOIN avatars a ON a.user_id = u.id
 WHERE u.status = 'active'
 ;
+CREATE VIEW message_cards AS
+SELECT m.id, m.room_id, m.body, m.client_message_id AS client_id, u.name AS author, u.bio AS author_bio, m.creator_id,
+ coalesce(f.filename, '') AS filename, coalesce(f.media_type, '') AS media_type, f.preview IS NOT NULL AS has_preview,
+ coalesce(f.preview_width, 0) AS preview_width, coalesce(f.preview_height, 0) AS preview_height,
+ f.playable_size IS NOT NULL AS has_playback, coalesce(f.duration, 0) AS duration, coalesce(f.file_id, '') AS file_id,
+ m.created_at, (SELECT secret FROM mention_keys WHERE account_id = 1) AS secret,
+ (SELECT version FROM avatars WHERE user_id = u.id) AS version
+FROM messages m LEFT JOIN message_files f ON f.message_id = m.id JOIN users u ON u.id = m.creator_id
+;
 CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs_pending
  WHEN (old.token IS NOT NULL OR old.failed_at IS NOT NULL)
  AND new.token IS NULL AND new.failed_at IS NULL
@@ -622,3 +631,4 @@ INSERT INTO schema_migrations(version) VALUES (20261219000000);
 INSERT INTO schema_migrations(version) VALUES (20261220000000);
 INSERT INTO schema_migrations(version) VALUES (20261220010000);
 INSERT INTO schema_migrations(version) VALUES (20261220150000);
+INSERT INTO schema_migrations(version) VALUES (20261223123000);

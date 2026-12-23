@@ -90,7 +90,7 @@ func TestProductInputPaths(t *testing.T) {
 func TestProductFormRedisplay(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	handler := web.Routes(records)
 	for i := range int32(8) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestStaleRestockForm(t *testing.T) {
 func BenchmarkProductEdit(b *testing.B) {
 	ctx := b.Context()
 	db := testdb.Postgres(b, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 1}
 	product, err := input.Save(ctx, records, 0)
 	if err != nil {

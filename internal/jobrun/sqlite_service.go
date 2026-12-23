@@ -7,7 +7,6 @@ import (
 )
 
 // SQLiteService connects a SQLite scheduler or dispatcher to Supervisor.
-// Applications normally use Process on sqlitejob.Scheduler or sqlitejob.Dispatcher.
 // Sync runs inside the startup transaction. Return an error to cancel
 // registration and leave commit or rollback to the supervisor. Loop runs on
 // every start, including replacements. A nil Dispatcher selects scheduling.
@@ -16,13 +15,6 @@ type SQLiteService struct {
 	Dispatcher *DispatcherStatus
 	Loop       func(context.Context, *sql.DB) error
 	Validate   func() error
-}
-
-func (s SQLiteService) Kind() string {
-	if s.Dispatcher != nil {
-		return "dispatcher"
-	}
-	return "scheduler"
 }
 
 func (s SQLiteService) Check() error {

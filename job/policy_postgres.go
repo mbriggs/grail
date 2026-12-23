@@ -37,17 +37,40 @@ type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.
 	// The transaction is nil for external jobs.
-	Resolve           func(context.Context, record.Tx, *T) error
-	AroundPerform     Hook[T]
-	OnStop            func(context.Context, record.Tx, Stop) error
-	Queue             Queue[T]
-	Rules             []Rule[T]
-	DispatchBatchSize int // zero selects DefaultBatchSize
+	Resolve       func(context.Context, record.Tx, *T) error
+	AroundPerform Hook[T]
+	OnStop        func(context.Context, record.Tx, Stop) error
+	Queue         Queue[T]
+	Rules         []Rule[T]
+	// Attempts and Wait apply to errors no rule matches. Zero Attempts selects
+	// five, including the first. Zero Wait selects the engine's default: doubling
+	// from one second up to an hour on PostgreSQL, a fixed three seconds on SQLite.
+	Attempts          int
+	Wait              time.Duration
+	DispatchBatchSize int // PostgreSQL only. Zero selects DefaultBatchSize.
+}
+
+func (r Runner[T]) attempts() int {
+	if r.Attempts == 0 {
+		return jobrun.DefaultAttempts
+	}
+	return r.Attempts
+}
+
+// Bound the shift as well as the delay, since Attempts has no upper limit.
+func (r Runner[T]) backoff(n int) time.Duration {
+	if r.Wait != 0 {
+		return r.Wait
+	}
+	return min(time.Hour, time.Second<<min(max(0, n-1), 12))
 }
 
 func (r Runner[T]) validate() error {
 	if err := validateQueueName(string(r.Queue)); err != nil {
 		return err
+	}
+	if r.Attempts < 0 || r.Wait < 0 {
+		return fmt.Errorf("job: invalid retry settings for %q", r.Queue)
 	}
 	if r.DispatchBatchSize < 0 || r.DispatchBatchSize > math.MaxInt32 {
 		return errors.New("job: invalid dispatch batch size")
@@ -125,9 +148,9 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	if errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrResumeLimit) {
 		return result
 	}
-	if n := c.defaultAttempt(); n < maxAttempts && !errors.Is(err, ErrInvalidPayload) {
+	if n := c.defaultAttempt(); n < r.attempts() && !errors.Is(err, ErrInvalidPayload) {
 		result.action = reschedule
-		result.wait = time.Second << max(0, n-1)
+		result.wait = r.backoff(n)
 	}
 	return result
 }

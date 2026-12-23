@@ -68,7 +68,7 @@ func TestProducerLifecycle(t *testing.T) {
 	var commits []int
 	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx record.Tx, e *Entry[int], next Next) error {
 		value := e.Value
-		check(t, record.AfterCommit(tx, func() { commits = append(commits, value) }))
+		check(t, tx.AfterCommit(func() { commits = append(commits, value) }))
 		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", value)
 		if err != nil || value == 0 {
 			return err
@@ -223,7 +223,7 @@ func TestProducerPanics(t *testing.T) {
 		if e.Value == 1 {
 			panic("before commit")
 		}
-		return record.AfterCommit(tx, func() { panic("after commit") })
+		return tx.AfterCommit(func() { panic("after commit") })
 	}}
 	for i, want := range []string{"before commit", "after commit"} {
 		func() {

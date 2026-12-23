@@ -8,6 +8,10 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
+// isSQLite selects the SQLite engine. Everything else, including a nil
+// handle, continues to the PostgreSQL checks.
+func isSQLite(db record.DB) bool { return !nilHandle(db) && db.Dialect() == arel.SQLite }
+
 func checkPostgres(db record.DB) error {
 	if nilHandle(db) || db.Dialect() != arel.PostgreSQL {
 		return record.ErrDialectMismatch

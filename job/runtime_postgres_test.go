@@ -13,7 +13,7 @@ import (
 func TestRuntimeDrain(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := pg.Open(testdb.Postgres(t, Migrations()))
+	db := pg.Wrap(testdb.Postgres(t, Migrations()))
 	const members Queue[int] = "reports"
 	const finished Queue[BatchResult] = "notices"
 	var total int
@@ -68,7 +68,7 @@ func TestRuntimeDrain(t *testing.T) {
 func TestRuntimeDrainPastFailedBatch(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := pg.Open(testdb.Postgres(t, Migrations()))
+	db := pg.Wrap(testdb.Postgres(t, Migrations()))
 	_, err := db.Exec(ctx, `ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_broken CHECK (queue <> 'broken');
  INSERT INTO grail_jobs.batches(description,metadata,started_at,on_finish)
  VALUES ('first','{}',now()-interval '2 days','{"Queue":"broken","Priority":0}'),
@@ -85,7 +85,7 @@ func TestRuntimeDrainPastFailedBatch(t *testing.T) {
 
 func TestRuntimeRun(t *testing.T) {
 	t.Parallel()
-	db := pg.Open(testdb.Postgres(t, Migrations()))
+	db := pg.Wrap(testdb.Postgres(t, Migrations()))
 	const q Queue[int] = "runtime-startup"
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
@@ -114,7 +114,7 @@ func TestRuntimeRun(t *testing.T) {
 
 func TestRuntimeInvalidRegistration(t *testing.T) {
 	t.Parallel()
-	db := pg.Open(testdb.Postgres(t, Migrations()))
+	db := pg.Wrap(testdb.Postgres(t, Migrations()))
 	ctx := t.Context()
 	bad := Runtime{Callbacks: []CallbackProducer{{}}}
 	if err := bad.Run(ctx, db); err == nil {
@@ -128,9 +128,5 @@ func TestRuntimeInvalidRegistration(t *testing.T) {
 	}
 	if _, err := (Dispatcher{}).BatchMaintenance(nil)(ctx); err == nil {
 		t.Fatal("accepted a missing maintenance pool")
-	}
-	var clock *Scheduler
-	if err := (Runtime{Scheduler: clock}).Check(db); err == nil {
-		t.Fatal("accepted a nil scheduler")
 	}
 }

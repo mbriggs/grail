@@ -19,7 +19,7 @@ type Log struct {
 }
 
 func (p Log) afterCommit(f func()) error {
-	err := record.AfterCommit(p.DB, f)
+	err := p.DB.Callbacks().AfterCommit(f)
 	// A borrowed native transaction or connection may still roll back.
 	// Polling readers will discover its messages after the owner commits.
 	if errors.Is(err, record.ErrUnmanagedTransaction) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
 )
@@ -16,7 +16,7 @@ type verificationDelivery struct {
 	MessageID string
 }
 
-const verifications sqlitejob.Queue[verificationDelivery] = "users.verify"
+const verifications job.Queue[verificationDelivery] = "users.verify"
 
 func (m MailLinks) Address(code, token string) string {
 	if !m.Enabled() {

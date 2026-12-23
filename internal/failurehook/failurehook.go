@@ -1,12 +1,12 @@
-// Package failurehook lets webtest see why a request failed. The response
-// and the log deliberately leave the error message out.
+// Package failurehook lets webtest see why a request failed or a form was
+// refused. The response and the log deliberately leave the reason out.
 package failurehook
 
 import "context"
 
 type key struct{}
 
-// With calls f with each unexpected request failure under ctx.
+// With calls f with each unexpected failure or refused form under ctx.
 func With(ctx context.Context, f func(error)) context.Context {
 	return context.WithValue(ctx, key{}, f)
 }

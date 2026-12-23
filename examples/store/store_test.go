@@ -29,6 +29,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
@@ -634,10 +635,8 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 	if strings.Join(seen, ",") != "one,two" {
 		t.Fatalf("ready jobs %v", seen)
 	}
-	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
-	check(t, err)
-	_, err = poll(ctx)
-	check(t, err)
+	jobtest.MakeDue(t, db, q)
+	jobtest.Work(t, poll)
 	if strings.Join(seen, ",") != "one,two,later" {
 		t.Fatalf("due jobs %v", seen)
 	}
@@ -728,8 +727,7 @@ func TestRestockRetryPolicy(t *testing.T) {
 			if stats.Scheduled != 1 {
 				t.Fatal(stats)
 			}
-			_, retryErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
-			check(t, retryErr)
+			jobtest.MakeDue(t, db, admin)
 		} else if stats.Failed != 1 {
 			t.Fatal(stats)
 		}

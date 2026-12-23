@@ -299,7 +299,7 @@ func TestGroupedProducts(t *testing.T) {
 }
 
 func BenchmarkProductFinder(b *testing.B) {
-	ctx, pool := b.Context(), pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
+	ctx, pool := b.Context(), pg.Wrap(testdb.Postgres(b, os.DirFS("db/migrate")))
 	p, s := inv.Products, inv.Subscribers
 	product, err := inv.Products.Create(ctx, pool, p.Name.Set("Tea"))
 	if err != nil {
@@ -381,7 +381,7 @@ func TestProductPageTails(t *testing.T) {
 }
 
 func BenchmarkProductPageTail(b *testing.B) {
-	ctx, db := b.Context(), pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
+	ctx, db := b.Context(), pg.Wrap(testdb.Postgres(b, os.DirFS("db/migrate")))
 	_, err := db.Exec(ctx, `INSERT INTO products(name, inventory_count, created_at, updated_at)
  SELECT 'Tea', n, now(), now() FROM generate_series(1,10000) n`)
 	if err != nil {

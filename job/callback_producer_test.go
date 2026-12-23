@@ -46,7 +46,7 @@ func TestCallbackProducerPair(t *testing.T) {
 		if e.Value.ID != id || e.Value.Arguments != "original" || e.Value.FinishedAt.IsZero() {
 			t.Fatal(e)
 		}
-		check(t, record.AfterCommit(tx, func() { commits++ }))
+		check(t, tx.AfterCommit(func() { commits++ }))
 		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", e.Value.ID)
 		if execErr != nil {
 			return execErr

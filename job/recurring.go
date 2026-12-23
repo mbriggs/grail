@@ -11,7 +11,7 @@ import (
 type Task struct {
 	key, spec, queue string
 	payload          []byte
-	limit            []any
+	concurrency      Concurrency
 	priority         int32
 }
 

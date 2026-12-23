@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
@@ -113,7 +114,7 @@ func TestFailures(t *testing.T) {
 	q := Queue[string]("errors")
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "bad") }))
 	var id int64
-	for i := 1; i <= maxAttempts; i++ {
+	for i := 1; i <= jobrun.DefaultAttempts; i++ {
 		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx record.Tx, key int64, v string) error {
 			id = key
 			_, err := tx.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,'x','x','x')", id)
@@ -127,7 +128,7 @@ func TestFailures(t *testing.T) {
 		var failed, delayed bool
 		var msg string
 		check(t, db.QueryRow(ctx, "SELECT attempts,failed_at IS NOT NULL,available_at>now(),last_error FROM grail_jobs.pending WHERE id=$1", id).Scan(&attempts, &failed, &delayed, &msg))
-		if attempts != i || failed != (i == maxAttempts) || !delayed || !strings.Contains(msg, "boom") {
+		if attempts != i || failed != (i == jobrun.DefaultAttempts) || !delayed || !strings.Contains(msg, "boom") {
 			t.Fatal(attempts, failed, delayed, msg)
 		}
 		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")

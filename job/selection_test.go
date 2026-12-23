@@ -187,7 +187,7 @@ func TestHandlerCommitBoundary(t *testing.T) {
 	var events []string
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(err error) bool { return errors.Is(err, failure) }}},
 		OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error {
-			return record.AfterCommit(tx, func() {
+			return tx.AfterCommit(func() {
 				stats, err := q.Stats(ctx, pg.Wrap(db))
 				check(t, err)
 				if stats.Failed != 1 {
@@ -197,8 +197,8 @@ func TestHandlerCommitBoundary(t *testing.T) {
 			})
 		}}
 	poll, err := Select(pg.Wrap(db), nil, r.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
-		check(t, record.AfterRollback(tx, func() { events = append(events, "undone") }))
-		check(t, record.AfterCommit(tx, func() {
+		check(t, tx.AfterRollback(func() { events = append(events, "undone") }))
+		check(t, tx.AfterCommit(func() {
 			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Ready != 1 || stats.Claimed != 0 {
@@ -237,10 +237,10 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			hook := func() { panic("callback") }
 			handler := func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
 				if mode == "rollback" {
-					check(t, record.AfterRollback(tx, hook))
+					check(t, tx.AfterRollback(hook))
 					return fail
 				}
-				return record.AfterCommit(tx, hook)
+				return tx.AfterCommit(hook)
 			}
 			poll := func(ctx context.Context) (bool, error) { return pollOne(ctx, db, q.HandleTx(handler)) }
 			want := Completed
@@ -255,7 +255,7 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			if mode == "external_stop" {
 				want = Failed
 				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}},
-					OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error { return record.AfterCommit(tx, hook) }}
+					OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error { return tx.AfterCommit(hook) }}
 				poll = func(ctx context.Context) (bool, error) {
 					return pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { return fail }))
 				}
@@ -290,7 +290,7 @@ func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
 	q := Queue[int]("display")
 	check(t, pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
 	h := Runner[int]{Queue: q}.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
-		return record.AfterCommit(tx, func() { panic("display offline") })
+		return tx.AfterCommit(func() { panic("display offline") })
 	})
 	poll, err := Select(pg.Wrap(db), nil, h)
 	check(t, err)

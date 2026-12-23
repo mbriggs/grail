@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	sqlite3 "github.com/ncruces/go-sqlite3"
@@ -21,9 +22,13 @@ func TestDriversModernc(t *testing.T) { checkDriver(t, "sqlite") }
 
 func TestDriversNcruces(t *testing.T) { checkDriver(t, "sqlite3") }
 
-type labelColumn struct{}
+type label struct{}
 
-func (labelColumn) Name() string { return "label" }
+func labels(table string) record.Table[label] {
+	return record.NewTable(record.Definition[label]{Dialect: arel.SQLite, Name: table, Keys: []string{"label"}})
+}
+
+const labelColumn = model.Field[label, string]("label")
 
 func checkConstraints(t *testing.T, db *sql.DB) {
 	t.Helper()
@@ -36,7 +41,7 @@ func checkConstraints(t *testing.T, db *sql.DB) {
 		}
 	}
 	_, err := db.ExecContext(ctx, "INSERT INTO labels(label) VALUES ('a')")
-	if !record.IsUniqueConflict(err, "labels", labelColumn{}) || record.IsUniqueConflict(err, "other", labelColumn{}) || record.IsUniqueConflict(errors.Join(err, errors.New("other")), "labels", labelColumn{}) {
+	if !labels("labels").IsUniqueConflict(err, labelColumn) || labels("other").IsUniqueConflict(err, labelColumn) || labels("labels").IsUniqueConflict(errors.Join(err, errors.New("other")), labelColumn) {
 		t.Errorf("unique conflict: %v", err)
 	}
 	for _, stmt := range []string{
@@ -49,13 +54,14 @@ func checkConstraints(t *testing.T, db *sql.DB) {
 		}
 	}
 	for table, stmt := range map[string]string{"codes": "INSERT INTO codes VALUES ('a')", "labels": "INSERT INTO labels(label) VALUES ('blocked')"} {
-		if _, execErr := db.ExecContext(ctx, stmt); execErr == nil || record.IsUniqueConflict(execErr, table, labelColumn{}) {
+		if _, execErr := db.ExecContext(ctx, stmt); execErr == nil || labels(table).IsUniqueConflict(execErr, labelColumn) {
 			t.Errorf("misclassified %s: %v", table, execErr)
 		}
 	}
 	rolled := false
-	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if hookErr := record.AfterRollback(tx, func() { rolled = true }); hookErr != nil {
+	err = sqlite.Wrap(db).Transaction(ctx, func(scope record.Tx) error {
+		tx := scope.(*sqlite.Tx)
+		if hookErr := tx.AfterRollback(func() { rolled = true }); hookErr != nil {
 			return hookErr
 		}
 		_, insertErr := tx.ExecContext(ctx, "INSERT INTO labels(entry) VALUES (99)")
@@ -92,11 +98,13 @@ func checkDriver(t *testing.T, driver string) {
 		Dest: func(e *entry) []any { return []any{&e.ID} },
 	}).Collection
 	rollback := errors.New("discard inner insert")
-	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	err = sqlite.Wrap(db).Transaction(ctx, func(scope record.Tx) error {
+		tx := scope.(*sqlite.Tx)
 		if _, err := tx.ExecContext(ctx, "INSERT INTO entries VALUES (1)"); err != nil {
 			return err
 		}
-		innerErr := sqlite.TransactionFunc(ctx, tx, func(inner *sqlite.Tx) error {
+		innerErr := tx.Transaction(ctx, func(child record.Tx) error {
+			inner := child.(*sqlite.Tx)
 			if _, err := inner.ExecContext(ctx, "INSERT INTO entries VALUES (2)"); err != nil {
 				return err
 			}
@@ -151,7 +159,8 @@ func checkContention(t *testing.T, db *sql.DB) {
 	if _, err := other.ExecContext(ctx, "PRAGMA busy_timeout = 0"); err != nil {
 		t.Fatal(err)
 	}
-	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	err = sqlite.Wrap(db).Transaction(ctx, func(scope record.Tx) error {
+		tx := scope.(*sqlite.Tx)
 		if _, err := tx.ExecContext(ctx, "INSERT INTO entries VALUES (2)"); err != nil {
 			return err
 		}

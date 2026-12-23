@@ -14,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -107,8 +107,7 @@ func sheetTrace(t *testing.T) string {
 			_, err := db.Exec(ctx, "DELETE FROM placements WHERE product_id=1; DELETE FROM products WHERE id=1")
 			must(err)
 		}
-		_, err := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue='inventory.sheets'")
-		must(err)
+		jobtest.MakeDue(t, db, Sheets)
 		ok, err := poll(ctx)
 		if !ok || !errors.Is(err, want) {
 			t.Fatal(i, ok, err)
@@ -124,9 +123,7 @@ func sheetTrace(t *testing.T) string {
 	if !slices.Equal(shop.binds, []int{2, 2, 2}) {
 		t.Fatal(shop.binds)
 	}
-	if ok, err := poll(ctx); ok || err != nil {
-		t.Fatal(ok, err)
-	}
+	jobtest.Idle(t, poll)
 	return trace.String()
 }
 
@@ -134,14 +131,14 @@ func TestResolveReference(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
 	type ref = job.Reference[inventory.Product, int64]
-	const q sqlitejob.Queue[ref] = "verify"
+	const q job.Queue[ref] = "verify"
 	_, err := db.Exec(ctx, "CREATE TABLE audit(id INTEGER)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	temp := errors.New("lookup unavailable")
 	var calls []string
-	r := sqlitejob.Runner[ref]{Queue: q, Resume: &sqlitejob.ResumePolicy[ref]{}, Resolve: func(ctx context.Context, tx record.Tx, v *ref) error {
+	r := job.Runner[ref]{Queue: q, Resume: &job.ResumePolicy[ref]{}, Resolve: func(ctx context.Context, tx record.Tx, v *ref) error {
 		if !errtree.Exact(job.Pause(ctx), job.ErrInvalidStep) {
 			t.Fatal("resolver owns continuation")
 		}
@@ -156,7 +153,7 @@ func TestResolveReference(t *testing.T) {
 	}, AroundPerform: func(ctx context.Context, tx record.Tx, v *ref, next job.Next) error {
 		calls = append(calls, fmt.Sprint("before ", v.Record.InventoryCount))
 		return next(ctx)
-	}, Rules: []sqlitejob.Rule[ref]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) },
+	}, Rules: []job.Rule[ref]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) },
 		Handle: func(_ context.Context, _ record.Tx, v *ref, s job.Stop) error {
 			key, ok := v.Key()
 			if !ok || key != 404 || v.Record != nil || !errors.Is(s.Cause, sql.ErrNoRows) || !errors.Is(s.Cause, job.ErrDeserialization) {
@@ -183,9 +180,7 @@ func TestResolveReference(t *testing.T) {
 	if _, err := (Stock{}).Adjust(ctx, db, 1, 10); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
-		t.Fatal(err)
-	}
+	jobtest.MakeDue(t, db, q)
 	if err := q.Submit(ctx, db, job.Ref[inventory.Product](int64(404))); err != nil {
 		t.Fatal(err)
 	}

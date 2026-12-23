@@ -2,19 +2,14 @@ package mailbox
 
 import (
 	"context"
-	"errors"
 	"net/mail"
 	"strings"
 
-	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
 
-var errReplyEngine = errors.New("mailbox: notification queue uses a different database engine")
-
 type bounceReply struct {
 	enqueue func(context.Context, record.Tx) error
-	dialect arel.Dialect
 }
 
 func (*bounceReply) Error() string { return ErrBounce.Error() }

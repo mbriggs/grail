@@ -27,21 +27,6 @@ func (s Stats) HumanLatency() string {
 	return label
 }
 
-// PostgresFailureID identifies one terminal failure. A retried job retains its job
-// ID but receives a different FailureID if it fails again.
-type PostgresFailureID int64
-
-type Failure struct {
-	ID          PostgresFailureID
-	JobID       int64
-	Attempts    int
-	Priority    int32
-	FailedAt    time.Time
-	LastError   string
-	EnqueuedAt  time.Time `json:",omitzero"`
-	ScheduledAt time.Time `json:",omitzero"`
-}
-
 // DispatcherStatus records the effective settings for a supervised dispatcher.
 type DispatcherStatus struct {
 	BatchSize              int
@@ -49,21 +34,6 @@ type DispatcherStatus struct {
 	MaintenanceInterval    time.Duration
 	ConcurrencyMaintenance bool
 	BatchMaintenance       bool
-}
-
-// FailureID distinguishes successive failures of the same durable job.
-type FailureID struct {
-	JobID      int64
-	Generation int64
-}
-
-type SQLiteFailure struct {
-	FailureID
-	EnqueuedAt, ScheduledAt time.Time `json:",omitzero"`
-	Priority                int32
-	Attempts                int
-	FailedAt                time.Time
-	LastError               string
 }
 
 const AwaitingProducer = `EXISTS(SELECT FROM grail_jobs.producer_batches b WHERE b.id=s.id)`

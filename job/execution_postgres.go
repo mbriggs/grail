@@ -17,7 +17,6 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
-const maxAttempts = jobrun.DefaultAttempts
 const lease = jobrun.Lease
 
 type claim struct {
@@ -105,7 +104,7 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
 		}
 	}()
-	if c.defaultAttempt() > maxAttempts {
+	if c.defaultAttempt() > r.attempts() {
 		return nil, errClaimExpired
 	}
 	if attempt.environmentErr != nil {

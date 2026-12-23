@@ -203,12 +203,11 @@ and [request ID](../../job/README.md#request-correlation). Pass the scoped
 context to `Labels.Enqueue` and read `job.CurrentEnvironment(ctx)` in
 the printer. Pass that context to a child job to keep those settings.
 
-Import `"github.com/mbriggs/grail/job/sqlite"` as its declared package name `sqlitejob`.
 The [shop](stock.go) declares one queue for the producer and consumer.
 Use the same `record.DB` for the worker and queue calls below.
 
 ```go
-const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
+const Labels job.Queue[StockChange] = "inventory.labels"
 
 // Inside the transaction that updates stock
 if err := Labels.Enqueue(ctx, tx, change); err != nil {
@@ -250,7 +249,7 @@ rolls both earlier writes back even when the caller commits the outer transactio
 The printer receives `(ctx context.Context, id int64, change StockChange)`
 and returns an error. Use the stable job ID to deduplicate sends. To
 override retries only on this consumer, call `runner.Handle(printLabel).Poll(db)`
-with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
+with `runner := job.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
 Use `worker.Drain(ctx)` to process available work until idle or the first error.
 
 Use `Labels.EnqueueWith(ctx, tx, change, job.Options{Priority: -5})`
@@ -270,7 +269,7 @@ handler must finish within the renewed lease. Expiry rolls both writes back.
 
 Run `go test -race -run 'TestStockJob|TestLabelWorker' .` here.
 A subprocess exits after a durable claim. The test moves the deadline
-into the past and checks redelivery. The [lease test](../../job/sqlite/lease_test.go)
+into the past and checks redelivery. The [lease test](../../job/lease_sqlite_test.go)
 races independent connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on
 how the handler responds to cancellation.
@@ -280,12 +279,12 @@ decode failure once with the queue, job ID and attempt, then immediately
 runs the next ready job. The printer never receives malformed arguments.
 A JSON error while processing a printer response gets ordinary retries.
 Inspect failures with `Labels.Failures(ctx, db, 0, 50)`. Pass the last
-JobID as the next cursor. Restart at zero to see older jobs that failed
-since the last pass. After repairing the cause, call
-`Labels.Retry(ctx, db, failure.FailureID)`. Check both the error and the
-returned boolean. A stale selection returns false. Each terminal failure increments a generation on the job. An
+failure's `Cursor()` for the next page. Restart at zero to see older jobs that
+failed since the last pass. After repairing the cause, call
+`Labels.Retry(ctx, db, failure.ID)`. Check both the error and the
+returned count. A stale selection returns zero. Each terminal failure increments a generation on the job. An
 old retry cannot restart a newer failure, even in the same millisecond.
-Use `Labels.Discard(ctx, db, failure.FailureID)` to delete a parked job
+Use `Labels.Discard(ctx, db, failure.ID)` to delete a parked job
 permanently with the same checks.
 
 ### Select across queues
@@ -296,9 +295,9 @@ check can share one worker. Each handler keeps its own decoder and
 attempt budget.
 
 ```go
-poll, err := sqlitejob.Select(db, nil,
-    sqlitejob.Runner[StockChange]{Queue: Labels}.Handle(printLabel),
-    sqlitejob.Runner[int64]{Queue: "inventory.check", Attempts: 2}.HandleTx(checkStock),
+poll, err := job.Select(db, nil,
+    job.Runner[StockChange]{Queue: Labels}.Handle(printLabel),
+    job.Runner[int64]{Queue: "inventory.check", Attempts: 2}.HandleTx(checkStock),
 )
 if err != nil {
     return err
@@ -346,7 +345,7 @@ migrate before restarting workers. Rollback refuses outstanding keyed work.
 
 Worker polls already advance due jobs. To keep admitting work and
 recovering expired reservations while consumers are offline, run
-`(sqlitejob.Dispatcher{BatchSize: 100}).Run(ctx, db)`. It also sweeps
+`(job.Dispatcher{BatchSize: 100}).Run(ctx, db)`. It also sweeps
 drained batches at startup and every ten minutes. Set
 `DisableBatchMaintenance` if another service owns that work.
 
@@ -379,9 +378,9 @@ before saving a cursor. Downgrading the schema requires finishing or
 discarding all jobs with saved progress, including parked jobs.
 
 ```go
-runner := sqlitejob.Runner[int64]{
+runner := job.Runner[int64]{
     Queue: "inventory.stocktake",
-    Resume: &sqlitejob.ResumePolicy[int64]{Wait: job.Fixed(0, 0)},
+    Resume: &job.ResumePolicy[int64]{Wait: job.Fixed(0, 0)},
 }
 poll, err := runner.HandleTx(func(ctx context.Context, tx record.Tx, id, warehouse int64) error {
     return job.RunCursor(ctx, job.Step{Name: "count"}, int64(0), func(c *job.Cursor[int64]) error {
@@ -412,9 +411,9 @@ and upgrade workers before submitting members. The reverse migration
 requires empty batch history.
 
 ```go
-const audit sqlitejob.Queue[job.BatchResult] = "inventory.audit"
-id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{
-    OnFinish: sqlitejob.BatchCallback{Queue: audit},
+const audit job.Queue[job.BatchResult] = "inventory.audit"
+id, err := job.StartBatch(ctx, db, job.BatchOptions{
+    OnFinish: job.BatchCallback{Queue: audit},
 }, func(tx record.Tx, id job.BatchID) error {
     return Labels.EnqueueAllWith(ctx, tx, changes, job.Options{Batch: id})
 })
@@ -428,10 +427,10 @@ The printed count comes from the selected product revision.
 
 Pass the stock transaction to `StartBatch`. Register `Labels.Handle(printLabel)`
 and `audit.Handle(recordAudit)`. Check the error from `Poll(db)` on each, then
-run both alongside `(sqlitejob.Dispatcher{}).BatchMaintenance(db)`. A drained batch waits for maintenance
+run both alongside `(job.Dispatcher{}).BatchMaintenance(db)`. A drained batch waits for maintenance
 unless it drained during creation. The worker enqueues `OnSuccess` or
 `OnFailure` first, then `OnFinish`. Delivery order depends on priorities
-and available workers. Use `sqlitejob.Callback` for extra typed arguments.
+and available workers. Use `job.Callback` for extra typed arguments.
 
 Check `admin.Batch(ctx, db, id)` or run `grail jobs:batches`.
 Retries keep one member. Discards count as completed. A terminal failure
@@ -455,10 +454,10 @@ the batch and register the poller alongside ordinary maintenance and the
 report delivery handler.
 
 ```go
-opts := sqlitejob.BatchOptions{
-    OnFinish: sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true},
+opts := job.BatchOptions{
+    OnFinish: job.BatchCallback{Queue: LabelReports, RequireProducer: true},
 }
-poll, err := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+poll, err := job.BatchCallbacks(db, LabelReportProducer())
 if err != nil {
     return err
 }
@@ -475,7 +474,7 @@ requires a producer, even an empty batch waits for this poller.
 `grail jobs:batches` shows `AwaitingProducer`. Ordinary maintenance and
 `grail jobs:sweep-batches` skip the pair.
 
-Use `sqlitejob.ForCallbacks(queue.WithEnqueueHook(hook))` with a plain `job.BatchResult`
+Use `job.ForCallbacks(queue.WithEnqueueHook(hook))` with a plain `job.BatchResult`
 or a `job.BatchNotification[T]` carrying custom arguments. Call
 `next(ctx)` once to enqueue. Only arguments and scheduling options can
 change. Returning nil without calling next rolls back that hook's writes
@@ -489,17 +488,17 @@ Use a separate scheduler to enqueue work. Workers still own delivery,
 pauses and retries. For example, schedule a daily inventory check.
 
 ```go
-checks := sqlitejob.Queue[int64]("inventory.check")
-daily, err := sqlitejob.Recurring("check.daily", "0 9 * * *",
+checks := job.Queue[int64]("inventory.check")
+daily, err := job.Recurring("check.daily", "0 9 * * *",
     checks, productID, job.Options{Priority: -2})
 if err != nil {
     return err
 }
-scheduler := sqlitejob.Scheduler{
-    Static: []sqlitejob.Task{daily},
+scheduler := job.Scheduler{
+    Static: []job.Task{daily},
     TimeZone: "America/Toronto",
 }
-dispatch := sqlitejob.Dispatcher{BatchSize: 100}
+dispatch := job.Dispatcher{BatchSize: 100}
 return (job.Supervisor{}).Run(ctx, db,
     scheduler.Process("reports"), dispatch.Process("dispatch"))
 ```
@@ -516,7 +515,7 @@ when the expression is unchanged. A nil list leaves the database alone.
 An empty non-nil list removes all static tasks. To register dynamic work,
 call `daily.Schedule(ctx, tx)` in a managed SQLite transaction and set
 `Dynamic: true` on the scheduler. Call `scheduler.Resolve(daily)` first
-to apply its zone. `sqlitejob.Unschedule(ctx, tx, key)` removes a dynamic
+to apply its zone. `job.Unschedule(ctx, tx, key)` removes a dynamic
 registration and leaves jobs already queued intact.
 
 After downtime the scheduler queues one overdue check and resumes at
@@ -574,14 +573,14 @@ database. The hook reads the current count in the writer transaction.
 A sold-out shelf skips the day. A database error leaves the run due.
 
 ```go
-daily, err := sqlitejob.Recurring("mugs", "@daily", Labels,
+daily, err := job.Recurring("mugs", "@daily", Labels,
     StockChange{ProductID: 3}, job.Options{})
 if err != nil {
     return err
 }
-scheduler := sqlitejob.Scheduler{
-    Static: []sqlitejob.Task{daily},
-    Producers: []sqlitejob.ScheduledProducer{ShelfLabels()},
+scheduler := job.Scheduler{
+    Static: []job.Task{daily},
+    Producers: []job.ScheduledProducer{ShelfLabels()},
 }
 return scheduler.Run(ctx, db)
 ```
@@ -644,9 +643,9 @@ completed pages. Running the command again selects a fresh set.
 Use named rules when different failures need separate budgets.
 
 ```go
-runner := sqlitejob.Runner[StockChange]{
+runner := job.Runner[StockChange]{
     Queue: Labels,
-    Rules: []sqlitejob.Rule[StockChange]{
+    Rules: []job.Rule[StockChange]{
         {Discard: true, Match: func(err error) bool {
             return errors.Is(err, ErrProductGone)
         }},
@@ -705,7 +704,7 @@ invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
 Failure to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.
 
-The [worker](../../job/sqlite/worker.go) rounds
+The [worker](../../job/worker_sqlite.go) rounds
 scheduled times up to milliseconds, orders due rows by priority and ID and renews
 every 20 seconds. A busy claim or acknowledgement returns an error to
 the poller. A busy renewal retries within the last confirmed lease.
@@ -728,7 +727,7 @@ highest priorities in the queue. When equal, take the minimum due ID.
 Mixed queues use a top-one sort of the due rows. Both fallbacks can
 scan every due row while holding the writer.
 
-[Two WAL connections](../../job/sqlite/backlog_test.go) contend
+[Two WAL connections](../../job/backlog_sqlite_test.go) contend
 for the writer. One claims and rolls back while the other retries an
 immediate transaction after observing SQLITE_BUSY. The wait includes
 scheduling and polling. The separate [label benchmark](queue_test.go)
@@ -737,7 +736,7 @@ on an otherwise empty queue. It checks the printed revisions and queue
 after the loop.
 
 ```sh
-go test -run '^$' -bench '^BenchmarkClaimWriterWait$' -benchtime=150ms -count=5 -cpu=2 ./job/sqlite
+go test -run '^$' -bench '^BenchmarkClaimWriterWait$' -benchtime=150ms -count=5 -cpu=2 ./job
 go test -run '^$' -bench '^BenchmarkLabelTransaction$/typed' -benchtime=200ms -count=5 -cpu=2 ./examples/sqlite
 ```
 

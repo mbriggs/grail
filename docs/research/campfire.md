@@ -122,7 +122,7 @@ Increasing worker concurrency multiplied empty claim writes. With an
 uncommitted enqueue and zero busy timeout, both a single queue and
 a selection returned `SQLITE_BUSY` after two calls. Solid Queue skips
 `lock_candidates` work for an empty selection. Grail now checks the
-ready index in the dispatch read. [Both polls](../../job/sqlite/selection_test.go)
+ready index in the dispatch read. [Both polls](../../job/selection_sqlite_test.go)
 return idle in one call and claim committed work on the next poll.
 A leased row still goes to the writer. Filtering by deadline too early
 broke `TestBusyAcknowledgement`. Skipping schedules or expired holders

@@ -12,7 +12,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -71,7 +70,7 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 	c.post(v, 303)
 	query := v.Encode()
 	offline := errors.New("printer offline")
-	runner := queues.Runner[StockChange]{Queue: Labels, Rules: []queues.Rule[StockChange]{{
+	runner := job.Runner[StockChange]{Queue: Labels, Rules: []job.Rule[StockChange]{{
 		Name: "printer", Attempts: 2, Wait: job.Fixed(0, 0),
 		Match: func(e error) bool { return errors.Is(e, offline) },
 	}}}

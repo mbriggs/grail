@@ -24,9 +24,12 @@ type DB interface {
 }
 
 // Tx is valid during a transaction callback. Its caller owns the boundary.
+// Callbacks run after the outermost transaction ends. Rolling back this
+// transaction or an enclosing one discards its AfterCommit callbacks.
 type Tx interface {
 	DB
 	AfterCommit(func()) error
+	AfterRollback(func()) error
 }
 
 // Rows owns the active cursor until Close. Always check Err after iteration.
@@ -55,9 +58,6 @@ func Transaction[T any](ctx context.Context, db DB, run func(Tx) (T, error)) (T,
 	}
 	return result, nil
 }
-
-func AfterCommit(db DB, f func()) error   { return db.Callbacks().AfterCommit(f) }
-func AfterRollback(db DB, f func()) error { return db.Callbacks().AfterRollback(f) }
 
 // ScanRow scans the first row and propagates cursor cleanup errors.
 func ScanRow(ctx context.Context, db DB, query string, args []any, dest ...any) (failure error) {

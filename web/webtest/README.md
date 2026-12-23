@@ -26,8 +26,10 @@ guest.Get("/session", 302)
 jar. Use `webtest.New` for a different host or protocol. Start paths with a slash.
 The status argument checks the immediate response. Inspect the returned
 `*httptest.ResponseRecorder` for the body, headers or cookie attributes.
-If a request fails unexpectedly, the test prints the error that the response
-and log leave out. Keep real credentials and customer data out of tests.
+If the status is unexpected, the test prints the request path with the redirect,
+alerts, allowed methods or short plain text from the response. For a server error
+or refused form it prints the reason that the response leaves out. Keep real
+credentials and customer data out of tests.
 
 Use `AssertRedirect` to check the exact destination, including the query
 string. To send a form with a custom method or headers, build the request
@@ -52,6 +54,11 @@ secret. Fetch a fresh form before submitting it.
 cookie. The session still exists in the database. To test revocation, send
 the sign-out request and use `SetCookie` to replay the saved cookie.
 
+Read a cookie that a response sets with `webtest.Cookie(t, response, name)`,
+including its attributes. It fails if the response sets that name twice or not
+at all. `customer.Cookies(path)` returns what the session would send next. Pass
+those to [cabletest](../../actioncable/cabletest/README.md) to open a WebSocket.
+
 Use `Multipart` to send files along with the form’s hidden fields. Repeat
 a file field to check how the application handles ambiguous uploads.
 Set `ContentType` to test a browser’s declared type independently of the
@@ -73,13 +80,12 @@ Both read hidden inputs inside forms, ignoring disabled inputs and
 inert template content. They fail the test on missing, empty or conflicting
 tokens. A new login can invalidate an older form. Fetch the next form
 before submitting it. Pass empty or repeated fields explicitly to test
-rejections. Status failures omit URLs and bodies to keep private inputs
-out of logs.
+rejections.
 
 The handler runs in process, with no listener or redirect following.
 The helper reads Grail's token markup and sends exactly your form values.
-Use a browser to check native form submission, JavaScript, SameSite
-behavior and cross-origin policies.
+Use a [browser](../browsertest/README.md) to check native form submission,
+JavaScript, SameSite behavior and cross-origin policies.
 
 To check a saved value without depending on the tag around it, use
 `webtest.AssertText(t, customer.Get(path, 200), "Spring")`. The helper
@@ -106,8 +112,14 @@ Use `AssertChecked` for a checkbox. It ignores the hidden unchecked value.
 
 ```go
 webtest.AssertControlValue(t, rejected, "version", "0")
-webtest.AssertChecked(t, rejected, "notify", true)
+webtest.AssertChecked(t, rejected, "item[notify]", true)
 ```
+
+Generated request tests save a record, open its edit page and compare every
+submitted field with `AssertValues(t, page, "item", fields)`. It fails if the
+save dropped a value or the page has no control for it. A field you leave out
+of `fields` isn't checked, so submit each one with a value that differs from
+its default.
 
 ## Test one controller
 

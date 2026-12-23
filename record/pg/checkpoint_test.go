@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
@@ -38,7 +39,7 @@ func TestCheckpointContention(t *testing.T) {
 	defer func() { _, _ = writer.ExecContext(ctx, "ROLLBACK") }()
 	actors := sim.Actors{Do: func(ctx context.Context, s sim.Step) error {
 		if s.Actor == 0 {
-			writeErr := sqlite.TransactionFunc(ctx, contender, func(tx *sqlite.Tx) error {
+			writeErr := sqlitetest.TransactionFunc(ctx, contender, func(tx *sqlite.Tx) error {
 				_, updateErr := tx.ExecContext(ctx, "UPDATE resource SET n=n+1")
 				return updateErr
 			})

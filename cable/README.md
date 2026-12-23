@@ -3,7 +3,7 @@
 Choose a refresh signal when the receiver can reload current state. Choose retained messages when each payload matters. The two modes can share one PostgreSQL listener.
 
 A `cable.Log` takes a [record.DB](../record/README.md). At startup wrap a native
-pool with `pg.Open(pool)` or `sqlite.Wrap(db)`. Inside a managed transaction
+pool with `pg.Wrap(pool)` or `sqlite.Wrap(db)`. Inside a managed transaction
 pass the callback’s `record.Tx` directly. The log selects its SQL from the handle’s dialect.
 
 ## Refresh signals
@@ -84,7 +84,7 @@ Pass the same hub to any log you construct inside a transaction.
 In a PostgreSQL application with a running hub, subscribe before publishing.
 
 ```go
-log := cable.Log{DB: pg.Open(pool)}
+log := cable.Log{DB: pg.Wrap(pool)}
 stream := &cable.Listener{Source: log, Hub: hub}
 sub, err := stream.Subscribe(ctx, "room:42")
 if err != nil {
@@ -132,7 +132,7 @@ config, err := cable.NewEncryption(currentKey)
 if err != nil {
     return err
 }
-log := (cable.Log{DB: pg.Open(pool)}).Encrypted(config)
+log := (cable.Log{DB: pg.Wrap(pool)}).Encrypted(config)
 listener := &cable.Listener{Source: log, Hub: hub}
 
 // Publish inside an existing transaction.

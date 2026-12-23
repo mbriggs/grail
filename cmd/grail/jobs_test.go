@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -32,10 +31,10 @@ func TestJobsUsage(t *testing.T) {
 func TestJobsFailureIdentifiers(t *testing.T) {
 	t.Parallel()
 	for _, op := range []string{"jobs:failures", "jobs:retry", "jobs:discard"} {
-		if _, err := parseJobOptions([]string{op, "stock", "failure-1-2"}, jobsUsage, failureID); err == nil {
+		if _, err := parseJobOptions([]string{op, "stock", "failure-1-2"}, postgresJobs); err == nil {
 			t.Errorf("%s accepted a SQLite failure ID on PostgreSQL", op)
 		}
-		if _, err := parseJobOptions([]string{op, "stock", "failure-1"}, sqliteJobsUsage, parseSQLiteFailureID); err == nil {
+		if _, err := parseJobOptions([]string{op, "stock", "failure-1"}, sqliteJobs); err == nil {
 			t.Errorf("%s accepted a PostgreSQL failure ID on SQLite", op)
 		}
 	}
@@ -222,7 +221,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("created missing database")
 	}
-	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{sqlitejob.Migrations()}}
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{job.SQLiteMigrations()}}
 	if err := runner.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +266,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	run := func(args string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if sqliteJobsErr := sqliteJobs(ctx, path, strings.Fields(args), &out); sqliteJobsErr != nil {
+		if sqliteJobsErr := runSQLiteJobs(ctx, path, strings.Fields(args), &out); sqliteJobsErr != nil {
 			t.Fatal(args, sqliteJobsErr)
 		}
 		return strings.TrimSpace(out.String())
@@ -282,7 +281,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:processes"); got != "[]" {
 		t.Fatal(got)
 	}
-	if _, startBatchErr := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{Description: "sensitive"}, nil); startBatchErr != nil {
+	if _, startBatchErr := job.StartBatch(ctx, sqlite.Wrap(db), job.BatchOptions{Description: "sensitive"}, nil); startBatchErr != nil {
 		t.Fatal(startBatchErr)
 	}
 	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) {
@@ -300,11 +299,11 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:recurring"); got != "[]" {
 		t.Fatal(got)
 	}
-	task, err := sqlitejob.Recurring("daily", "@daily", sqlitejob.Queue[string]("labels"), "sensitive", job.Options{Priority: -3})
+	task, err := job.Recurring("daily", "@daily", job.Queue[string]("labels"), "sensitive", job.Options{Priority: -3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}).Sync(ctx, sqlite.Wrap(db)); err != nil {
+	if err := (job.Scheduler{Static: []job.Task{task}}).Sync(ctx, sqlite.Wrap(db)); err != nil {
 		t.Fatal(err)
 	}
 	if got := run("jobs:recurring"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"Key":"daily"`) || !strings.Contains(got, `"LastRun":null`) || !strings.Contains(got, `"Priority":-3`) {
@@ -391,7 +390,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 	}
 	for range 3 {
-		if err := sqlitejob.Queue[int]("labels").SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
+		if err := job.Queue[int]("labels").SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

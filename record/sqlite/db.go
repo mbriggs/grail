@@ -136,10 +136,11 @@ func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) 
 	return result.RowsAffected()
 }
 
-func (h borrowedTx) AfterCommit(f func()) error { return h.Callbacks().AfterCommit(f) }
+func (h borrowedTx) AfterCommit(f func()) error   { return h.Callbacks().AfterCommit(f) }
+func (h borrowedTx) AfterRollback(f func()) error { return h.Callbacks().AfterRollback(f) }
 
 func (h handle) Transaction(ctx context.Context, run func(record.Tx) error) error {
-	return TransactionFunc(ctx, h.db, func(tx *Tx) error { return run(tx) })
+	return transactionFunc(ctx, h.db, func(tx *Tx) error { return run(tx) })
 }
 
 func (*Tx) Dialect() arel.Dialect { return arel.SQLite }

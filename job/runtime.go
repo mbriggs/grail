@@ -2,32 +2,29 @@ package job
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/mbriggs/grail/record"
 )
 
-// Runtime builds a worker and its dispatcher from registered handlers.
-// Configure Scheduler for recurring tasks and Callbacks for batch producers.
-// Worker.Queues may include additional application pollers.
+// Runtime builds a worker and its dispatcher from registered handlers. The
+// database passed to Run selects PostgreSQL or SQLite. Set Scheduler for
+// recurring tasks and Callbacks for batch producers. A zero Scheduler starts
+// none. Worker.Queues may include additional application pollers.
 type Runtime struct {
-	Dispatcher interface {
-		Process(string) Process
-		DispatchNext(context.Context, record.DB) (int, error)
-		SweepBlocked(context.Context, record.DB) (int64, error)
-		BatchMaintenance(record.DB) Poll
-	}
-	Scheduler interface {
-		Process(string) Process
-		Sync(context.Context, record.DB) error
-		Tick(context.Context, record.DB) (int, error)
-	}
 	Handlers   []Handler
 	Queues     []string
 	Callbacks  []CallbackProducer
 	Supervisor Supervisor
 	Worker     Worker
+	Dispatcher Dispatcher
+	Scheduler  Scheduler
+}
+
+// Any setting asks for a scheduler, so an invalid one is still reported.
+func (s Scheduler) enabled() bool {
+	return s.OnError != nil || s.TimeZone != "" || s.Static != nil || s.Producers != nil ||
+		s.Interval != 0 || s.BatchSize != 0 || s.Concurrency != 0 || s.CatchUp || s.Dynamic
 }
 
 func (r *Runtime) bindWorker(db record.DB) error {
@@ -55,29 +52,15 @@ func (r *Runtime) plan(db record.DB) ([]Process, error) {
 	if poolErr != nil {
 		return nil, poolErr
 	}
-	if r.Dispatcher == nil {
-		r.Dispatcher = Dispatcher{}
-	}
-	if nilHandle(r.Dispatcher) || r.Scheduler != nil && nilHandle(r.Scheduler) {
-		return nil, errors.New("job: nil runtime service")
-	}
 	if err := r.bindWorker(db); err != nil {
 		return nil, err
 	}
-	dispatcher := r.Dispatcher.Process("dispatcher")
-	if dispatcher.kind != "dispatcher" || dispatcher.dispatcher == nil {
-		return nil, errors.New("job: missing runtime dispatcher")
-	}
-	children := []Process{r.Worker.Process("worker"), dispatcher}
-	if r.Scheduler != nil {
-		scheduler := r.Scheduler.Process("scheduler")
-		if scheduler.kind != "scheduler" {
-			return nil, errors.New("job: missing runtime scheduler")
-		}
-		children = append(children, scheduler)
+	children := []Process{r.Worker.Process("worker"), r.Dispatcher.Process("dispatcher")}
+	if r.Scheduler.enabled() {
+		children = append(children, r.Scheduler.Process("scheduler"))
 	}
 	supervisor := r.Supervisor
-	_, err := supervisor.configure(store.sqlite(), children)
+	_, err := supervisor.configure(bindProcesses(store.sqlite(), children))
 	return children, err
 }
 
@@ -109,12 +92,11 @@ func (r Runtime) RunProcesses(ctx context.Context, db record.DB) error {
 // Drain synchronizes schedules, performs maintenance and polls serially
 // until no work is available. It does not wait for future jobs.
 func (r Runtime) Drain(ctx context.Context, db record.DB) error {
-	children, err := r.plan(db)
-	if err != nil {
+	if _, err := r.plan(db); err != nil {
 		return err
 	}
 	w := r.Worker
-	if r.Scheduler != nil {
+	if r.Scheduler.enabled() {
 		if err := r.Scheduler.Sync(ctx, db); err != nil {
 			return err
 		}
@@ -128,13 +110,12 @@ func (r Runtime) Drain(ctx context.Context, db record.DB) error {
 		n, err := d.DispatchNext(ctx, db)
 		return n > 0, err
 	})
-	settings := children[1].dispatcher
-	if settings.ConcurrencyMaintenance {
+	if !d.DisableConcurrencyMaintenance {
 		if _, err := d.SweepBlocked(ctx, db); err != nil {
 			return err
 		}
 	}
-	if settings.BatchMaintenance {
+	if !d.DisableBatchMaintenance {
 		w.Queues = append(w.Queues, d.BatchMaintenance(db))
 	}
 	return w.Drain(ctx)

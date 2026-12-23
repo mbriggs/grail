@@ -124,12 +124,12 @@ func TestFailureAdministration(t *testing.T) {
 	}
 	first, err := a.Failures(ctx, pg.Wrap(db), 0, 2)
 	check(t, err)
-	if len(first) != 2 || first[0].ID >= first[1].ID || first[0].LastError == "" || first[0].Attempts != 1 || first[0].FailedAt.IsZero() || first[0].Priority != -3 {
+	if len(first) != 2 || first[0].Cursor() >= first[1].Cursor() || first[0].LastError == "" || first[0].Attempts != 1 || first[0].FailedAt.IsZero() || first[0].Priority != -3 {
 		t.Fatal(first)
 	}
-	rest, err := a.Failures(ctx, pg.Wrap(db), first[1].ID, 2)
+	rest, err := a.Failures(ctx, pg.Wrap(db), first[1].Cursor(), 2)
 	check(t, err)
-	if len(rest) != 1 || rest[0].ID <= first[1].ID {
+	if len(rest) != 1 || rest[0].Cursor() <= first[1].Cursor() {
 		t.Fatal(rest)
 	}
 	ids := []FailureID{first[1].ID, first[0].ID, first[1].ID}
@@ -170,7 +170,7 @@ func TestFailureAdministration(t *testing.T) {
 	if n != 0 {
 		t.Fatal("stale failure discarded a later attempt")
 	}
-	again, err := a.Failures(ctx, pg.Wrap(db), rest[0].ID, 2)
+	again, err := a.Failures(ctx, pg.Wrap(db), rest[0].Cursor(), 2)
 	check(t, err)
 	if len(again) != 2 || again[0].JobID != first[0].JobID || again[1].JobID != first[1].JobID {
 		t.Fatal(again)
@@ -224,7 +224,7 @@ func TestUpgradeFailureAdministration(t *testing.T) {
 	a := Queue[any]("legacy")
 	failures, err := a.Failures(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
-	if len(failures) != 1 || failures[0].LastError != "legacy error" || failures[0].ID < 1 {
+	if len(failures) != 1 || failures[0].LastError != "legacy error" || failures[0].ID.ID < 1 {
 		t.Fatal(failures)
 	}
 	refuseUninstall(t, db)

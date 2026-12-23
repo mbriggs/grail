@@ -19,7 +19,6 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
-	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
@@ -29,11 +28,11 @@ import (
 )
 
 func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
-	const queue queues.Queue[string] = "deferred"
-	worker := queues.Runner[string]{Queue: queue, Attempts: 1}
+	const queue sqliteQueue = "deferred"
+	worker := sqliteRunner{Queue: queue, Attempts: 1}
 	return deferredJobs{
 		enqueue: func(deadline time.Time) error {
-			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+			return sqliteTransaction(ctx, db, func(tx *sqlite.Tx) error {
 				if err := queue.EnqueueWith(ctx, tx, "scheduled", job.Options{At: deadline}); err != nil {
 					return err
 				}
@@ -42,7 +41,7 @@ func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
 		},
 		stats: func() (queueStats, error) { return queue.Stats(ctx, sqliteDB(db)) },
 		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
-			poll, err := queues.Select(sqliteDB(db), nil, worker.Handle(handler))
+			poll, err := sqliteSelect(sqliteDB(db), nil, worker.Handle(handler))
 			if err != nil {
 				return false, err
 			}
@@ -53,11 +52,7 @@ func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
 			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
 				return fmt.Errorf("parked job %+v: %v", failures, err)
 			}
-			ok, err := queue.Retry(ctx, sqliteDB(db), failures[0].FailureID)
-			if err != nil || !ok {
-				return fmt.Errorf("retried=%t: %v", ok, err)
-			}
-			return nil
+			return retryFailure(ctx, db, queue, failures[0])
 		},
 		advance: func(at time.Time) (int, error) {
 			changed, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue=? AND available_at=?", string(queue), at.UnixMilli())
@@ -88,7 +83,7 @@ func TestUpgrade(t *testing.T) {
 		t.Cleanup(func() { check(db.Close()) })
 		return db
 	}
-	db := open("store.db", queues.Migrations())
+	db := open("store.db", sqliteJobMigrations())
 	cacheDB := open("cache.db", cache.SQLiteMigrations())
 	log := sqliteLog{DB: sqliteDB(open("messages.db", cable.SQLiteMigrations()))}
 	check(os.MkdirAll("uploads", 0700))
@@ -105,7 +100,7 @@ func TestUpgrade(t *testing.T) {
 	check(err)
 	verifier, err := signed.New[string]("order", secret)
 	check(err)
-	const queue queues.Queue[string] = "orders"
+	const queue sqliteQueue = "orders"
 
 	write := func(id string) {
 		t.Helper()
@@ -127,7 +122,7 @@ func TestUpgrade(t *testing.T) {
 		}
 		pos, err := log.Broadcast(ctx, "orders", []byte(id))
 		check(err)
-		check(sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		check(sqliteTransaction(ctx, db, func(tx *sqlite.Tx) error {
 			if _, insertErr := tx.ExecContext(ctx, "INSERT INTO orders VALUES(?,?,?,?,?)", id, token, req.Header.Get("Cookie"), key, pos); insertErr != nil {
 				return insertErr
 			}
@@ -205,13 +200,13 @@ func TestUpgrade(t *testing.T) {
 			stats, err := queue.Stats(ctx, sqliteDB(db))
 			check(err)
 			checkReservations(t, stats, want, i)
-			handler := queues.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
+			handler := sqliteRunner{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
 				if got != id {
 					return fmt.Errorf("got %q want %q", got, id)
 				}
 				return nil
 			})
-			poll, err := queues.Select(sqliteDB(db), nil, handler)
+			poll, err := sqliteSelect(sqliteDB(db), nil, handler)
 			check(err)
 			ran, err := poll(ctx)
 			check(err)

@@ -21,7 +21,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -93,10 +92,10 @@ func TestSQLiteAsyncDestroy(t *testing.T) {
 	checkDestruction(t, sqliteDestruction(t, "order.lines"))
 }
 
-func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destructionRun {
+func sqliteDestruction(t *testing.T, name job.Queue[destruction]) destructionRun {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "shop.db")
-	migrations := migrate.Runner{SQLitePath: path, Sources: []fs.FS{sqlitejob.Migrations()}}
+	migrations := migrate.Runner{SQLitePath: path, Sources: []fs.FS{job.SQLiteMigrations()}}
 	if err := migrations.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +108,7 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys=ON"); err != nil {
 		t.Fatal(err)
 	}
-	runner := sqlitejob.Runner[destruction]{Queue: name, Rules: []sqlitejob.Rule[destruction]{
+	runner := job.Runner[destruction]{Queue: name, Rules: []job.Rule[destruction]{
 		{Name: "fault", Match: isLineFault, Wait: job.Fixed(0, 0)},
 	}}
 	run := destructionRunner(ctx, sqlite.Wrap(db), "", runner.Queue.Enqueue, func(fn func(context.Context, record.Tx, int64, destruction) error) (job.Poll, error) {

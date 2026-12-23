@@ -76,6 +76,9 @@ ORDER BY id`
 // cutoff and the upper task ID at the first read. Using the immutable ID
 // for pagination prevents a late schedule advancing into the next page.
 func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
+	if isSQLite(db) {
+		return s.sqliteTick(ctx, db)
+	}
 	producers, err := s.validateRunner(db)
 	if err != nil {
 		return 0, err

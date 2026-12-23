@@ -116,3 +116,50 @@ func checked(errs Issues, n int) error {
 	}
 	return nil
 }
+
+type store struct{ DB record.DB }
+
+func read(db record.DB)         {}
+func schedule(tx, db record.DB) {}
+
+func methods(db record.DB, s store, client *http.Client, req *http.Request) {
+	_ = db.Transaction(nil, func(tx record.DB) error {
+		db.Read()      // want "transaction-escape"
+		read(db)       // want "transaction-escape"
+		client.Do(req) // want "network-in-transaction"
+		read(tx)
+		schedule(tx, db)
+		_ = tx.AfterCommit(func() { db.Read(); client.Do(req) })
+		return tx.Transaction(nil, func(inner record.DB) error {
+			tx.Read() // want "transaction-escape"
+			inner.Read()
+			return nil
+		})
+	})
+	_ = s.DB.Transaction(nil, func(tx record.DB) error {
+		read(s.DB) // want "transaction-escape"
+		return nil
+	})
+}
+
+func (*Page) Filter() web.Filters[*Page]        { return nil } // want "filter-method"
+func (*Page) BeforeFilters() web.Filters[*Page] { return nil } // want "filter-method"
+func (*Page) Filters() web.Filters[*Page]       { return nil }
+
+type Renamed struct {
+	Title string `form:"name" label:"Name"`
+}
+
+type Missing struct {
+	Size string `form:"size" label:"Size"`
+}
+
+type Upload struct {
+	Name http.Header `form:"name" label:"Name"`
+}
+
+func mismatches() {
+	web.RecordForm[Row, Renamed]("row") // want "the input has Title string but the record has Name string"
+	web.RecordForm[Row, Missing]("row") // want `tagged db:"size"`
+	web.RecordForm[Row, Upload]("row")  // want "the input has Name http.Header but the record has Name string"
+}

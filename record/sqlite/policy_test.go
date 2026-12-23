@@ -51,6 +51,11 @@ func TestSnapshotResetFailureDiscardsReservation(t *testing.T) {
 	if n := db.Stats().OpenConnections; n != 0 {
 		t.Fatalf("retained %d connections after failed reset", n)
 	}
+	// A caller that expects a missing row must still see the cleanup failure.
+	_, err = sqlite.Snapshot(t.Context(), sqlite.Wrap(db), func(record.DB) (int, error) { return 0, sql.ErrNoRows })
+	if !errors.Is(err, sql.ErrNoRows) || !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
 	_, err = db.ExecContext(t.Context(), "CREATE TABLE writable (id INTEGER)")
 	must(t, err)
 }

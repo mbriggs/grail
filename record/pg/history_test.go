@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -144,10 +145,10 @@ func TestSQLiteHistories(t *testing.T) {
 	begin := func(tx *sqlite.Tx, run func(*sqlite.Tx) error) error {
 		work := func(child *sqlite.Tx) (int, error) { return 0, run(child) }
 		if tx == nil {
-			_, err := sqlite.Transaction(ctx, db, work)
+			_, err := sqlitetest.Transaction(ctx, db, work)
 			return err
 		}
-		_, err := sqlite.Transaction(ctx, tx, work)
+		_, err := sqlitetest.Transaction(ctx, tx, work)
 		return err
 	}
 	pool := sqlite.Wrap(db)

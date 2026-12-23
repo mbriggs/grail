@@ -1,4 +1,5 @@
-// Package job runs typed jobs. Use job/sqlite for SQLite queues.
+// Package job runs typed jobs on PostgreSQL or SQLite. The database handle
+// selects the engine.
 package job
 
 import "time"

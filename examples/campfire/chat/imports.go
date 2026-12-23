@@ -9,12 +9,12 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/storage"
 )
 
-const importQueue sqlitejob.Queue[int64] = "campfire.import"
+const importQueue job.Queue[int64] = "campfire.import"
 
 // MaxImportBytes bounds archive storage and upload processing.
 const MaxImportBytes int64 = 256 << 20

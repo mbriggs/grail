@@ -166,7 +166,7 @@ func (c cli) projectCommand(ctx context.Context, args []string) error {
 	}
 	if strings.HasPrefix(args[0], "jobs:") {
 		if sqliteDefault != "" {
-			return sqliteJobs(ctx, c.path(sqliteDefault), args, os.Stdout)
+			return runSQLiteJobs(ctx, c.path(sqliteDefault), args, os.Stdout)
 		}
 		return jobs(ctx, c.getenv("DATABASE_URL"), args, os.Stdout)
 	}

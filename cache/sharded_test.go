@@ -232,7 +232,7 @@ func TestMixedShards(t *testing.T) {
 	b, _ := sqliteStores(t)
 	stores := map[string]cache.Store{
 		"node1": a,
-		"node2": {DB: pg.Open(testdb.Postgres(t, cache.Migrations()))},
+		"node2": {DB: pg.Wrap(testdb.Postgres(t, cache.Migrations()))},
 		"node3": b,
 	}
 	s, err := cache.NewSharded(stores)

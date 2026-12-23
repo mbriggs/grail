@@ -70,7 +70,7 @@ func TestQueueInstall(t *testing.T) {
 			check(err)
 			defer testcases.Close(t, migrations)
 			const q job.Queue[string] = "welcome"
-			records := pg.Open(db)
+			records := pg.Wrap(db)
 			var first, local string
 			if path == "upgrade" {
 				files, readDirErr := fs.ReadDir(migrations.FS(), ".")
@@ -188,7 +188,7 @@ func TestMailboxInstall(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	pool := testdb.Postgres(t)
-	db := pg.Open(pool)
+	db := pg.Wrap(pool)
 	app, run := postgresInstaller(t, pool)
 	run("g", "install", "job", "mailbox")
 	run("db:migrate")

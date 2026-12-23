@@ -38,16 +38,42 @@ func TestEnqueueRejectsInvalidQueueBeforeDatabase(t *testing.T) {
 // No SQL may run on a handle supplied by another adapter.
 type foreignTx struct{ record.Tx }
 
-func (foreignTx) Dialect() arel.Dialect { return arel.SQLite }
+func (foreignTx) Dialect() arel.Dialect { return ^arel.Dialect(0) }
 
-func TestPostgresQueueRejectsForeignHandle(t *testing.T) {
+func TestQueueRejectsForeignHandle(t *testing.T) {
 	ctx := t.Context()
 	foreign := foreignTx{}
 	q := Queue[int]("orders")
 	_, handlerErr := q.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil }).Poll(foreign)
 	_, batchErr := StartBatch(ctx, foreign, BatchOptions{}, nil)
+	_, statsErr := q.Stats(ctx, foreign)
+	_, failuresErr := q.Failures(ctx, foreign, 0, 1)
+	_, retryErr := q.Retry(ctx, foreign, FailureID{ID: 1})
+	_, dispatchErr := q.DispatchNext(ctx, foreign, 1)
+	_, clearErr := q.ClearReadyInBatches(ctx, foreign, 1)
+	_, globalErr := (Dispatcher{}).DispatchNext(ctx, foreign)
+	_, blockedErr := (Dispatcher{}).SweepBlocked(ctx, foreign)
+	_, batchesErr := (Dispatcher{}).SweepBatches(ctx, foreign)
+	_, maintenanceErr := (Dispatcher{}).BatchMaintenance(foreign)(ctx)
+	_, tickErr := (Scheduler{}).Tick(ctx, foreign)
+	_, producerErr := BatchCallbacks(foreign)
 	for name, err := range map[string]error{
 		"batch":      batchErr,
+		"stats":      statsErr,
+		"failures":   failuresErr,
+		"retry":      retryErr,
+		"dispatch":   dispatchErr,
+		"clear":      clearErr,
+		"global":     globalErr,
+		"blocked":    blockedErr,
+		"batches":    batchesErr,
+		"maintain":   maintenanceErr,
+		"tick":       tickErr,
+		"callbacks":  producerErr,
+		"sync":       (Scheduler{}).Sync(ctx, foreign),
+		"unschedule": Unschedule(ctx, foreign, "daily"),
+		"runtime":    (Runtime{}).Check(foreign),
+		"supervisor": (Supervisor{}).Run(ctx, foreign, Dispatcher{}.Process("dispatcher")),
 		"handler":    handlerErr,
 		"pause":      q.Pause(ctx, foreign),
 		"resume":     q.Resume(ctx, foreign),

@@ -14,11 +14,10 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
-// SQLiteProcess connects a SQLite scheduler or dispatcher to the supervisor.
-// Use the service's Process method when configuring workers.
-func SQLiteProcess(name string, s SQLiteService) Process {
-	return Process{name: name, kind: s.Kind(), concurrency: 1, validate: s.Check, sqlite: &s, dispatcher: s.Dispatcher,
-		serve: func(ctx context.Context, db processStore) error { return s.Loop(ctx, db.(sqliteProcesses).pool) }}
+func (p Process) bindSQLite(s jobrun.SQLiteService) Process {
+	p.sqlite, p.dispatcher, p.validate = &s, s.Dispatcher, s.Check
+	p.serve = func(ctx context.Context, db processStore) error { return s.Loop(ctx, db.(sqliteProcesses).pool) }
+	return p
 }
 
 func (s Supervisor) registerSQLiteGroup(ctx context.Context, db *sql.DB, children []Process, group, host string, registrations []*registration) error {
@@ -81,7 +80,7 @@ func (db sqliteProcesses) sqlite() bool { return true }
 
 func (db sqliteProcesses) missing() bool { return db.pool == nil }
 
-func (db sqliteProcesses) registerGroup(ctx context.Context, s Supervisor, children []Process, _ scheduleConfig, group, host string, registrations []*registration) error {
+func (db sqliteProcesses) registerGroup(ctx context.Context, s Supervisor, children []Process, _ *Scheduler, group, host string, registrations []*registration) error {
 	return s.registerSQLiteGroup(ctx, db.pool, children, group, host, registrations)
 }
 
@@ -108,7 +107,7 @@ func (db sqliteProcesses) renew(ctx context.Context, r *registration, d time.Dur
 	return r.renewSQLite(ctx, db.pool, d)
 }
 
-func (db sqliteProcesses) prepareChildren(ctx context.Context, children []Process, _ scheduleConfig) error {
+func (db sqliteProcesses) prepareChildren(ctx context.Context, children []Process, _ *Scheduler) error {
 	var path string
 	if err := db.pool.QueryRowContext(ctx, "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
 		return err

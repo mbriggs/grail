@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
 	jobadmin "github.com/mbriggs/grail/job/admin"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
@@ -23,7 +22,7 @@ import (
 func TestBulkLabelRun(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
-	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
+	id, err := job.StartBatch(ctx, db, job.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		opts := job.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}
 		if err := ReprintLabels(ctx, tx, []int64{1, 100}, opts); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("missing product: %v", err)
@@ -76,12 +75,12 @@ func TestRecurringShelfLabels(t *testing.T) {
 	db := shop.DB
 	now := time.Now().UTC()
 	daily := fmt.Sprintf("0 %d * * *", now.Add(-12*time.Hour).Hour())
-	task, err := sqlitejob.Recurring("mugs", daily, Labels, StockChange{ProductID: 3}, job.Options{})
+	task, err := job.Recurring("mugs", daily, Labels, StockChange{ProductID: 3}, job.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := func() sqlitejob.Scheduler {
-		s := sqlitejob.Scheduler{CatchUp: true, Static: []sqlitejob.Task{task}, Producers: []sqlitejob.ScheduledProducer{ShelfLabels()}}
+	start := func() job.Scheduler {
+		s := job.Scheduler{CatchUp: true, Static: []job.Task{task}, Producers: []job.ScheduledProducer{ShelfLabels()}}
 		if syncErr := s.Sync(ctx, db); syncErr != nil {
 			t.Fatal(syncErr)
 		}
@@ -131,13 +130,13 @@ func TestRecurringShelfLabels(t *testing.T) {
 func TestLabelReport(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
-	finish := sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true}
-	callbacks, callbackErr := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+	finish := job.BatchCallback{Queue: LabelReports, RequireProducer: true}
+	callbacks, callbackErr := job.BatchCallbacks(db, LabelReportProducer())
 	if callbackErr != nil {
 		t.Fatal(callbackErr)
 	}
 	offline := errors.New("printer offline")
-	printLabel, registerErr := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 1}.Handle(func(_ context.Context, _ int64, v StockChange) error {
+	printLabel, registerErr := job.Runner[StockChange]{Queue: Labels, Attempts: 1}.Handle(func(_ context.Context, _ int64, v StockChange) error {
 		if v.ProductID == 2 {
 			return offline
 		}
@@ -148,7 +147,7 @@ func TestLabelReport(t *testing.T) {
 	}
 	var ids []job.BatchID
 	for _, selected := range [][]int64{nil, {1}, {1, 2}} {
-		id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: finish}, func(tx record.Tx, id job.BatchID) error {
+		id, err := job.StartBatch(ctx, db, job.BatchOptions{OnFinish: finish}, func(tx record.Tx, id job.BatchID) error {
 			return ReprintLabels(ctx, tx, selected, job.Options{Batch: id})
 		})
 		if err != nil {

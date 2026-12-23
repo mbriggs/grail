@@ -49,10 +49,10 @@ func testTransactionReply(t *testing.T, outcome string, lose bool) {
 	var calls []string
 	err = nativeTransactionFunc(ctx, conn, func(tx pgx.Tx) error {
 		if transactionFuncErr := nativeTransactionFunc(ctx, tx, func(sp pgx.Tx) error {
-			if afterCommitErr := record.AfterCommit(pgdb.Wrap(sp), func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+			if afterCommitErr := pgdb.Wrap(sp).Callbacks().AfterCommit(func() { calls = append(calls, "commit") }); afterCommitErr != nil {
 				return afterCommitErr
 			}
-			if afterRollbackErr := record.AfterRollback(pgdb.Wrap(sp), func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+			if afterRollbackErr := pgdb.Wrap(sp).Callbacks().AfterRollback(func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
 				return afterRollbackErr
 			}
 			if _, execErr := sp.Exec(ctx, "INSERT INTO items VALUES(1)"); execErr != nil {
@@ -136,10 +136,10 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 	var calls []string
 	rejected := errors.New("reject child")
 	run := func(tx pgx.Tx) error {
-		if afterRollbackErr := record.AfterRollback(pgdb.Wrap(tx), func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+		if afterRollbackErr := pgdb.Wrap(tx).Callbacks().AfterRollback(func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
 			return afterRollbackErr
 		}
-		if afterCommitErr := record.AfterCommit(pgdb.Wrap(tx), func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+		if afterCommitErr := pgdb.Wrap(tx).Callbacks().AfterCommit(func() { calls = append(calls, "commit") }); afterCommitErr != nil {
 			return afterCommitErr
 		}
 		transactionFuncErr := nativeTransactionFunc(ctx, tx, func(child pgx.Tx) error {

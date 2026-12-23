@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -29,7 +28,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if _, err := migrate.Copy(dir, "mailbox", mailbox.SQLiteMigrations()); err != nil {
 		t.Fatal(err)
 	}
-	db := testdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations(), os.DirFS(dir))
+	db := testdb.SQLite(t, job.SQLiteMigrations(), deliveries.SQLiteMigrations(), os.DirFS(dir))
 	if _, err := db.ExecContext(ctx, `CREATE TABLE tickets(id INTEGER PRIMARY KEY, owner TEXT);
  INSERT INTO tickets VALUES(74,'old@example.org'),(99,'other@example.org');
  CREATE TABLE comments(ticket INTEGER REFERENCES tickets,body BLOB, receipt INTEGER UNIQUE, source BLOB)`); err != nil {
@@ -44,7 +43,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 		Ancestors []string
 		Ticket    int64
 	}
-	const replies sqlitejob.Queue[reply] = "desk.reply"
+	const replies job.Queue[reply] = "desk.reply"
 	interrupted := errors.New("interrupted")
 	fail := interrupted
 	handle := func(ctx context.Context, tx record.Tx, in *mail.Message) error {

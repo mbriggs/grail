@@ -1,7 +1,7 @@
 import {createRequire} from "node:module"
-import {engine, launchBrowser} from "../../../internal/testcases/browser.mjs"
 import assert from "node:assert/strict"
 
+const {engine, launchBrowser} = await import(process.env.GRAIL_BROWSER_MODULE)
 const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 export {request}
 

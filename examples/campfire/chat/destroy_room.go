@@ -6,11 +6,10 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 )
 
-const deletions sqlitejob.Queue[int64] = "rooms.destroy"
+const deletions job.Queue[int64] = "rooms.destroy"
 
 func DestroyRoom(ctx context.Context, store events.Store, user, id int64, namespace string) error {
 	return store.DB.Transaction(ctx, func(tx record.Tx) error {

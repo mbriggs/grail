@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -69,12 +70,11 @@ func TestAccountMailRecovery(t *testing.T) {
 		if change != "" {
 			exec(change)
 		}
-		exec("UPDATE grail_jobs_pending SET available_at=0")
-		for _, want := range []bool{true, false} {
-			if ok, err := poll(ctx); ok != want || err != nil {
-				t.Fatal(ok, err)
-			}
+		if n := jobtest.ExpireLeases(t, records, resets) + jobtest.ExpireLeases(t, records, verifications); n != 1 {
+			t.Fatalf("%d abandoned leases, want 1", n)
 		}
+		jobtest.Work(t, poll)
+		jobtest.Idle(t, poll)
 		if subject == "" {
 			if len(sent) != 1 {
 				t.Fatal("delivered stale mail")

@@ -9,7 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/reporttest"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -76,8 +76,8 @@ func TestReportWindows(t *testing.T) {
 			return db
 		}
 		writer, reader := open(), open()
-		const q sqlitejob.Queue[reporttest.Window] = "stockroom.daily_products"
-		if err := sqlitejob.Queue[json.RawMessage](q).Submit(ctx, writer, json.RawMessage(reporttest.Stored)); err != nil {
+		const q job.Queue[reporttest.Window] = "stockroom.daily_products"
+		if err := job.Queue[json.RawMessage](q).Submit(ctx, writer, json.RawMessage(reporttest.Stored)); err != nil {
 			t.Fatal(err)
 		}
 		poll, err := q.Handle(handle).Poll(reader)

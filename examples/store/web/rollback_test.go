@@ -21,7 +21,7 @@ import (
 
 func TestProductRollbackFailure(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	p, err := inventory.Products.Create(ctx, records, inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
 	if err != nil {
 		t.Fatal(err)

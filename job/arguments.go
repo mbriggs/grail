@@ -48,10 +48,19 @@ func marshalPayload(value any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if hasJSONNUL(data) {
-		return nil, fmt.Errorf("%w: PostgreSQL JSONB cannot store NUL", ErrSerialization)
+	if err := checkJSONB(data); err != nil {
+		return nil, err
 	}
 	return data, nil
+}
+
+// Tasks and callbacks are encoded before their database is known. Check them
+// again as they are saved to PostgreSQL.
+func checkJSONB(data []byte) error {
+	if hasJSONNUL(data) {
+		return fmt.Errorf("%w: PostgreSQL JSONB cannot store NUL", ErrSerialization)
+	}
+	return nil
 }
 
 // json.Marshal has already checked syntax. A backslash escapes the next

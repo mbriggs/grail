@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/admin"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -19,12 +18,12 @@ import (
 
 func TestSQLiteQueuesIncludesEmptyPausedQueues(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, sqlitejob.Migrations())
-	const queue sqlitejob.Queue[string] = "labels"
+	db := testdb.SQLite(t, job.SQLiteMigrations())
+	const queue job.Queue[string] = "labels"
 	if err := queue.Submit(ctx, sqlite.Wrap(db), "tea"); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []sqlitejob.Queue[string]{"archive", queue} {
+	for _, q := range []job.Queue[string]{"archive", queue} {
 		if err := q.Pause(ctx, sqlite.Wrap(db)); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +35,7 @@ func TestSQLiteQueuesIncludesEmptyPausedQueues(t *testing.T) {
 }
 
 func TestSQLitePruneObserverScope(t *testing.T) {
-	db := testdb.SQLite(t, sqlitejob.Migrations())
+	db := testdb.SQLite(t, job.SQLiteMigrations())
 	var events []job.Event
 	parent := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
 		events = append(events, e)

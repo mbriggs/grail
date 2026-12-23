@@ -10,13 +10,12 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
-const hooks sqlitejob.Queue[int64] = "bots.webhook"
+const hooks job.Queue[int64] = "bots.webhook"
 
 func (m Message) enqueueWebhooks(ctx context.Context, tx record.Tx, direct bool, refs []string) error {
 	var jobs []int64

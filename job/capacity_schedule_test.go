@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
@@ -29,10 +28,10 @@ type capacityStore struct {
 }
 
 func sqliteCapacity(t *testing.T) capacityStore {
-	db := testdb.SQLite(t, queues.Migrations())
+	db := testdb.SQLite(t, job.SQLiteMigrations())
 	db.SetMaxOpenConns(4)
-	const queue queues.Queue[int] = "shared"
-	runner := queues.Runner[int]{Queue: queue, Attempts: 1}
+	const queue job.Queue[int] = "shared"
+	runner := job.Runner[int]{Queue: queue, Attempts: 1}
 	return capacityStore{
 		enqueue: func(ctx context.Context, n int, opts job.Options) error {
 			return queue.SubmitWith(ctx, sqlite.Wrap(db), n, opts)
@@ -49,7 +48,8 @@ func sqliteCapacity(t *testing.T) capacityStore {
 			if err != nil || len(failures) == 0 {
 				return false, err
 			}
-			return queue.Retry(ctx, sqlite.Wrap(db), failures[0].FailureID)
+			n, err := queue.Retry(ctx, sqlite.Wrap(db), failures[0].ID)
+			return n == 1, err
 		},
 		stats: func(ctx context.Context) (job.Stats, error) { return queue.Stats(ctx, sqlite.Wrap(db)) },
 		reset: func(ctx context.Context) error {

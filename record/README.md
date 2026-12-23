@@ -2,7 +2,7 @@
 
 A [generated shop](../README.md#scaffold-a-web-app) already has a domain package.
 Both databases use `record.DB` for queries and `record.Tx` inside a transaction.
-At startup, use [pg.Open](pg/) with a PostgreSQL pool or [sqlite.Open](sqlite/)
+At startup, use [pg.Wrap](pg/) with a PostgreSQL pool or [sqlite.Open](sqlite/)
 with an existing SQLite file. Register the SQLite driver in the application.
 Close the original PostgreSQL pool or the returned SQLite pool at shutdown.
 To borrow an existing native connection or transaction, use `pg.Wrap` or

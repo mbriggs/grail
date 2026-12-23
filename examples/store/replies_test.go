@@ -18,7 +18,7 @@ func TestReplyWorker(t *testing.T) {
 	localMail(t)
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	t.Setenv("STORE_INBOUND_RETENTION_DAYS", "")
 	t.Setenv("STORE_SECRET_KEY_BASE", "")

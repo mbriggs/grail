@@ -13,7 +13,7 @@ case <-ctx.Done():
     return ctx.Err()
 }
 
-log := cable.Log{DB: pg.Open(pool)}
+log := cable.Log{DB: pg.Wrap(pool)}
 listener := &cable.Listener{Source: log, Hub: &notifications.Hub}
 ```
 

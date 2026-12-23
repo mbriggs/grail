@@ -271,7 +271,8 @@ func (row *locationRow) bind(values url.Values) bool {
 	}
 	row.change = values != nil && (row.remove || aisle != row.Aisle)
 	row.Aisle = aisle
-	return row.Form.Valid(issues)
+	row.Form.AddErrors(issues)
+	return row.Form.OK()
 }
 
 func (s Stock) saveLocations(ctx context.Context, tx record.Tx, product inventory.Product, page locationPage) error {

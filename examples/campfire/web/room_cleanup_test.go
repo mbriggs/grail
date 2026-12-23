@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -56,13 +57,15 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 		}
 	}
 	check(1)
-	result, err := db.ExecContext(t.Context(), `DELETE FROM retained_boosts;
- UPDATE grail_jobs_pending SET available_at=0 WHERE queue='rooms.destroy' AND attempts=1 AND token IS NULL AND failed_at IS NULL AND last_error IS NOT NULL`)
-	if err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM retained_boosts"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		t.Fatalf("expected one retry, got %d: %v", n, err)
+	var retries int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE queue='rooms.destroy' AND attempts=1 AND last_error IS NOT NULL").Scan(&retries); err != nil || retries != 1 {
+		t.Fatalf("%d recorded failures, want 1: %v", retries, err)
+	}
+	if n := jobtest.MakeDue(t, sqlite.Wrap(db), "rooms.destroy"); n != 1 {
+		t.Fatalf("expected one retry, got %d", n)
 	}
 	if ok, err := poll(worker); !ok || err != nil {
 		t.Fatal(ok, err)

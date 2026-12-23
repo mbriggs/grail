@@ -127,6 +127,8 @@ type assertionFailure struct {
 	message string
 }
 
+func (f *assertionFailure) Errorf(format string, args ...any) { f.Fatalf(format, args...) }
+
 func (f *assertionFailure) Fatalf(format string, args ...any) {
 	f.message = fmt.Sprintf(format, args...)
 }
@@ -147,7 +149,7 @@ func TestFailureCause(t *testing.T) {
 	}
 	failure := &assertionFailure{TB: t}
 	w := webtest.New(failure, h, "http://shop.example").Get("/products", 200)
-	if failure.message != "GET returned 500, want 200: no such table: products" {
+	if failure.message != "GET /products returned 500, want 200: no such table: products" {
 		t.Error(failure.message)
 	}
 	if strings.Contains(w.Body.String()+logs.String(), "no such table") || !strings.Contains(logs.String(), "error_type") {

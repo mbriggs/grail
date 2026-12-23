@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
@@ -158,18 +159,16 @@ esac`,
 		t.Fatalf("missing original chunk: %v %v", ok, err)
 	}
 	exec("INSERT INTO message_file_parts(message_id,position,data) VALUES(1,0,?)", raw)
-	exec("UPDATE grail_jobs_pending SET available_at=0")
+	jobtest.MakeDue(t, records, mediaJobs)
 	exec("CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END")
 	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost ack") {
 		t.Fatal(ok, err)
 	}
 	checkHistory(t, db, map[string]int{"message_files WHERE preview=CAST('poster' AS BLOB) AND playable_size=8": 1, "grail_jobs_pending WHERE queue='messages.media'": 1})
 	exec("DROP TRIGGER interrupt")
-	exec("UPDATE grail_jobs_pending SET available_at=0")
+	jobtest.ExpireLeases(t, records, mediaJobs)
 	t.Setenv("PATH", t.TempDir()) // Redelivery must not need the codecs.
-	if ok, err := poll(ctx); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
+	jobtest.Work(t, poll)
 	checkHistory(t, db, map[string]int{"grail_jobs_pending WHERE queue='messages.media'": 0, "grail_cable_messages WHERE payload=CAST('replace' AS BLOB)": 1})
 }
 

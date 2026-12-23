@@ -254,11 +254,11 @@ func TestRestockCommitBoundary(t *testing.T) {
 		saved, err := record.Transaction(attempt, records, func(tx record.Tx) (inventory.Product, error) {
 			row, err := input.Save(attempt, tx, p.ID)
 			check(t, err)
-			check(t, record.AfterRollback(tx, func() {
+			check(t, tx.AfterRollback(func() {
 				events = append(events, "rollback")
 				assertState(peer, 0, p.LockVersion)
 			}))
-			check(t, record.AfterCommit(tx, func() {
+			check(t, tx.AfterCommit(func() {
 				events = append(events, "commit")
 				assertState(peer, 1, row.LockVersion)
 			}))

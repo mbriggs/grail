@@ -57,7 +57,7 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	defer db.Close()
-	return runStore(pg.Open(db), args, out)
+	return runStore(pg.Wrap(db), args, out)
 }
 func runStore(db record.DB, args []string, out io.Writer) error {
 	if len(args) > 0 {

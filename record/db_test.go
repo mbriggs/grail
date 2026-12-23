@@ -59,7 +59,7 @@ func TestSharedDatabase(t *testing.T) {
 		if _, err := pg.Unwrap(outer); !errors.Is(err, record.ErrDialectMismatch) {
 			t.Fatalf("PG unwrap: %v", err)
 		}
-		if err := record.AfterRollback(outer, func() { events = append(events, "rollback") }); err != nil {
+		if err := outer.AfterRollback(func() { events = append(events, "rollback") }); err != nil {
 			return stock{}, err
 		}
 		created, err := record.Transaction(ctx, outer, func(inner record.Tx) (stock, error) {

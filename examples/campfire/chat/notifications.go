@@ -11,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -26,7 +25,7 @@ type pushJob struct {
 	User    int64 `json:"user,omitempty"`
 }
 
-const pushes sqlitejob.Queue[pushJob] = "rooms.push"
+const pushes job.Queue[pushJob] = "rooms.push"
 
 func (m Message) enqueuePush(ctx context.Context, tx record.Tx) error {
 	if any, err := accounts.HasDevices(ctx, tx); err != nil || !any {

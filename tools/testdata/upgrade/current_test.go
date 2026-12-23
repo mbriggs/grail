@@ -1,7 +1,9 @@
 package upgrade_test
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
 
 	"github.com/jackc/pgx/v5"
@@ -33,7 +35,27 @@ func migrationRunner(url string, scripts fs.FS) migrate.Runner {
 	return migrate.Runner{Connect: migratepg.Connect, URL: url, Sources: []fs.FS{scripts}}
 }
 
-var jobPool = pg.Open
+var jobPool = pg.Wrap
 
 type postgresLog = cable.Log
 type sqliteLog = cable.Log
+
+type sqliteQueue = job.Queue[string]
+type sqliteRunner = job.Runner[string]
+
+var (
+	sqliteSelect        = job.Select
+	sqliteJobMigrations = job.SQLiteMigrations
+)
+
+func sqliteTransaction(ctx context.Context, db *sql.DB, run func(*sqlite.Tx) error) error {
+	return sqlite.Wrap(db).Transaction(ctx, func(tx record.Tx) error { return run(tx.(*sqlite.Tx)) })
+}
+
+func retryFailure(ctx context.Context, db *sql.DB, queue sqliteQueue, failure job.Failure) error {
+	n, err := queue.Retry(ctx, sqliteDB(db), failure.ID)
+	if err != nil || n != 1 {
+		return fmt.Errorf("retried=%d: %v", n, err)
+	}
+	return nil
+}

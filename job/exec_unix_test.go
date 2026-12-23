@@ -134,7 +134,7 @@ func TestExecHelper(t *testing.T) {
 	})
 	if mode == "crash" {
 		runtime := Runtime{Worker: worker, Supervisor: s.Supervisor}
-		check(t, runtime.RunProcesses(ctx, pg.Open(db)))
+		check(t, runtime.RunProcesses(ctx, pg.Wrap(db)))
 		return
 	}
 	if mode == "startup" {
@@ -152,7 +152,7 @@ type pausedStartup struct {
 	marker func(string)
 }
 
-func (db pausedStartup) prepareChildren(ctx context.Context, children []Process, scheduler scheduleConfig) error {
+func (db pausedStartup) prepareChildren(ctx context.Context, children []Process, scheduler *Scheduler) error {
 	if err := db.postgresProcesses.prepareChildren(ctx, children, scheduler); err != nil {
 		return err
 	}

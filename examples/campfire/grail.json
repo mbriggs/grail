@@ -1,5 +1,5 @@
 {
-  "sql_only": ["active_push_devices", "chat_directory", "custom_styles", "message_file_parts", "message_video_parts"],
+  "sql_only": ["active_push_devices", "chat_directory", "custom_styles", "message_cards", "message_file_parts", "message_video_parts"],
   "records": [
     {"package": "database", "output": "db/queries.gen.go", "tables": []},
     {"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []},

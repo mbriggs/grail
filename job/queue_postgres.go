@@ -65,6 +65,9 @@ func (q Queue[T]) Enqueue(ctx context.Context, tx record.Tx, value T) error {
 
 // EnqueueWith schedules one job using the caller's transaction.
 func (q Queue[T]) EnqueueWith(ctx context.Context, tx record.Tx, value T, opts Options) (err error) {
+	if isSQLite(tx) {
+		return q.sqliteEnqueueWith(ctx, tx, value, opts)
+	}
 	defer observeEnqueue(ctx, string(q), 1, Enqueue, true)(&opts, &err)
 	if err = validateQueueName(string(q)); err != nil {
 		return err
@@ -102,13 +105,16 @@ func (q Queue[T]) enqueue(ctx context.Context, tx record.Tx, value T, opts Optio
 	return err
 }
 
-// EnqueueAll streams a batch into the same transaction using PostgreSQL COPY.
+// EnqueueAll adds many jobs in one transaction. PostgreSQL uses COPY.
 func (q Queue[T]) EnqueueAll(ctx context.Context, tx record.Tx, values []T) error {
 	return q.EnqueueAllWith(ctx, tx, values, Options{})
 }
 
 // EnqueueAllWith schedules a batch with a common due time and priority.
 func (q Queue[T]) EnqueueAllWith(ctx context.Context, tx record.Tx, values []T, opts Options) (err error) {
+	if isSQLite(tx) {
+		return q.sqliteEnqueueAllWith(ctx, tx, values, opts)
+	}
 	if len(values) > 0 {
 		defer observeEnqueue(ctx, string(q), len(values), EnqueueAll, true)(&opts, &err)
 	}
@@ -167,8 +173,12 @@ func (q Queue[T]) copyAll(ctx context.Context, tx record.Tx, values []T, opts Op
 }
 
 // EnqueueBatch submits different schedules, priorities and concurrency keys
-// in one COPY. PostgreSQL admits all keys in a consistent lock order.
+// together. PostgreSQL uses one COPY and admits all keys in a consistent lock
+// order. SQLite admits entries in input order.
 func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entry[T]) (err error) {
+	if isSQLite(tx) {
+		return q.sqliteEnqueueBatch(ctx, tx, entries)
+	}
 	if err = validateQueueName(string(q)); err != nil {
 		return err
 	}
@@ -308,6 +318,9 @@ func (p Producer[T]) Submit(ctx context.Context, db record.DB, value T) error {
 // SubmitWith opens a transaction or savepoint for the hook and job.
 // Returning nil without calling next rolls back the submission and returns ErrAborted.
 func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts Options) (err error) {
+	if isSQLite(db) {
+		return p.sqliteSubmitWith(ctx, db, value, opts)
+	}
 	_, nested := db.(record.Tx)
 	report := observeEnqueue(ctx, string(p.Queue), 1, Enqueue, nested)
 	defer report(&opts, &err)

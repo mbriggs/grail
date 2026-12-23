@@ -26,7 +26,7 @@ func localMail(t *testing.T) {
 func TestDeliveryWorker(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	localMail(t)
 	input := inventory.ProductInput{Name: "Tea"}

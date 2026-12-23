@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/web/browsertest"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -52,7 +53,9 @@ func TestBrowserPushDelivery(t *testing.T) {
 	server := httptest.NewServer(app)
 	defer server.Close()
 	defer func() {
-		if err := app.Sockets.Shutdown(ctx); err != nil {
+		stop, done := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer done()
+		if err := app.Sockets.Shutdown(stop); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -105,8 +108,5 @@ func TestBrowserPushDelivery(t *testing.T) {
 	})
 	provider := httptest.NewServer(mux)
 	defer provider.Close()
-	cmd := testcases.Node(ctx, "testdata/delivery.mjs", server.URL, provider.URL, ada, pat)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	browsertest.Run(t, "testdata/delivery.mjs", server.URL, provider.URL, ada, pat)
 }

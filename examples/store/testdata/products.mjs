@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import {launchBrowser} from "../../../internal/testcases/browser.mjs"
 
+const {launchBrowser} = await import(process.env.GRAIL_BROWSER_MODULE)
 const browser = await launchBrowser("chromium")
 try {
   const context = await browser.newContext()

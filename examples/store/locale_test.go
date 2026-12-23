@@ -26,7 +26,7 @@ func TestRegionalEditor(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	product, err := (inventory.ProductInput{Name: "Thé"}).Save(ctx, records, 0)
 	check(t, err)
 	check(t, inventory.Subscribe(ctx, records, product.ID, "buyer@example.org"))
@@ -139,7 +139,7 @@ func TestRegionalEditor(t *testing.T) {
 func TestConcurrentEditors(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	routes := web.Routes(records)
 	t.Run("editors", func(t *testing.T) {
 		for _, tc := range []struct{ name, query, invalid string }{

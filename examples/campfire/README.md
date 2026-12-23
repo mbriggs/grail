@@ -268,6 +268,14 @@ rendered mention link uses the bio for its tooltip. Chat joins its
 own memberships when a picker needs a room scope. Accounts signs avatar
 links and serves the images. Neither picker reads photos or credentials.
 
+Rooms, permalinks and search read the
+[message_cards view](db/migrate/20261223123000_message_cards.sql). It has one
+row per message with its author and file, so a new media column is added in one
+place. The view checks no access. Every query joins memberships and the active
+viewer itself. Search does so before it reads the view, which keeps matches in
+hidden rooms cheap. The queries read `m.*` by position. Give a changed view a new
+name so the running release keeps working during a deployment.
+
 For notifications, [posting](chat/messages.go) queues work in the same
 transaction as the message. [Recipient selection](chat/notifications.go)
 depends on room membership, mentions and presence. Chat owns the

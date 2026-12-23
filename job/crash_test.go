@@ -12,7 +12,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -190,10 +189,10 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 		}
 	}
 
-	const queue queues.Queue[int] = "print"
+	const queue job.Queue[int] = "print"
 	var db *sql.DB
 	if target == "" {
-		db = testdb.SQLite(t, queues.Migrations())
+		db = testdb.SQLite(t, job.SQLiteMigrations())
 		target = testdb.SQLitePath(t, db)
 		if _, err := db.ExecContext(ctx, receipts); err != nil {
 			t.Fatal(err)

@@ -22,7 +22,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	jobadmin "github.com/mbriggs/grail/job/admin"
-	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	modern "modernc.org/sqlite"
@@ -62,7 +62,7 @@ func TestStockJobCrash(t *testing.T) {
 					_, triggerErr := tx.Exec(ctx, `CREATE TEMP TRIGGER crash_after_ack AFTER DELETE ON grail_jobs_pending BEGIN SELECT crash_after_ack(); END`)
 					return triggerErr
 				}
-				return record.AfterCommit(tx, crash)
+				return tx.AfterCommit(crash)
 			}).Poll(db)
 			if registerErr != nil {
 				t.Fatal(registerErr)
@@ -107,8 +107,8 @@ func TestStockJobCrash(t *testing.T) {
 		if err != nil || attempts != i+1 || printed != 0 {
 			t.Fatalf("%s: attempts=%d printed=%d err=%v", point, attempts, printed, err)
 		}
-		if _, execErr := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0"); execErr != nil {
-			t.Fatal(execErr)
+		if n := jobtest.ExpireLeases(t, db, Labels); n != 1 {
+			t.Fatalf("%d abandoned leases, want 1", n)
 		}
 	}
 	crashStockWorker(t, path, "after commit")
@@ -135,7 +135,7 @@ func crashStockWorker(t *testing.T, path, point string) {
 
 func requireIdle(t *testing.T, db record.DB, queue string) {
 	t.Helper()
-	poll, err := queues.Queue[StockChange](queue).Handle(func(context.Context, int64, StockChange) error { return errors.New("unexpected delivery") }).Poll(db)
+	poll, err := job.Queue[StockChange](queue).Handle(func(context.Context, int64, StockChange) error { return errors.New("unexpected delivery") }).Poll(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,18 +201,11 @@ func TestStockJobs(t *testing.T) {
 	if err != nil || pending != 1 || dueMillis != due.UnixMilli()+1 {
 		t.Fatal(pending, dueMillis, err)
 	}
-	// Advance eligibility, then expire successive leases without wall-clock waits.
-	expire := func() {
-		t.Helper()
-		if _, expireErr := db.Exec(ctx, "UPDATE grail_jobs_pending SET available_at=0"); expireErr != nil {
-			t.Fatal(expireErr)
-		}
-	}
-	expire()
+	jobtest.MakeDue(t, db, Labels)
 	idle("unrelated")
 	crashStockWorker(t, path, "claimed")
 	idle(string(Labels))
-	expire()
+	jobtest.ExpireLeases(t, db, Labels)
 	poll, err := Labels.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, change StockChange) error {
 		if change != (StockChange{item.ID, 5, item.LockVersion + 1}) {
 			return fmt.Errorf("unexpected stock change: %v", change)
@@ -223,9 +216,7 @@ func TestStockJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := poll(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
-	}
+	jobtest.Work(t, poll)
 	idle(string(Labels))
 	var labels int
 	if err := record.ScanRow(ctx, db, "SELECT count(*) FROM printed", nil, &labels); err != nil || labels != 1 {
@@ -367,8 +358,8 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if err != nil || len(failures) != 1 || failures[0].JobID != invalidID {
 		t.Fatal(failures, err)
 	}
-	if ok, err := Labels.Retry(ctx, db, failures[0].FailureID); err != nil || !ok {
-		t.Fatal(ok, err)
+	if n, err := Labels.Retry(ctx, db, failures[0].ID); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	if err := worker.Drain(ctx); err != nil || len(events) != 1 || printedID != invalidID || len(printed) != 2 || printed[1] != (StockChange{8, 1, 3}) {
 		t.Fatal(err, len(events), printed)
@@ -401,10 +392,10 @@ func BenchmarkLabelTransaction(b *testing.B) {
 					patterns = []string{"mail", "inventory.*", "reports"}
 				}
 				idle := func(context.Context, int64, int) error { return errors.New("wrong queue") }
-				poll, err = queues.Select(db, patterns,
-					queues.Runner[int]{Queue: "mail"}.Handle(idle),
-					queues.Runner[StockChange]{Queue: Labels}.HandleTx(handle),
-					queues.Runner[int]{Queue: "reports"}.Handle(idle))
+				poll, err = job.Select(db, patterns,
+					job.Runner[int]{Queue: "mail"}.Handle(idle),
+					job.Runner[StockChange]{Queue: Labels}.HandleTx(handle),
+					job.Runner[int]{Queue: "reports"}.Handle(idle))
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -500,7 +491,7 @@ func TestStockJobEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	offline := errors.New("private printer details")
-	runner := queues.Runner[StockChange]{Queue: Labels, Rules: []queues.Rule[StockChange]{{Name: "printer", Attempts: 2, Match: func(e error) bool { return errors.Is(e, offline) }, Wait: job.Fixed(0, 0)}}}
+	runner := job.Runner[StockChange]{Queue: Labels, Rules: []job.Rule[StockChange]{{Name: "printer", Attempts: 2, Match: func(e error) bool { return errors.Is(e, offline) }, Wait: job.Fixed(0, 0)}}}
 	var tokens []string
 	poll, registerErr := runner.Handle(func(ctx context.Context, id int64, change StockChange) error {
 		if change.Count != count || job.CurrentEnvironment(ctx).RequestID != "desk-7" {

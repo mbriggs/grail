@@ -38,7 +38,7 @@ func TestSoak(t *testing.T) {
 				return err
 			}
 			return testcases.AwaitKill(ctx)
-		}).Poll(pg.Open(pool))
+		}).Poll(pg.Wrap(pool))
 		if pollErr != nil {
 			t.Fatal(pollErr)
 		}
@@ -46,7 +46,7 @@ func TestSoak(t *testing.T) {
 		t.Fatalf("worker exited before crash: ran=%t err=%v", ran, err)
 	}
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"), cache.Migrations())
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	product, createErr := inventory.Products.Create(t.Context(), records, inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
 	if createErr != nil {
 		t.Fatal(createErr)

@@ -8,7 +8,6 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	modern "modernc.org/sqlite"
 )
@@ -51,7 +50,7 @@ func TestDeferredCommitReply(t *testing.T) {
 			n, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 				return sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 					must(t, child.AfterCommit(func() { t.Error("announced unconfirmed commit") }))
-					must(t, record.AfterRollback(child, func() { rolled++ }))
+					must(t, child.AfterRollback(func() { rolled++ }))
 					_, execErr := child.ExecContext(ctx, "INSERT INTO children VALUES(1)")
 					must(t, execErr)
 					return 1, nil

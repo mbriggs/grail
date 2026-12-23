@@ -91,6 +91,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 		c.engine()
 		c.validation()
 		c.filters()
+		c.filterMethods()
 		c.views()
 		c.pathComparisons()
 		c.security()

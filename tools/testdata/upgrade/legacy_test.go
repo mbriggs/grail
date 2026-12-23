@@ -3,7 +3,9 @@
 package upgrade_test
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"io/fs"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
+	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -38,3 +41,20 @@ func jobPool(pool *pgxpool.Pool) *pgxpool.Pool { return pool }
 
 type postgresLog = cable.Postgres
 type sqliteLog = cable.SQLite
+
+type sqliteQueue = queues.Queue[string]
+type sqliteRunner = queues.Runner[string]
+
+var (
+	sqliteSelect        = queues.Select
+	sqliteJobMigrations = queues.Migrations
+	sqliteTransaction   = sqlite.TransactionFunc
+)
+
+func retryFailure(ctx context.Context, db *sql.DB, queue sqliteQueue, failure queues.Failure) error {
+	ok, err := queue.Retry(ctx, sqliteDB(db), failure.FailureID)
+	if err != nil || !ok {
+		return fmt.Errorf("retried=%t: %v", ok, err)
+	}
+	return nil
+}

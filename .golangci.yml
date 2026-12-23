@@ -42,7 +42,6 @@ linters:
             - "!${base-path}/record/internal/**/*.go"
             - "!${base-path}/record/sqlite/*.go"
             - "!${base-path}/job/*.go"
-            - "!${base-path}/job/sqlite/*.go"
             - "!${base-path}/internal/jobrun/*.go"
             - "!${base-path}/cache/*.go"
             - "!${base-path}/cache/memory/*.go"
@@ -59,13 +58,8 @@ linters:
           deny:
             - pkg: github.com/mbriggs/grail/internal/assert$
               desc: Assertions are reserved for engine-owned state.
-        jobs:
-          files: ["**/job/*.go", "!$test"]
-          deny:
-            - pkg: github.com/mbriggs/grail/record/sqlite
-              desc: Keep the SQLite record adapter in job/sqlite
         sqlite:
-          files: ["**/record/*.go", "**/record/internal/**/*.go", "**/arel/*.go", "**/internal/sqlcore/*.go", "**/internal/sqlcore/ast/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
+          files: ["**/record/*.go", "**/record/internal/**/*.go", "**/arel/*.go", "**/internal/sqlcore/*.go", "**/internal/sqlcore/ast/*.go", "**/record/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
           deny:
             - pkg: github.com/jackc/pgx
               desc: SQLite adapters must remain independent of pgx
@@ -76,6 +70,8 @@ linters:
               desc: Keep HTTP handling in the web package
             - pkg: github.com/mbriggs/grail/actioncable
               desc: Keep channel handling in the web package
+            - pkg: github.com/mbriggs/grail/turbo
+              desc: Keep HTML out of the domain
         json:
           files: ["$all", "!$test", "!**/internal/wirejson/options.go"]
           deny:

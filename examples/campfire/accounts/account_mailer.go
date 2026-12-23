@@ -12,7 +12,6 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/preview"
 	"github.com/mbriggs/grail/record"
@@ -165,7 +164,7 @@ func (m AccountMailer) Poll(db record.DB, links MailLinks) (job.Poll, error) {
 		page := verificationMail(origin, v.Code, token)
 		return send(ctx, join, account, page, v.MessageID, v.Address, "Finish joining "+account.Name)
 	}
-	return sqlitejob.Select(db, nil,
+	return job.Select(db, nil,
 		resets.Handle(reset),
 		verifications.Handle(verify),
 	)

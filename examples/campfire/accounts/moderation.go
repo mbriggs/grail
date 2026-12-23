@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -41,7 +41,7 @@ func AddressBlocked(ctx context.Context, db record.DB) (bool, error) {
 
 type Removal struct{ User, Through int64 }
 
-const Removals sqlitejob.Queue[Removal] = "users.remove_banned_content"
+const Removals job.Queue[Removal] = "users.remove_banned_content"
 
 // SetBan serializes the administrator check, session revocation and cleanup
 // boundary with message writes. A later unban never restores old sessions.

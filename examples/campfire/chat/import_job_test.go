@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
+	"github.com/mbriggs/grail/job/jobtest"
 	"strings"
 	"testing"
 	"time"
@@ -324,23 +325,20 @@ func TestImportRedelivery(t *testing.T) {
 	}
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='processing' AND attempt=1": 1, "import_parts": 1, "messages": 5})
 	if _, err := db.ExecContext(t.Context(), `DROP TRIGGER interrupt;
- CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END;
- UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'`); err != nil {
+ CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END`); err != nil {
 		t.Fatal(err)
 	}
+	jobtest.MakeDue(t, records, importQueue)
 	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost ack") {
 		t.Fatal(ok, err)
 	}
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='completed' AND attempt=2": 1, "import_parts": 0, "messages": 5, "grail_jobs_pending": 1})
-	if _, err := db.ExecContext(t.Context(), `DROP TRIGGER interrupt;
- UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'`); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER interrupt"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []bool{true, false} {
-		if ok, err := poll(ctx); ok != want || err != nil {
-			t.Fatal(ok, err)
-		}
-	}
+	jobtest.ExpireLeases(t, records, importQueue)
+	jobtest.Work(t, poll)
+	jobtest.Idle(t, poll)
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='completed' AND attempt=2": 1, "import_parts": 0, "messages": 5, "grail_jobs_pending": 0})
 }
 

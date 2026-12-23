@@ -123,7 +123,7 @@ func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace strin
 		case 'P': // park and manually retry
 			check(t, current.apply(ctx, pg.WrapTx(tx), resolution{action: park, cause: errors.New("park")}))
 			var id FailureID
-			check(t, tx.QueryRow(ctx, "SELECT failure_id FROM grail_jobs.pending").Scan(&id))
+			check(t, tx.QueryRow(ctx, "SELECT failure_id FROM grail_jobs.pending").Scan(&id.ID))
 			n, retryErr := Queue[any](queue).Retry(ctx, pg.WrapTx(tx), id)
 			check(t, retryErr)
 			if n != 1 {

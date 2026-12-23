@@ -6,10 +6,11 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 
 	"github.com/mbriggs/grail/internal/testdb"
-	sqlitejob "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -20,10 +21,10 @@ import (
 // with a different payload. Only the first durable message should survive.
 func TestCaptureParity(t *testing.T) {
 	testcases.RunEngines(t, postgresCapture, func(t *testing.T) {
-		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
+		db := appdb.SQLite(t, job.SQLiteMigrations(), deliveries.SQLiteMigrations())
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
 		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {
-			return sqlite.TransactionFunc(ctx, worker, func(tx *sqlite.Tx) error {
+			return sqlitetest.TransactionFunc(ctx, worker, func(tx *sqlite.Tx) error {
 				if err := deliveries.Capture(ctx, tx, 42, m); err != nil {
 					return err
 				}

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -29,7 +29,7 @@ type resetDelivery struct {
 	resetRequest
 }
 
-const resets sqlitejob.Queue[resetDelivery] = "passwords.reset"
+const resets job.Queue[resetDelivery] = "passwords.reset"
 
 func resetAddress(raw string) (string, bool) {
 	address, err := NormalizeEmail(raw)

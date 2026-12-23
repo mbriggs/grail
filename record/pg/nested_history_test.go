@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -270,7 +271,7 @@ func TestNestedHistories(t *testing.T) {
 				return lines.Where(parent.Eq(id)).All(ctx, tx)
 			},
 			begin: func(ctx context.Context, f func(record.DB) error) error {
-				_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, f(tx) })
+				_, err := sqlitetest.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, f(tx) })
 				return err
 			},
 		}

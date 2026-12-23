@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -79,19 +80,14 @@ func TestModerationRecovery(t *testing.T) {
 
 	crash(job.Enqueue)
 	check(0, 1, 1)
-	// Expire the abandoned claim without clearing its token or sleeping.
-	if _, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET available_at=0 WHERE queue=?", accounts.Removals); err != nil {
-		t.Fatal(err)
-	}
+	jobtest.ExpireLeases(t, records, accounts.Removals)
 	crash(job.Completed)
 	check(50, 1, 0)
 	poll, registerErr := chat.BannedContent(records, web.LoadMessageStreams().Remove)
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
-	if ok, err := poll(ctx); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
+	jobtest.Work(t, poll)
 	check(51, 0, 0)
 }
 

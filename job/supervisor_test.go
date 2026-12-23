@@ -217,10 +217,28 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	})
 	_, err = db.Exec(ctx, "DROP TRIGGER reject ON grail_jobs.processes; UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
 	check(t, err)
-	s.OnError = func(err error) { t.Fatal(err) }
+	// Hold up the first heartbeat past its deadline. The supervisor retries, and
+	// the retry must still find the registration expired.
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer testdb.Rollback(t, tx)
+	_, err = tx.Exec(ctx, "LOCK TABLE grail_jobs.processes IN EXCLUSIVE MODE")
+	check(t, err)
+	late := 0
+	s.OnError = func(err error) {
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		if late++; late == 1 {
+			check(t, tx.Rollback(ctx))
+		}
+	}
 	r.last = time.Now()
 	if err := s.monitor(ctx, postgresProcesses{pg.Wrap(db)}, r); !errors.Is(err, ErrRegistrationLost) {
 		t.Fatal("revived expired process", err)
+	}
+	if late == 0 {
+		t.Fatal("the locked heartbeat never timed out")
 	}
 }
 

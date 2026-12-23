@@ -21,7 +21,7 @@ type Card struct {
     Tags  []string
 }
 
-store := cache.Store{DB: pg.Open(pool), Namespace: "cards:v1"}
+store := cache.Store{DB: pg.Wrap(pool), Namespace: "cards:v1"}
 cards := cache.Typed(store, cache.JSON[Card]{})
 cards.MaxBytes = 2 << 20
 
@@ -104,7 +104,7 @@ ring, err := cache.NewKeyring(currentKey)
 if err != nil {
     return err
 }
-store := cache.Store{DB: pg.Open(pool), Namespace: "private-cards:v1"}
+store := cache.Store{DB: pg.Wrap(pool), Namespace: "private-cards:v1"}
 cards := cache.Typed(store, cache.JSON[Card]{}).Encrypted(ring)
 ```
 
@@ -149,7 +149,7 @@ A read misses when the stored and requested versions are both present and differ
 Run `grail generate install cache` followed by `grail db:migrate`. Commit the installed migrations. Existing applications with the original unscoped counter migration can run the same command. Install the version column before deploying the new cache code. Upgrade every writer before enabling versioned writes, since older code can overwrite the value without updating its revision. Rolling back the version migration discards versioned entries and in-flight refreshes and keeps stable unversioned values.
 
 ```go
-store := cache.Store{DB: pg.Open(pool), Namespace: "catalog:v2"}
+store := cache.Store{DB: pg.Wrap(pool), Namespace: "catalog:v2"}
 data, err := store.Fetch(ctx, key, cache.FetchOptions{
     TTL: time.Minute,
     StaleFor: 10 * time.Second,
@@ -180,8 +180,8 @@ Use `NewSharded` with a map of `cache.Store` values. Each shard uses the SQL dia
 
 ```go
 store, err := cache.NewSharded(map[string]cache.Store{
-    "east": {DB: pg.Open(east), Namespace: "cards:v1"},
-    "west": {DB: pg.Open(west), Namespace: "cards:v1"},
+    "east": {DB: pg.Wrap(east), Namespace: "cards:v1"},
+    "west": {DB: pg.Wrap(west), Namespace: "cards:v1"},
 })
 if err != nil {
     return err

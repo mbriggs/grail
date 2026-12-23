@@ -19,7 +19,7 @@ import (
 func TestProductEditInputHistories(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	selection := params.Permit(Products.Name, Products.InventoryCount)
 	run := testcases.Expect(t, 48)
 	for _, name := range []struct{ raw, effective, code string }{
@@ -126,7 +126,7 @@ func TestProductEditInputHistories(t *testing.T) {
 func TestProductEditCommit(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	old, err := Products.Create(ctx, records, Products.Name.Set(" Tea "), Products.InventoryCount.Set(0))
 	if err != nil {
 		t.Fatal(err)

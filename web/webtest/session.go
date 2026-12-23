@@ -4,6 +4,7 @@ package webtest
 import (
 	"bytes"
 	"crypto/tls"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -68,6 +69,18 @@ func (s *Session) SetSession(cookie web.SessionCookie, token string) {
 	s.jar.SetCookies(s.origin, w.Result().Cookies())
 }
 
+// Cookies returns the cookies this session would send with a request for a path,
+// which may include a query. Use them to open a connection outside the session,
+// such as a WebSocket. Only names and values are set, as in a request.
+func (s *Session) Cookies(path string) []*http.Cookie {
+	s.t.Helper()
+	target, err := url.ParseRequestURI(path)
+	if err != nil || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		s.t.Fatalf("webtest: invalid request path %q", path)
+	}
+	return s.jar.Cookies(s.origin.ResolveReference(target))
+}
+
 // Get requests a path, including any query string, and checks the response status.
 func (s *Session) Get(path string, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
@@ -97,6 +110,27 @@ func Form(t testing.TB, method, path string, fields url.Values) *http.Request {
 	return r
 }
 
+// Cookie returns the one cookie with this name that a response sets, with its
+// attributes. A deletion counts and has a negative MaxAge. If the response sets
+// the name more than once, the test fails. Read w.Result().Cookies() for that.
+func Cookie(t testing.TB, w *httptest.ResponseRecorder, name string) *http.Cookie {
+	t.Helper()
+	var found *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name != name {
+			continue
+		}
+		if found != nil {
+			t.Fatalf("webtest: response sets cookie %q more than once", name)
+		}
+		found = c
+	}
+	if found == nil {
+		t.Fatalf("webtest: response does not set cookie %q", name)
+	}
+	return found
+}
+
 // AssertRedirect checks for a redirect to exactly want, including any query
 // string. The session checks the expected status without following the redirect.
 func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want string) {
@@ -113,8 +147,9 @@ func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want stri
 
 // Do sends a server request made with httptest.NewRequest and an origin-relative
 // path. It sets the session's host, TLS state and cookies on the request.
-// If the status differs because the application failed, the test prints the
-// error that the response and log leave out.
+// If the status differs, the test prints the path and what the response says:
+// a redirect, alerts, allowed methods or short plain text. If the application
+// failed or refused the form, it prints the reason that the response leaves out.
 func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	if r.URL.IsAbs() || r.URL.Host != "" || !strings.HasPrefix(r.RequestURI, "/") {
@@ -132,11 +167,13 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	s.handler.ServeHTTP(w, r)
 	if w.Code != status {
-		detail := ""
+		var detail string
 		if err := cause.Load(); err != nil {
 			detail = ": " + (*err).Error()
+		} else {
+			detail = explain(w)
 		}
-		s.t.Fatalf("%s returned %d, want %d%s", r.Method, w.Code, status, detail)
+		s.t.Fatalf("%s %s returned %d, want %d%s", r.Method, r.RequestURI, w.Code, status, detail)
 	}
 	s.jar.SetCookies(&target, w.Result().Cookies())
 	return w
@@ -220,18 +257,32 @@ func formInput(input *html.Node) bool {
 // surrounding whitespace. It does not evaluate CSS or run scripts.
 func AssertText(t testing.TB, w *httptest.ResponseRecorder, want string) {
 	t.Helper()
-	if !hasText(document(t, w), want) {
-		t.Fatalf("webtest: no complete text node in the HTML body matches %q", want)
+	found, near := findText(document(t, w), want)
+	if found {
+		return
 	}
+	hint := ""
+	if near != "" {
+		hint = fmt.Sprintf(" (found %q)", shorten(near))
+	}
+	t.Fatalf("webtest: no complete text node in the HTML body matches %q%s", want, hint)
 }
 
-func hasText(doc *html.Node, want string) bool {
+// findText also returns the first text that contains want without matching it.
+func findText(doc *html.Node, want string) (found bool, near string) {
 	for n := range doc.Descendants() {
-		if n.Type == html.TextNode && strings.TrimSpace(n.Data) == want && bodyText(n) {
-			return true
+		if n.Type != html.TextNode || !bodyText(n) {
+			continue
+		}
+		text := strings.TrimSpace(n.Data)
+		if text == want {
+			return true, ""
+		}
+		if near == "" && want != "" && strings.Contains(text, want) {
+			near = text
 		}
 	}
-	return false
+	return false, near
 }
 
 func bodyText(n *html.Node) bool {

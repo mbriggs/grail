@@ -9,13 +9,12 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
 )
 
-const mediaJobs sqlitejob.Queue[int64] = "messages.media"
+const mediaJobs job.Queue[int64] = "messages.media"
 
 func backgroundMedia(kind string, size int64) bool {
 	return strings.HasPrefix(kind, "video/") || strings.HasPrefix(kind, "audio/") ||

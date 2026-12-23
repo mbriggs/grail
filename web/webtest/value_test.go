@@ -2,6 +2,7 @@ package webtest_test
 
 import (
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -77,6 +78,39 @@ func TestAssertControls(t *testing.T) {
 	} {
 		failure := &assertionFailure{TB: t}
 		check(failure)
+		if failure.message == "" {
+			t.Errorf("%s: passed", name)
+		}
+	}
+}
+
+func TestAssertValues(t *testing.T) {
+	const page = `<form><input name="p[name]" value="Tea"><input type="hidden" name="p[sale]" value="0">
+	<input type="checkbox" name="p[sale]" value="1" checked><textarea name="p[notes]">
+Dry</textarea><input type="checkbox" name="p[notify]" value="1"><input name="q[name]" value="Other">
+<input type="radio" name="p[size]" value="S"><input type="radio" name="p[size]" value="L" checked>
+<input type="submit" name="p[name]" value="Save"></form><input type="checkbox" name="p[sale]" value="1" disabled>`
+	sent := func(name string, values ...string) url.Values {
+		out := url.Values{"p[name]": {"Tea"}, "p[sale]": {"0", "1"}, "p[notes]": {"Dry"}, "version": {"3"}}
+		if name != "" {
+			out[name] = values
+		}
+		return out
+	}
+	w := httptest.NewRecorder()
+	w.Body.WriteString(page)
+	// The page may offer p[notify] without this submission choosing it.
+	webtest.AssertValues(t, w, "p", sent("p[size]", "L"))
+	for name, values := range map[string]url.Values{
+		"dropped text":     sent("p[name]", "Coffee"),
+		"dropped checkbox": sent("p[sale]", "0"),
+		"missing control":  sent("p[price]", "5"),
+		"nothing compared": {"version": {"3"}},
+		"empty value":      {"p[name]": {}},
+		"wrong radio":      sent("p[size]", "S"),
+	} {
+		failure := &assertionFailure{TB: t}
+		webtest.AssertValues(failure, w, "p", values)
 		if failure.message == "" {
 			t.Errorf("%s: passed", name)
 		}

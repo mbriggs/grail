@@ -23,6 +23,9 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -511,7 +514,7 @@ func TestWebhookRecovery(t *testing.T) {
 	if registerErr != nil {
 		t.Fatal(registerErr)
 	}
-	fail := func(q string) {
+	fail := func(q string, advance func(testing.TB, record.DB, job.Queue[int64]) int64) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
@@ -520,18 +523,20 @@ func TestWebhookRecovery(t *testing.T) {
 			t.Fatalf("expected a failed write: worked=%v, err=%v", ok, err)
 		}
 		// Advance only the affected job past its retry delay or lease.
-		if _, err := db.ExecContext(ctx, `DROP TRIGGER interrupt;
- UPDATE grail_jobs_pending SET available_at=0 WHERE queue='bots.webhook'`); err != nil {
+		if _, err := db.ExecContext(ctx, "DROP TRIGGER interrupt"); err != nil {
 			t.Fatal(err)
+		}
+		if n := advance(t, records, hooks); n != 1 {
+			t.Fatalf("advanced %d jobs, want 1", n)
 		}
 	}
 	fail(`CREATE TRIGGER interrupt BEFORE INSERT ON grail_cable_messages
- BEGIN SELECT RAISE(ABORT,'lost write'); END`)
+ BEGIN SELECT RAISE(ABORT,'lost write'); END`, jobtest.MakeDue)
 	if n, err := Messages.Count(ctx, records); err != nil || n != 1 {
 		t.Fatal("reply survived failed broadcast", n, err)
 	}
 	fail(`CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending WHEN OLD.queue='bots.webhook'
- BEGIN SELECT RAISE(ABORT,'lost write'); END`)
+ BEGIN SELECT RAISE(ABORT,'lost write'); END`, jobtest.ExpireLeases)
 	for _, want := range []bool{true, false} {
 		if ok, err := poll(ctx); ok != want || err != nil {
 			t.Fatal(ok, err)

@@ -3,12 +3,9 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,9 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
-	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/actioncable/cabletest"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -121,17 +116,15 @@ func TestServerLifecycle(t *testing.T) {
 	if !strings.Contains(get("/first_run"), "<p>recovered</p>") {
 		t.Fatal("did not reload repaired template")
 	}
-	socket := subscribeForShutdown(t, ctx, db, "http://"+addr)
+	socket := subscribeForShutdown(t, db, "http://"+addr)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	disconnect := readFrame(t, ctx, socket)
+	disconnect := socket.Read()
 	if disconnect.Type != "disconnect" || disconnect.Reason != "server_restart" || !disconnect.Reconnect {
 		t.Fatal(disconnect)
 	}
-	if _, _, err := socket.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
-		t.Fatalf("shutdown: %v", err)
-	}
+	socket.AssertClosed()
 	reports := 0
 	for logs.Scan() {
 		if strings.Contains(logs.Text(), "private cleanup detail") {
@@ -150,28 +143,9 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-type frame struct {
-	Type, Reason, Identifier string
-	Message                  jsontext.Value
-	Reconnect                bool
-}
-
-func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn) frame {
+func subscribeForShutdown(t *testing.T, path, origin string) *cabletest.Client {
 	t.Helper()
-	for {
-		var f frame
-		if err := wsjson.Read(ctx, socket, &f); err != nil {
-			t.Fatal(err)
-		}
-		if f.Type == "ping" {
-			continue
-		}
-		return f
-	}
-}
-
-func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
-	t.Helper()
+	ctx := t.Context()
 	db, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -181,37 +155,20 @@ func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string
 	if err != nil {
 		t.Fatal(err)
 	}
-	socket, _, err := websocket.Dial(ctx, origin+"/cable", &websocket.DialOptions{
-		HTTPHeader:   http.Header{"Origin": {origin}, "Cookie": {"session_token=" + token}},
-		Subprotocols: []string{actioncable.Protocol},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := socket.CloseNow(); err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Error(err)
-		}
-	})
-	if f := readFrame(t, ctx, socket); f.Type != "welcome" {
+	socket := cabletest.Dial(t, http.DefaultClient, origin+"/cable", &http.Cookie{Name: "session_token", Value: token}) // #nosec G124 -- A request sends only the name and value.
+	if f := socket.Read(); f.Type != "welcome" {
 		t.Fatal(f)
 	}
 	const sidebar = `{"channel":"SidebarChannel"}`
 	const presence = `{"channel":"PresenceChannel","room_id":1}`
-	subscribe := func(id string) {
-		t.Helper()
-		if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": id}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	subscribe(sidebar)
-	if f := readFrame(t, ctx, socket); f.Type != "confirm_subscription" || f.Identifier != sidebar {
+	socket.Subscribe(sidebar)
+	if f := socket.Read(); f.Type != "confirm_subscription" || f.Identifier != sidebar {
 		t.Fatal(f)
 	}
-	subscribe(presence)
+	socket.Subscribe(presence)
 	// Enter publishes a read receipt to the existing sidebar. Its delivery
 	// can race the new subscription confirmation. Check both before SIGTERM.
-	ack, receipt := readFrame(t, ctx, socket), readFrame(t, ctx, socket)
+	ack, receipt := socket.Read(), socket.Read()
 	if ack.Identifier == sidebar {
 		ack, receipt = receipt, ack
 	}

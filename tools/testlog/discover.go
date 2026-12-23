@@ -112,6 +112,9 @@ func inspectReferences(fn *ast.FuncDecl, pkg string) comparison {
 			continue
 		}
 		x, ok := sel.X.(*ast.Ident)
+		if ok && x.Name == "browsertest" && sel.Sel.Name == "Run" {
+			c.uses = append(c.uses, "GRAIL_PLAYWRIGHT")
+		}
 		if !ok || x.Name != "testcases" {
 			continue
 		}

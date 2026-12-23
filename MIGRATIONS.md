@@ -91,7 +91,7 @@ Put `---- tern: disable-tx ----` in the leading comments of each direction that 
 
 ## PostgreSQL startup
 
-Generated applications call `migrate.Check(ctx, pg.Open(pool), database.Migrations)`
+Generated applications call `migrate.Check(ctx, pg.Wrap(pool), database.Migrations)`
 before serving requests or polling jobs. It uses the application connection
 pool to check the embedded migrations and any `db/migrate` directory in
 the working directory. Either source can report pending migrations.

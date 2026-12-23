@@ -89,7 +89,7 @@ func TestWelcome(t *testing.T) {
 	}
 	secure := webtest.New(t, app, "https://campfire.example")
 	secure.SetSession(controllers.SessionCookie, member)
-	remembered := responseCookie(t, secure.Get("/rooms/1", 200), "last_room")
+	remembered := webtest.Cookie(t, secure.Get("/rooms/1", 200), "last_room")
 	if !remembered.Secure || !remembered.HttpOnly || remembered.SameSite != http.SameSiteLaxMode {
 		t.Fatal(remembered)
 	}
@@ -141,15 +141,10 @@ func TestWelcome(t *testing.T) {
 	if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="/" aria-label="Exit search"`) {
 		t.Fatal("search should return to the empty welcome page")
 	}
-	for _, cookie := range visit.Result().Cookies() {
-		if cookie.Name == "last_room" {
-			if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {
-				t.Fatal(cookie)
-			}
-			return
-		}
+	cookie := webtest.Cookie(t, visit, "last_room")
+	if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {
+		t.Fatal(cookie)
 	}
-	t.Fatal("room visit did not set last_room")
 }
 
 func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *webtest.Session) {

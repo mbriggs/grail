@@ -25,7 +25,8 @@ var ErrRegistrationLost = errors.New("job: process registration expired or remov
 // Process describes an independently restartable service. Service-specific
 // configuration is captured once, and a fresh run starts on every replacement.
 type Process struct {
-	schedule    scheduleConfig
+	schedule    *Scheduler
+	dispatch    *Dispatcher
 	validate    func() error
 	serve       func(context.Context, processStore) error
 	dispatcher  *jobrun.DispatcherStatus
@@ -57,16 +58,35 @@ type registration struct {
 }
 type registrationKey struct{}
 
-type scheduleConfig interface{ Check() error }
+// bindProcesses picks the engine for each service once the database is known.
+// It leaves the caller's processes unbound.
+func bindProcesses(lite bool, children []Process) []Process {
+	bound := make([]Process, len(children))
+	for i, p := range children {
+		switch {
+		case p.dispatch != nil && lite:
+			p = p.bindSQLite(p.dispatch.sqliteService())
+		case p.schedule != nil && lite:
+			p = p.bindSQLite(p.schedule.sqliteService())
+		case p.dispatch != nil:
+			p = p.dispatch.bindPostgres(p)
+		case p.schedule != nil:
+			p = p.schedule.bindPostgres(p)
+		}
+		bound[i] = p
+	}
+	return bound
+}
+
 type processStore interface {
 	sqlite() bool
 	missing() bool
-	registerGroup(context.Context, Supervisor, []Process, scheduleConfig, string, string, []*registration) error
+	registerGroup(context.Context, Supervisor, []Process, *Scheduler, string, string, []*registration) error
 	registerOne(context.Context, Supervisor, Process, string, string) (*registration, error)
 	prune(context.Context, int) (int64, error)
 	remove(context.Context, *registration) error
 	renew(context.Context, *registration, time.Duration) error
-	prepareChildren(context.Context, []Process, scheduleConfig) error
+	prepareChildren(context.Context, []Process, *Scheduler) error
 	reap(context.Context, string, string, int) error
 }
 
@@ -95,22 +115,13 @@ func processDatabase(db record.DB) (processStore, error) {
 }
 
 // Check validates the group without opening a database or synchronizing tasks.
-// All schedulers and dispatchers must use the same dialect.
+// Run also rejects settings the database's engine does not support.
 func (s Supervisor) Check(children ...Process) error {
-	_, err := s.configure(usesSQLite(children), children)
+	_, err := s.configure(children)
 	return err
 }
 
-func usesSQLite(children []Process) bool {
-	for _, child := range children {
-		if child.sqlite != nil {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Supervisor) configure(lite bool, children []Process) (scheduleConfig, error) {
+func (s *Supervisor) configure(children []Process) (*Scheduler, error) {
 	if s.Heartbeat == 0 {
 		s.Heartbeat = time.Minute
 	}
@@ -127,28 +138,24 @@ func (s *Supervisor) configure(lite bool, children []Process) (scheduleConfig, e
 		return nil, errors.New("job: invalid supervisor configuration")
 	}
 	s.OnError = errorHandler("supervisor", s.OnError)
-	return processSchedule(lite, children)
+	return processSchedule(children)
 }
-func processSchedule(lite bool, children []Process) (scheduleConfig, error) {
+
+func processSchedule(children []Process) (*Scheduler, error) {
 	names := map[string]bool{}
-	var scheduler scheduleConfig
-	var scheduled bool
+	var scheduler *Scheduler
 	for _, p := range children {
 		if strings.TrimSpace(p.name) == "" || !validText(p.name) || names[p.name] {
 			return nil, fmt.Errorf("job: missing or duplicate process name %q", p.name)
-		}
-		if p.kind != "worker" && lite != (p.sqlite != nil) {
-			return nil, fmt.Errorf("job: process %q and supervisor use different databases: %w", p.name, record.ErrDialectMismatch)
 		}
 		names[p.name] = true
 		if err := p.validate(); err != nil {
 			return nil, fmt.Errorf("job: %s %q: %w", p.kind, p.name, err)
 		}
 		if p.kind == "scheduler" {
-			if scheduled {
+			if scheduler != nil {
 				return nil, errors.New("job: expected at most one scheduler")
 			}
-			scheduled = true
 			scheduler = p.schedule
 		}
 	}
@@ -159,7 +166,8 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	if db.missing() {
 		return errors.New("job: missing supervisor database")
 	}
-	scheduler, err := s.configure(db.sqlite(), children)
+	children = bindProcesses(db.sqlite(), children)
+	scheduler, err := s.configure(children)
 	if err != nil {
 		return err
 	}

@@ -463,12 +463,8 @@ SELECT m.id FROM messages m
 -- name: latestPosts :many
 -- params: viewer int64, room int64, size int
 -- into: postRow
-SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji
-FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+SELECT m.*,'' AS room_name,false AS allowed,false AS has_emoji
+FROM message_cards m
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
  WHERE m.room_id=:room
@@ -477,12 +473,8 @@ ORDER BY m.created_at DESC,m.id DESC LIMIT :size;
 -- name: beforePosts :many
 -- params: viewer int64, room int64, cursor int64, size int
 -- into: postRow
-SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji
-FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+SELECT m.*,'' AS room_name,false AS allowed,false AS has_emoji
+FROM message_cards m
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
  WHERE m.room_id=:room AND (m.created_at,m.id) < (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)
@@ -491,12 +483,8 @@ ORDER BY m.created_at DESC,m.id DESC LIMIT :size;
 -- name: afterPosts :many
 -- params: viewer int64, room int64, cursor int64, size int
 -- into: postRow
-SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji
-FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+SELECT m.*,'' AS room_name,false AS allowed,false AS has_emoji
+FROM message_cards m
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
  WHERE m.room_id=:room AND (m.created_at,m.id) > (SELECT created_at,id FROM messages WHERE room_id=:room AND id=:cursor)
@@ -541,15 +529,11 @@ ORDER BY m.created_at,m.id LIMIT :size;
 WITH anchor AS (
  SELECT m.created_at,m.id FROM json_each(:shown) shown CROSS JOIN messages m
  WHERE m.id=shown.value AND m.room_id=:room ORDER BY shown.key LIMIT 1
-) SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,false AS allowed,false AS has_emoji
-FROM messages m NOT INDEXED LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+) SELECT m.*,'' AS room_name,false AS allowed,false AS has_emoji
+FROM message_cards m
  JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=:room AND m.id IN (
+ WHERE a.room_id=:room AND m.id IN (
  SELECT id FROM (SELECT id FROM messages WHERE room_id=:room
  AND (created_at,id)<(SELECT created_at,id FROM anchor)
  ORDER BY created_at DESC,id DESC LIMIT :size)
@@ -570,12 +554,8 @@ SELECT m.creator_id=viewer.id OR (:admin AND viewer.role='administrator') AS all
 -- name: messageCard :one
 -- params: viewer int64, room int64, message int64, admin bool
 -- into: postRow
-SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,'' AS room_name,m.creator_id=viewer.id OR (:admin AND viewer.role='administrator') AS allowed,EXISTS(SELECT 1 FROM custom_emojis) AS has_emoji
-FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id
+SELECT m.*,'' AS room_name,m.creator_id=viewer.id OR (:admin AND viewer.role='administrator') AS allowed,EXISTS(SELECT 1 FROM custom_emojis) AS has_emoji
+FROM message_cards m
  JOIN memberships a ON a.room_id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
  WHERE m.room_id=:room AND m.id=:message AND viewer.id=:viewer;
@@ -583,11 +563,7 @@ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u
 -- name: searchCards :many
 -- params: viewer int64, match string
 -- into: postRow
-SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u.bio AS author_bio,m.creator_id,
- coalesce(f.filename,'') AS filename,coalesce(f.media_type,'') AS media_type,f.preview IS NOT NULL AS has_preview,
- coalesce(f.preview_width,0) AS preview_width,coalesce(f.preview_height,0) AS preview_height,f.playable_size IS NOT NULL AS has_playback,
- coalesce(f.duration,0) AS duration,coalesce(f.file_id,'') AS file_id,m.created_at,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,
- (SELECT version FROM avatars WHERE user_id=u.id) AS version,
+SELECT m.*,
  CASE WHEN r.type='Rooms::Direct' THEN coalesce(
    (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)
     FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following
@@ -595,11 +571,10 @@ SELECT m.id,m.room_id,m.body,m.client_message_id AS client_id,u.name AS author,u
           WHERE other.room_id=r.id
           WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)
  ELSE r.name END AS room_name,false AS allowed,false AS has_emoji
- FROM message_search_index idx CROSS JOIN messages m ON m.id=idx.rowid
- CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=:viewer
+ FROM message_search_index idx CROSS JOIN messages hit ON hit.id=idx.rowid
+ CROSS JOIN memberships a ON a.room_id=hit.room_id AND a.user_id=:viewer
+ CROSS JOIN message_cards m ON m.id=hit.id
  JOIN rooms r ON r.id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- JOIN users u ON u.id=m.creator_id
- LEFT JOIN message_files f ON f.message_id=m.id
  WHERE idx.body MATCH :match
  ORDER BY idx.rowid DESC LIMIT 100;

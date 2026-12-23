@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	catalog "github.com/mbriggs/grail/schema/sqlite"
@@ -58,9 +59,9 @@ func TestInspectManagedSavepoint(t *testing.T) {
 	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
-	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+	_, err = sqlitetest.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		var closed *sqlite.Tx
-		_, transactionErr := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, transactionErr := sqlitetest.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
 			_, execErr := sp.ExecContext(ctx, "CREATE TABLE assets(region TEXT,digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID")
 			if execErr != nil {

@@ -16,7 +16,6 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -31,7 +30,7 @@ func sqliteMailbox(t *testing.T) *sql.DB {
 	if _, err := migrate.Copy(dir, "mailbox", SQLiteMigrations()); err != nil {
 		t.Fatal(err)
 	}
-	db := testdb.SQLite(t, sqlitejob.Migrations(), os.DirFS(dir))
+	db := testdb.SQLite(t, job.SQLiteMigrations(), os.DirFS(dir))
 	db.SetMaxOpenConns(4)
 	return db
 }
@@ -213,7 +212,7 @@ func TestSQLiteReceiptMigration(t *testing.T) {
 
 func TestSQLiteBounceRecovery(t *testing.T) {
 	ctx, db := t.Context(), sqliteMailbox(t)
-	const notices sqlitejob.Queue[int] = "tickets.closed"
+	const notices job.Queue[int] = "tickets.closed"
 	run := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {
@@ -241,7 +240,7 @@ func TestSQLiteBounceRecovery(t *testing.T) {
 	if ok, err := r.ProcessOne(ctx, sqlite.Wrap(db), handle); !ok || err == nil {
 		t.Fatal(ok, err)
 	}
-	parked, err := sqliteRoute.Failures(ctx, sqlite.Wrap(db), 0, 2)
+	parked, err := route.Failures(ctx, sqlite.Wrap(db), 0, 2)
 	if err != nil || len(parked) != 1 {
 		t.Fatal(parked, err)
 	}
@@ -253,8 +252,8 @@ func TestSQLiteBounceRecovery(t *testing.T) {
 		t.Fatal(ok, retrySQLiteErr)
 	}
 	run("DROP TRIGGER refuse")
-	if ok, retryErr := sqliteRoute.Retry(ctx, sqlite.Wrap(db), parked[0].FailureID); !ok || retryErr != nil {
-		t.Fatal(ok, retryErr)
+	if n, retryErr := route.Retry(ctx, sqlite.Wrap(db), parked[0].ID); n != 1 || retryErr != nil {
+		t.Fatal(n, retryErr)
 	}
 	receive("Auto-Submitted: auto-replied\r\n\r\nAutomatic")
 	for range 2 {

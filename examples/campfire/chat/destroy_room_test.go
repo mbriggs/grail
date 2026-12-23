@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -127,7 +128,7 @@ func TestRoomCleanup(t *testing.T) {
 	rows("message_search_index", 2)
 	rows("rooms", 1)
 	exec("DROP TRIGGER interrupt")
-	exec("UPDATE grail_jobs_pending SET available_at=0")
+	jobtest.MakeDue(t, records, "rooms.destroy")
 	exec("CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END")
 	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost ack") {
 		t.Fatal(ok, err)
@@ -135,10 +136,8 @@ func TestRoomCleanup(t *testing.T) {
 	rows("rooms", 0)
 	rows("grail_jobs_pending", 1)
 	exec("DROP TRIGGER interrupt")
-	exec("UPDATE grail_jobs_pending SET available_at=0")
-	if ok, err := poll(ctx); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
+	jobtest.ExpireLeases(t, records, "rooms.destroy")
+	jobtest.Work(t, poll)
 	rows("rooms", 0)
 	rows("messages", 0)
 	rows("boosts", 0)

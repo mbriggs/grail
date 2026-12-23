@@ -34,11 +34,8 @@ func (r *cursor) Close() error {
 	return r.Err()
 }
 
-// Open borrows a pool. The caller remains responsible for closing it.
-func Open(pool *pgxpool.Pool) record.DB { return Wrap(pool) }
-
-// Wrap accepts a native pool, connection or transaction. Wrapping a native
-// transaction cannot transfer ownership of its final commit.
+// Wrap borrows a native pool, connection or transaction. The caller still
+// closes the pool, and still decides whether a wrapped transaction commits.
 func Wrap(db DB) record.DB {
 	if db == nil || (reflect.ValueOf(db).Kind() == reflect.Pointer && reflect.ValueOf(db).IsNil()) {
 		return nil
@@ -81,6 +78,7 @@ func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) 
 }
 func (h handle) Callbacks() record.TransactionCallbacks { return callbacks(h.db) }
 func (h managed) AfterCommit(f func()) error            { return h.Callbacks().AfterCommit(f) }
+func (h managed) AfterRollback(f func()) error          { return h.Callbacks().AfterRollback(f) }
 func (h handle) Transaction(ctx context.Context, run func(record.Tx) error) error {
 	_, err := runTransaction(ctx, h.db, h.db.Begin, func(tx pgx.Tx) (struct{}, error) { return struct{}{}, run(WrapTx(tx)) })
 	return err

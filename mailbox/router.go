@@ -12,12 +12,9 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/job"
-	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
-
-const sqliteRoute = sqlitejob.Queue[int64](route)
 
 // Relay must own the commit. Releasing a caller’s savepoint cannot
 // acknowledge delivery to an external sender.
@@ -67,11 +64,7 @@ func enqueue(ctx context.Context, db record.DB, claim string, args ...any) (bool
 		if err != nil {
 			return false, err
 		}
-		if tx.Dialect() == arel.SQLite {
-			err = sqliteRoute.Enqueue(ctx, tx, id)
-		} else {
-			err = enqueuePostgres(ctx, tx, id)
-		}
+		err = route.Enqueue(ctx, tx, id)
 		return err == nil, err
 	})
 }
@@ -102,9 +95,6 @@ func terminal(status string) func(context.Context, record.Tx, *int64, job.Stop) 
 		}
 		if status == "bounced" {
 			if reply, ok := errors.AsType[*bounceReply](stop.Cause); ok {
-				if reply.dialect != tx.Dialect() {
-					return errReplyEngine
-				}
 				return reply.enqueue(ctx, tx)
 			}
 			return nil
@@ -145,10 +135,7 @@ func (r Router) Poll(db record.DB, handle func(context.Context, record.Tx, *mail
 		}
 		return finish(ctx, tx, id, "processing", "delivered")
 	}
-	if db.Dialect() != arel.SQLite {
-		return r.pollPostgres(db, process)
-	}
-	runner := sqlitejob.Runner[int64]{Queue: sqliteRoute, Rules: []sqlitejob.Rule[int64]{
+	runner := job.Runner[int64]{Queue: route, Rules: []job.Rule[int64]{
 		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: r.Attempts, Wait: r.Wait, Handle: terminal("failed")},
 	}}
@@ -242,16 +229,9 @@ const sweepSQL = `WITH removed AS (` + purgeStart + `
 // Return this error from a Router handler. Pass durable identifiers so the
 // worker can authorize its recipient independently of the incoming headers.
 // Automatic messages and delivery reports bounce without a notification.
-func BounceWith[T any, Q interface {
-	~string
-	Enqueue(context.Context, record.Tx, T) error
-}](queue Q, value T) error {
+func BounceWith[T any](queue job.Queue[T], value T) error {
 	if queue == "" || string(queue) == string(route) {
 		return errors.New("mailbox: invalid notification queue")
 	}
-	dialect := arel.PostgreSQL
-	if _, ok := any(queue).(sqlitejob.Queue[T]); ok {
-		dialect = arel.SQLite
-	}
-	return &bounceReply{dialect: dialect, enqueue: func(ctx context.Context, tx record.Tx) error { return queue.Enqueue(ctx, tx, value) }}
+	return &bounceReply{enqueue: func(ctx context.Context, tx record.Tx) error { return queue.Enqueue(ctx, tx, value) }}
 }

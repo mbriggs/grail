@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -135,11 +136,9 @@ func TestModeration(t *testing.T) {
 	count("message_file_parts", 53)
 	count("message_search_index", 53)
 	exec("DROP TRIGGER fail")
-	exec("UPDATE grail_jobs_pending SET available_at=0")
+	jobtest.MakeDue(t, records, accounts.Removals)
 	for _, want := range []int{3, 2} {
-		if ok, pollErr := poll(ctx); !ok || pollErr != nil {
-			t.Fatal(ok, pollErr)
-		}
+		jobtest.Work(t, poll)
 		count("messages", want)
 		count("boosts", want)
 		count("message_files", want)

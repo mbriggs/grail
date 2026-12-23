@@ -61,7 +61,7 @@ func TestProductIndexCounts(t *testing.T) {
 }
 
 func BenchmarkProductIndex(b *testing.B) {
-	db := pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
+	db := pg.Wrap(testdb.Postgres(b, os.DirFS("db/migrate")))
 	probe := &finderProbe{DB: db}
 	handler := web.Routes(probe)
 	_, err := db.Exec(b.Context(), `INSERT INTO products(name,created_at,updated_at)
@@ -95,7 +95,7 @@ func BenchmarkProductIndex(b *testing.B) {
 }
 
 func BenchmarkProductShow(b *testing.B) {
-	db := pg.Open(testdb.Postgres(b, os.DirFS("db/migrate")))
+	db := pg.Wrap(testdb.Postgres(b, os.DirFS("db/migrate")))
 	if _, err := db.Exec(b.Context(), `INSERT INTO products(name,inventory_count,created_at,updated_at)
  VALUES ('Tea & coffee',0,now(),now())`); err != nil {
 		b.Fatal(err)

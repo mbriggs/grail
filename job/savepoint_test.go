@@ -148,8 +148,8 @@ func TestJobCommitReply(t *testing.T) {
 			var calls, commits, rollbacks int
 			handle := func(ctx context.Context, tx record.Tx, id int64, _ int) error {
 				calls++
-				check(t, record.AfterCommit(tx, func() { commits++ }))
-				check(t, record.AfterRollback(tx, func() { rollbacks++ }))
+				check(t, tx.AfterCommit(func() { commits++ }))
+				check(t, tx.AfterRollback(func() { rollbacks++ }))
 				_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
 				check(t, execErr)
 				if calls == 1 {

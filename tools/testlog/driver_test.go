@@ -11,7 +11,7 @@ func TestDriverDependencies(t *testing.T) {
 		// Generated apps import these helpers. Keep Grail's own verification
 		// dependencies out of the generated application's module graph.
 		for _, dep := range []string{modulePrefix + "internal/testcases", "go.uber.org/goleak"} {
-			standard.exclude(t, dep, "testdb", "testdb/pg", "web/webtest")
+			standard.exclude(t, dep, "testdb", "testdb/pg", "web/webtest", "web/browsertest", "job/jobtest", "actioncable/cabletest")
 		}
 		// Web renders views and checks templates, database fixtures do neither.
 		standard.exclude(t, modulePrefix+"internal/lint", "testdb")
@@ -38,7 +38,7 @@ func TestDriverDependencies(t *testing.T) {
 	})
 	const pgx = "github.com/jackc/pgx"
 	t.Run("boundaries", func(t *testing.T) {
-		standard.exclude(t, modulePrefix+"job/admin", "job", "job/sqlite")
+		standard.exclude(t, modulePrefix+"job/admin", "job")
 		standard.exclude(t, pgx, "job/admin")
 		standard.exclude(t, "modernc.org/sqlite", "job/admin")
 		standard.exclude(t, modulePrefix+"record/pg", "record", "record/sqlite")
@@ -49,7 +49,7 @@ func TestDriverDependencies(t *testing.T) {
 		standard.exclude(t, pgx, "record", "record/sqlite", "examples/sqlite/inventory")
 	})
 	t.Run("sqlite-apps", func(t *testing.T) {
-		standard.exclude(t, pgx, "testdb", "job/sqlite", "cable", "cache", "job", "mailbox", "mailer/deliveries", "migrate", "schema", "schema/sqlite")
+		standard.exclude(t, pgx, "testdb", "cable", "cache", "job", "mailbox", "mailer/deliveries", "migrate", "schema", "schema/sqlite")
 		// Follow the application and command roots. Test helpers also use the
 		// PostgreSQL fixtures, and must never be reachable from these roots.
 		standard.exclude(t, pgx, "examples/sqlite", "examples/campfire")
@@ -61,9 +61,6 @@ func TestDriverDependencies(t *testing.T) {
 	})
 	t.Run("postgres", func(t *testing.T) {
 		standard.exclude(t, "modernc.org/sqlite", "record", "record/pg", "job", "examples/store")
-	})
-	t.Run("job", func(t *testing.T) {
-		standard.exclude(t, modulePrefix+"record/sqlite", "job")
 	})
 }
 

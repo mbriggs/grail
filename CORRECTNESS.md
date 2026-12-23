@@ -136,7 +136,7 @@ for checks still to implement.
 | Copying a SQLite rebuild preserves referencing rows | [Database regression](migrate/sqlite_test.go) and [header fuzzing](migrate/files_test.go) | Arbitrary migration SQL |
 | A claim sees the latest checkpoint and only the current owner can advance it | [Lease histories](job/claim_history_test.go) cover all 64 sequences of three transitions drawn from checkpoint, automatic retry, manual replay and expiry. A volatile PostgreSQL function inserts zero to three replays between snapshot and claim. A token mismatch must roll back the claim. | Longer histories, network failure at commit and external side effects |
 | A transactional pause commits the page and cursor together | [Pause boundaries](job/pause_test.go) cover 32 combinations of cursor and handler wrapping, singleton joins and a joined failure. Both runners check what hooks, delays and parked failures see at the resumption limit. | External work cannot roll back with the page |
-| SQLite replaces only the worker that lost its registration | [Worker replacement](job/sqlite/supervisor_test.go) advances a virtual clock to immediately before the heartbeat, the renewal itself and the end of the restart delay. An injected cleanup failure leaves a row for pruning. | One supervisor, two workers, real SQLite. |
+| SQLite replaces only the worker that lost its registration | [Worker replacement](job/supervisor_sqlite_test.go) advances a virtual clock to immediately before the heartbeat, the renewal itself and the end of the restart delay. An injected cleanup failure leaves a row for pruning. | One supervisor, two workers, real SQLite. |
 | Only confirmed renewals extend ownership | [Virtual time and shutdown tests](job/heartbeat_test.go) cover all 16 four-beat success and outage combinations followed by token loss, sustained outages, delayed starts, handler unwind and PostgreSQL claim release. TestHeartbeatLockExpiry uses pg_blocking_pids to prove both a claim and registration renewal wait before expiry, then checks locked recovery, pruning and takeover after the deadline | Driver cancellation latency, process death and remote side effects |
 | Queue clears lock in admission order and preserve concurrent claims and retries | [12 two-session schedules](job/clear_contention_test.go) reverse heap order, observe a real lock wait and probe later admissions before resolving the worker transaction. | One worker and one administrator under Read Committed. Other operations can acquire locks in different orders. |
 | A locked reservation cannot consume the last place on a recovery page | [Nine two-session lock schedules and a three-slot shared group](job/expiry_history_test.go) check ownership, promotion events, retained locks and live leases. | One contended key. Long runs of locked keys can increase work per page. |
@@ -205,7 +205,7 @@ contain per-app samples every 300 rounds and at completion, including
 window p99 latency in microseconds, memory in bytes, goroutines and open
 descriptors. Compare late samples with early ones before changing budgets.
 
-Use `bin/verify postgres`, `upgrade`, `formal`, `browsers`, `drivers`,
+Use `bin/verify postgres`, `upgrade`, `formal`, `browsers`, `guides`, `drivers`,
 `controls`, `bench`, `soak` or `fuzz` to isolate a slice. Progress and failure tails go to stderr.
 Stdout contains one JSON object with elapsed time, slice results and replay
 commands. On failure, `log_dir` contains the retained logs and available
@@ -374,6 +374,10 @@ substituting the engine name. For bundled Chromium, set
 for the WebSocket client. The suite exercises real HTTPS cookies, form
 submission, rich text, socket revocation, Campfire login and media, and
 the Guides accessibility scan. Skips and missing live dependencies fail.
+
+Run `bin/verify guides` after changing a scaffold or a guide. It follows every
+command and edit in the guides on both engines and needs only
+`GRAIL_PLAYWRIGHT`. [CI](.github/workflows/verify.yml) runs it on each pull request.
 
 Use FFmpeg with tile grid support for HEIC and AVIF. The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.

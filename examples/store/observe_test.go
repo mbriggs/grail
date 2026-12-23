@@ -31,7 +31,7 @@ func TestRestockTrace(t *testing.T) {
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	check(t, err)
 	defer db.Close()
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	product, err := (inventory.ProductInput{Name: "private-product"}).Save(ctx, records, 0)
 	check(t, err)
 	check(t, inventory.Subscribe(ctx, records, product.ID, "private-buyer@example.org"))

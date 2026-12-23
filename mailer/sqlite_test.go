@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
-	sqlitejob "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
@@ -25,8 +26,8 @@ import (
 
 func TestSQLiteDeliveryAck(t *testing.T) {
 	ctx := t.Context()
-	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
-	const q sqlitejob.Queue[string] = "desk"
+	db := appdb.SQLite(t, job.SQLiteMigrations(), deliveries.SQLiteMigrations())
+	const q job.Queue[string] = "desk"
 	if err := q.Submit(ctx, sqlite.Wrap(db), "first"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 
 func TestSQLiteDeliveryMigration(t *testing.T) {
 	ctx := t.Context()
-	r := migrate.Runner{SQLitePath: filepath.Join(t.TempDir(), "mail.db"), Sources: []fs.FS{sqlitejob.Migrations(), deliveries.SQLiteMigrations()}}
+	r := migrate.Runner{SQLitePath: filepath.Join(t.TempDir(), "mail.db"), Sources: []fs.FS{job.SQLiteMigrations(), deliveries.SQLiteMigrations()}}
 	if err := r.To(ctx, 13); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
-	const q sqlitejob.Queue[int] = "desk"
+	const q job.Queue[int] = "desk"
 	if err := q.Submit(ctx, sqlite.Wrap(db), 42); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	}
 	m := ticketReply()
 	m.Headers = []mailer.Header{{Name: "X-Desk", Value: "support"}}
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
+	if err := sqlitetest.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 16); err == nil || !strings.Contains(err.Error(), "empty = 1") {
@@ -151,8 +152,8 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	if decodeErr := json.Unmarshal(out, &want); decodeErr != nil {
 		t.Fatal(decodeErr, string(out))
 	}
-	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
-	const q sqlitejob.Queue[string] = "desk"
+	db := appdb.SQLite(t, job.SQLiteMigrations(), deliveries.SQLiteMigrations())
+	const q job.Queue[string] = "desk"
 	poll, registerErr := q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, item string) error {
 		return deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
 	}).Poll(sqlite.Wrap(db))
@@ -192,9 +193,9 @@ func TestSQLiteCapture(t *testing.T) {
 	var reference string
 	testcases.RunEngines(t, func(t *testing.T) { reference = postgresMailbox(t, want) }, func(t *testing.T) {
 		ctx := t.Context()
-		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
+		db := appdb.SQLite(t, job.SQLiteMigrations(), deliveries.SQLiteMigrations())
 		captureMessages(t, want, func(id int64, m mailer.Message) error {
-			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
+			return sqlitetest.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 		})
 		got, err := deliveries.All(ctx, sqlite.Wrap(db))
 		if err != nil || !reflect.DeepEqual(got, want) {

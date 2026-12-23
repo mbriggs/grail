@@ -42,13 +42,13 @@ func TestSavepointCallbacks(t *testing.T) {
 	var calls []string
 	add := func(s string) func() { return func() { calls = append(calls, s) } }
 	pool := sqlite.Wrap(db)
-	must(t, record.AfterCommit(pool, add("immediate")))
-	must(t, record.AfterRollback(pool, add("never")))
+	must(t, pool.Callbacks().AfterCommit(add("immediate")))
+	must(t, pool.Callbacks().AfterRollback(add("never")))
 	var root, closed *sqlite.Tx
 	abort := errors.New("abort")
 	got, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		root = tx
-		must(t, record.AfterRollback(tx, add("never")))
+		must(t, tx.AfterRollback(add("never")))
 		must(t, tx.Callbacks().AfterCommit(add("outer")))
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 		must(t, err)
@@ -57,7 +57,7 @@ func TestSavepointCallbacks(t *testing.T) {
 			_, execErr := sp.ExecContext(ctx, "INSERT INTO items VALUES(2)")
 			must(t, execErr)
 			must(t, sp.AfterCommit(add("never")))
-			must(t, record.AfterRollback(sp, add("undone")))
+			must(t, sp.AfterRollback(add("undone")))
 			return 1, abort
 		})
 		if val != 0 || !errors.Is(err, abort) {
@@ -107,15 +107,20 @@ func TestSavepointCallbacks(t *testing.T) {
 		t.Fatal(got, calls)
 	}
 	for _, tx := range []*sqlite.Tx{root, closed} {
-		if !errors.Is(tx.AfterCommit(add("never")), sql.ErrTxDone) || !errors.Is(record.AfterRollback(tx, add("never")), sql.ErrTxDone) {
+		if !errors.Is(tx.AfterCommit(add("never")), sql.ErrTxDone) || !errors.Is(tx.AfterRollback(add("never")), sql.ErrTxDone) {
 			t.Fatal("registered on closed handle")
 		}
 	}
 	native, err := db.BeginTx(ctx, nil)
 	must(t, err)
 	defer testcases.Rollback(t, native)
-	if !errors.Is(record.AfterCommit(sqlite.Wrap(native), add("never")), record.ErrUnmanagedTransaction) {
+	if !errors.Is(sqlite.Wrap(native).Callbacks().AfterCommit(add("never")), record.ErrUnmanagedTransaction) {
 		t.Fatal("unmanaged transaction")
+	}
+	// A caller can still hand Grail its own transaction as a record.Tx.
+	borrowed, ok := sqlite.Wrap(native).(record.Tx)
+	if !ok || !errors.Is(borrowed.AfterCommit(add("never")), record.ErrUnmanagedTransaction) || !errors.Is(borrowed.AfterRollback(add("never")), record.ErrUnmanagedTransaction) {
+		t.Fatal("registered a callback on a borrowed transaction")
 	}
 }
 
@@ -138,12 +143,12 @@ func TestRollback(t *testing.T) {
 				}
 			}()
 			got, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-				must(t, record.AfterRollback(tx, func() { calls = append(calls, "parent") }))
+				must(t, tx.AfterRollback(func() { calls = append(calls, "parent") }))
 				_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 					_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 					must(t, err)
 					must(t, sp.AfterCommit(func() { t.Error("false commit") }))
-					return 1, record.AfterRollback(sp, func() { calls = append(calls, "child") })
+					return 1, sp.AfterRollback(func() { calls = append(calls, "child") })
 				})
 				must(t, err)
 				switch mode {
@@ -179,7 +184,7 @@ func TestCommitPanic(t *testing.T) {
 	_, _ = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 		must(t, err)
-		must(t, record.AfterRollback(tx, func() { t.Error("rolled back after commit") }))
+		must(t, tx.AfterRollback(func() { t.Error("rolled back after commit") }))
 		must(t, tx.AfterCommit(func() { panic("committed") }))
 		return 1, tx.AfterCommit(func() { t.Error("ran past panic") })
 	})
@@ -193,7 +198,7 @@ func TestDeferredConstraint(t *testing.T) {
 	must(t, err)
 	rolled := 0
 	result, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		must(t, record.AfterRollback(tx, func() { rolled++ }))
+		must(t, tx.AfterRollback(func() { rolled++ }))
 		_, execErr := tx.ExecContext(ctx, "INSERT INTO children VALUES(999)")
 		must(t, execErr)
 		return 1, tx.AfterCommit(func() { t.Error("announced a rejected commit") })

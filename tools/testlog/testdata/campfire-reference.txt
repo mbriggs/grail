@@ -61,7 +61,7 @@ internal/campfirepg.TestVerificationRecipient examples/campfire/accounts.TestVer
 internal/campfirepg.TestJoinRechecksCodeAndPolicy examples/campfire/accounts.TestInvitationRecheck
 internal/campfirepg.TestVerificationEnqueuePolicy job.TestProducerLifecycle job.TestJobEnqueueEvents examples/campfire/accounts.TestAccountMailRecovery examples/campfire/web.TestVerifiedSignup
 # Per-recipient queue admission was a PostgreSQL implementation choice.
-internal/campfirepg.TestVerificationConcurrency job/sqlite.TestConcurrencyAdmission job.TestConcurrencyAdmission job.TestReleaseBlocked
+internal/campfirepg.TestVerificationConcurrency job.TestSQLiteConcurrencyAdmission job.TestConcurrencyAdmission job.TestReleaseBlocked
 internal/campfirepg.TestSharedLimits cache.TestSharedRateLimit cache.TestCounterWindow cache.TestCounterLifecycle cache.TestMemoryCounterBudget examples/campfire/web.TestProfileChallengeLimit
 # Rails limits requests for verification mail. The prototype also throttled signup.
 internal/campfirepg.TestInvitationBudget examples/campfire/web.TestVerifiedSignup examples/campfire/web.TestInvitation

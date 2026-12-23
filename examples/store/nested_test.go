@@ -32,8 +32,8 @@ func TestNestedRestock(t *testing.T) {
 			abort := errors.New("cancel outer transaction")
 			err = db.Transaction(ctx, func(outer record.Tx) error {
 				transactionFuncErr := outer.Transaction(ctx, func(tx record.Tx) error {
-					check(t, record.AfterCommit(tx, func() { committed++ }))
-					check(t, record.AfterRollback(tx, func() { rolled++ }))
+					check(t, tx.AfterCommit(func() { committed++ }))
+					check(t, tx.AfterRollback(func() { rolled++ }))
 					n, deleteAllErr := children.Where(s.ID.Eq(first.ID)).DeleteAll(ctx, tx)
 					if deleteAllErr != nil || n != 1 {
 						t.Fatal(n, deleteAllErr)

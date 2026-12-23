@@ -10,24 +10,41 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 )
 
+// A room page must not turn into a scan once SQLite has statistics.
 func TestPermalinkPlan(t *testing.T) {
 	t.Parallel()
-	db := testapp.Database(t)
-	got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		_, err := aroundPosts(t.Context(), sqlite.Wrap(reader), 1, 1, []int64{99999, 10000}, HistoryPageSize)
-		return err
-	})
-	if !strings.Contains(got, "SEARCH m USING INTEGER PRIMARY KEY") ||
-		strings.Count(got, "messages_room (room_id=? AND created_at") != 2 {
-		t.Fatalf("want two time ranges and primary key lookups:\n%s", got)
+	db, _ := presenceDB(t)
+	check := func() {
+		t.Helper()
+		got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+			_, err := aroundPosts(t.Context(), sqlite.Wrap(reader), 1, 1, []int64{99999, 1000}, HistoryPageSize)
+			return err
+		})
+		if !strings.Contains(got, "SEARCH m USING INTEGER PRIMARY KEY") ||
+			strings.Count(got, "messages_room (room_id=? AND created_at") != 2 {
+			t.Fatalf("want two time ranges and primary key lookups:\n%s", got)
+		}
+		_, member, _ := strings.Cut(got, "SEARCH a USING")
+		member, _, _ = strings.Cut(member, "\n")
+		if !strings.Contains(member, "room_id=?") || !strings.Contains(member, "user_id=?") {
+			t.Fatalf("want one membership lookup by room and user:\n%s", got)
+		}
 	}
+	check()
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO rooms(name,type,creator_id) VALUES('Quiet','Rooms::Open',1);
+ WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<5000)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT CASE WHEN n%10=0 THEN 2 ELSE 1 END,1,'hello',n,n FROM seq;
+ ANALYZE`); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }
 
 // Interleave a write or inspect the plan for a particular read.

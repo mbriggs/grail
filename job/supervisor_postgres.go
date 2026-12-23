@@ -9,12 +9,24 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
+// Process runs the scheduler under a supervisor, which synchronizes Static once
+// before starting any service.
 func (s Scheduler) Process(name string) Process {
-	config := s
+	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), schedule: &s, validate: s.Check}
+}
+
+func (s Scheduler) bindPostgres(p Process) Process {
+	// The supervisor already synchronized the tasks. A replacement must not.
 	s.Static = nil
-	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), schedule: &config,
-		validate: config.Check,
-		serve:    func(ctx context.Context, db processStore) error { return s.Run(ctx, db.(postgresProcesses).pool) }}
+	p.serve = func(ctx context.Context, db processStore) error { return s.Run(ctx, db.(postgresProcesses).pool) }
+	return p
+}
+
+func (d Dispatcher) bindPostgres(p Process) Process {
+	settings := d.settings()
+	p.dispatcher = &settings
+	p.serve = func(ctx context.Context, db processStore) error { return d.Run(ctx, db.(postgresProcesses).pool) }
+	return p
 }
 
 func (s Supervisor) register(ctx context.Context, db record.DB, p Process, group, host string) (*registration, error) {
@@ -45,10 +57,10 @@ func (db postgresProcesses) sqlite() bool { return false }
 
 func (db postgresProcesses) missing() bool { return db.pool == nil }
 
-func (db postgresProcesses) registerGroup(startup context.Context, s Supervisor, children []Process, scheduler scheduleConfig, group, host string, registrations []*registration) error {
+func (db postgresProcesses) registerGroup(startup context.Context, s Supervisor, children []Process, scheduler *Scheduler, group, host string, registrations []*registration) error {
 	return db.pool.Transaction(startup, func(tx record.Tx) error {
 		if scheduler != nil {
-			if err := scheduler.(*Scheduler).Sync(startup, tx); err != nil {
+			if err := scheduler.Sync(startup, tx); err != nil {
 				return err
 			}
 		}
@@ -80,12 +92,12 @@ func (db postgresProcesses) renew(ctx context.Context, r *registration, d time.D
 	return r.renew(ctx, db.pool, d)
 }
 
-func (db postgresProcesses) prepareChildren(ctx context.Context, _ []Process, scheduler scheduleConfig) error {
+func (db postgresProcesses) prepareChildren(ctx context.Context, _ []Process, scheduler *Scheduler) error {
 	if _, err := db.pool.Exec(ctx, "SELECT 1 FROM grail_jobs.processes LIMIT 0"); err != nil {
 		return err
 	}
 	if scheduler != nil {
-		return scheduler.(*Scheduler).Sync(ctx, db.pool)
+		return scheduler.Sync(ctx, db.pool)
 	}
 	return nil
 }

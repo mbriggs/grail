@@ -25,7 +25,7 @@ func TestAssertText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if hasText(doc, "42") {
+		if found, _ := findText(doc, "42"); found {
 			t.Errorf("matched 42 in %q", body)
 		}
 	}

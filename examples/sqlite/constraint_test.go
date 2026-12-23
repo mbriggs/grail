@@ -103,7 +103,7 @@ func checkDeferredCategories(t *testing.T, missing, repair int) {
 				if err := sp.AfterCommit(func() { committed[i]++ }); err != nil {
 					return inv.Product{}, err
 				}
-				if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+				if err := sp.AfterRollback(func() { rolledBack[i]++ }); err != nil {
 					return inv.Product{}, err
 				}
 				return inv.Products.Create(ctx, sp, p.Name.Set(fmt.Sprintf("import-%d", i)), p.InventoryCount.Set(0), p.CategoryID.Set(id))

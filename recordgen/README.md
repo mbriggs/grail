@@ -32,7 +32,7 @@ WHERE m.id > :after ORDER BY m.id LIMIT :size;
 ```
 
 Call `page, err := ReindexPage(ctx, tx, after, 100)`. Each
-`ReindexPageRow` has ID, Body and Filename fields. Generated queries accept a `record.DB` and scan by position. Use `pg.Open(pool)` or `sqlite.Wrap(pool)` at startup, then pass the handle or a managed `record.Tx` to each query. A mismatched database returns `record.ErrDialectMismatch` before executing SQL.
+`ReindexPageRow` has ID, Body and Filename fields. Generated queries accept a `record.DB` and scan by position. Use `pg.Wrap(pool)` or `sqlite.Wrap(pool)` at startup, then pass the handle or a managed `record.Tx` to each query. A mismatched database returns `record.ErrDialectMismatch` before executing SQL.
 
 Start each statement with a separate `-- name:` line, a Go function
 name and one of these modes. Lowercase names keep queries private. Put optional parameter and result lines
@@ -242,7 +242,7 @@ Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved chang
 
 Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary. The zero value of `model.Errors[T]` is ready for use. Its `Err()` returns nil on success. Returning the collection directly as an `error` would always produce a non-nil interface. Use `errors.As` with a `model.Errors[T]` target to recover validation failures.
 
-`AddCode(field, code, message)` records a field error and `AddBase(code, message)` records one for the whole object. `Require` uses the code `blank` and `Add` uses `invalid`. Supply displayable messages without sensitive input. `Form.Valid` keeps parsing errors ahead of validation on the same field. The shared fields template renders other field errors inline and puts base and unbound errors in `Form.Summary`.
+`AddCode(field, code, message)` records a field error and `AddBase(code, message)` records one for the whole object. `Require` uses the code `blank` and `Add` uses `invalid`. Supply displayable messages without sensitive input. `Form.AddErrors` keeps parsing errors ahead of validation on the same field. The shared fields template renders other field errors inline and puts base and unbound errors in `Form.Summary`.
 
 ### Read across domains with a view
 

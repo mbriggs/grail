@@ -19,7 +19,7 @@ import (
 func TestRevisionInput(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	if _, err := db.Exec(ctx, "ALTER TABLE products ALTER COLUMN inventory_count SET DEFAULT abs(-7)"); err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ mux with [trusted proxy handling](../web/README.md) when TLS terminates
 upstream. Keep the relay password in deployment configuration.
 
 ```go
-db := pg.Open(pool)
+db := pg.Wrap(pool)
 mux.Handle("/inbound", mailbox.Relay{
     DB: db, Password: password, MaxBytes: 1 << 20,
 })
@@ -57,7 +57,7 @@ return (job.Worker{Queues: []job.Poll{poll}}).Run(ctx)
 Keep the handler short. It holds the SQLite writer. The [ticket example](sqlite_ticket_test.go)
 stores a comment and enqueues a reply together, then reads the current
 owner in the reply worker. Use `mailbox.BounceWith(queue, id)` with
-a queue from `job/sqlite` to request a notification on rejection.
+a `job.Queue` to request a notification on rejection.
 
 For a custom ingress, call `mailbox.Receive(ctx, db, raw)` with
 the original bytes. Inspect failed rows in `grail_mailbox_inbound_emails`

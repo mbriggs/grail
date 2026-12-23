@@ -14,7 +14,7 @@ or newer and the PostgreSQL server tools on PATH.
 | --- | --- | --- |
 | [Socket](../actioncable/testdata/formal/Socket.tla) | Confirmation and close order, producer handoff, shutdown | Close before joining, release a producer too early |
 | [Switch](../actioncable/testdata/formal/Switch.tla) | Two stream generations, authorization and successful handoff | Omit the generation check, filter errors, ignore a denied change |
-| [Lease](../job/sqlite/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
+| [Lease](../job/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
 | [Admission](../job/testdata/formal/Admission.tla) | Three jobs, one key, two limits, two claims per job and one batch | Fill a low slot after a limit cut, accept an old claim, count a retried failure twice |
 | [Replay](../job/testdata/formal/Replay.tla) | Admission transitions that implement 18 schedules on PostgreSQL and SQLite | Refill a slot too early and disagree with measured counts |
 | [Refresh](../cache/testdata/formal/Refresh.tla) | Two refreshers, expiry, direct replacement and pruning of a single key | Steal a live lease, let a superseded loader publish or release, prune a live refresh |
@@ -288,17 +288,17 @@ underway, transport failures and messages published during registration.
 ## SQLite lease ownership
 
 A retry after a busy writer must check ownership again. The
-[lease competition test](../job/sqlite/lease_test.go) exercises
+[lease competition test](../job/lease_sqlite_test.go) exercises
 completion around expiry. Graceful release adds another case. Worker A
 gets a busy result while renewing attempt one. A releases the interrupted
 job. B claims attempt one. A retries the renewal. Checking the attempt
 number lets A extend B's lease. Checking only the token instead lets A
 renew an expired job before B arrives.
 
-[Lease.tla](../job/sqlite/testdata/formal/Lease.tla) starts just
+[Lease.tla](../job/testdata/formal/Lease.tla) starts just
 after A claims a single job. A and B stand for distinct claim tokens,
 even if the same process takes the job twice. Each successful write in
-[lease.go](../job/sqlite/lease.go) takes one SQLite writer turn.
+[lease.go](../job/lease_sqlite.go) takes one SQLite writer turn.
 
 | Action | Implementation or test event |
 | --- | --- |
@@ -318,7 +318,7 @@ Use the [same TLC jar](#rails-calibration) from the repository root.
 
 ```sh
 out=$(mktemp -d)
-cp job/sqlite/testdata/formal/Lease.* "$out/"
+cp job/testdata/formal/Lease.* "$out/"
 (
   cd "$out" || exit 1
   for fence in token attempt tokenOnly deadlineOnly; do
@@ -329,7 +329,7 @@ cp job/sqlite/testdata/formal/Lease.* "$out/"
     echo "$fence $code"
   done
 )
-go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestCompetingLeaseCompletion|TestStockJobs' ./job/sqlite ./examples/sqlite
+go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestCompetingLeaseCompletion|TestStockJobs' ./job ./examples/sqlite
 ```
 
 | SQL guard on the job ID | TLC distinct states | Exit | Failing Go histories |
@@ -339,7 +339,7 @@ go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestCompetingLeaseComp
 | Token only | 17 | 12 | All three after expiry before reclaim |
 | Live deadline only | 25 | 12 | All three after either kind of reclaim |
 
-[TestDelayedWrite](../job/sqlite/lease_test.go) runs each write on
+[TestDelayedWrite](../job/lease_sqlite_test.go) runs each write on
 a WAL connection while another holds BEGIN IMMEDIATE, verifies SQLITE_BUSY
 and retries after the chosen transition. For the three fault runs, Go
 overlays replaced the token predicate and argument with attempts and

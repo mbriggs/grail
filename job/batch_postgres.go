@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func batchError(err error) error {
@@ -47,7 +48,7 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if err != nil {
 		return BatchCallback{}, err
 	}
-	data, err := marshalPayload(args)
+	data, err := jobrun.Encode(args)
 	if err != nil {
 		return BatchCallback{}, err
 	}
@@ -75,6 +76,9 @@ func (cb BatchCallback) spec() (callbackSpec, error) {
 	}
 	if cb.arguments != nil {
 		s.Arguments = *cb.arguments
+		if err := checkJSONB(s.Arguments); err != nil {
+			return s, err
+		}
 	}
 	c, err := cb.Concurrency.normalized()
 	if err != nil {
@@ -96,6 +100,9 @@ type BatchOptions struct {
 // StartBatch runs add inside a transaction or savepoint. Pass id via Options.Batch
 // on each participating enqueue. An empty batch attempts completion immediately.
 func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(record.Tx, BatchID) error) (BatchID, error) {
+	if isSQLite(db) {
+		return sqliteStartBatch(ctx, db, opts, add)
+	}
 	if !validText(opts.Description) {
 		return 0, fmt.Errorf("%w: invalid batch description", ErrSerialization)
 	}
@@ -222,6 +229,9 @@ const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + jobr
 
 // SweepBatches retries stalled completion callbacks without rerunning members.
 func (d Dispatcher) SweepBatches(ctx context.Context, db record.DB) (int64, error) {
+	if isSQLite(db) {
+		return d.sqliteSweepBatches(ctx, db)
+	}
 	if checkErr := d.validate(); checkErr != nil {
 		return 0, checkErr
 	}
@@ -284,9 +294,12 @@ func (s *batchSweep) page(ctx context.Context, db record.DB, size int) (n int64,
 	return int64(len(finished)), nil
 }
 
-// BatchMaintenance starts a sweep on first use and at most once per minute
-// thereafter. Each poll attempts one page, even when workers share it.
+// BatchMaintenance starts a sweep on first use. PostgreSQL then sweeps at most
+// once per minute, and SQLite on every poll. Each poll attempts one page, even when workers share it.
 func (d Dispatcher) BatchMaintenance(db record.DB) Poll {
+	if isSQLite(db) {
+		return d.sqliteBatchMaintenance(db)
+	}
 	if err := d.validate(); err != nil {
 		return func(context.Context) (bool, error) { return false, err }
 	}
@@ -308,13 +321,14 @@ func (d Dispatcher) BatchMaintenance(db record.DB) Poll {
 
 // CallbackProducer handles a callback explicitly marked RequireProducer.
 type CallbackProducer struct {
-	run   func(context.Context, record.Tx, callbackSpec, BatchResult) error
-	queue string
+	run    func(context.Context, record.Tx, callbackSpec, BatchResult) error
+	sqlite func(context.Context, *sqlite.Tx, sqliteCallback, BatchResult) error
+	queue  string
 }
 
 // ForCallbacks registers a producer for plain or argument-bearing batch results.
 func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
-	return CallbackProducer{queue: string(p.Queue), run: func(ctx context.Context, tx record.Tx, spec callbackSpec, result BatchResult) error {
+	return CallbackProducer{queue: string(p.Queue), sqlite: sqliteForCallbacks(p), run: func(ctx context.Context, tx record.Tx, spec callbackSpec, result BatchResult) error {
 		ctx, err := WithEnvironment(ctx, spec.Environment)
 		if err != nil {
 			return err
@@ -364,6 +378,9 @@ const producerPage = `SELECT id` + drainedBatches + ` AND ` + jobrun.AwaitingPro
 // Check registration before starting the worker. A missing database or
 // an invalid or duplicate producer returns an error and no poller.
 func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
+	if isSQLite(db) {
+		return sqliteBatchCallbacks(db, producers...)
+	}
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {

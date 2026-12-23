@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -46,9 +47,9 @@ func TestAllTransactionsCommit(t *testing.T) {
 	abort := errors.New("abort")
 	for _, rollback := range []bool{true, false} {
 		var closed record.TransactionCallbacks
-		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		_, err := sqlitetest.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 			outer := tx.Callbacks()
-			_, err := sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
+			_, err := sqlitetest.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 				closed = child.Callbacks()
 				if err := record.AfterAllTransactionsCommit(count, outer, closed, outer); err != nil {
 					return 0, err
@@ -85,7 +86,7 @@ func TestAllConcurrentCommits(t *testing.T) {
 	for range size {
 		db := commitDB(t)
 		go func() {
-			_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+			_, err := sqlitetest.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 				scopes <- tx.Callbacks()
 				select {
 				case <-finish:
@@ -131,7 +132,7 @@ func TestAllMixedTransactions(t *testing.T) {
 		t.Run(fail, func(t *testing.T) {
 			called := 0
 			err := nativeTransactionFunc(ctx, pg, func(tx pgx.Tx) error {
-				_, err := sqlite.Transaction(ctx, local, func(child *sqlite.Tx) (int, error) {
+				_, err := sqlitetest.Transaction(ctx, local, func(child *sqlite.Tx) (int, error) {
 					err := record.AfterAllTransactionsCommit(func() { called++ }, pgdb.Wrap(pg).Callbacks(), pgdb.Wrap(tx).Callbacks(), child.Callbacks())
 					if err != nil {
 						return 0, err

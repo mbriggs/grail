@@ -55,7 +55,7 @@ func (c *lookupCounter) Query(ctx context.Context, query string, args ...any) (r
 // Count statements to distinguish an insert from a successful fallback.
 func TestLookupReturning(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
-		db := pgdb.Open(testdb.Postgres(t))
+		db := pgdb.Wrap(testdb.Postgres(t))
 		checkLookupReturning(t, db, arel.PostgreSQL)
 	})
 	t.Run("sqlite", func(t *testing.T) {

@@ -60,7 +60,7 @@ func TestReleaseBlocked(t *testing.T) {
 func TestReleaseMissedPromotion(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const q Queue[int] = "reports"

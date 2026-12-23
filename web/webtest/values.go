@@ -68,8 +68,69 @@ func AssertValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) 
 	}
 	if match == nil {
 		t.Fatalf("webtest: no scalar form control named %q", name)
-	} else if controlValue(match) != want {
-		t.Fatalf("webtest: form control %q does not match %q", name, want)
+	} else if got := controlValue(match); got != want {
+		t.Fatalf("webtest: form control %q is %q, want %q", name, got, want)
+	}
+}
+
+// AssertValues checks that a form page still shows every submitted value.
+// It reads the values named scope[...] and fails if one has no visible control.
+// A checkbox is checked when its last submitted value isn't 0. It compares the
+// chosen radio button and ignores buttons and file inputs. Use it on the
+// edit page after saving a record to find a field that the save dropped.
+func AssertValues(t testing.TB, w *httptest.ResponseRecorder, scope string, values url.Values) {
+	t.Helper()
+	shown := map[string]bool{}
+	for n := range document(t, w).Descendants() {
+		if !formControl(n) {
+			continue
+		}
+		name, kind, _ := controlAttributes(n)
+		if !strings.HasPrefix(name, scope+"[") {
+			continue
+		}
+		if !showsValue(n, kind) {
+			continue
+		}
+		shown[name] = true
+		// The page can offer a choice the submission didn't make.
+		if sent := values[name]; len(sent) != 0 {
+			compareControl(t, n, name, kind, sent[len(sent)-1])
+		}
+	}
+	compared := false
+	for name, sent := range values {
+		if !strings.HasPrefix(name, scope+"[") || len(sent) == 0 {
+			continue
+		}
+		compared = true
+		if !shown[name] {
+			t.Errorf("webtest: the page shows no value for %q", name)
+		}
+	}
+	if !compared {
+		t.Errorf("webtest: no submitted values for %q", scope)
+	}
+}
+
+func showsValue(n *html.Node, kind string) bool {
+	switch kind {
+	case "button", "file", "hidden", "image", "reset", "submit":
+		return false
+	case "radio":
+		return hasAttribute(n, "checked")
+	}
+	return true
+}
+
+func compareControl(t testing.TB, n *html.Node, name, kind, sent string) {
+	t.Helper()
+	if kind == "checkbox" {
+		if checked := hasAttribute(n, "checked"); checked != (sent != "0") {
+			t.Errorf("webtest: saved %q as %q but the page shows checked as %t", name, sent, checked)
+		}
+	} else if got := controlValue(n); got != sent {
+		t.Errorf("webtest: saved %q as %q but the page shows %q", name, sent, got)
 	}
 }
 
@@ -85,7 +146,7 @@ func AssertControlValue(t testing.TB, w *httptest.ResponseRecorder, name, want s
 		return
 	}
 	_, kind, _ := controlAttributes(controls[0])
-	if slices.ContainsFunc(controls[0].Attr, func(a html.Attribute) bool { return a.Key == "multiple" }) {
+	if hasAttribute(controls[0], "multiple") {
 		kind = "multiple"
 	}
 	switch kind {
@@ -93,8 +154,8 @@ func AssertControlValue(t testing.TB, w *httptest.ResponseRecorder, name, want s
 		t.Fatalf("webtest: control %q (%s) has no single value", name, kind)
 		return
 	}
-	if controlValue(controls[0]) != want {
-		t.Fatalf("webtest: control %q does not match %q", name, want)
+	if got := controlValue(controls[0]); got != want {
+		t.Fatalf("webtest: control %q is %q, want %q", name, got, want)
 	}
 }
 
@@ -113,10 +174,13 @@ func AssertChecked(t testing.TB, w *httptest.ResponseRecorder, name string, want
 		t.Fatalf("webtest: expected one checkbox named %q, found %d", name, len(boxes))
 		return
 	}
-	checked := slices.ContainsFunc(boxes[0].Attr, func(a html.Attribute) bool { return a.Key == "checked" })
-	if checked != want {
+	if checked := hasAttribute(boxes[0], "checked"); checked != want {
 		t.Fatalf("webtest: checkbox %q checked is %t, want %t", name, checked, want)
 	}
+}
+
+func hasAttribute(n *html.Node, key string) bool {
+	return slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == key })
 }
 
 func namedControls(doc *html.Node, name string) []*html.Node {

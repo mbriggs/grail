@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/naming"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
@@ -109,7 +108,7 @@ func copyMigrations(dir string, args []string) ([]string, error) {
 			return nil, fmt.Errorf("missing SQLite package")
 		}
 		capture = deliveries.SQLiteMigrations()
-		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
+		packages = map[string]fs.FS{"job": job.SQLiteMigrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
 		args = args[1:]
 	}
 	var selected []migrate.Package
@@ -251,11 +250,17 @@ func (d ddl) columnType(field string, required bool) (string, string, string, er
 		typ = d.reference + " NOT NULL REFERENCES " + quote(inflection.Plural(parent)) + " (id)"
 	} else if typ != "" && required {
 		typ += " NOT NULL"
-		if field == "lock_version:integer" {
-			typ += " DEFAULT 0"
+		// Every version is an int64 in Go, so forms and saves look the same on
+		// both databases.
+		if lockVersion(field) {
+			typ = d.types["bigint"] + " NOT NULL DEFAULT 0"
 		}
 	}
 	return col, typ, idx, nil
+}
+
+func lockVersion(field string) bool {
+	return field == "lock_version:integer" || field == "lock_version:bigint"
 }
 
 func indexStatement(table, col, idx string) (string, string, error) {

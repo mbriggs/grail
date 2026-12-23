@@ -150,7 +150,7 @@ func (c *checker) operation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
 	switch name {
 	case "Transaction", "TransactionFunc", "TransactionTx":
 		if recordPackage(owner(c.info, sel.Sel)) {
-			c.transaction(call)
+			c.transaction(call, sel)
 		}
 		return false
 	case "Exec", "ExecContext", "Query", "QueryContext", "QueryRow", "QueryRowContext", "Prepare", "PrepareContext":
@@ -166,15 +166,20 @@ func (c *checker) operation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
 	return ok && db.Obj().Pkg() != nil && recordPackage(db.Obj().Pkg().Path()) && (db.Obj().Name() == "DB" || db.Obj().Name() == "Execer")
 }
 
-func (c *checker) transaction(call *ast.CallExpr) {
-	if len(call.Args) < 3 {
+// The outer handle is the receiver of db.Transaction(ctx, fn) and the
+// second argument of record.Transaction(ctx, db, fn).
+func (c *checker) transaction(call *ast.CallExpr, sel *ast.SelectorExpr) {
+	if len(call.Args) < 2 {
 		return
 	}
-	fn, ok := call.Args[len(call.Args)-1].(*ast.FuncLit)
+	fn, ok := ast.Unparen(call.Args[len(call.Args)-1]).(*ast.FuncLit)
 	if !ok {
 		return
 	}
-	db := call.Args[1]
+	db := sel.X
+	if c.info.Selections[sel] == nil {
+		db = call.Args[1]
+	}
 	var tx *ast.Ident
 	if len(fn.Type.Params.List) > 0 && len(fn.Type.Params.List[0].Names) > 0 {
 		tx = fn.Type.Params.List[0].Names[0]

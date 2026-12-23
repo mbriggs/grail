@@ -16,7 +16,7 @@ import (
 
 func TestSubscriptionRecipient(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	item, err := Products.Create(ctx, records, Products.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestSubscriptionRecipient(t *testing.T) {
 // savepoints succeed. Neither submission owns the transaction error.
 func TestDeferredSubscription(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	item, err := Products.Create(ctx, records, Products.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
@@ -81,10 +81,10 @@ func TestDeferredSubscription(t *testing.T) {
 			var last Subscriber
 			for i, input := range []Subscriber{{ProductID: tc.product, Email: tc.email}, {ProductID: item.ID, Email: "valid@example.org"}} {
 				saved, err := record.Transaction(ctx, tx, func(sp record.Tx) (Subscriber, error) {
-					if err := record.AfterCommit(sp, func() { committed[i]++ }); err != nil {
+					if err := sp.AfterCommit(func() { committed[i]++ }); err != nil {
 						return Subscriber{}, err
 					}
-					if err := record.AfterRollback(sp, func() { rolledBack[i]++ }); err != nil {
+					if err := sp.AfterRollback(func() { rolledBack[i]++ }); err != nil {
 						return Subscriber{}, err
 					}
 					return Subscribers.Create(ctx, sp, s.ProductID.Set(input.ProductID), s.Email.Set(input.Email))

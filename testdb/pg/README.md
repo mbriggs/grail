@@ -7,7 +7,7 @@ private database.
 
 ```go
 pool := pgtest.Fresh(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
-db := pg.Open(pool)
+db := pg.Wrap(pool)
 ```
 
 The pool is a `*pgxpool.Pool`. Use `github.com/mbriggs/grail/record/pg` to

@@ -19,9 +19,14 @@ type Handler struct {
 	external func(context.Context, record.DB, claim) error
 	name     string
 	batch    int
+	// The database passed to Poll or Select picks the engine, so bind both.
+	sqlite    sqliteClaimHandler
+	sqliteErr error
 }
 
-// Handle registers external work with the default retry policy.
+// Handle registers external work with the default retry policy. The handler
+// runs outside any transaction and may run again after process loss. Use the
+// job ID to deduplicate external effects.
 func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	return Runner[T]{Queue: q}.Handle(fn)
 }
@@ -43,6 +48,9 @@ func nilHandle(db any) bool {
 func (h Handler) Poll(db record.DB) (Poll, error) {
 	if h.err != nil {
 		return nil, h.err
+	}
+	if isSQLite(db) {
+		return sqliteSelect(db, nil, h)
 	}
 	if checkErr := checkPostgres(db); checkErr != nil {
 		return nil, checkErr
@@ -74,6 +82,7 @@ func (r Runner[T]) HandleTx(fn func(context.Context, record.Tx, int64, T) error)
 		h.tx = func(ctx context.Context, a *attemptResult, tx record.Tx, c claim) error {
 			return r.executeTx(ctx, a, tx, c, fn)
 		}
+		h.sqlite, h.sqliteErr = r.sqliteBind(true, fn)
 	}
 	return h
 }
@@ -83,6 +92,7 @@ func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
 		h.external = func(ctx context.Context, pool record.DB, c claim) error { return r.execute(ctx, pool, c, fn) }
+		h.sqlite, h.sqliteErr = r.sqliteBind(false, func(ctx context.Context, _ record.Tx, id int64, value T) error { return fn(ctx, id, value) })
 	}
 	return h
 }
@@ -123,6 +133,9 @@ func selectQueues(patterns []string, handlers []Handler) (selection, error) {
 // Otherwise queue order wins. Trailing stars expand in lexical order.
 // Every pattern must match at least one registered queue.
 func Select(pool record.DB, patterns []string, handlers ...Handler) (Poll, error) {
+	if isSQLite(pool) {
+		return sqliteSelect(pool, patterns, handlers...)
+	}
 	s, err := selectQueues(patterns, handlers)
 	if err != nil {
 		return nil, err

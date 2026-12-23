@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"strings"
 )
 
 func (c *checker) filters() {
@@ -33,6 +34,29 @@ func (c *checker) filters() {
 		typ := c.info.TypeOf(group).(*types.Named).TypeArgs().At(0)
 		c.filterGroup(group, typ, methods[typ.String()])
 	}
+}
+
+// Grail finds filters by method name. Under any other name the method
+// compiles and the controller runs without them.
+func (c *checker) filterMethods() {
+	for _, decl := range c.file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || !similarFilters(fn.Name.Name) || fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
+			continue
+		}
+		typ, ok := types.Unalias(c.info.TypeOf(fn.Type.Results.List[0].Type)).(*types.Named)
+		if ok && typ.Obj().Pkg() != nil && typ.Obj().Pkg().Path() == "github.com/mbriggs/grail/web" && typ.Obj().Name() == "Filters" {
+			c.report(fn.Name.Pos(), "[filter-method] Grail only calls Filters; rename "+fn.Name.Name+" or its filters never run")
+		}
+	}
+}
+
+func similarFilters(name string) bool {
+	switch strings.ToLower(name) {
+	case "filter", "filters", "beforefilter", "beforefilters":
+		return name != "Filters"
+	}
+	return false
 }
 
 func baseController(t types.Type) bool {

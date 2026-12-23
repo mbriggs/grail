@@ -1,6 +1,7 @@
-# PostgreSQL jobs
+# Jobs
 
-Use `job` for PostgreSQL and [job/sqlite](sqlite/) for SQLite queues.
+Use `job` for typed queues on PostgreSQL or SQLite. The database you pass
+selects the engine, so a queue, handler or schedule is declared once.
 Start with [restocks](../examples/guides/web/content/restocks.md),
 [batches](../examples/guides/web/content/batches.md) and
 [recovery](../examples/guides/web/content/recovery.md).
@@ -8,21 +9,22 @@ Start with [restocks](../examples/guides/web/content/restocks.md),
 Run `grail generate install job` and `grail db:migrate`. Commit the copied
 scripts. Reinstallation preserves local edits to scoped migrations.
 The CLI includes [local delivery capture](../mailer/deliveries/README.md).
-Programmatic installations must include its migrations explicitly.
+Programmatic installations use `job.Migrations()` for PostgreSQL or
+`job.SQLiteMigrations()` for SQLite and must include the capture migrations explicitly.
 Stop services and drain or archive data before a downgrade.
 
 Use [job/admin](admin/) for queue names, registered workers and recurring
 schedules. Pass a `record.DB` to `restocks.Stats(ctx, db)` on either engine.
-An operator who only knows the queue name can use `job.Queue[any](name)`
-on PostgreSQL or `sqlitejob.Queue[any](name)` on SQLite. Retry and discard
-use the failure identifiers returned by that queue.
+An operator who only knows the queue name can use `job.Queue[any](name)`.
+Retry and discard use the failure identifiers returned by that queue.
 
 ## Register a typed queue
 
-Declare a queue once, using `job.Queue[Restock]` on PostgreSQL or
-`sqlitejob.Queue[Restock]` on SQLite. The same calls work on either engine.
+Declare a queue once and use it on either engine.
 
 ```go
+const restocks job.Queue[Restock] = "restocks"
+
 // Write the job alongside an inventory update in the same transaction.
 if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
     return err
@@ -30,7 +32,8 @@ if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
 ```
 
 Pass the `record.Tx` from the record write to `Enqueue` or `EnqueueWith`.
-Use the matching adapter for the database that owns the queue.
+On SQLite, use the handle passed to `record.Transaction` or `HandleTx`.
+A raw `*sql.Tx` wrapped with `sqlite.Wrap` cannot supply savepoints.
 
 Use `restocks.Submit(ctx, db, item)` with a `record.DB` for an independent submission.
 It opens a transaction, or a savepoint when given an active transaction.
@@ -44,7 +47,7 @@ return restocks.SubmitWith(ctx, db, item, job.Options{At: tomorrow})
 ## Start workers
 
 Use one `record.DB` backed by a pool for the worker and its dispatcher.
-On PostgreSQL, wrap the pool with `pg.Open(pool)` at startup.
+Wrap the pool at startup with `pg.Wrap(pool)` or `sqlite.Wrap(pool)`.
 
 ```go
 runtime := job.Runtime{
@@ -53,11 +56,10 @@ runtime := job.Runtime{
 return runtime.Run(ctx, db)
 ```
 
-Use `sqlitejob.Runtime` and `[]sqlitejob.Handler` with a SQLite pool.
-Both runtimes support `Check(db)` for validation without writes,
+Use `Check(db)` for validation without writes,
 `Drain(ctx, db)` to process available work and `RunProcesses(ctx, db)`
 to supervise separate Unix processes. Configure `Scheduler` for recurring
-tasks and `Callbacks` for batch producers. Use `Worker.Concurrency` to
+tasks. A zero `Scheduler` starts none. Use `Callbacks` for batch producers and `Worker.Concurrency` to
 set local capacity.
 
 External handlers such as `sendNotice` receive a context, job ID and typed
@@ -69,8 +71,25 @@ check the error, then call the returned poller with the context.
 
 For custom process groups, use `job.Supervisor` or `job.ExecSupervisor` on
 either engine. `Check(children...)` validates the group without opening
-a database. `Run(ctx, db, children...)` verifies the scheduler and dispatcher
-match the pool before registering any process.
+a database. `Run(ctx, db, children...)` then rejects settings its engine
+does not support before registering any process.
+
+### Where the engines differ
+
+SQLite has one writer, so keep its write transactions short. These settings
+return an error on SQLite instead of being ignored.
+
+| Setting | On SQLite |
+| --- | --- |
+| `Scheduler.Concurrency` above one | Occurrences are enqueued one at a time |
+| `Dispatcher.DisableConcurrencyMaintenance` | Dispatch always recovers expired reservations |
+| `Runner.DispatchBatchSize` | Claims admit due work without a separate batch size |
+| `Queue.ReleaseBlocked` | Use `Dispatcher.SweepBlocked` |
+
+`Runner.Attempts` defaults to five on both. With no `Runner.Wait`, PostgreSQL
+doubles the delay from one second up to an hour and SQLite waits three
+seconds each time. PostgreSQL refuses job arguments containing NUL, because
+JSONB cannot store it.
 
 ## Claim consistency
 
@@ -153,7 +172,7 @@ Register the same policies on every replica.
 For recurring jobs register `producer.Scheduled()` on the scheduler.
 For batch notifications pass `job.ForCallbacks(producer)` to
 `job.BatchCallbacks`. Check its error before adding the poller to a
-worker. Both engines reject `queue.WithEnqueueHook(nil)`.
+worker. `queue.WithEnqueueHook(nil)` is rejected.
 When a callback marked `RequireProducer` should pass through unchanged,
 register a producer with just its queue, such as `job.Producer[job.BatchResult]{Queue: notices}`.
 
@@ -162,8 +181,7 @@ register a producer with just its queue, such as `job.Producer[job.BatchResult]{
 A worker rotates pollers for fairness. Use separate workers when queues
 need independent capacity or latency guarantees.
 To take the highest priority job across several queues in one claim,
-use `Select(db, nil, first.Handle(send), second.HandleTx(update))` in
-the queue's package. See [Campfire's mail worker](../examples/campfire/accounts/account_mailer.go).
+use `job.Select(db, nil, first.Handle(send), second.HandleTx(update))`. See [Campfire's mail worker](../examples/campfire/accounts/account_mailer.go).
 
 ## Concurrency across workers
 
@@ -267,6 +285,11 @@ operations. Count promotions separately from completed jobs.
 
 Return handler errors to the runner. Honor cancellation and allow
 unfinished claims to recover. Keep external effects safe to repeat.
+
+## Testing jobs
+
+Use [jobtest](jobtest/README.md) to run queued work in a test and to skip a
+schedule, retry delay or lease.
 
 ## Error reporting
 

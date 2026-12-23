@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/sqlitetest"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -157,7 +158,7 @@ func TestSQLiteLocalDelivery(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	writeErr := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	writeErr := sqlitetest.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		writer := Log{DB: tx, Hub: &hub}.Encrypted(key)
 		if _, err := writer.Broadcast(ctx, "room", []byte("hello")); err != nil {
 			return err
@@ -201,7 +202,7 @@ func benchmarkSQLiteDelivery(b *testing.B, hub *Hub) {
 		case err := <-done:
 			b.Fatal("expected empty snapshot", err)
 		}
-		err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		err := sqlitetest.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 			_, err := (Log{DB: tx, Hub: hub}).Broadcast(ctx, "room", []byte("hello"))
 			return err
 		})

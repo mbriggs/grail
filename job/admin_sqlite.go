@@ -1,0 +1,68 @@
+package job
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/mbriggs/grail/record"
+)
+
+// Pause prevents new claims once the transaction commits. Producers,
+// retries and holders of existing leases can continue.
+func (q Queue[T]) sqlitePause(ctx context.Context, db record.DB) error {
+	if q == "" {
+		return errors.New("job: expected a queue")
+	}
+	if err := checkSQLite(db); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, "INSERT INTO grail_jobs_pauses(queue) VALUES(?) ON CONFLICT DO NOTHING", string(q))
+	return err
+}
+
+// Resume allows workers to claim eligible jobs again.
+func (q Queue[T]) sqliteResume(ctx context.Context, db record.DB) error {
+	if q == "" {
+		return errors.New("job: expected a queue")
+	}
+	if err := checkSQLite(db); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, "DELETE FROM grail_jobs_pauses WHERE queue=?", string(q))
+	return err
+}
+
+// Stats counts jobs at one SQLite statement snapshot. Pausing leaves
+// eligibility unchanged.
+func (q Queue[T]) sqliteStats(ctx context.Context, db record.DB) (Stats, error) {
+	var s Stats
+	if err := checkSQLite(db); err != nil {
+		return s, err
+	}
+	if q == "" {
+		return s, errors.New("job: expected a queue")
+	}
+	var now int64
+	var oldest sql.NullInt64
+	err := record.ScanRow(ctx, db, `SELECT EXISTS(SELECT 1 FROM grail_jobs_pauses WHERE queue=?1),
+ count(*) FILTER (WHERE waiting AND due),
+ count(*) FILTER (WHERE (waiting AND NOT due) OR admission='scheduled'),
+ count(*) FILTER (WHERE admission='blocked'),
+ count(*) FILTER (WHERE claimed AND NOT due),
+ count(*) FILTER (WHERE claimed AND due),
+ count(*) FILTER (WHERE failed),
+ `+sqliteNow+`, min(available_at) FILTER (WHERE waiting AND due)
+ FROM (SELECT admission, admission='ready' AND failed_at IS NULL AND token IS NULL AS waiting,
+ failed_at IS NULL AND token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
+ available_at, available_at<=`+sqliteNow+` AS due
+ FROM grail_jobs_pending WHERE queue=?1)`, []any{string(q)}, &s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
+	if err != nil {
+		return Stats{}, err
+	}
+	if oldest.Valid {
+		s.Latency = time.UnixMilli(now).Sub(time.UnixMilli(oldest.Int64))
+	}
+	return s, nil
+}

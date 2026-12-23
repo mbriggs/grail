@@ -1,0 +1,47 @@
+package job
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
+)
+
+func postgresDeferred(t *testing.T, want string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	db := testdb.Postgres(t, Migrations())
+	q := deferredQueue[record.Tx]{
+		root:   func(f func(record.Tx) error) error { return pg.Wrap(db).Transaction(ctx, f) },
+		nested: func(tx record.Tx, f func(record.Tx) error) error { return tx.Transaction(ctx, f) },
+		scope:  func(tx record.Tx) record.TransactionCallbacks { return tx.Callbacks() },
+		bulk: func(ctx context.Context, tx record.Tx, entries []Entry[int]) error {
+			return Queue[int]("labels").EnqueueBatch(ctx, tx, entries)
+		},
+		priorities: func(tx record.Tx) string {
+			var rows string
+			mustOK(t, record.ScanRow(ctx, tx, "SELECT coalesce(string_agg(priority::text,',' ORDER BY id),'') FROM grail_jobs.pending", nil, &rows))
+			return rows
+		},
+		send: func(e Entry[int], hook func(int32) error) error {
+			p := Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ record.Tx, v *Entry[int], next Next) error {
+				if err := hook(v.Options.Priority); err != nil {
+					return err
+				}
+				return next(ctx)
+			}}
+			return p.SubmitWith(ctx, pg.Wrap(db), e.Value, e.Options)
+		},
+		schedule: func() string {
+			var queue string
+			var at time.Time
+			mustOK(t, db.QueryRow(ctx, "SELECT queue, available_at FROM grail_jobs.pending WHERE priority=5").Scan(&queue, &at))
+			return fmt.Sprint(queue, " ", at.Unix())
+		},
+	}
+	q.check(t, ctx, want)
+}

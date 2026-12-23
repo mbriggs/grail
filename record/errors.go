@@ -2,6 +2,7 @@ package record
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/mbriggs/grail/internal/errtree"
 )
@@ -26,24 +27,36 @@ func IsRetryable(err error) bool {
 	})
 }
 
-// IsUniqueConflict matches a Grail single-column unique index. A composite
-// key, a different table or an additional failure does not match.
-func IsUniqueConflict(err error, table string, column interface{ Name() string }) bool {
-	if table == "" || column == nil || column.Name() == "" || !errtree.Single(err, nil) {
+// IsUniqueConflict reports that a write to this table failed because another
+// row already has the column's value. A composite key, a different table or
+// an additional failure does not match. On PostgreSQL the table's generated
+// indexes identify the constraint, so a custom name works too.
+func (s Table[T]) IsUniqueConflict(err error, column interface {
+	Name() string
+	FieldName(*T) string
+}) bool {
+	if s.store == nil || column == nil || column.Name() == "" || !errtree.Single(err, nil) {
 		return false
 	}
-	name := column.Name()
-	return errtree.Single(err, func(e error) bool {
-		if state, ok := e.(interface{ SQLState() string }); ok {
-			// pgconn exposes the catalog identifiers only as struct fields.
-			v := reflect.Indirect(reflect.ValueOf(e))
-			if !v.IsValid() || v.Type().Name() != "PgError" || v.Type().PkgPath() != "github.com/jackc/pgx/v5/pgconn" {
-				return false
-			}
-			return state.SQLState() == "23505" &&
-				v.FieldByName("TableName").String() == table &&
-				v.FieldByName("ConstraintName").String() == "index_"+table+"_on_"+name
-		}
-		return errtree.SQLiteConstraint(e, 2067, "UNIQUE constraint failed: "+table+"."+name)
+	return errtree.Single(err, func(e error) bool { return s.store.uniqueConflict(e, column.Name()) })
+}
+
+func (s StoreFor[T]) uniqueConflict(err error, column string) bool {
+	state, ok := err.(interface{ SQLState() string })
+	if !ok {
+		return errtree.SQLiteConstraint(err, 2067, "UNIQUE constraint failed: "+s.table+"."+column)
+	}
+	// pgconn exposes the catalog identifiers only as struct fields.
+	v := reflect.Indirect(reflect.ValueOf(err))
+	if !v.IsValid() || v.Type().Name() != "PgError" || v.Type().PkgPath() != "github.com/jackc/pgx/v5/pgconn" {
+		return false
+	}
+	if state.SQLState() != "23505" || v.FieldByName("TableName").String() != s.table ||
+		s.schema != "" && v.FieldByName("SchemaName").String() != s.schema {
+		return false
+	}
+	name := v.FieldByName("ConstraintName").String()
+	return slices.ContainsFunc(s.indexes, func(idx UniqueIndex) bool {
+		return len(idx.Columns) == 1 && idx.Columns[0] == column && (idx.Name == name || idx.Constraint != "" && idx.Constraint == name)
 	})
 }

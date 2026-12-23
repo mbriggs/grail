@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
 	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
@@ -60,10 +59,10 @@ func interruptedCommit(t *testing.T, phase string) {
 			return execErr
 		}
 		mark := func() { called = true }
-		if hookErr := record.AfterCommit(pgdb.Wrap(tx), mark); hookErr != nil {
+		if hookErr := pgdb.Wrap(tx).Callbacks().AfterCommit(mark); hookErr != nil {
 			return hookErr
 		}
-		if hookErr := record.AfterRollback(pgdb.Wrap(tx), mark); hookErr != nil {
+		if hookErr := pgdb.Wrap(tx).Callbacks().AfterRollback(mark); hookErr != nil {
 			return hookErr
 		}
 		if phase == "truncated" {
@@ -127,7 +126,7 @@ func TestServerTimeoutRecovery(t *testing.T) {
 	} {
 		var rollbacks int
 		err = nativeTransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-			if hookErr := record.AfterRollback(pgdb.Wrap(tx), func() { rollbacks++ }); hookErr != nil {
+			if hookErr := pgdb.Wrap(tx).Callbacks().AfterRollback(func() { rollbacks++ }); hookErr != nil {
 				return hookErr
 			}
 			if _, execErr := tx.Exec(ctx, "INSERT INTO receipts VALUES (1)"); execErr != nil {

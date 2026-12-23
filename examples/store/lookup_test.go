@@ -256,9 +256,9 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 			t.Fatal(first, created, err)
 		}
 		id = first.ID
-		check(t, record.AfterCommit(tx, func() { events = append(events, "commit") }))
+		check(t, tx.AfterCommit(func() { events = append(events, "commit") }))
 		err = tx.Transaction(ctx, func(sp record.Tx) error {
-			check(t, record.AfterRollback(sp, func() { events = append(events, "rollback") }))
+			check(t, sp.AfterRollback(func() { events = append(events, "rollback") }))
 			_, _, createOrFindErr := s.CreateOrFind(ctx, sp, lookup("other@example.org"))
 			return createOrFindErr
 		})

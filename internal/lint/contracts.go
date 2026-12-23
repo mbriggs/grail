@@ -66,13 +66,26 @@ func formProblem(row, input *types.Struct, child bool) string {
 		seen[name] = true
 		dst, src := input.Field(i), fields[name]
 		if !matchingField(src, dst) {
-			return "record field mismatch for " + name
+			return fieldMismatch(name, src, dst)
 		}
 	}
 	if len(seen) == 0 {
 		return "no record fields"
 	}
 	return ""
+}
+
+// Keep this wording in step with web.RecordForm, which panics at startup.
+func fieldMismatch(name string, src, dst *types.Var) string {
+	problem := "record field mismatch for " + name + ": "
+	if src == nil {
+		return problem + "the record needs exactly one exported field tagged db:\"" + name + "\""
+	}
+	return problem + "the input has " + fieldType(dst) + " but the record has " + fieldType(src)
+}
+
+func fieldType(field *types.Var) string {
+	return field.Name() + " " + types.TypeString(field.Type(), func(p *types.Package) string { return p.Name() })
 }
 
 func matchingField(src, dst *types.Var) bool {

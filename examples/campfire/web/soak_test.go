@@ -22,7 +22,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
-	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -30,7 +30,7 @@ import (
 )
 
 func TestSoak(t *testing.T) {
-	const jobs queues.Queue[int] = "soak"
+	const jobs job.Queue[int] = "soak"
 	if path := os.Getenv("GRAIL_KILL_CHAT_WORKER"); path != "" {
 		pool, openErr := sqlite.Open(t.Context(), path)
 		if openErr != nil {

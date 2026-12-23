@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -315,7 +316,7 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 	}
 	refuseUninstall(t, db)
 	retry(first.ID, 0)
-	failures, err = q.Failures(ctx, pg.Wrap(db), first.ID, 1)
+	failures, err = q.Failures(ctx, pg.Wrap(db), first.Cursor(), 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].JobID != first.JobID || failures[0].ID == first.ID {
 		t.Fatal(failures)
@@ -340,7 +341,7 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 	if !worked || !errors.Is(err, retry) {
 		t.Fatal(worked, err)
 	}
-	for range maxAttempts {
+	for range jobrun.DefaultAttempts {
 		_, takeErr := take(ctx, pg.Wrap(db), string(q), 0)
 		check(t, takeErr)
 		_, updateErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")

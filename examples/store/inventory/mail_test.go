@@ -25,6 +25,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -57,7 +58,7 @@ func enqueueRestockMail(t *testing.T, db record.DB, name, recipient string) Subs
 func TestRestockMail(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	const recipient = "ada@example.org"
 	const name = "Café 茶 & O'Brien <Tea>"
 	var attempts atomic.Int32
@@ -308,7 +309,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			t.Parallel()
 			ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-			records := pg.Open(db)
+			records := pg.Wrap(db)
 			sub := enqueueRestockMail(t, records, "Tea", "ada@example.org")
 			raw := []byte("To: stop+" + sub.Token + "@example.org\r\n\r\nstop")
 			if fresh, err := mailbox.Receive(ctx, records, raw); err != nil || !fresh {
@@ -384,7 +385,7 @@ func TestRestockAcknowledgement(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
 			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
-			records := pg.Open(db)
+			records := pg.Wrap(db)
 			sub := enqueueRestockMail(t, records, "Tea", "ada@example.org")
 			cfg := db.Config()
 			cfg.MaxConns = 1
@@ -412,7 +413,7 @@ func TestRestockAcknowledgement(t *testing.T) {
 				accepted = append(accepted, msg.Header.Get("Message-ID"))
 				return nil
 			}
-			worked, err := pollRestock(ctx, pg.Open(worker), m)
+			worked, err := pollRestock(ctx, pg.Wrap(worker), m)
 			fault.Check(t)
 			if !worked || err == nil || len(accepted) != 1 || accepted[0] == "" {
 				t.Fatal(worked, err, accepted)
@@ -422,11 +423,14 @@ func TestRestockAcknowledgement(t *testing.T) {
 			}
 
 			// Advance only the original lease. The accepted DELETE left no job.
-			tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()
- WHERE queue=$1 AND claim_token IS NOT NULL AND attempts=1`, string(restocks))
+			var claimed int64
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue=$1 AND claim_token IS NOT NULL AND attempts=1", string(restocks)).Scan(&claimed); err != nil {
+				t.Fatal(err)
+			}
+			expired := jobtest.ExpireLeases(t, records, restocks)
 			retry := scenario != "reply lost"
-			if err != nil || (tag.RowsAffected() == 1) != retry {
-				t.Fatal(tag, err)
+			if (expired == 1) != retry || claimed != expired {
+				t.Fatalf("%d abandoned leases, %d after one attempt", expired, claimed)
 			}
 			if scenario == "cancel then resubscribe" {
 				if _, err := Subscribers.Destroy(ctx, records, sub.ID); err != nil {
@@ -556,7 +560,7 @@ func TestRailsRestockPreview(t *testing.T) {
 func TestRestockSubjectFallback(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	records := pg.Open(db)
+	records := pg.Wrap(db)
 	for i, name := range []string{"Tea\r\nGreen", strings.Repeat("茶", 120)} {
 		input := ProductInput{Name: name}
 		p, err := input.Save(ctx, records, 0)

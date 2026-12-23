@@ -12,7 +12,6 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -265,7 +264,7 @@ func BenchmarkJobReinstall(b *testing.B) {
 		benchmarkJobReinstall(b, "../../examples/store/db/migrate", job.Migrations())
 	})
 	b.Run("sqlite", func(b *testing.B) {
-		benchmarkJobReinstall(b, "../../examples/campfire/db/migrate", sqlitejob.Migrations())
+		benchmarkJobReinstall(b, "../../examples/campfire/db/migrate", job.SQLiteMigrations())
 	})
 }
 

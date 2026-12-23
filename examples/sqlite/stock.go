@@ -11,13 +11,12 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 )
 
-const Labels sqlitejob.Queue[StockChange] = "inventory.labels"
+const Labels job.Queue[StockChange] = "inventory.labels"
 
 const StockTopic = "inventory:stock"
 
@@ -135,17 +134,17 @@ func ReprintLabels(ctx context.Context, tx record.Tx, ids []int64, opts job.Opti
 
 // PrintRequest accepts a staff reprint only for the revision on screen.
 // Read the count under the same writer lock as the enqueue.
-func PrintRequest() sqlitejob.Producer[StockChange] {
+func PrintRequest() job.Producer[StockChange] {
 	return Labels.WithEnqueueHook(shelfLabel(true))
 }
 
 // ShelfLabels refreshes a recurring label from current stock. A sold-out
 // product skips this run and can print again after a restock.
-func ShelfLabels() sqlitejob.ScheduledProducer {
+func ShelfLabels() job.ScheduledProducer {
 	return Labels.WithEnqueueHook(shelfLabel(false)).Scheduled()
 }
 
-func shelfLabel(checkRevision bool) sqlitejob.Hook[job.Entry[StockChange]] {
+func shelfLabel(checkRevision bool) job.Hook[job.Entry[StockChange]] {
 	return func(ctx context.Context, tx record.Tx, e *job.Entry[StockChange], next job.Next) error {
 		p, err := inventory.Products.Find(ctx, tx, e.Value.ProductID)
 		if err != nil {
@@ -160,11 +159,11 @@ func shelfLabel(checkRevision bool) sqlitejob.Hook[job.Entry[StockChange]] {
 }
 
 // LabelReports carries a summary for staff after a print run.
-const LabelReports sqlitejob.Queue[job.BatchResult] = "inventory.label_reports"
+const LabelReports job.Queue[job.BatchResult] = "inventory.label_reports"
 
 // LabelReportProducer skips empty runs and puts printer failures ahead of
 // routine confirmations.
-func LabelReportProducer() sqlitejob.CallbackProducer {
+func LabelReportProducer() job.CallbackProducer {
 	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ record.Tx, e *job.Entry[job.BatchResult], next job.Next) error {
 		if e.Value.Total == 0 {
 			return nil
@@ -174,7 +173,7 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 		}
 		return next(ctx)
 	})
-	return sqlitejob.ForCallbacks(producer)
+	return job.ForCallbacks(producer)
 }
 
 // CaptureLabelReports stores a local staff notice when the worker
@@ -192,12 +191,12 @@ func CaptureLabelReports(db record.DB, staff string) (job.Poll, error) {
 // should reflect the latest inventory when the printer comes back online.
 type SheetOrder []job.Reference[inventory.Product, int64]
 
-const Sheets sqlitejob.Queue[SheetOrder] = "inventory.sheets"
+const Sheets job.Queue[SheetOrder] = "inventory.sheets"
 
 // SheetPrinter resolves all products in one read before external printing.
 // Discard the whole order if a selected product has been removed.
-func SheetPrinter(shop record.DB) sqlitejob.Runner[SheetOrder] {
-	return sqlitejob.Runner[SheetOrder]{
+func SheetPrinter(shop record.DB) job.Runner[SheetOrder] {
+	return job.Runner[SheetOrder]{
 		Queue: Sheets,
 		Resolve: func(ctx context.Context, tx record.Tx, order *SheetOrder) error {
 			db := shop
@@ -216,6 +215,6 @@ func SheetPrinter(shop record.DB) sqlitejob.Runner[SheetOrder] {
 				return found, nil
 			})
 		},
-		Rules: []sqlitejob.Rule[SheetOrder]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }}},
+		Rules: []job.Rule[SheetOrder]{{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }}},
 	}
 }

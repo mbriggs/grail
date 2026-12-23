@@ -12,20 +12,22 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // ScheduledProducer binds a typed enqueue hook to one scheduler queue.
 // Register the same producers on every scheduler polling a database.
 type ScheduledProducer struct {
-	run   func(context.Context, record.Tx, *scheduledEntry) error
-	queue string
+	run    func(context.Context, record.Tx, *scheduledEntry) error
+	sqlite func(context.Context, *sqlite.Tx, *sqliteScheduledEntry) error
+	queue  string
 }
 
 // Scheduled applies this producer to static and dynamic tasks for its queue.
 // The database holds only a digest of a recurring concurrency key. Leaving
 // Concurrency empty inherits the stored reservation settings.
 func (p Producer[T]) Scheduled() ScheduledProducer {
-	return ScheduledProducer{queue: string(p.Queue), run: p.runScheduled}
+	return ScheduledProducer{queue: string(p.Queue), run: p.runScheduled, sqlite: p.sqliteScheduled()}
 }
 
 type scheduledEntry struct {
@@ -131,18 +133,15 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 		return Task{}, errors.New("job: recurring tasks require a key, queue and no explicit At or Batch")
 	}
 	spec = schedule.Expression()
-	payload, err := marshalPayload(value)
+	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return Task{}, err
 	}
-	limit, err := opts.Concurrency.columns(string(q))
+	limit, err := opts.Concurrency.normalized()
 	if err != nil {
 		return Task{}, err
 	}
-	if limit == nil {
-		limit = []any{nil, nil, nil, false}
-	}
-	return Task{key: key, spec: spec, queue: string(q), payload: payload, priority: opts.Priority, limit: limit}, nil
+	return Task{key: key, spec: spec, queue: string(q), payload: payload, priority: opts.Priority, concurrency: limit}, nil
 }
 
 const insertTask = `INSERT INTO grail_jobs.recurring_tasks AS t(task_key,dynamic,schedule,next_at,queue,payload,priority,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict)
@@ -159,8 +158,18 @@ func (t Task) arguments(dynamic bool, now time.Time) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if payloadErr := checkJSONB(t.payload); payloadErr != nil {
+		return nil, payloadErr
+	}
+	limit, err := t.concurrency.columns(t.queue)
+	if err != nil {
+		return nil, err
+	}
+	if limit == nil {
+		limit = []any{nil, nil, nil, false}
+	}
 	args := []any{t.key, dynamic, t.spec, next, t.queue, t.payload, t.priority}
-	return append(args, t.limit...), nil
+	return append(args, limit...), nil
 }
 
 func syncTasks(ctx context.Context, tx record.Tx, tasks []Task, zone string, now time.Time) error {
@@ -204,6 +213,9 @@ func syncTasks(ctx context.Context, tx record.Tx, tasks []Task, zone string, now
 
 // Unschedule removes a dynamic task. Jobs already enqueued remain pending.
 func Unschedule(ctx context.Context, db record.DB, key string) error {
+	if isSQLite(db) {
+		return sqliteUnschedule(ctx, db, key)
+	}
 	if checkErr := checkPostgres(db); checkErr != nil {
 		return checkErr
 	}
@@ -222,7 +234,7 @@ type Scheduler struct {
 	Producers   []ScheduledProducer
 	Interval    time.Duration
 	BatchSize   int // Task rows per page during Sync and Tick. Zero uses DefaultBatchSize.
-	Concurrency int // Enqueues in flight during Tick. Values above one require a pgx pool.
+	Concurrency int // Enqueues in flight during Tick. Values above one require a PostgreSQL pool.
 	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
 	CatchUp bool
 	Dynamic bool
@@ -231,6 +243,9 @@ type Scheduler struct {
 // Sync replaces the static configuration atomically. A nil slice leaves it
 // alone. A non-nil empty slice explicitly removes all static tasks.
 func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
+	if isSQLite(db) {
+		return s.sqliteSync(ctx, db)
+	}
 	if checkErr := checkPostgres(db); checkErr != nil {
 		return checkErr
 	}
@@ -259,6 +274,9 @@ func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
 // Run synchronizes configuration and polls until cancellation. A failed
 // occurrence remains due and is retried on the next tick.
 func (s Scheduler) Run(ctx context.Context, db record.DB) error {
+	if isSQLite(db) {
+		return s.sqliteRun(ctx, db)
+	}
 	if _, err := s.validateRunner(db); err != nil {
 		return err
 	}
@@ -320,6 +338,9 @@ func (s Scheduler) configuration() ([]string, string, error) {
 
 // Schedule creates a dynamic task in the caller's transaction.
 func (t Task) Schedule(ctx context.Context, tx record.Tx) error {
+	if isSQLite(tx) {
+		return t.sqliteSchedule(ctx, tx)
+	}
 	if checkErr := checkPostgres(tx); checkErr != nil {
 		return checkErr
 	}

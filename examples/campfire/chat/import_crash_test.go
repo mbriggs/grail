@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	modernc "modernc.org/sqlite"
@@ -85,17 +86,12 @@ func TestImportCrash(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if worked, pollErr := poll(ctx); worked || pollErr != nil {
-				t.Fatalf("reclaimed live lease: %t, %v", worked, pollErr)
+			jobtest.Idle(t, poll) // The dead worker still holds its lease.
+			if n := jobtest.ExpireLeases(t, records, importQueue); n != 1 {
+				t.Fatalf("%d abandoned leases, want 1", n)
 			}
-			if _, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'"); err != nil {
-				t.Fatal(err)
-			}
-			for _, want := range []bool{true, false} {
-				if worked, pollErr := poll(ctx); worked != want || pollErr != nil {
-					t.Fatalf("after expiry: worked=%t, want %t, error=%v", worked, want, pollErr)
-				}
-			}
+			jobtest.Work(t, poll)
+			jobtest.Idle(t, poll)
 			run, err := ImportProgress(ctx, records, id)
 			if err != nil || run.Status != "completed" || run.Attempt != attempts || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 				t.Fatalf("resume: %+v, %v", run, err)

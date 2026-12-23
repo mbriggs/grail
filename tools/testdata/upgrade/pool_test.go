@@ -30,7 +30,7 @@ func TestPooledHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := migrate.Check(ctx, pg.Open(db), scripts(t)); err != nil {
+	if err := migrate.Check(ctx, pg.Wrap(db), scripts(t)); err != nil {
 		t.Fatal(err)
 	}
 }

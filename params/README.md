@@ -36,7 +36,7 @@ matching the editable columns of the record, then prepare
 [web.RecordForm](../web/README.md#scaffolded-forms) at startup.
 Keep secrets and file inputs separate from controls that redisplay
 submitted values. A checkbox needs a hidden `0` followed by an optional
-`1`. Check `f.Valid` before saving the typed input. The form keeps
+`1`. Check `f.OK()` before saving the typed input. The form keeps
 invalid text such as `42x` visible for correction.
 
 Use `Permit` when several operations select different fields on a shared

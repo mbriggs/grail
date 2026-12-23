@@ -12,31 +12,52 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
+func (q Queue[T]) checkPostgres(db record.DB) error {
+	if err := checkPostgres(db); err != nil {
+		return err
+	}
+	if q == "" {
+		return errors.New("job: expected a queue")
+	}
+	return nil
+}
+
 // Pause stops claims whose statement starts after the pause commits.
 // It does not cancel existing work, block acknowledgements or prevent enqueue.
 func (q Queue[T]) Pause(ctx context.Context, db record.DB) error {
-	if checkErr := checkPostgres(db); checkErr != nil {
+	if isSQLite(db) {
+		return q.sqlitePause(ctx, db)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
 		return checkErr
 	}
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.pauses(queue) VALUES($1) ON CONFLICT DO NOTHING", string(q))
 	return err
 }
 
+// Resume allows workers to claim eligible jobs again.
 func (q Queue[T]) Resume(ctx context.Context, db record.DB) error {
-	if checkErr := checkPostgres(db); checkErr != nil {
+	if isSQLite(db) {
+		return q.sqliteResume(ctx, db)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
 		return checkErr
 	}
 	_, err := db.Exec(ctx, "DELETE FROM grail_jobs.pauses WHERE queue=$1", string(q))
 	return err
 }
 
-// Failures lists terminal executions by failure ID. Start with after=0,
-// then pass the last ID returned. A fresh pass sees concurrent late commits.
-func (q Queue[T]) Failures(ctx context.Context, db record.DB, after FailureID, limit int) ([]Failure, error) {
+// Failures lists parked jobs without decoding their payloads. Start with
+// after=0, then pass the last Failure's Cursor. Start again to see jobs that
+// failed after their page was read.
+func (q Queue[T]) Failures(ctx context.Context, db record.DB, after int64, limit int) ([]Failure, error) {
 	if after < 0 || limit < 1 {
 		return nil, errors.New("job: expected a nonnegative cursor and positive limit")
 	}
-	if err := checkPostgres(db); err != nil {
+	if isSQLite(db) {
+		return q.sqliteFailures(ctx, db, after, limit)
+	}
+	if err := q.checkPostgres(db); err != nil {
 		return nil, err
 	}
 	return record.Collect(ctx, db, `SELECT failure_id,id,attempts,priority,failed_at,coalesce(last_error,''),
@@ -44,10 +65,21 @@ func (q Queue[T]) Failures(ctx context.Context, db record.DB, after FailureID, l
  FROM grail_jobs.pending WHERE queue=$1 AND failure_id>$2 ORDER BY failure_id LIMIT $3`, []any{string(q), after, limit}, func(row record.Scanner) (Failure, error) {
 		var f Failure
 		var submitted, due sql.NullTime
-		err := row.Scan(&f.ID, &f.JobID, &f.Attempts, &f.Priority, &f.FailedAt, &f.LastError, &submitted, &due)
+		err := row.Scan(&f.ID.ID, &f.JobID, &f.Attempts, &f.Priority, &f.FailedAt, &f.LastError, &submitted, &due)
 		f.EnqueuedAt, f.ScheduledAt = submitted.Time.UTC(), due.Time.UTC()
 		return f, err
 	})
+}
+
+func postgresFailures(failures []FailureID) ([]int64, error) {
+	ids := make([]int64, len(failures))
+	for i, f := range failures {
+		if f.ID <= 0 || f.JobID != 0 || f.Generation != 0 {
+			return nil, errFailureID
+		}
+		ids[i] = f.ID
+	}
+	return ids, nil
 }
 
 // Lock overlapping sets in job order. Recheck the failure identity after
@@ -59,9 +91,19 @@ const selectedFailures = `WITH selected AS (
 
 // Retry makes selected failures immediately eligible, resetting their
 // attempt counters. The count excludes missing, duplicate and stale IDs.
-func (q Queue[T]) Retry(ctx context.Context, db record.DB, ids ...FailureID) (affected int64, err error) {
-	if len(ids) == 0 {
+func (q Queue[T]) Retry(ctx context.Context, db record.DB, failures ...FailureID) (affected int64, err error) {
+	if len(failures) == 0 {
 		return 0, nil
+	}
+	if isSQLite(db) {
+		return q.sqliteRetry(ctx, db, failures)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
+		return 0, checkErr
+	}
+	ids, err := postgresFailures(failures)
+	if err != nil {
+		return 0, err
 	}
 	defer observeChange(ctx, db, string(q), RetryFailures, len(ids))(&affected, &err)
 	tag, err := promotionExec(ctx, db, selectedFailures+`UPDATE grail_jobs.pending p
@@ -71,9 +113,19 @@ func (q Queue[T]) Retry(ctx context.Context, db record.DB, ids ...FailureID) (af
 }
 
 // Discard permanently deletes only the selected failures in this queue.
-func (q Queue[T]) Discard(ctx context.Context, db record.DB, ids ...FailureID) (affected int64, err error) {
-	if len(ids) == 0 {
+func (q Queue[T]) Discard(ctx context.Context, db record.DB, failures ...FailureID) (affected int64, err error) {
+	if len(failures) == 0 {
 		return 0, nil
+	}
+	if isSQLite(db) {
+		return q.sqliteDiscard(ctx, db, failures)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
+		return 0, checkErr
+	}
+	ids, err := postgresFailures(failures)
+	if err != nil {
+		return 0, err
 	}
 	defer observeChange(ctx, db, string(q), DiscardFailures, len(ids))(&affected, &err)
 	tag, err := promotionExec(ctx, db, selectedFailures+`DELETE FROM grail_jobs.pending p USING selected s
@@ -88,7 +140,10 @@ func (q Queue[T]) DispatchNext(ctx context.Context, db record.DB, size int) (int
 	if size <= 0 || size > math.MaxInt32 {
 		return 0, errors.New("job: invalid dispatch batch size")
 	}
-	if checkErr := checkPostgres(db); checkErr != nil {
+	if isSQLite(db) {
+		return q.sqliteDispatchNext(ctx, db, size)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
 		return 0, checkErr
 	}
 	return dispatchPage(ctx, db, string(q), size, "SELECT grail_jobs.dispatch_batch($1,$2)", string(q), size)
@@ -122,7 +177,10 @@ func (q Queue[T]) ClearReadyInBatches(ctx context.Context, db record.DB, size in
 	if size <= 0 || size > math.MaxInt32 {
 		return 0, errors.New("job: invalid clear batch size")
 	}
-	if checkErr := checkPostgres(db); checkErr != nil {
+	if isSQLite(db) {
+		return q.sqliteClearReadyInBatches(ctx, db, size)
+	}
+	if checkErr := q.checkPostgres(db); checkErr != nil {
 		return 0, checkErr
 	}
 	defer observeChange(ctx, db, string(q), ClearReady, 0)(&affected, &err)
@@ -167,6 +225,8 @@ func (q Queue[T]) ClearReadyInBatches(ctx context.Context, db record.DB, size in
 
 // Dispatcher admits due concurrency-limited jobs across all queues. Unkeyed
 // jobs become eligible by timestamp. Workers may still admit their own jobs.
+// SQLite recovers expired reservations while dispatching, so it rejects
+// DisableConcurrencyMaintenance.
 type Dispatcher struct {
 	OnError                       func(error)
 	BatchSize                     int
@@ -198,21 +258,29 @@ func (d Dispatcher) settings() DispatcherStatus {
 	return s
 }
 
+// Check validates dispatch settings without opening a database.
+func (d Dispatcher) Check() error { return d.validate() }
+
+var errDispatcher = errors.New("job: invalid dispatcher batch size or interval")
+
 func (d Dispatcher) validate() error {
 	if d.BatchSize < 0 || d.BatchSize > math.MaxInt32 || d.Interval < 0 || d.MaintenanceInterval < 0 {
-		return errors.New("job: invalid dispatcher batch size or interval")
+		return errDispatcher
 	}
 	return nil
 }
 
+// Process runs dispatch and maintenance under a supervisor.
 func (d Dispatcher) Process(name string) Process {
-	settings := d.settings()
-	return Process{name: name, kind: "dispatcher", concurrency: 1, dispatcher: &settings, validate: d.validate, serve: func(ctx context.Context, db processStore) error { return d.Run(ctx, db.(postgresProcesses).pool) }}
+	return Process{name: name, kind: "dispatcher", concurrency: 1, dispatch: &d, validate: d.validate}
 }
 
 // DispatchNext admits one globally ordered page without executing jobs.
 // The count includes jobs blocked or discarded during admission.
 func (d Dispatcher) DispatchNext(ctx context.Context, db record.DB) (int, error) {
+	if isSQLite(db) {
+		return d.sqliteDispatchNext(ctx, db)
+	}
 	if err := d.validate(); err != nil {
 		return 0, err
 	}
@@ -226,6 +294,9 @@ func (d Dispatcher) DispatchNext(ctx context.Context, db record.DB) (int, error)
 // Run drains due pages without sleeping between successful admissions.
 // Both maintenance sweeps share a separate timer and start immediately.
 func (d Dispatcher) Run(ctx context.Context, db record.DB) error {
+	if isSQLite(db) {
+		return d.sqliteRun(ctx, db)
+	}
 	if err := checkPool(db); err != nil {
 		return err
 	}
@@ -307,7 +378,10 @@ func (d Dispatcher) failure(ctx context.Context, operation string, err error) {
 // oldest ready job since it became eligible, including time spent paused.
 // Ages beyond time.Duration, including -infinity, saturate at its maximum.
 func (q Queue[T]) Stats(ctx context.Context, db record.DB) (Stats, error) {
-	if err := checkPostgres(db); err != nil {
+	if isSQLite(db) {
+		return q.sqliteStats(ctx, db)
+	}
+	if err := q.checkPostgres(db); err != nil {
 		return Stats{}, err
 	}
 	var s Stats

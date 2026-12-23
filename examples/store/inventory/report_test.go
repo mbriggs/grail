@@ -21,7 +21,7 @@ func TestRestockReporting(t *testing.T) {
 	for _, mode := range []string{"unavailable", "unknown", "panic"} {
 		t.Run(mode, func(t *testing.T) {
 			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
-			records := pg.Open(db)
+			records := pg.Wrap(db)
 			sub := enqueueRestockMail(t, records, "private-product", "private-buyer@example.org")
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))

@@ -1,11 +1,11 @@
 # PostgreSQL adapter
 
-Pass an existing pgx pool to `pg.Open` once at startup. The caller closes
+Pass an existing pgx pool to `pg.Wrap` once at startup. The caller closes
 the pool. Generated queries accept the resulting [record.DB](../) and
 the transactions it creates.
 
 ```go
-db := pg.Open(pool)
+db := pg.Wrap(pool)
 err := db.Transaction(ctx, func(tx record.Tx) error {
     if _, err := inventory.Products.Create(ctx, tx, inventory.Products.Name.Set("Tea")); err != nil {
         return err

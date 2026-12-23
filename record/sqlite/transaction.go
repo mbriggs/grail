@@ -13,7 +13,7 @@ import (
 )
 
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside
-// Transaction or TransactionFunc. Grail owns the commit and rollback boundaries.
+// Transaction. Grail owns the commit and rollback boundaries.
 type Tx struct {
 	*transactionState
 	hooks  txhooks.Hooks
@@ -73,6 +73,10 @@ func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Ro
 // need commit notifications can accept this method without importing sqlite.
 func (tx *Tx) AfterCommit(f func()) error { return tx.Callbacks().AfterCommit(f) }
 
+// AfterRollback registers f for a rollback of this savepoint or any
+// enclosing transaction.
+func (tx *Tx) AfterRollback(f func()) error { return tx.Callbacks().AfterRollback(f) }
+
 func (tx *Tx) Callbacks() record.TransactionCallbacks {
 	if tx == nil || tx.transactionState == nil {
 		return record.TransactionCallbacks{}
@@ -87,10 +91,10 @@ func (h handle) Callbacks() record.TransactionCallbacks {
 	return txhooks.NewScope(nil, sql.ErrTxDone)
 }
 
-// Transaction opens a transaction on *sql.DB or a savepoint on *Tx.
+// transaction opens a transaction on *sql.DB or a savepoint on *Tx.
 // Success in a nested scope remains subject to the outer commit.
 // Other handles, including *sql.Tx, return record.ErrUnmanagedTransaction.
-func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T, error) {
+func transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T, error) {
 	switch db := db.(type) {
 	case *sql.DB:
 		return transactionTx(ctx, db, nil, run)
@@ -114,9 +118,9 @@ func Snapshot[T any](ctx context.Context, db record.DB, read func(record.DB) (T,
 	return transactionTx(ctx, pool, &sql.TxOptions{ReadOnly: true}, func(tx *Tx) (T, error) { return read(tx) })
 }
 
-// TransactionFunc is Transaction for work that returns only an error.
-func TransactionFunc(ctx context.Context, db DB, run func(*Tx) error) error {
-	_, err := Transaction(ctx, db, func(tx *Tx) (struct{}, error) { return struct{}{}, run(tx) })
+// transactionFunc is Transaction for work that returns only an error.
+func transactionFunc(ctx context.Context, db DB, run func(*Tx) error) error {
+	_, err := transaction(ctx, db, func(tx *Tx) (struct{}, error) { return struct{}{}, run(tx) })
 	return err
 }
 

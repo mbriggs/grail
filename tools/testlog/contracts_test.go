@@ -66,14 +66,14 @@ func TestVerificationContracts(t *testing.T) {
 	// last suite and regenerating the matrix must not silently drop a gate.
 	for role, members := range map[string]string{
 		"pg sqlite parity fault": "record job cache cable migrate schema mailbox mailer/deliveries internal/testdb",
-		"sqlite fault":           "internal/sqlrow job/sqlite",
+		"sqlite fault":           "internal/sqlrow job",
 		"transport leak":         "web actioncable publichttp webpush mailer mailbox internal/testcases",
 		"binary":                 "storage/media migrate",
 		"fault":                  "internal/sourcefile storage examples/campfire/chat web webpush publichttp actioncable mailer internal/testcases",
 		"crash":                  "job migrate internal/sourcefile examples/sqlite examples/campfire/web examples/campfire/chat storage",
-		"model":                  "actioncable arel cache cable examples/campfire/chat job job/sqlite migrate record recordgen",
+		"model":                  "actioncable arel cache cable examples/campfire/chat job migrate record recordgen",
 		"fuzz":                   "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formvalue internal/forwarded internal/keyring internal/localpath internal/mailid internal/sqlcore/ast internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
-		"formal":                 "actioncable cable cache job/sqlite job",
+		"formal":                 "actioncable cable cache job",
 	} {
 		for pkg := range strings.FieldsSeq(members) {
 			for layer := range strings.FieldsSeq(role) {

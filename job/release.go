@@ -26,7 +26,8 @@ func (r release) report(ctx context.Context, db record.DB, duration time.Duratio
 
 // ReleaseBlocked tries one waiter for this key. Group defaults to the queue.
 // The stored limit and lease determine availability. A shared group can
-// promote a higher-priority waiter in a different queue.
+// promote a higher-priority waiter in a different queue. PostgreSQL only. Use
+// Dispatcher.SweepBlocked on SQLite.
 func (q Queue[T]) ReleaseBlocked(ctx context.Context, db record.DB, c Concurrency) (bool, error) {
 	if checkErr := checkPostgres(db); checkErr != nil {
 		return false, checkErr
@@ -76,6 +77,9 @@ LIMIT $1`
 // It returns the number promoted. A caller-owned transaction can roll back
 // both the reservation transfers and the promotions.
 func (d Dispatcher) SweepBlocked(ctx context.Context, db record.DB) (n int64, err error) {
+	if isSQLite(db) {
+		return d.sqliteSweepBlocked(ctx, db)
+	}
 	if checkErr := d.validate(); checkErr != nil {
 		return 0, checkErr
 	}
