@@ -156,6 +156,32 @@ func scoreProfile(out io.Writer, root, modPath, profileFile string, cfg config, 
 	return report(out, funcs, cfg, opts)
 }
 
+// CheckComplexity rejects functions that exceed the threshold even when fully
+// covered. It needs no coverage profile, so callers can run it before testing.
+func CheckComplexity(out io.Writer) error {
+	cfg, err := loadConfig(".", ".crap.toml")
+	if err != nil {
+		return err
+	}
+	funcs, err := scanModuleFuncs(".", cfg.exclude, true)
+	if err != nil {
+		return err
+	}
+	for i := range funcs {
+		funcs[i].cov = 1
+		funcs[i].crap = float64(funcs[i].cc)
+	}
+	applyAllowlist(funcs, cfg)
+	violations := summarize(funcs, cfg.threshold).violations
+	if len(violations) == 0 {
+		return nil
+	}
+	slices.SortFunc(violations, compareScores)
+	// These rows assume full coverage. Hints would report every line.
+	cfg.uncoveredHints = false
+	return errors.Join(printRows(out, cfg, violations), fmt.Errorf("%d functions exceed CRAP %.1f at any coverage", len(violations), cfg.threshold))
+}
+
 func loadConfig(root, cfgPath string) (config, error) {
 	cfg := config{
 		threshold: 15.0,
