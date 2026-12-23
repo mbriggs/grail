@@ -69,6 +69,33 @@ func TestErrorPageRequest(t *testing.T) {
 	has(post("application/json", `{"password":"json-private"}`), "not a form")
 }
 
+// The app can answer before the transport reads the end of the body.
+func TestAnswerBeforeBodyEnd(t *testing.T) {
+	t.Parallel()
+	const body = "a=1&b=2"
+	for _, tc := range []struct {
+		name         string
+		length, read int64
+		whole        bool
+	}{
+		{"every declared byte", int64(len(body)), int64(len(body)), true},
+		{"part of the body", int64(len(body)), 3, false},
+		{"no declared length", -1, int64(len(body)), false},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "http://localhost/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.ContentLength = tc.length
+		r = remember(r, r)
+		if _, err := io.ReadFull(r.Body, make([]byte, tc.read)); err != nil {
+			t.Fatal(err)
+		}
+		info := describeRequest(&http.Response{Request: r}, "")
+		if whole := !strings.Contains(info.Note, "may be missing"); whole != tc.whole {
+			t.Errorf("%s: whole = %t, note %q", tc.name, whole, info.Note)
+		}
+	}
+}
+
 func TestFilterURL(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]string{
