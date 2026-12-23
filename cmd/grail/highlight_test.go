@@ -71,13 +71,30 @@ func TestHighlightKeepsText(t *testing.T) {
 	}
 }
 
+// A file full of unfinished tags is still read only once. One long file should
+// take about as long as the same text in 16 short ones, however slow the
+// machine is. Reading to the end for every tag would take 16 times as long.
 func TestHighlightUnclosed(t *testing.T) {
 	t.Parallel()
+	const parts, size = 16, maxSource / 16
 	for _, line := range []string{"{{ x\n", "{% \"\n", "{{ `\n", "{{ ` ` \n", "<a \"\n"} {
-		start := time.Now()
-		highlight("a.html.grail", strings.Repeat(line, maxSource/len(line)))
-		if took := time.Since(start); took > 10*time.Second {
-			t.Errorf("%q took %s", line, took)
+		long := strings.Repeat(line, size/len(line))
+		short := strings.Repeat(line, size/parts/len(line))
+		var whole, split time.Duration
+		for range 5 { // Other tests can interrupt either half.
+			start := time.Now()
+			highlight("a.html.grail", long)
+			whole = time.Since(start)
+			start = time.Now()
+			for range parts {
+				highlight("a.html.grail", short)
+			}
+			if split = time.Since(start); whole < 6*split {
+				break
+			}
+		}
+		if whole >= 6*split {
+			t.Errorf("%q took %s whole and %s in parts", line, whole, split)
 		}
 	}
 }
