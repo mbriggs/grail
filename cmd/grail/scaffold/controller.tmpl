@@ -55,7 +55,8 @@ func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
 
 func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
- if !f.Valid(in.Validate()){
+ f.AddErrors(in.Validate())
+ if !f.OK(){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
  row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)

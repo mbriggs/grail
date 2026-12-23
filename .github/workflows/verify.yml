@@ -59,3 +59,39 @@ jobs:
               cat "$log"
             fi
           done
+
+  guides:
+    env:
+      GRAIL_BROWSER_CHANNEL: chromium
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            examples/*/go.sum
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-18 sqlite3 ffmpeg
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Install Chromium
+        run: |
+          npm install --ignore-scripts --no-save --prefix "$RUNNER_TEMP/playwright" playwright-core@1.65.1
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright-core" install --with-deps chromium
+          echo "GRAIL_PLAYWRIGHT=$RUNNER_TEMP/playwright/node_modules/playwright-core" >> "$GITHUB_ENV"
+      - name: Walk through the guides
+        run: bin/verify guides
+      - name: Print full verification logs
+        if: failure()
+        run: |
+          for log in /tmp/grail-verify-guides-*/*.log; do
+            if [ -f "$log" ]; then
+              cat "$log"
+            fi
+          done

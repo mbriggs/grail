@@ -44,7 +44,7 @@ The command opens the same database as the server. In `domain/authentication.go`
 
 ## Check the default {#default}
 
-Start `bin/grail server` again. Visit `/products` in a private window. The browser should take you to the sign-in page. Follow the session filter from `web/controllers/application_controller.go` to `requireAuthentication` in `sessions_controller.go`. It resumes the session and sets the current user ID before the product action runs.
+Start `bin/grail server` again. Visit `/products` in a private window. The browser should take you to the sign-in page. Two filters in `web/controllers/application_controller.go` run before the product action. `session` calls `loadSession`, which sets the current user ID for a signed-in visitor. `sign_in` calls `requireSignIn`, which redirects everyone else.
 
 A plain handler mounted directly on the router never passes through this controller. Give it its own access policy.
 
@@ -55,14 +55,14 @@ For this shop, assume anyone may read product names and stock levels. Add this m
 ```go
 func (*ProductsController) Filters() web.Filters[*ProductsController] {
 	return web.Filters[*ProductsController]{
-		{Skip: "session", Only: []string{"Index", "Show"}},
+		{Skip: "sign_in", Only: []string{"Index", "Show"}},
 	}
 }
 ```
 
-Save the controller. When `bin/grail server` prints `listening` again, open `/products` and select the mug. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions inherit the session requirement unless you add another exception.
+Save the controller. Open `/products` and select the mug. The first request waits for the new build. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions require sign-in unless you add another exception.
 
-Skipping the session filter also skips the current user lookup. A public action cannot assume that the user ID is set, even when the browser has a session cookie.
+The `session` filter still runs on public actions. `c.UserID` identifies a signed-in visitor and is zero for a guest, so check it before showing anything private.
 
 Anyone can read the catalog now. The page still goes through form protection and may set a cookie. Before sharing a response through a cache, [check what the page contains](/guides/cards#sharing).
 

@@ -38,7 +38,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -46,7 +46,7 @@ type Restock struct {
 	ProductID int64
 }
 
-const Restocks sqlitejob.Queue[Restock] = "stock.review"
+const Restocks job.Queue[Restock] = "stock.review"
 
 func SellOne(ctx context.Context, db record.DB, id int64) error {
 	return db.Transaction(ctx, func(tx record.Tx) error {
@@ -78,7 +78,9 @@ The exported field becomes part of a JSON message. Keep the queue name and field
 Save this in `domain/sale_test.go`. Give `Handle` the function that
 receives each review. Calling `Poll(db)` checks the worker configuration
 and returns a function the test can run one job at a time. The test
-needs no background process or timer.
+needs no background process or timer. [Work and Idle](https://pkg.go.dev/github.com/mbriggs/grail/job/jobtest)
+each poll once. `Work` fails the test unless a job succeeded, and `Idle` fails
+it if a job was ready.
 
 Call `testapp.Records(t)` once and pass the same database to the worker and the product queries. A second call would create a separate database where the worker could never see the sale.
 
@@ -91,6 +93,7 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -123,9 +126,7 @@ func TestRestock(t *testing.T) {
 	if err != nil || row.InventoryCount != 5 {
 		t.Fatalf("after cancellation: %v, %v", row, err)
 	}
-	if worked, err := poll(ctx); worked || err != nil {
-		t.Fatalf("unexpected work after cancellation: %v, %v", worked, err)
-	}
+	jobtest.Idle(t, poll)
 	for _, want := range []int64{4, 3} {
 		if err := SellOne(ctx, db, mug.ID); err != nil {
 			t.Fatal(err)
@@ -139,12 +140,8 @@ func TestRestock(t *testing.T) {
 			t.Fatalf("at %d mugs, want one review, got %d, %v", want, stats.Ready, err)
 		}
 	}
-	if worked, err := poll(ctx); !worked || err != nil {
-		t.Fatalf("expected one review: %v, %v", worked, err)
-	}
-	if worked, err := poll(ctx); worked || err != nil {
-		t.Fatalf("unexpected second review: %v, %v", worked, err)
-	}
+	jobtest.Work(t, poll)
+	jobtest.Idle(t, poll)
 	if len(delivered) != 1 || delivered[0].ProductID != mug.ID {
 		t.Fatalf("deliveries %v", delivered)
 	}
@@ -189,8 +186,7 @@ writes the alert and acknowledges the job in one transaction.
 | Call the warehouse over the network | `Restocks.Handle(send).Poll(db)` |
 | Write a local row and acknowledge the job together | `Restocks.HandleTx(recordReview).Poll(db)` |
 
-On PostgreSQL, declare `Restocks` as a
-[`job.Queue[Restock]`](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue).
-The same calls apply. Lock the product row before reading the count
+The same [queue](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue)
+works on PostgreSQL. There, lock the product row before reading the count
 or use a conditional update. Two PostgreSQL writers can otherwise read
 the same count and both save four.

@@ -23,12 +23,13 @@ product template, save the file and run `bin/grail server`.
 
 Open [/products](http://127.0.0.1:3000/products). Even the list returns
 HTTP 503. The products controller loads its pages together, and one of
-them failed to compile. In the terminal, look for **template rejected**,
-the path to `products/show.html.grail` and the misspelling `Nmae`.
+them failed to compile. The page names `products/show.html.grail`, the
+line and the misspelling `Nmae`. The terminal reports **template rejected**
+with the same details.
 
 Leave the server running. Correct the spelling, save and reload. Open
-the mug. Now try the same typo again. This time the server has a working
-copy of the page. It keeps serving that copy and logs the error.
+the mug. Try the same typo again and reload. The error returns instead of
+the last working page, so an old page never looks current.
 
 Fix the spelling and change the label from **Name** to **Product name**.
 Reload to see the new label, then restore the original line.
@@ -43,23 +44,22 @@ In the layout, `{{ data }}` marks where the rendered page goes. That explains wh
 
 ## Share the form {#partials}
 
-The new and edit pages render the same field partial. The outer form supplies the action, method and hidden values. The block supplies the visible fields and button.
+The new and edit pages render the same field partial. `FormWith` supplies the action, method and hidden values. The block supplies the visible fields and button.
 
 ```grail
-{% render "shared/form", view.FormFor(data) do %}
+{% FormWith(data) do |f| %}
 	{% render "shared/fields", data %}
-	<button>Save Product</button>
+	{{ f.Submit("Save Product") }}
 {% end %}
 ```
 
-Follow the two render calls under `web/views`. Omit the leading underscore and file suffix when referring to a partial.
+Follow the render call under `web/views`. Omit the leading underscore and file suffix when referring to a partial.
 
 | File | What it receives as `data` | What it renders |
 | --- | --- | --- |
-| `shared/_form.html.grail` | The submission from `view.FormFor(data)` | The form tag, hidden fields and the block at `{% yield %}` |
 | `shared/_fields.html.grail` | The page’s form | Labels, controls and [validation errors](/guides/forms#binding) |
 
-The block keeps the page’s `data`. That’s why the inner call can pass the form to the fields partial even though the outer call passed a submission. To change the button on just one page, edit the block in that page.
+The block keeps the page’s `data` and adds `f`, which writes one control at a time. To arrange the fields on just one page, replace the render call there with calls such as `f.Label("name")`, `f.TextField("name")` and `f.Error("name")`.
 
 ## Reuse the product page inside a frame {#frames}
 
@@ -75,7 +75,7 @@ show := web.Page("products/show", web.WithID((*ProductsController).Show)).InFram
 Wrap the entire body of `web/views/products/show.html.grail` in this element. Replace the comment with the existing markup, including the form.
 
 ```html
-<turbo-frame id="product_panel">
+<turbo-frame id="product_panel" data-turbo="false">
 	<!-- Existing product markup -->
 </turbo-frame>
 ```
@@ -89,7 +89,21 @@ console.log(panel.headers.get("Vary"), await panel.text())
 
 The response includes the frame and product details. The application layout and its heading disappear. Try `another_panel` instead and the layout comes back. The server includes `Turbo-Frame` in `Vary` so caches can distinguish these requests. Anyone can supply the header. Keep the same access checks for both.
 
-This exercise checks the server response. The generated shop has no Turbo client to swap elements automatically. If you add one, keep form tokens inside the frame and use the same page’s `Render` method when returning validation errors.
+So far you have made the request by hand. Add [Turbo](https://turbo.hotwired.dev/handbook/frames) to let the page make it.
+
+```bash
+bin/grail generate javascript
+```
+
+The command adds an import map and your script to the layout, and allows scripts from `/assets/`. It leaves ordinary links and forms alone. Now append this panel to `web/views/products/index.html.grail`. Use the ID of a product in your shop.
+
+```html
+<turbo-frame id="product_panel" src="/products/1" data-turbo="false">Loading…</turbo-frame>
+```
+
+Open the product list. The mug’s details appear below the table without its layout. Turbo fetched `/products/1`, found the frame with the same ID and moved its contents into the page.
+
+`data-turbo="false"` lets the browser handle the panel’s links and forms, so they load a full page. Without it, Turbo would look for `product_panel` in each response and report missing content on the edit page. If you want to edit inside the panel, remove the attribute, wrap the edit page in the same frame, keep its form token inside and use the page’s `Render` method when returning validation errors.
 
 ## Choose a fixed layout {#layouts}
 

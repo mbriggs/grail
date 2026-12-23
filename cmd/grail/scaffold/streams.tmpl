@@ -1,0 +1,49 @@
+// Package streams declares the live updates that pages subscribe to with
+// TurboStreamFrom.
+package streams
+
+import (
+ <%if .SignedIn%>"context"
+ "errors"
+ <%end%>"net/http"
+ "os"
+ "testing"
+
+ <%if .SignedIn%>domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/actioncable"
+ <%end%>"github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/turbo"
+)
+
+// Streams has a field for each stream, declared in New.
+type Streams struct{
+ *turbo.Streams[int64]
+ // Products turbo.Stream[int64]
+}
+
+// New runs once when the application starts. Session reads the visitor's
+// session token. A worker, which only broadcasts, passes nil.
+func New(db record.DB,session func(*http.Request)string)(*Streams,error){
+ secret:=os.Getenv("SECRET_KEY_BASE")
+ if secret==""&&testing.Testing(){
+ secret="only the tests sign with this key"
+ }
+ live,err:=turbo.New(turbo.Config[int64]{
+ DB:db,
+ Secret:secret,
+ Session:session,<%if .SignedIn%>
+ Check:func(ctx context.Context,token string)(int64,error){
+ user,err:=domain.Resume(ctx,db,token)
+ if errors.Is(err,domain.ErrUnauthorized){err=actioncable.ErrUnauthorized}
+ return user,err
+ },<%else%>
+ // Private streams need Check, which finds the signed-in user.<%end%>
+ })
+ if err!=nil{return nil,err}
+ s:=&Streams{Streams:live}
+ // A public stream reaches anyone who can open the page. A private stream takes
+ // a rule that receives the user's ID and runs again before every delivery.
+ //
+ //	s.Products,err=live.Public[int64]("products")
+ return s,nil
+}

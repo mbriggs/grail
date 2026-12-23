@@ -63,7 +63,7 @@ func fixture(t *testing.T) runner {
 			}
 		}
 	}
-	for _, label := range strings.Fields("p.TestExample record/pg.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade upgrade.TestPostgresUpgrade stores.TestPostgresUpgrade stores.TestPooledHistory") {
+	for _, label := range strings.Fields("p.TestExample tools/verify.TestBrowserTutorial record/pg.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade upgrade.TestPostgresUpgrade stores.TestPostgresUpgrade stores.TestPooledHistory") {
 		pkg, test, _ := strings.Cut(label, ".")
 		if pkg != "upgrade" && pkg != "stores" {
 			pkg = prefix + pkg
@@ -115,7 +115,7 @@ func TestCoverageSourceChange(t *testing.T) {
 
 func TestSliceCommands(t *testing.T) {
 	r := fixture(t)
-	for _, work := range []task{{"static", static}, {"cross", cross}, {"fuzz", fuzz}, {"drivers", drivers}, {"soak", soak}, {"upgrade", upgrade}, {"postgres", postgres}, {"cold", cold}, {"bench", bench}, {"pooled", durableTests}} {
+	for _, work := range []task{{"static", static}, {"cross", cross}, {"fuzz", fuzz}, {"drivers", drivers}, {"soak", soak}, {"upgrade", upgrade}, {"postgres", postgres}, {"cold", cold}, {"bench", bench}, {"guides", guides}, {"pooled", durableTests}} {
 		t.Run(work.name, func(t *testing.T) {
 			if err := work.work(r); err != nil {
 				t.Fatal(err)
@@ -159,6 +159,9 @@ func TestBrowserStartup(t *testing.T) {
 		}
 	}
 	t.Setenv("GRAIL_PLAYWRIGHT", "")
+	if err := guides(r); err == nil || !strings.Contains(err.Error(), "set GRAIL_PLAYWRIGHT") {
+		t.Fatal(err)
+	}
 	if err := external(r); err == nil || !strings.Contains(err.Error(), "test event validation failed") {
 		t.Fatal(err)
 	}

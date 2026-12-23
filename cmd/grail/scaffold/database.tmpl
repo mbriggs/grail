@@ -39,5 +39,5 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
 
 // Wrap borrows the application pool for requests and model queries.
 func Wrap(pool <%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%end%>) record.DB {
- return <%if .SQLite%>sqlite.Wrap<%else%>pg.Open<%end%>(pool)
+ return <%if .SQLite%>sqlite.Wrap<%else%>pg.Wrap<%end%>(pool)
 }

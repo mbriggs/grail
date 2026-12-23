@@ -1,5 +1,5 @@
-<a href="{{ view.Paths.New() }}">New <%.Model%></a>
+{{ LinkTo("New <%.Model%>", view.Paths.New()) }}
 <ul>
-{% for row in data %}<li><a href="{{ view.Paths.Show(row.ID) }}">{{ row.<%with index .Fields 0%><%.Name%><%.Display%><%end%> }}</a></li>
+{% for row in data %}<li>{{ LinkTo(row.<%with index .Fields 0%><%.Name%><%.Display%><%end%>, view.Paths.Show(row.ID)) }}</li>
 {% else %}<li>No records yet.</li>{% end %}
 </ul>

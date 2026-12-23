@@ -29,7 +29,7 @@ func ProductReview(ctx context.Context, db record.DB, product, review int64) (Re
 
 ## Offer two formats {#controller}
 
-Create `web/controllers/reviews_controller.go`. Keep the session filter from the application controller. The product controller's HTML-only wrapper would exclude both formats, so leave it off here.
+Create `web/controllers/reviews_controller.go`. Keep the sign-in filter from the application controller. The product controller's HTML-only wrapper would exclude both formats, so leave it off here.
 
 ```go
 package controllers

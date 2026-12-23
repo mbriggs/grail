@@ -73,7 +73,7 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	if err != nil {
 		return err
 	}
-	update.worker = &sourceEdit{path: workerMain, before: src, after: after}
+	update.edits = append(update.edits, sourceEdit{path: workerMain, before: src, after: after})
 	return nil
 }
 

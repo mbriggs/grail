@@ -36,6 +36,15 @@ func TestCompactScaffold(t *testing.T) {
 		}
 	}
 	config(`{"package":"catalog","output":"catalog/records.gen.go"}`)
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "category_id refers to categories") {
+		t.Fatal("accepted a missing parent", err)
+	}
+	if _, err := shop.Stat("db/migrate"); !os.IsNotExist(err) {
+		t.Fatal("wrote a migration for a missing parent", err)
+	}
+	if err := app.run(t.Context(), []string{"g", "model", "Category", "name:string"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}

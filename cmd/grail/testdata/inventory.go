@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	queues "github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
 
-const lowStock queues.Queue[int64] = "shop.low_stock"
+const lowStock job.Queue[int64] = "shop.low_stock"
 
 func SellOne(ctx context.Context, db record.DB, id int64) error {
 	return db.Transaction(ctx, func(tx record.Tx) error {

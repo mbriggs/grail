@@ -41,12 +41,12 @@ import (
 	"errors"
 	"net/mail"
 
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/record"
 )
 
-const DockAlerts sqlitejob.Queue[int64] = "stock.dock"
+const DockAlerts job.Queue[int64] = "stock.dock"
 
 func RouteNotice(ctx context.Context, tx record.Tx, msg *mail.Message) error {
 	to, err := mailbox.Recipients(msg.Header)

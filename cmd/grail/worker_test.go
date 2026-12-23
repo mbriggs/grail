@@ -35,7 +35,7 @@ func TestWorkerGeneration(t *testing.T) {
 	if err := app.passwordWorker(resource{Module: "example.org/shop", Domain: "domain", SQLite: true}, map[string]string{}, &update); err != nil {
 		t.Fatal(err)
 	}
-	if update.worker == nil || !bytes.Contains(update.worker.after, []byte("RESET_KEY")) {
+	if len(update.edits) != 1 || !bytes.Contains(update.edits[0].after, []byte("RESET_KEY")) {
 		t.Fatal("missing password mail")
 	}
 	if err := update.publish(root); err == nil {

@@ -6,9 +6,13 @@ import (
 
  "<%.Module%>/internal/testapp"
  <%else%>
+ "errors"
  "os"
+ "sync"
  "testing"
 
+ database "<%.Module%>/db"
+ "github.com/mbriggs/grail/migrate"
  "github.com/mbriggs/grail/record/pg"
  "github.com/mbriggs/grail/testdb/pg"
  <%end%>
@@ -25,12 +29,24 @@ func requestDB(t *testing.T) record.DB {
  return testapp.Records(t)
 }
 <%else%>
-// requestDB rolls back the test's writes. Without a test URL, only
+var (
+ checkMigrations sync.Once
+ errMigrations error
+)
+
+// requestDB rolls back the test's writes. The first call checks that the test
+// database has every migration in db/migrate. Without a test URL, only
 // requests that need no database can run.
 func requestDB(t *testing.T) record.DB {
  t.Helper()
  dsn:=os.Getenv("GRAIL_APP_TEST_URL")
  if dsn=="" { return nil }
- return pg.WrapTx(pgtest.Tx(t,dsn))
+ db:=pg.WrapTx(pgtest.Tx(t,dsn))
+ checkMigrations.Do(func(){ errMigrations=migrate.Check(t.Context(),db,database.Migrations) })
+ if errors.Is(errMigrations,migrate.ErrPending) {
+  t.Fatal("The test database is missing migrations. Run DATABASE_URL=\"$GRAIL_APP_TEST_URL\" bin/grail db:prepare")
+ }
+ if errMigrations!=nil { t.Fatal("check test database migrations:",errMigrations) }
+ return db
 }
 <%end%>

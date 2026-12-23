@@ -4,15 +4,28 @@ import (
  "io/fs"
  "os"
 
+ "github.com/mbriggs/grail/helper"
  "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/web"
 )
 
-type ApplicationHelper struct{}
+// ApplicationHelper holds helpers that any template can call by name. Give it no
+// fields, since live updates use it to render HTML for many visitors.
+type ApplicationHelper struct{helper.Base}
+
+// PageHelper adds the helpers that need the current request, such as FormWith.
+type PageHelper struct {
+ web.RequestHelpers
+ ApplicationHelper
+}
+
+// Helpers supplies the names that a page can call.
+func (c *ApplicationController) Helpers() PageHelper {
+ return PageHelper{RequestHelpers:c.RequestHelpers()}
+}
 
 type ApplicationController struct {
  web.Controller
- Assets *web.Assets
  Files fs.FS
  ApplicationHelper
  web.Paths

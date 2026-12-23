@@ -30,6 +30,9 @@ grail routes [--json] [FILTER ...]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate worker [--sqlite]
+grail generate javascript
+grail generate stimulus NAME
+grail generate live [--sqlite]
 grail generate scaffold [--sqlite] NAME field[:type[:index|uniq]] ...
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate model [--sqlite] NAME [field:type ...]
@@ -180,7 +183,7 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
-		case "model", "migration", "scaffold", "install", "authentication", "worker":
+		case "model", "migration", "scaffold", "install", "authentication", "worker", "live":
 			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
 	}
@@ -190,6 +193,12 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 			return c.authentication(ctx, dir, args[1:])
 		case "worker":
 			return c.worker(ctx, dir, args[1:])
+		case "javascript":
+			return c.javascript(args[1:])
+		case "stimulus":
+			return c.stimulus(args[1:])
+		case "live":
+			return c.live(ctx, dir, args[1:])
 		}
 	}
 	return c.generate(dir, args)

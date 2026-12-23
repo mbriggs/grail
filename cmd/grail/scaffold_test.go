@@ -75,7 +75,7 @@ func railsShop(t *testing.T, script string) []byte {
 
 func TestScaffoldReferenceFields(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}, {""}, {"name:string:uniq:extra"}, {"code:string:"}, {"code:string:uniq", "save_tx"}} {
+	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}, {""}, {"name:string:uniq:extra"}, {"code:string:"}} {
 		var r resource
 		if err := r.bindFields(args, packages{}); err == nil {
 			t.Fatalf("accepted %v", args)
@@ -97,12 +97,60 @@ func TestScaffoldReferenceFields(t *testing.T) {
 			}
 		}
 	}
-	for _, args := range [][]string{{"save_tx", "product:references"}, {"product:belongs_to", "save_tx"}} {
-		var r resource
-		if err := r.bindFields(args, cfg); err == nil || !strings.Contains(err.Error(), "save_tx") {
-			t.Fatalf("%v: %v", args, err)
+}
+
+func TestScaffoldParents(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+	if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(want string, args ...string) {
+		t.Helper()
+		err := app.run(t.Context(), append([]string{"g"}, args...))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Fatalf("%v: got %v, want %q", args, err, want)
 		}
 	}
+	requests := func(table string) string {
+		t.Helper()
+		src, err := os.ReadFile(app.path("web/" + table + "_test.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	run("product_id refers to products, but no migration creates that table", "scaffold", "Review", "product:references", "body:text")
+	run("reviews cannot require a parent of its own kind", "scaffold", "Review", "review:references", "body:text")
+	if _, err := os.Stat(app.path("db/migrate")); !os.IsNotExist(err) {
+		t.Fatal("rejected scaffold wrote a migration", err)
+	}
+	// A model has no New page, so the application says how to create one.
+	run("", "model", "Product", "name:string")
+	run("", "scaffold", "Review", "product:references", "body:text")
+	const blank = `t.Fatal("create a record for product_id here and return its ID")`
+	if src := requests("reviews"); !strings.Contains(src, blank) || !strings.Contains(src, "func exampleReview(") {
+		t.Fatal(src)
+	}
+	run("", "scaffold", "Reply", "review:references", "product:references")
+	if src := requests("replies"); strings.Contains(src, "t.Fatal(\"create a record") || !strings.Contains(src, "exampleReview(t, db, client)") {
+		t.Fatal(src)
+	}
+
+	// A retry after a partial failure must produce the same file, even though
+	// that file already holds a placeholder.
+	before := requests("reviews")
+	helpers, err := app.exampleHelpers("reviews_test.go")
+	if err != nil || helpers["exampleProduct"] || !helpers["exampleReply"] {
+		t.Fatal(helpers, err)
+	}
+	if !strings.Contains(before, "func exampleProduct(") {
+		t.Fatal(before)
+	}
+	run("", "scaffold", "Crate", "product:references", "lock_version:bigint")
+
+	// The parent's own scaffold would declare the placeholder a second time.
+	run("already declares exampleProduct", "scaffold", "Product", "name:string")
 }
 
 func TestScaffoldPreflight(t *testing.T) {
@@ -346,7 +394,7 @@ func TestOwnership(t *testing.T) {
  row,err:=input.Save(ctx,tx,0,0)
  if err!=nil{t.Fatal(err)}
  input.ProductID,input.PersonID=0,0
- _,err=input.SaveTx(ctx,tx,row.ID,row.LockVersion)
+ _,err=input.Save(ctx,tx,row.ID,row.LockVersion)
  issues,ok:=errors.AsType[model.Errors[params.Review]](err)
  if !ok || !issues.Has(params.Reviews.ProductID) || !issues.Has(params.Reviews.PersonID){t.Fatal("missing parent errors",err)}
  saved,err:=params.Reviews.Find(ctx,tx,row.ID)

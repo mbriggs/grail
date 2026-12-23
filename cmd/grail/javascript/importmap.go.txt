@@ -1,0 +1,14 @@
+package web
+
+import "github.com/mbriggs/grail/web"
+
+// pins name the scripts that other scripts can import. A folder pins every
+// script inside it, so a new Stimulus controller needs no entry here.
+var pins = web.Pins{
+	"application":                "application.js",
+	"controllers":                "controllers/",
+	"live":                       "live.js",
+	"@hotwired/stimulus":         "stimulus.min.js",
+	"@hotwired/stimulus-loading": "stimulus-loading.js",
+	"@hotwired/turbo-rails":      "turbo.min.js",
+}

@@ -20,7 +20,7 @@ Choose where to do the work by asking what would happen if the process stopped j
 
 ## Import two products {#import}
 
-In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the same transaction handle to `Save` and `AfterCommit`. A callback registered on the pool runs immediately because the pool has no way to know which transaction you mean.
+In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the same transaction handle to `Save` and `AfterCommit`. Only a transaction has `AfterCommit`, so passing the pool by mistake doesn’t compile.
 
 ```go
 package domain_test
@@ -92,7 +92,7 @@ This small batch demonstrates per-row validation. For a large import, validate t
 
 ## Try PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged and run the same command with [a role that can create databases](/guides/records#postgresql). The test helper wraps the PostgreSQL pool with `pg.Open`. Both versions pass a `record.Tx` to each callback.
+In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged and run the same command with [a role that can create databases](/guides/records#postgresql). The test helper wraps the PostgreSQL pool with `pg.Wrap`. Both versions pass a `record.Tx` to each callback.
 
 ## Handle an uncertain outcome {#rollback}
 
@@ -108,7 +108,7 @@ Both adapters return the same [`record.ErrStale`](https://pkg.go.dev/github.com/
 
 ## Add version checks to an existing form {#add-version}
 
-Adding the column alone leaves the browser unaware of the revision. Carry it from the page the seller read to the write. These steps change the product scaffold from the [shop tutorial](/guides/shop#scaffold). On PostgreSQL, use `int32` for the version instead of `int64`.
+Adding the column alone leaves the browser unaware of the revision. Carry it from the page the seller read to the write. These steps change the product scaffold from the [shop tutorial](/guides/shop#scaffold).
 
 Create a migration with `bin/grail generate migration AddLockVersionToProducts`. Put the first statement above its divider and the second below. Then run `bin/grail db:migrate`.
 
@@ -119,6 +119,8 @@ ALTER TABLE products ADD COLUMN lock_version INTEGER NOT NULL DEFAULT 0;
 ```sql
 ALTER TABLE products DROP COLUMN lock_version;
 ```
+
+On PostgreSQL, write `BIGINT` instead of `INTEGER` so the generated field is an `int64` there too.
 
 In `domain/product/input.go`, add `version int64` as the last argument of `Save`. Compare it inside the transaction, right after the check that the product was found.
 
@@ -140,16 +142,16 @@ Replace the form in `web/views/products/edit.html.grail`.
 ```grail
 {% if data.Stale %}
 	<p class="error" role="alert">This record changed while you were editing. Your changes were not saved.</p>
-	<p><a href="{{ data.EditorPath() }}">Review the latest version</a></p>
+	<p>{{ LinkTo("Review the latest version", data.EditorPath()) }}</p>
 	<fieldset disabled>
 		<legend>Your unsaved changes</legend>
 		{% render "shared/fields", data %}
 	</fieldset>
 {% else %}
-	{% render "shared/form", view.FormFor(data) do %}
+	{% FormWith(data) do |f| %}
 		<input type="hidden" name="version" value="{{ data.Version }}">
 		{% render "shared/fields", data %}
-		<button>Save Product</button>
+		{{ f.Submit("Save Product") }}
 	{% end %}
 {% end %}
 ```
@@ -157,7 +159,7 @@ Replace the form in `web/views/products/edit.html.grail`.
 Replace the delete button in `show.html.grail` too.
 
 ```grail
-{% render "shared/form", view.Submission(view.Paths.Show(data.ID), "DELETE") do %}
+{% FormTag(view.Paths.Show(data.ID), method: "delete") do %}
 	<input type="hidden" name="version" value="{{ data.LockVersion }}">
 	<button>Delete Product</button>
 {% end %}

@@ -142,7 +142,7 @@ To try the same contract in the [PostgreSQL shop](/guides/migrations#postgresql)
 ```go
 func TestQuotes(t *testing.T) {
 	db := pgtest.Fresh(t, os.Getenv("GRAIL_APP_TEST_URL"), cache.Migrations())
-	store := cache.Store{DB: pg.Open(db), Namespace: "parcel:quotes:v1"}
+	store := cache.Store{DB: pg.Wrap(db), Namespace: "parcel:quotes:v1"}
 	checkQuotes(t, cache.Typed(store, cache.JSON[int64]{}))
 }
 ```

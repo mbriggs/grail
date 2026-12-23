@@ -43,19 +43,21 @@ func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
  },web.HTMLOnly),resets,nil
 }
 
-func requireAuthentication(c *ApplicationController, ctx context.Context)(web.Response,error){
- r:=c.Request
- id,err:=domain.Resume(ctx,c.DB,SessionCookie.Token(r))
- if errors.Is(err,domain.ErrUnauthorized){
- return c.RedirectToLogin("/session/new","/session"),nil
- }
- if err!=nil{return nil,err}
+// loadSession sets UserID for a signed-in visitor and leaves it zero for a guest.
+func loadSession(c *ApplicationController, ctx context.Context)(web.Response,error){
+ id,err:=domain.Resume(ctx,c.DB,SessionCookie.Token(c.Request))
+ if err!=nil&&!errors.Is(err,domain.ErrUnauthorized){return nil,err}
  c.UserID=id
  return nil,nil
 }
 
+func requireSignIn(c *ApplicationController, _ context.Context)(web.Response,error){
+ if c.UserID==0{return c.RedirectToLogin("/session/new","/session"),nil}
+ return nil,nil
+}
+
 func (*SessionsController) Filters() web.Filters[*SessionsController]{
- return web.Filters[*SessionsController]{{Skip:"session",Only:[]string{"New","Create"}}}
+ return web.Filters[*SessionsController]{{Skip:"sign_in",Only:[]string{"New","Create"}}}
 }
 
 func(c *SessionsController) New(context.Context)(string,error){

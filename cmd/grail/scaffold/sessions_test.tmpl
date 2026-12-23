@@ -2,7 +2,6 @@ package web_test
 
 import(
  "net/http"
- "net/http/httptest"
  "net/url"
  "strings"
  "testing"
@@ -30,6 +29,15 @@ func signInForTest(t *testing.T,db record.DB,client *webtest.Session){
  client.SetSession(controllers.SessionCookie,token)
 }
 
+// exampleUser returns the ID of the first user. Tests of resources that
+// refer to a user call it after signing in.
+func exampleUser(t *testing.T,db record.DB,_ *webtest.Session)int64{
+ t.Helper()
+ user,err:=domain.Users.First(t.Context(),db)
+ if err!=nil{t.Fatal(err)}
+ return user.ID
+}
+
 func TestSessions(t *testing.T){
  ctx:=t.Context()
  db:=requestDB(t)
@@ -44,12 +52,7 @@ func TestSessions(t *testing.T){
  handler,err:=web.Routes(db)
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"https://shop.example")
- cookie:=func(w *httptest.ResponseRecorder,name string)*http.Cookie{
- t.Helper()
- for _,c:=range w.Result().Cookies(){if c.Name==name{return c}}
- t.Fatalf("missing cookie %s",name)
- return nil
- }
+ if exampleUser(t,db,client)!=user.ID{t.Fatal("found another example user")}
  csrf:=func()string{return client.GetToken("/session/new")}
  guest:=webtest.New(t,handler,"https://shop.example")
  webtest.AssertRedirect(t,guest.Get("/session",302),"/session/new")
@@ -60,14 +63,14 @@ func TestSessions(t *testing.T){
  form:=client.Get("/session/new",200)
  if strings.Contains(form.Body.String(), `name="return_to"`) {t.Fatal("direct sign-in should use the controller fallback")}
  pre:=webtest.Token(t,form)
- previousSecret:=cookie(form,"__Host-grail_csrf")
+ previousSecret:=webtest.Cookie(t,form,"__Host-grail_csrf")
  values:=url.Values{"email_address":{" ADA@Example.org "},"password":{"do not redisplay"},"authenticity_token":{pre},"return_to":{"//other.example"}}
  if strings.Contains(client.Post("/session",values,401).Body.String(),"do not redisplay"){t.Fatal("password redisplayed")}
  values.Set("password","secret phrase")
  login:=client.Post("/session",values,303)
  webtest.AssertRedirect(t,login,"/session")
  const name="__Host-session_token"
- first:=cookie(login,name)
+ first:=webtest.Cookie(t,login,name)
  if !first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
  if !strings.Contains(client.Get("/session",200).Body.String(),"ada@example.org"){t.Fatal("missing account")}
  logout:=url.Values{"_method":{"DELETE"},"authenticity_token":{pre}}
@@ -78,13 +81,13 @@ func TestSessions(t *testing.T){
  values.Set("return_to","/session?tab=security")
  login=client.Post("/session",values,303)
  webtest.AssertRedirect(t,login,"/session?tab=security")
- current:=cookie(login,name)
+ current:=webtest.Cookie(t,login,name)
  if current.Value==first.Value{t.Fatal("no rotation")}
  client.SetCookie(first)
  client.Get("/session",302)
  client.SetCookie(current)
  logout.Set("authenticity_token",csrf())
- if cookie(client.Post("/session",logout,303),name).MaxAge>=0{t.Fatal("session cookie survived sign out")}
+ if webtest.Cookie(t,client.Post("/session",logout,303),name).MaxAge>=0{t.Fatal("session cookie survived sign out")}
  client.SetCookie(current)
  client.Get("/session",302)
  values.Set("authenticity_token",csrf())

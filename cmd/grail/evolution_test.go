@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,9 +27,6 @@ func startStock(t *testing.T, app, backend string, generate func(...string), edi
 		t.Fatal(err)
 	}
 	copySource("inventory", "../domain/inventory.go")
-	if backend == "sqlite" {
-		edit("domain/inventory.go", `queues "github.com/mbriggs/grail/job"`, `queues "github.com/mbriggs/grail/job/sqlite"`)
-	}
 	edit(workerQueues, "import (", `import (
  "example.com/shop/domain"`)
 	edit(workerQueues, "return job.Worker{}, nil", `stock, err := domain.LowStockPoll(db)
@@ -54,46 +50,29 @@ func evolveStock(t *testing.T, app, backend, webName string, edit func(string, s
 		t.Fatal("missing item methods")
 	}
 	copySource("item_notify", "../domain/item/notify.go")
-	if backend == "sqlite" {
-		edit("domain/item/notify.go", `queues "github.com/mbriggs/grail/job"`, `queues "github.com/mbriggs/grail/job/sqlite"`)
-		edit("domain/item/notify.go", "version int32", "version int64")
-	}
 	copySource("inventory_requests", "stock_test.go")
 	copySource("inventory_worker", "../cmd/worker/queues_test.go")
 	const ctrl = "web/controllers/items/items_controller.go"
 	edit(ctrl, "import (", `import (
  "errors"
- "strconv"`)
+ "net/http"`)
 	edit(ctrl, `web.FormPages("items", (*ItemsController).find, itemFields)`, `web.FormPagesWith("items", (*ItemsController).find, itemFields, (*ItemsController).editor)`)
 	// Notify belongs to one save. It has no column for RecordForm to match.
-	edit(ctrl, "import (", `import (
- "github.com/mbriggs/grail/params"`)
-	edit(ctrl, "controllers.ApplicationController\n}", "controllers.ApplicationController\n notify bool\n}")
-	edit(ctrl, "	f, in := itemFields(", `	if values := c.Request.PostForm["notify"]; id != 0 && len(values) > 0 {
-		notify, err := params.Checkbox(values)
-		if err != nil {
-			return web.InvalidInput(err)
-		}
-		c.notify = notify
+	edit("domain/item/input.go", "type Input struct {", "type Input struct {\n Notify bool // One save's choice, not a column.")
+	edit(ctrl, "var itemFields = web.RecordForm", `func itemFields(target web.FormTarget, row domain.Item, r *http.Request) (web.Form[domain.Item], item.Input) {
+	f, in := itemColumns(target, row, r)
+	if target.ID != 0 {
+		in.Notify = f.Checkbox("notify", "Notify subscribers", false)
 	}
-	f, in := itemFields(`)
+	return f, in
+}
+
+var itemColumns = web.RecordForm`)
 	edit(ctrl, "row, err := in.Save(ctx, c.DB, id, version)", `save := in.Save
-	if c.notify {
+	if in.Notify {
 		save = in.SaveAndNotify
 	}
 	row, err := save(ctx, c.DB, id, version)`)
-	const form = "web/views/items/edit.html.grail"
-	const box = `{% render "items/notify", data.Notify %}`
-	edit(form, "</legend>", "</legend>\n"+box)
-	edit(form, "<button>", box+"\n<button>")
-	if err := os.WriteFile(filepath.Join(app, "web/views/items/_notify.html.grail"), []byte(`<div class="field">
-	<input type="hidden" name="notify" value="0">
-	<input type="checkbox" id="notify" name="notify" value="1"{% if data %} checked{% end %}>
-	<label for="notify">Notify subscribers</label>
-</div>
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	edit(ctrl, "func (c *ItemsController) Show(ctx context.Context, id int64) (domain.Item, error) {\n\treturn c.find(ctx, id)\n}", methods)
 	edit(ctrl, `show := web.Page("items/show", web.WithID((*ItemsController).Show))`, "show := itemPage")
 	edit(ctrl, "web.Methods[*ItemsController]{", `web.Methods[*ItemsController]{

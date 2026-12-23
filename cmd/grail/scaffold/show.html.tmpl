@@ -1,8 +1,8 @@
 <dl>
 <%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%.Name%><%.Display%> }}</dd>
 <%end%></dl>
-<a href="{{ view.Paths.Edit(data.ID) }}">Edit <%.Model%></a>
-<%if .LockType%>{% render "shared/form", view.Submission(view.Paths.Show(data.ID), "DELETE") do %}
+{{ LinkTo("Edit <%.Model%>", view.Paths.Edit(data.ID)) }}
+<%if .LockType%>{% FormTag(view.Paths.Show(data.ID), method: "delete") do %}
   <input type="hidden" name="version" value="{{ data.LockVersion }}">
   <button>Delete <%.Model%></button>
-{% end %}<%else%>{{ view.ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), "DELETE") }}<%end%>
+{% end %}<%else%>{{ ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), method: "delete") }}<%end%>

@@ -1,5 +1,5 @@
 <h2>New <%.Model%></h2>
-{% render "shared/form", view.FormFor(data) do %}
+{% FormWith(data) do |f| %}
   {% render "shared/fields", data %}
-  <button>Save <%.Model%></button>
+  {{ f.Submit("Save <%.Model%>") }}
 {% end %}

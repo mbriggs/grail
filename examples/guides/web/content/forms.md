@@ -56,7 +56,7 @@ Open the edit form again. Clear the name, type **five** in the count field and s
 | `-1` | `Input.Validate` | The shop rejects a negative count. |
 | `0` | Both | Enter a name and the shop can save a count of zero. |
 
-Look at `f.Valid(in.Validate())` in the controller. The form combines conversion errors with the issues from your rule. When a field fails conversion, the form shows only the conversion error for that field. Other fields still get their own messages.
+Look at `f.AddErrors(in.Validate())` in the controller. The form combines conversion errors with the issues from your rule. When a field fails conversion, the form shows only the conversion error for that field. Other fields still get their own messages.
 
 What if the seller clears a field? The count needs a number. For an optional field, `RecordForm` turns a blank control into a nil pointer. The [shelf exercise](/guides/migrations#clear) tests the difference between clearing a control and leaving it out of the request.
 
@@ -105,14 +105,16 @@ In the [parcel shop](/guides/migrations#barcodes), open
 values.Set("parcel[scanned_at]", "2024-02-29T23:40:30.123456-04:00")
 ```
 
-Find the two calls to `client.Get` for `path` and `path+"/edit"`.
-Replace those two lines with these checks.
+Find `client.Get(path, 200)`, just above the request for the edit page.
+Replace that line with these two.
 
 ```go
 webtest.AssertText(t, client.Get(path, 200), "2024-03-01T03:40:30.123456Z")
-edit := client.Get(path+"/edit", 200)
-webtest.AssertValue(t, edit, "parcel[scanned_at]", "2024-03-01T03:40:30.123456")
+values.Set("parcel[scanned_at]", "2024-03-01T03:40:30.123456")
 ```
+
+The generated test compares `values` with the edit page next, so it now
+expects the reading in UTC.
 
 ```bash
 go test -count=1 -v ./web -run '^TestParcels$'
@@ -149,7 +151,7 @@ In `web/controllers/products/products_controller.go`, add this import.
 "github.com/mbriggs/grail/model"
 ```
 
-Find `if !f.Valid(in.Validate()) {` in `ProductsController.save`. Both Create and Update call this method. Insert the following as the first statement inside that block. Calling [Localize](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Localize) after validation lets the form rebuild its messages from the issues it just collected.
+Find `if !f.OK() {` in `ProductsController.save`. Both Create and Update call this method. Insert the following as the first statement inside that block. Calling [Localize](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Localize) after validation lets the form rebuild its messages from the issues it just collected.
 
 ```go
 f.Localize(func(issue model.Issue) string {
@@ -182,53 +184,33 @@ Try an invalid count after another user adds a category. The rejected page shoul
 
 ## Add a choice that isn’t a column {#command}
 
-A seller ticks **Notify subscribers** for one save. The choice belongs to that request, so the product has no column for it. `web.RecordForm` requires a column for every tagged field and stops the server at startup if one is missing. Keep the product fields in `Input` and read this one yourself. The example assumes a scaffold with `lock_version:integer` and a [job queue](/guides/restocks#install).
+A seller ticks **Notify subscribers** for one save. The choice belongs to that request, so the product has no column for it. The example assumes a scaffold with `lock_version:integer` and a [job queue](/guides/restocks#install).
 
-Give the controller a field for the choice and give the editor page its own type. Replace `web.FormPages` with `web.FormPagesWith` and pass the editor as the last argument.
-
-```go
-type ProductsController struct {
-	controllers.ApplicationController
-	notify bool
-}
-
-type productEditor struct {
-	web.Form[domain.Product]
-	Notify bool
-}
-
-var productForms = web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor).WithConflict(record.ErrStale)
-
-func (c *ProductsController) editor(_ context.Context, _ domain.Product, f web.Form[domain.Product]) (productEditor, error) {
-	return productEditor{Form: f, Notify: c.notify}, nil
-}
-```
-
-Grail copies the controller for each request, so `notify` starts false every time. The copy is shallow. Keep submitted values in plain fields. A map, slice or pointer set at startup is shared by every request.
-
-Read the choice at the top of `save`, before `productFields`. The editor also runs on GET, when nothing has been submitted, so don’t read the form there.
+Add an untagged `Notify bool` to `Input`. `web.RecordForm` binds the tagged fields and ignores this one. In the controller, import `net/http` and rename the generated `productFields` variable to `productColumns`. Then add a function that puts the checkbox after the columns.
 
 ```go
-if values := c.Request.PostForm["notify"]; id != 0 && len(values) > 0 {
-	notify, err := params.Checkbox(values)
-	if err != nil {
-		return web.InvalidInput(err)
+func productFields(target web.FormTarget, row domain.Product, r *http.Request) (web.Form[domain.Product], product.Input) {
+	f, in := productColumns(target, row, r)
+	if target.ID != 0 {
+		in.Notify = f.Checkbox("notify", "Notify subscribers", false)
 	}
-	c.notify = notify
+	return f, in
 }
 ```
 
-Only the edit form offers the choice, so `id != 0` ignores it on Create. A request without the field means no. A malformed value returns 400. Then replace the call to `in.Save`.
+The generated partial renders the new field, and the page keeps the choice after a rejected count or a stale version. The last argument is the state on a fresh page. Only the edit form offers the choice, so `target.ID != 0` leaves it off New and ignores it on Create. A submission without the field means no. A malformed value returns 422 with a message beside the box.
+
+In `save`, pick the method before calling it.
 
 ```go
 save := in.Save
-if c.notify {
+if in.Notify {
 	save = in.SaveAndNotify
 }
 row, err := save(ctx, c.DB, id, version)
 ```
 
-`SaveAndNotify` goes beside `Save` in the domain. `Notices` is a queue you declare as in [the restock guide](/guides/restocks#sale). Both writes use `tx`, so neither survives without the other. On PostgreSQL, declare `version` as `int32`.
+`SaveAndNotify` goes beside `Save` in the domain. `Notices` is a queue you declare as in [the restock guide](/guides/restocks#sale). Both writes use `tx`, so neither survives without the other.
 
 ```go
 func (in Input) SaveAndNotify(ctx context.Context, db record.DB, id, version int64) (domain.Product, error) {
@@ -244,17 +226,7 @@ func (in Input) SaveAndNotify(ctx context.Context, db record.DB, id, version int
 
 Saving with nothing changed still succeeds, so it still sends a notice. Compare the version before and after if you want to skip that case.
 
-Save the control as `web/views/products/_notify.html.grail`. Add `{% render "products/notify", data.Notify %}` to `edit.html.grail` twice, above the save button and inside the disabled fieldset.
-
-```grail
-<div class="field">
-	<input type="hidden" name="notify" value="0">
-	<input type="checkbox" id="notify" name="notify" value="1"{% if data %} checked{% end %}>
-	<label for="notify">Notify subscribers</label>
-</div>
-```
-
-In a request test, tick the box and submit a count of `twelve`. [AssertChecked](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertChecked) confirms the rejected page kept the choice. [AssertControlValue](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertControlValue) reads the hidden version and the unsaved values on a conflict page.
+In a request test, tick `product[notify]` and submit a count of `twelve`. [AssertChecked](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertChecked) confirms the rejected page kept the choice. [AssertControlValue](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertControlValue) reads the hidden version and the unsaved values on a conflict page.
 
 ## Keep an existing file {#optional-file}
 

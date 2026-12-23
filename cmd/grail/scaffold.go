@@ -32,6 +32,8 @@ var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseF
 type resourceField struct {
 	Column, Name, Query, Label, Type, Control, Parent string
 	Display, EditValue, EditedText                    string
+	Example                                           string // Test helper that supplies a parent ID.
+	Placeholder                                       bool   // No earlier scaffold wrote that helper.
 }
 
 type resource struct {
@@ -43,6 +45,7 @@ type resource struct {
 	Parents                     map[string]string
 	References, Unique          []resourceField
 	SQLite, Dates, Formatted    bool
+	SignedIn                    bool
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -122,6 +125,21 @@ func (r resource) sources(cfg packages) (string, string, error) {
 	return filepath.Join(input, "input.go"), filepath.Join(controller, filename), nil
 }
 
+func (r resource) Example() string { return exampleHelper(r.Scope) }
+
+func exampleHelper(scope string) string { return "example" + recordgen.GoName(scope) }
+
+// Editable returns the field the request test changes. Changing a parent
+// would need a second parent record.
+func (r resource) Editable() *resourceField {
+	for i := range r.Fields {
+		if r.Fields[i].Parent == "" {
+			return &r.Fields[i]
+		}
+	}
+	return nil
+}
+
 func (r resource) InputPackage() string { return resourcePackage(r.Model, "input") }
 func (r resource) ControllerPackage() string {
 	return resourcePackage(r.Controller, "actions")
@@ -171,6 +189,9 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
+	if parentErr := c.checkParents(&r, dir, cfg); parentErr != nil {
+		return parentErr
+	}
 	r.Module, err = c.applicationModule()
 	if err != nil {
 		return err
@@ -204,10 +225,10 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 }
 
 type scaffoldUpdate struct {
-	filter, worker *sourceEdit
-	tidy           func() error
-	path           string
-	routes         []byte
+	edits  []sourceEdit
+	tidy   func() error
+	path   string
+	routes []byte
 }
 
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
@@ -224,9 +245,12 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		return err
 	}
 	if plans["web/controllers/sessions_controller.go"] != "" {
-		update.filter, err = addSessionFilter(root, applicationController, files)
-		if err != nil {
-			return err
+		filter, filterErr := addSessionFilter(root, applicationController, files)
+		if filterErr != nil {
+			return filterErr
+		}
+		if filter != nil {
+			update.edits = append(update.edits, *filter)
 		}
 	}
 	migrationDir, err := filepath.Rel(root.Name(), dir)
@@ -499,10 +523,7 @@ func writeScaffold(root *os.Root, migration string, files map[string][]byte, upd
 }
 
 func (u scaffoldUpdate) publish(root *os.Root) (err error) {
-	for _, edit := range []*sourceEdit{u.filter, u.worker} {
-		if edit == nil {
-			continue
-		}
+	for _, edit := range u.edits {
 		if err = edit.replace(root, edit.before, edit.after); err != nil {
 			return err
 		}
@@ -529,8 +550,8 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 	fields := map[string]bool{"Save": true, "Validate": true, "ID": true, "CreatedAt": true, "UpdatedAt": true, "LockVersion": true}
 	queries := map[string]bool{}
 	for _, arg := range args {
-		if arg == "lock_version:integer" && r.LockType == "" {
-			r.LockType = r.integerType()
+		if lockVersion(arg) && r.LockType == "" {
+			r.LockType = "int64"
 			continue
 		}
 		col, kind, index, err := splitColumn(arg)
@@ -551,9 +572,6 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 	}
 	if len(r.Fields) == 0 {
 		return fmt.Errorf("expected an editable field alongside lock_version")
-	}
-	if (len(r.References) != 0 || len(r.Unique) != 0) && fields["SaveTx"] {
-		return fmt.Errorf("field save_tx conflicts with transactional writes")
 	}
 	return nil
 }
@@ -597,6 +615,7 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 			return err
 		}
 		f.Type, f.Parent = "int64", relation
+		f.Example = exampleHelper(parent)
 		f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
 		r.References = append(r.References, f)
 	case "text":

@@ -21,7 +21,7 @@ func Routes(db record.DB)(http.Handler,error){
  if err!=nil{return nil,err}
  app.Assets=assets
  public:=http.NewServeMux()
- public.Handle("GET /assets/{name}",assets)
+ public.Handle("GET /assets/{name...}",assets)
  forms,err:=registerResources(mux,app)
  if err!=nil{return nil,err}
  return web.App{Public:public,Env:os.Getenv, Health:true, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)

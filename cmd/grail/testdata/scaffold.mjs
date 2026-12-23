@@ -43,6 +43,16 @@ try {
   await page.getByLabel("Password").fill("test password")
   await page.getByRole("button", {name: "Sign in"}).click()
   await page.waitForURL(base + "/people")
+  // The module loads under the default policy and leaves navigation to the browser.
+  await page.waitForFunction(() => window.Turbo?.session.drive === false)
+  // A generated controller needs no registration, even for elements added later.
+  await page.evaluate(() => {
+    const element = document.createElement("p")
+    element.dataset.controller = "admin--stock-level"
+    document.body.append(element)
+  })
+  await page.locator('[data-controller="admin--stock-level"]', {hasText: "connected"}).waitFor()
+  await page.reload()
   await page.getByRole("link", {name: "New Person"}).click()
   assert.equal(await active.isChecked(), false)
   assert.equal(await day.getAttribute("type"), "date")

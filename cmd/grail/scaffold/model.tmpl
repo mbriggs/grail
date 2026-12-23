@@ -40,36 +40,35 @@ func (in Input) apply(row <%$model%>) <%$model%>{
  <%end%>return row
 }
 
-func (in Input) Save(ctx context.Context,db record.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
- <%if or .References .Unique%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
- return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
- })
-}
-
-// SaveTx keeps the caller's checks and the write in one transaction.
-func (in Input) SaveTx(ctx context.Context,tx record.Tx,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
- <%end%>if err:=in.Validate().Err();err!=nil{
+<%if or .References .Unique%>// Save checks and writes the input in one transaction. Pass a record.Tx to
+// save as part of a larger one, which can continue after a rejected save.
+<%else%>// Save validates and writes the input. Pass a record.Tx to save as part of
+// a larger transaction.
+<%end%>func (in Input) Save(ctx context.Context,db record.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+ if err:=in.Validate().Err();err!=nil{
  return <%$model%>{},err}
+ <%if not (or .References .Unique)%>if id==0{
+ return <%$table%>.Save(ctx,db,in.apply(<%$table%>.New()))
+ }
+ <%end%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
  <%if .References%>refs:=model.References[<%$model%>,record.DB]{
  <%range .References%><%$parent := .Parent%>{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
  <%end%>}
  if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
- <%end%>
- if id==0{
- return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
+ <%end%><%if or .References .Unique%>if id==0{
+ return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
  }
- <%if not (or .References .Unique)%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){<%end%>
- row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
+ <%end%>row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%$model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},record.ErrStale}
  <%end%>next:=in.apply(*row)
  if !<%$table%>.Changes(next).Any(){return *row,nil}
  return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,next)<%if .Unique%>)<%end%>
- <%if not (or .References .Unique)%>})
- <%end%>}
+ })
+}
 
 <%if .Unique%>func <%.Scope%>Result(row <%$model%>,err error)(<%$model%>,error){
- <%range .Unique%>if record.IsUniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
+ <%range .Unique%>if <%$table%>.IsUniqueConflict(err,<%$table%>.<%.Query%>){
   var issues model.Errors[<%$model%>]
   issues.AddCode(<%$table%>.<%.Query%>,"taken","<%.Label%> is already in use.")
   return row,issues.Err()

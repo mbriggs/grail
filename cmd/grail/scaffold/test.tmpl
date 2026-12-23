@@ -1,11 +1,16 @@
 package web_test
 
 import (
+ "database/sql"
+ "errors"
  "net/http/httptest"
  "net/url"
+ "strconv"
  <%if .References%>"strings"
  <%end%>"testing"
 
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/web/webtest"
  "<%.Module%>/web"
 )
@@ -31,23 +36,54 @@ func Test<%.Controller%>(t *testing.T){
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
  <%end%>post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
- <%range .References%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
- <%end%><%if .References%>rejected:=post(base,values,422)
+ <%if .References%><%range .References%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
+ <%end%>rejected:=post(base,values,422)
  <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
- <%end%>// Create parent records here and submit their IDs to exercise a successful write.
- <%else%>path:=post(base,values,303).Header().Get("Location")
+ <%end%><%range .References%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%end%><%end%>path:=post(base,values,303).Header().Get("Location")
  <%if .Unique%>post(base,values,422) // Duplicate submissions should leave the connection usable.
  <%end%>client.Get(base,200)
  client.Get(path,200)
- client.Get(path+"/edit",200)
+ editPage:=client.Get(path+"/edit",200)
+ webtest.AssertValues(t,editPage,"<%.Scope%>",values)
  values.Set("_method","PATCH")
- <%if .LockType%>values.Set("version","0")
+ <%if .LockType%>webtest.AssertControlValue(t,editPage,"version","0")
+ values.Set("version","0")
  post(path,values,303) // An unchanged edit keeps its version.
- <%end%><%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
+ <%end%><%with .Editable%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
  post(path,values,303)
  webtest.AssertText(t,client.Get(path,200),"<%.EditedText%>")
- <%end%><%if .LockType%>webtest.AssertText(t,post(path,values,409),"Review the latest version")
+ <%if $.LockType%>webtest.AssertText(t,post(path,values,409),"Review the latest version")
+ // A rejected edit keeps the version the reader saw.
+ invalid:=post(path,url.Values{"_method":{"PATCH"},"version":{"1"}},422)
+ webtest.AssertControlValue(t,invalid,"version","1")
+ webtest.AssertControlValue(t,client.Get(path,200),"version","1")
  post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
- <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)
+ <%end%><%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"<%if .Editable%>1<%else%>0<%end%>"}<%end%>},303)
  client.Get(path,404)
- <%end%>}
+ client.Get(base+"/"+strconv.FormatInt(<%.Example%>(t,db,client),10),200)
+}
+
+// <%.Example%> returns the ID of the first <%.Scope%>, creating one if needed.
+// Tests of resources that refer to a <%.Scope%> use it for a real parent.
+func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
+ t.Helper()
+ row,err:=domain.<%.Relation%>.First(t.Context(),db)
+ if errors.Is(err,sql.ErrNoRows){
+ page:=client.Get("/<%.Table%>/new",200)
+ values:=webtest.ExampleValues(t,page,"<%.Scope%>")
+ <%range .References%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%end%>values.Set("authenticity_token",webtest.Token(t,page))
+ client.Post("/<%.Table%>",values,303)
+ row,err=domain.<%.Relation%>.First(t.Context(),db)
+ }
+ if err!=nil{t.Fatal(err)}
+ return row.ID
+}
+<%range .References%><%if .Placeholder%>
+func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
+ t.Helper()
+ t.Fatal("create a record for <%.Column%> here and return its ID")
+ return 0
+}
+<%end%><%end%>

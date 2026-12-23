@@ -27,21 +27,19 @@ Try changing **Save Product** to **Save changes** in the edit template while `bi
 
 ## See a change in the browser {#reload}
 
-Now change the label on `Input.InventoryCount` to **Units on hand** in `domain/product/input.go`. Save the file. Wait for `listening` in the terminal and refresh both forms. They share the input type, so both labels change. Restore the original label.
+Now change the label on `Input.InventoryCount` to **Units on hand** in `domain/product/input.go`. Save the file and refresh both forms. The first request waits for the new build. They share the input type, so both labels change. Restore the original label.
 
 The development server checks templates on each request. A change to Go source, `go.mod`, `go.sum` or `grail.json` triggers a build. When you edit [queries.sql](/guides/review-report#generate), Grail regenerates the query code first. You still run [migrations](/guides/migrations) yourself.
 
 If the first build fails, leave the terminal open. Fix the Go or SQL
-error and save the file. Grail tries again. Wait for `listening` before
-opening the app.
+error and save the file. Grail tries again. Refresh the page to see the result.
 
-If you see `listening` but the product list returns 503, look for a
+If the build succeeds but the product list returns 503, look for a
 [template error](/guides/templates#reload). Correct the field or markup
 and refresh the page.
 
-Once the server is running, a failed build leaves the last working version
-in place. If an edit seems to have no effect, check the terminal. With
-`--worker`, Grail builds both programs before replacing either one.
+When a later build fails, the page shows the compiler error until you
+fix it. With `--worker`, Grail builds both programs before replacing either one.
 
 These updates run when `GRAIL_ENV` is unset or set to `development`. To keep one build running while you edit, start it with `bin/grail server --no-reload`.
 
@@ -67,6 +65,6 @@ For example, packing staff need to see which products they can ship. They don't 
 
 Suppose you scaffold a review form with `product:references`. Look in `domain/review/input.go` for the check that the product exists. The input can import both packages when another package owns products.
 
-The input checks the product and saves the review in one transaction. If a seller can review only certain products, narrow the lookup in `SaveTx`. A product ID alone tells you nothing about the seller’s access.
+The input checks the product and saves the review in one transaction. If a seller can review only certain products, narrow the lookup in `Save`. A product ID alone tells you nothing about the seller’s access.
 
 The [stock report exercise](/guides/stocktake) shows how to change an input without rebuilding the generated records. The [reviews exercise](/guides/reviews) shows how to enable associations.

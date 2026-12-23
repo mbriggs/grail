@@ -60,7 +60,7 @@ Save the file. Once the server rebuilds, refresh the edit page. Enter **A7** in 
 
 An empty string and SQL NULL look the same in the browser. The shop uses [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) for a complete edit. It expects the browser to send every control. Omitting `product[shelf]` makes the form invalid. Sending the field empty clears the `*string`, so the shop saves SQL NULL.
 
-Open `web/products_test.go`. Add `"example.com/shop/domain"` to the imports. The request test already supplies a `record.DB`. In `TestProducts`, add `values.Set("product[shelf]", "A7")` just after the call to `webtest.ExampleValues`. The test now creates a product on shelf A7 and edits its name.
+Open `web/products_test.go`. The request test already imports `domain` and supplies a `record.DB`. In `TestProducts`, add `values.Set("product[shelf]", "A7")` just after the call to `webtest.ExampleValues`. The test now creates a product on shelf A7 and edits its name.
 
 After the assertion that checks for `"42"`, try both requests. Read the product after each one.
 
@@ -90,7 +90,7 @@ if shelf() != nil {
 go test -count=1 -v ./web -run '^TestProducts$'
 ```
 
-Try removing just the assignment to `row.Shelf` and run the test again. The assignment is shared by creation and editing. The first shelf check fails because A7 was never stored. Put the line back, run the test and commit the input change with its test.
+Try removing just the assignment to `row.Shelf` and run the test again. The assignment is shared by creation and editing. The test fails at the edit page because A7 was never stored, then at the first shelf check. Put the line back, run the test and commit the input change with its test.
 
 ## Change a migration that already ran {#history}
 

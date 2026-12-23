@@ -23,7 +23,8 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 )
 
 func TestReviewRetry(t *testing.T) {
@@ -33,7 +34,7 @@ func TestReviewRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	offline := errors.New("warehouse offline")
-	runner := sqlitejob.Runner[Restock]{Queue: Restocks, Attempts: 1}
+	runner := job.Runner[Restock]{Queue: Restocks, Attempts: 1}
 	online := false
 	var delivered int64
 	poll, err := runner.Handle(func(_ context.Context, id int64, review Restock) error {
@@ -49,7 +50,7 @@ func TestReviewRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fail := func() sqlitejob.FailureID {
+	fail := func() job.Failure {
 		t.Helper()
 		if worked, err := poll(ctx); !worked || !errors.Is(err, offline) {
 			t.Fatal(worked, err)
@@ -58,29 +59,28 @@ func TestReviewRetry(t *testing.T) {
 		if err != nil || len(rows) != 1 || rows[0].Attempts != 1 {
 			t.Fatal(rows, err)
 		}
-		return rows[0].FailureID
+		return rows[0]
 	}
 	first := fail()
-	if ok, err := Restocks.Retry(ctx, db, first); !ok || err != nil {
-		t.Fatal(ok, err)
+	if n, err := Restocks.Retry(ctx, db, first.ID); n != 1 || err != nil {
+		t.Fatal(n, err)
 	}
 	second := fail()
-	if second.JobID != first.JobID || second.Generation == first.Generation {
+	if second.JobID != first.JobID || second.ID == first.ID {
 		t.Fatal(first, second)
 	}
-	if ok, err := Restocks.Discard(ctx, db, first); ok || err != nil {
-		t.Fatal("stale discard", ok, err)
+	if n, err := Restocks.Discard(ctx, db, first.ID); n != 0 || err != nil {
+		t.Fatal("stale discard", n, err)
 	}
 	online = true
-	if ok, err := Restocks.Retry(ctx, db, second); !ok || err != nil {
-		t.Fatal(ok, err)
+	if n, err := Restocks.Retry(ctx, db, second.ID); n != 1 || err != nil {
+		t.Fatal(n, err)
 	}
-	if worked, err := poll(ctx); !worked || err != nil || delivered != first.JobID {
-		t.Fatal("expected original request", first.JobID, delivered, err)
+	jobtest.Work(t, poll)
+	if delivered != first.JobID {
+		t.Fatal("expected original request", first.JobID, delivered)
 	}
-	if worked, err := poll(ctx); worked || err != nil {
-		t.Fatal("unexpected work", worked, err)
-	}
+	jobtest.Idle(t, poll)
 }
 ```
 
@@ -88,25 +88,27 @@ func TestReviewRetry(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestReviewRetry$'
 ```
 
-The job ID answers “Which warehouse request is this?” The generation answers “Which failure did I see?” Follow the job through two browser tabs.
+The job ID answers “Which warehouse request is this?” The failure ID answers “Which failure did I see?” Follow the job through two browser tabs.
 
 | What the operator does | What the queue does |
 | --- | --- |
 | Open the failure list in both tabs | Both tabs see the same failed attempt. |
 | Retry in the first tab | The job gets a fresh attempt budget. The warehouse is still offline, so the job fails again. |
-| Discard from the second tab | The old generation no longer matches. `Discard` returns false and leaves the new failure alone. |
+| Discard from the second tab | The old failure ID no longer matches. `Discard` returns zero and leaves the new failure alone. |
 | Refresh and retry after the warehouse recovers | The handler receives the original job ID and product ID. |
 
-Try passing `second` to `Discard` in the test. This time the selection is current, so the discard succeeds and the “stale discard” assertion fails. Restore `first` to finish the recovery.
+Try passing `second.ID` to `Discard` in the test. This time the selection is current, so the discard succeeds and the “stale discard” assertion fails. Restore `first.ID` to finish the recovery.
+
+This runner parks the job after one attempt. With a larger budget, a failed job waits before its next attempt. Call [jobtest.MakeDue(t, db, Restocks)](https://pkg.go.dev/github.com/mbriggs/grail/job/jobtest#MakeDue) to test that attempt without waiting.
 
 ## Recover a queue {#recovery}
 
-1. Check the queue's [Stats](https://pkg.go.dev/github.com/mbriggs/grail/job/sqlite#Queue.Stats). Pause new claims if more calls would compound the outage. Work already claimed can continue.
-2. Fix the cause. On SQLite, page through `Failures` using the last job ID as the next cursor. Start again at zero to catch older jobs that failed while you were paging.
+1. Check the queue's [Stats](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue.Stats). Pause new claims if more calls would compound the outage. Work already claimed can continue.
+2. Fix the cause. Page through `Failures`, passing the last failure’s `Cursor()` each time. Start again at zero to catch jobs that failed while you were paging.
 3. Confirm the earlier attempt's outcome with the warehouse. Retry only requests you can safely repeat. A retry resets the attempt budget. If the selection is stale, refresh the list.
 4. Resume a paused queue and watch the failed and ready counts. Discard a failure only when you intend to remove that work permanently.
 
-On PostgreSQL, use the queue’s [Retry](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue.Retry) and Discard methods with the failure IDs returned by that backend. Keep the operator interface separate from customer routes.
+[Retry](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue.Retry) and `Discard` also accept several failure IDs and return how many jobs changed. Copy each ID whole, since PostgreSQL and SQLite fill in different parts. Keep the operator interface separate from customer routes.
 
 ## Recover a PostgreSQL delivery {#postgresql}
 

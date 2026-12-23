@@ -26,12 +26,11 @@ import (
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/admin"
-	"github.com/mbriggs/grail/job/sqlite"
 )
 
 func TestOpeningCount(t *testing.T) {
-	const counts sqlitejob.Queue[string] = "stock.counts"
-	task, err := sqlitejob.Recurring("north.opening", "CRON_TZ=America/Toronto 0 9 * * *",
+	const counts job.Queue[string] = "stock.counts"
+	task, err := job.Recurring("north.opening", "CRON_TZ=America/Toronto 0 9 * * *",
 		counts, "north", job.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +43,7 @@ func TestOpeningCount(t *testing.T) {
 
 	ctx := t.Context()
 	db := testapp.Records(t)
-	scheduler := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}
+	scheduler := job.Scheduler{Static: []job.Task{task}}
 	if err := scheduler.Sync(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ Friday’s count ran. The scheduler stopped before Saturday’s opening and came
 
 One count tells you what’s on the shelves now. Leave `CatchUp` at its default. The first tick queues one count and sets the next opening to Tuesday at 09:00.
 
-A daily sales report can use the ledger to reconstruct each missed day. For those reports, set `CatchUp: true` on the scheduler. It advances one opening per tick. The task still sends the same arguments each time. To give the worker a date, read [CurrentOccurrence](https://pkg.go.dev/github.com/mbriggs/grail/job#CurrentOccurrence) in a [scheduled enqueue hook](https://pkg.go.dev/github.com/mbriggs/grail/job/sqlite#Scheduled) and include the scheduled time in the job.
+A daily sales report can use the ledger to reconstruct each missed day. For those reports, set `CatchUp: true` on the scheduler. It advances one opening per tick. The task still sends the same arguments each time. To give the worker a date, read [CurrentOccurrence](https://pkg.go.dev/github.com/mbriggs/grail/job#CurrentOccurrence) in a [scheduled enqueue hook](https://pkg.go.dev/github.com/mbriggs/grail/job#Producer.Scheduled) and include the scheduled time in the job.
 
 Check the last completed count in the warehouse records. `LastRun` tells you which scheduled time made it onto the queue, even if the worker later failed. PostgreSQL uses the same [scheduling rules](https://github.com/mbriggs/grail/blob/main/job/README.md#scheduling-a-backlog).
 
@@ -97,15 +96,14 @@ import (
 
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
 )
 
 func TestPrinterOrder(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Records(t)
-	const counts sqlitejob.Queue[string] = "stock.counts"
-	const labels sqlitejob.Queue[string] = "stock.labels"
-	submit := func(q sqlitejob.Queue[string], printer, page string) {
+	const counts job.Queue[string] = "stock.counts"
+	const labels job.Queue[string] = "stock.labels"
+	submit := func(q job.Queue[string], printer, page string) {
 		t.Helper()
 		limit := job.Concurrency{Group: "printers", Key: printer}
 		if err := q.SubmitWith(ctx, db, page, job.Options{Concurrency: limit}); err != nil {

@@ -81,16 +81,18 @@ Domain packages never import HTTP handlers.
 |---|---|---|
 | `cmd/grail`, `migrate`, `migrate/pg`, `schema`, `schema/pg`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
 | `arel`, `record`, `record/pg`, `record/sqlite` | Compose SQL, share write policies and execute through the selected adapter | PostgreSQL and SQLite |
+| `helper` | Links, attributes, numbers, text and dates for templates. Its methods hold no request state, so mail and jobs can use them | No database required |
 | `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
 | `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
-| `job`, `job/admin`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
+| `job`, `job/admin`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
 | `cache`, `cache/memory`, `cache/rails` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `web/browser` | Check UI compatibility and display client information | Self-reported user agents |
 | `cable`, `cable/pg`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
+| `turbo` | Render HTML changes in the write transaction and check access before each delivery | PostgreSQL and SQLite for retained messages |
 | `mailer/deliveries`, `mailer/preview` | Capture mail inside a job transaction or display synthetic previews | PostgreSQL and SQLite for capture |
 | `publichttp`, `webpush` | Check public destinations and send push notifications | No database required |
 | `storage/media` | Inspect and transcode uploads with external media tools | No database required |
-| `testdb`, `testdb/pg`, `web/webtest` | Isolate application databases and exercise HTTP handlers | PostgreSQL and SQLite for database tests |
+| `testdb`, `testdb/pg`, `web/webtest`, `web/browsertest`, `job/jobtest`, `actioncable/cabletest` | Isolate application databases and exercise HTTP handlers, pages in a browser, queued jobs and channels | PostgreSQL and SQLite for database and job tests |
 
 Shared operations must pass on both engines. Native types, locking and SQL
 extensions vary. SQLite models use `record` and `record/sqlite`.

@@ -3,9 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ view.Heading }}</title>
-<link rel="stylesheet" href="{{ view.Assets.Path("app.css") }}">
+{{ StylesheetLinkTag("app.css") }}
 <main>
-<h1><a href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
+<h1>{{ LinkTo(view.Heading, view.Paths) }}</h1>
 {{ data }}
 </main>
 </html>

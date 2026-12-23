@@ -20,19 +20,18 @@ import (
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/admin"
-	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record"
 )
 
 func TestWarehouseReview(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Records(t)
-	const summaries sqlitejob.Queue[job.BatchResult] = "stock.summary"
-	opts := sqlitejob.BatchOptions{
+	const summaries job.Queue[job.BatchResult] = "stock.summary"
+	opts := job.BatchOptions{
 		Description: "Evening stock check",
-		OnFinish: sqlitejob.BatchCallback{Queue: summaries},
+		OnFinish: job.BatchCallback{Queue: summaries},
 	}
-	id, err := sqlitejob.StartBatch(ctx, db, opts, func(tx record.Tx, id job.BatchID) error {
+	id, err := job.StartBatch(ctx, db, opts, func(tx record.Tx, id job.BatchID) error {
 		normal := job.Options{Batch: id, Priority: 10}
 		if err := Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 7}, normal); err != nil {
 			return err
@@ -73,7 +72,7 @@ func TestWarehouseReview(t *testing.T) {
 	if err != nil || batch.Pending != 0 || batch.Completed != 2 || batch.FinishedAt != nil {
 		t.Fatal("before maintenance", batch, err)
 	}
-	if worked, err := (sqlitejob.Dispatcher{}).BatchMaintenance(db)(ctx); err != nil || !worked {
+	if worked, err := (job.Dispatcher{}).BatchMaintenance(db)(ctx); err != nil || !worked {
 		t.Fatal("finish the batch", worked, err)
 	}
 	var summary job.BatchResult

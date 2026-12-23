@@ -39,6 +39,7 @@ function run(cwd,script,env=process.env) {
   for (const [,name] of script.matchAll(/-run '\^(Test\w+)\$'/g)) {
     assert.ok(output.includes("--- PASS: "+name+" ("),name+" did not pass")
   }
+  return output
 }
 
 // Run the reader's test, make the suggested edit and check the reason for failure.
@@ -116,11 +117,25 @@ async function tutorial(page) {
     await checkLayout(page,products)
   })
   await checkRoutes(page,serve)
-  const [validate,layout,scan,readScan,runScan,modelImport,translate]=chapter("forms",7)
+  const [validate,layout,scan,readScan,runScan,modelImport,translate,...choice]=chapter("forms",10)
   await checkValidation(page,serve,validate,layout,modelImport,translate)
   run(shop,verify)
   const [migration,apply,field,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",9)
-  const [single,assertions,rule,clients,testClients,all,guest,testGuest]=chapter("testing",8)
+  const [single,assertions,rule,clients,testClients,all,heading,headingScript,testHeading,guest,testGuest]=chapter("testing",11)
+  const blog=join(workspace,"blog")
+  mkdirSync(join(blog,"web/testdata"),{recursive:true})
+  writeFileSync(join(blog,"web/testdata/heading.mjs"),headingScript)
+  const article=join(blog,"web/views/posts/show.html.grail")
+  const markup=readFileSync(article,"utf8")
+  const flat=markup.replace(/<h2>(.*?)<\/h2>/,"<p>$1</p>")
+  assert.notEqual(flat,markup)
+  writeFileSync(join(blog,"web/post_browser_test.go"),heading)
+  run(blog,testHeading)
+  writeFileSync(article,flat)
+  const failed=spawnSync("sh",["-ec",testHeading],{cwd:blog,encoding:"utf8"})
+  writeFileSync(article,markup)
+  assert.notEqual(failed.status,0)
+  assert.match(failed.stdout,/heading.*The herons are back/)
   checkGuestEdit(join(workspace,"blog"),guest,testGuest)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
     const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
@@ -191,7 +206,8 @@ async function tutorial(page) {
   checkProducts()
   checkReviews()
   checkStockView()
-  const [batch,runBatch]=chapter("transactions",2)
+  const [batch,runBatch,...locking]=chapter("transactions",7)
+  checkChoice(generate,locking,choice)
   for (const app of shops) {
     writeFileSync(join(app,"domain/import_test.go"),batch)
     run(app,runBatch,shopEnv(app))
@@ -244,7 +260,7 @@ async function tutorial(page) {
     run(pgshop,runDispatch,shopEnv(pgshop))
   }
   checkTestEdit(shop,"domain/retry_test.go",[retry,runRetry],
-    code=>code.replace("Discard(ctx, db, first)","Discard(ctx, db, second)"),/stale discard true/)
+    code=>code.replace("Discard(ctx, db, first.ID)","Discard(ctx, db, second.ID)"),/stale discard 1/)
   const [installCable,packing,packingTest,runPacking,subscribe,quiet,wake]=chapter("live-stock",7)
   run(shop,installCable)
   writeFileSync(join(shop,"domain/packing.go"),packing)
@@ -417,7 +433,7 @@ function checkGuestEdit(blog,guest,command) {
   const after='webtest.AssertText(t, client.Get(path, 200), "42")'
   assert.ok(original.includes(after))
   const source=original.replace(after,after+"\n"+guest)
-  checkTestEdit(blog,path,[source,command],code=>code.replace(/^change\.Set\(.*reader\.GetToken.*$/m,""),/POST returned 403, want 303/)
+  checkTestEdit(blog,path,[source,command],code=>code.replace(/^change\.Set\(.*reader\.GetToken.*$/m,""),/POST \S+ returned 403, want 303: web: This form's token doesn't match/)
   run(blog,command)
 }
 
@@ -429,7 +445,7 @@ function checkRateClients(app,clients,command) {
   assert.notEqual(source,original)
   try {
     checkTestEdit(app,path,[source,command],code=>code.replace("8bbc09d2e68f","8bbc09d2e68e"),
-      /POST returned 303, want 422/)
+      /POST \S+ returned 303, want 422 \(redirects to/)
     run(app,command,shopEnv(app))
   } finally {
     writeFileSync(file,original)
@@ -440,10 +456,10 @@ function checkScanner(app,scan,checks,command) {
   const path="web/parcels_test.go"
   const source=readFileSync(join(app,path),"utf8")
     .replace(/values := webtest.ExampleValues.*/,line=>line+"\n"+scan)
-    .replace('client.Get(path, 200)\n\tclient.Get(path+"/edit", 200)',checks)
+    .replace(/client\.Get\(path, 200\)\n(?=\teditPage := )/,()=>checks)
   assert.ok(source.includes(scan) && source.includes(checks))
   checkTestEdit(app,path,[source,command],
-    code=>code.replace('.123456")','.123")'),/form control "parcel\[scanned_at\]" does not match/)
+    code=>code.replace('.123456")','.123")'),/saved "parcel\[scanned_at\]" as/)
 }
 
 async function saveResource(page,button,status) {
@@ -571,7 +587,6 @@ async function checkStaleParcel(page,saved) {
 function checkShelf(move,assertions,command) {
   const test=join(shop,"web/products_test.go")
   const source=readFileSync(test,"utf8")
-    .replace("import (",'import (\n"example.com/shop/domain"')
     .replace(/values := webtest.ExampleValues.*/,line=>line+'\nvalues.Set("product[shelf]", "A7")')
     .replace('webtest.AssertText(t, client.Get(path, 200), "42")',line=>line+"\n"+assertions)
   assert.ok(source.includes(assertions))
@@ -599,7 +614,7 @@ function checkCapacity(single,assertions,rule,all) {
     writeFileSync(test,source.replace(anchor,anchor+"\n"+extra))
     const before=spawnSync("sh",["-ec",single],{cwd:app,env,encoding:"utf8"})
     assert.equal(before.status,1,before.stderr)
-    assert.match(before.stdout,/POST returned 303, want 422/)
+    assert.match(before.stdout,/POST \S+ returned 303, want 422 \(redirects to/)
     const model=join(app,"domain/product/input.go")
     const product=readFileSync(model,"utf8")
     assert.ok(product.includes("return errs"))
@@ -633,29 +648,39 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
   const server=spawn("sh",["-ec",script],{cwd,env,detached,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
-    // The test binds port zero. Each successful rebuild picks a fresh port.
-    async function nextBuild() {
+    // The test binds port zero. Reloading servers keep this address and may
+    // report it before the first build finishes.
+    async function listening() {
       const options={signal:AbortSignal.timeout(60000),close:["close"]}
-      let pkg=""
+      let pkg="", origin
       for await (const [line] of on(lines,"line",options)) {
-        if (firstError) {
-          assert.match(line,firstError)
+        if (firstError?.test(line)) {
           firstError=null
-          continue
+        } else {
+          // Go prints the package and the actual compiler diagnostic on separate lines.
+          if (pkg) assert.fail(pkg+"\n"+line)
+          if (line.startsWith("# ")) {
+            pkg=line
+            continue
+          }
+          const address=line.match(/127\.0\.0\.1:\d+/)
+          assert.ok(address,line)
+          origin="http://"+address[0]
         }
-        // Go prints the package and the actual compiler diagnostic on separate lines.
-        if (pkg) assert.fail(pkg+"\n"+line)
-        if (line.startsWith("# ")) {
-          pkg=line
-          continue
-        }
-        const address=line.match(/127\.0\.0\.1:\d+/)
-        assert.ok(address,line)
-        return "http://"+address[0]
+        if (origin && !firstError) return origin
       }
       assert.fail(pkg || "Server closed before reporting a listening address")
     }
-    await visit(await nextBuild(),nextBuild,lines)
+    const address=await listening()
+    // The server holds this request until the latest edit is built.
+    async function nextBuild() {
+      const response=await fetch(address,{redirect:"manual",signal:AbortSignal.timeout(60000)})
+      const body=await response.text()
+      assert.ok(response.status<500,response.status+"\n"+body)
+      return address
+    }
+    if (script.trim().endsWith("bin/grail server")) await nextBuild()
+    await visit(address,nextBuild,lines)
   } finally {
     if (server.exitCode===null) {
       const done=once(server,"close")
@@ -668,7 +693,7 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
 }
 
 async function checkFrames(page,serve) {
-  const [name,partial,binding,wrapper,request]=chapter("templates",5)
+  const [name,partial,binding,wrapper,request,install,panel]=chapter("templates",7)
   const controller=join(shop,"web/controllers/products/products_controller.go")
   const before=readFileSync(controller,"utf8")
   assert.ok(before.includes("c.LoadViews(index, show, productForms.New, productForms.Edit)"),"Check the shop page bindings")
@@ -681,19 +706,19 @@ async function checkFrames(page,serve) {
   const typo=good.replace("data.Name","data.Nmae")
   assert.notEqual(typo,good)
   writeFileSync(view,typo)
-  await withServer("exec "+serve,async address=>{
+  await withServer("exec "+serve,async (address,nextBuild)=>{
     const unavailable=await page.goto(address+"/products")
     assert.equal(unavailable.status(),503)
     assert.equal(unavailable.headers()["cache-control"],"no-store")
-    assert.match(await page.locator("body").innerText(),/Fix the template error/)
+    assert.match(await page.locator("body").innerText(),/unknown field Nmae on domain\.Product/)
     assert.equal((await page.request.get(address+"/parcels")).status(),200)
     writeFileSync(view,good)
     assert.equal((await page.reload()).status(),200)
     await page.getByText("Enamel mug").click()
     await page.locator("main h1").waitFor()
     writeFileSync(view,typo)
-    assert.equal((await page.reload()).status(),200)
-    await page.getByText("Enamel mug",{exact:true}).waitFor()
+    assert.equal((await page.reload()).status(),503)
+    assert.match(await page.locator("body").innerText(),/unknown field Nmae on domain\.Product/)
     const repaired=good.replace("<dt>Name</dt>","<dt>Product name</dt>")
     writeFileSync(view,repaired)
     await page.reload()
@@ -707,10 +732,23 @@ async function checkFrames(page,serve) {
       await page.evaluate("(async()=>{"+script+"})()")
       const [vary,html]=await Promise.all((await message).args().map(a=>a.jsonValue()))
       assert.match(vary,/\bTurbo-Frame\b/i)
-      assert.match(html,/<turbo-frame id="product_panel">/)
+      assert.match(html,/<turbo-frame id="product_panel" data-turbo="false">/)
       assert.ok(html.includes("Enamel mug"))
       assert.equal(html.includes("<main>"),target==="another_panel")
     }
+    run(shop,install)
+    const index=join(shop,"web/views/products/index.html.grail")
+    const list=readFileSync(index,"utf8")
+    writeFileSync(index,list+"\n"+panel)
+    const loaded=page.locator("turbo-frame#product_panel")
+    await nextBuild()
+    await page.goto(address+"/products")
+    await loaded.getByText("Enamel mug").waitFor()
+    assert.equal(await loaded.locator("h1").count(),0,"Turbo should leave the layout out of the panel")
+    // The panel's link has to leave the frame.
+    await Promise.all([page.waitForURL(/\/products\/1\/edit$/),loaded.getByRole("link",{name:/edit/i}).click()])
+    await page.getByLabel(/Inventory count/i).waitFor()
+    writeFileSync(index,list)
   },shop,process.env,{firstError:/view reload: template rejected.*products\/show\.html\.grail.*Nmae/})
   return [name,partial]
 }
@@ -857,7 +895,7 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
   const controller=join(shop,"web/controllers/products/products_controller.go")
   const original=readFileSync(controller,"utf8")
   const localized=original.replace("import (","import (\n"+model)
-    .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
+    .replace("if !f.OK() {",line=>line+"\n"+translate)
   assert.ok(localized.includes(translate))
   const newView=join(shop,"web/views/products/new.html.grail")
   const stock=readFileSync(newView,"utf8")
@@ -918,6 +956,75 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
     await page.getByText("Name is required.").waitFor()
     await page.getByText("Saisissez zéro ou plus.").waitFor()
   })
+}
+
+// Add a version, then a choice with no column, to a shop of its own. Later
+// chapters edit the first shop's product files without either change.
+function checkChoice(generate,[up,down,compare,edit,remove],[fields,save,notify]) {
+  const app=join(workspace,"versioned")
+  run(root,'go run ./cmd/grail new --sqlite --module example.com/shop --source "$PWD" "$GUIDE_WORKSPACE/versioned"')
+  run(app,generate+"bin/grail generate install job\nbin/grail generate migration AddLockVersionToProducts")
+  const change=(path,...edits)=>{
+    const file=join(app,path)
+    let source=readFileSync(file,"utf8")
+    for (const [before,after] of edits) {
+      assert.ok(source.includes(before),path+": "+before)
+      source=source.replaceAll(before,()=>after)
+    }
+    writeFileSync(file,source)
+  }
+  const migration=readdirSync(join(app,"db/migrate")).find(name=>name.endsWith("_add_lock_version_to_products.sql"))
+  const file=join(app,"db/migrate",migration)
+  const divider=readFileSync(file,"utf8").split("\n").find(line=>line.startsWith("----"))
+  assert.ok(divider,"migration divider")
+  writeFileSync(file,up+"\n"+divider+"\n\n"+down)
+  run(app,"bin/grail db:migrate")
+
+  change("domain/product/input.go",
+    ["type Input struct {","type Input struct {\nNotify bool"],
+    ["db record.DB, id int64)","db record.DB, id int64, version int64)"],
+    ["next := in.apply(*row)",compare+"next := in.apply(*row)"])
+  writeFileSync(join(app,"domain/product/notify.go"),`package product
+import (
+ "context"
+ "example.com/shop/domain"
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/record"
+)
+type Notice struct { ProductID int64; Name string }
+const Notices job.Queue[Notice] = "stock.notice"
+`+notify)
+  change("web/controllers/products/products_controller.go",
+    ['import (','import (\n"net/http"\n"github.com/mbriggs/grail/record"'],
+    ["var productFields = ",fields+"\nvar productColumns = "],
+    ["(*ProductsController).find, productFields)","(*ProductsController).find, productFields).WithConflict(record.ErrStale)"],
+    ["Update:  web.WithID","Update: web.WithVersion"],["Destroy: web.WithID","Destroy: web.WithVersion"],
+    ["c.save(ctx, 0)","c.save(ctx, 0, 0)"],
+    ["save(ctx context.Context, id int64)","save(ctx context.Context, id int64, version int64)"],
+    ["Destroy(ctx context.Context, id int64)","Destroy(ctx context.Context, id int64, version int64)"],
+    ["Products.Destroy(ctx, c.DB, id)","Products.Destroy(ctx, c.DB, id, version)"],
+    ["domain.Product{}, c.Request","domain.Product{LockVersion: version}, c.Request"],
+    ["row, err := in.Save(ctx, c.DB, id)\n",save])
+  writeFileSync(join(app,"web/views/products/edit.html.grail"),"<h2>Edit Product</h2>\n"+edit)
+  change("web/views/products/show.html.grail",['{{ ButtonTo("Delete Product", view.Paths.Show(data.ID), method: "delete") }}\n',remove])
+  change("web/products_test.go",
+    ['url.Values{"_method": {"PUT"}}','url.Values{"_method": {"PUT"}, "version": {"0"}}'],
+    ['values.Set("_method", "PATCH")','values.Set("_method", "PATCH")\nvalues.Set("version", "0")'],
+    ['url.Values{"_method": {"DELETE"}}','url.Values{"_method": {"DELETE"}, "version": {"1"}}'],
+    ['	post(path, values, 303)\n',`values["product[notify]"] = []string{"0", "1"}
+values.Set("product[inventory_count]", "twelve")
+webtest.AssertChecked(t, post(path, values, 422), "product[notify]", true)
+values.Set("product[inventory_count]", "12")
+post(path, values, 303)
+values.Set("product[name]", "late")
+stale := post(path, values, 409)
+webtest.AssertControlValue(t, stale, "product[name]", "late")
+webtest.AssertChecked(t, stale, "product[notify]", true)
+stats, err := product.Notices.Stats(t.Context(), db)
+if err != nil || stats.Ready != 1 { t.Fatal("expected one notice", stats, err) }
+`],
+    ['import (','import (\n"example.com/shop/domain/product"'])
+  run(app,"bin/grail db:prepare\ngo test -count=1 -v ./web -run '^TestProducts$'")
 }
 
 async function checkSessions(page,serve) {
@@ -1300,20 +1407,30 @@ async function checkRecovery(page,serve,password) {
 }
 
 async function checkStockChannel(page,serve,password) {
-  const [channel,route,policy,notice,listener,sell,command]=chapter("stock-channel",7)
+  const [channel,route,install,notice,listener,sell,command,channelTest,testChannel]=chapter("stock-channel",9)
   for (const [dir,file,code] of [["web/channels","stock_channel.go",channel],["cmd/sell","main.go",sell]]) {
     mkdirSync(join(shop,dir))
     writeFileSync(join(shop,dir,file),code)
   }
-  writeFileSync(join(shop,"web/channels/stock.js"),listener)
+  assert.match(run(shop,install),/already installed/)
+  writeFileSync(join(shop,"web/assets/stock.js"),listener)
   const routes=join(shop,"web/routes.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
-    .replace("&web.ScriptPolicy{}",policy.trim())
     .replace("import (",'import (\n"example.com/shop/web/channels"\n"example.com/shop/web/controllers"')
     .replace("forms, err := registerResources",route+"\nforms, err := registerResources"))
   const show=join(shop,"web/views/session/show.html.grail")
   writeFileSync(show,readFileSync(show,"utf8")+"\n"+notice)
   run(shop,"go mod tidy && bin/grail lint && go test -count=1 ./...")
+  writeFileSync(join(shop,"web/stock_test.go"),channelTest)
+  run(shop,testChannel)
+  // Sign-out must reach an idle socket, not only the next sale.
+  const unchecked=channel.replace(/Check:\s+check,\n/,"")
+  assert.notEqual(unchecked,channel)
+  writeFileSync(join(shop,"web/channels/stock_channel.go"),unchecked)
+  const open=spawnSync("sh",["-ec",testChannel],{cwd:shop,encoding:"utf8"})
+  writeFileSync(join(shop,"web/channels/stock_channel.go"),channel)
+  assert.equal(open.status,1,open.stderr)
+  assert.match(open.stdout,/cabletest: read: .*deadline exceeded/)
   const missing=spawnSync("go",["run","./cmd/sell"],{cwd:shop,encoding:"utf8"})
   assert.equal(missing.status,1)
   assert.match(missing.stderr,/sale failed.*error="usage: sell PRODUCT_ID"/)
@@ -1327,12 +1444,12 @@ async function checkStockChannel(page,serve,password) {
     await page.getByText("Watching sales").waitFor()
     const rails=process.env.GRAIL_RAILS_ROOT
     if (rails) {
-      await page.route("**/actioncable.esm.js",route=>route.fulfill({
+      await page.route("**/assets/actioncable.esm.js",route=>route.fulfill({
         path:join(rails,"actioncable/app/assets/javascripts/actioncable.esm.js"),
         contentType:"text/javascript",
       }))
       await page.evaluate(async()=>{
-        const {createConsumer}=await import("/scripts/actioncable.esm.js")
+        const {createConsumer}=await import("/assets/actioncable.esm.js")
         window.stockEvents=[]
         createConsumer("/cable").subscriptions.create("Stock",{
           connected(){window.stockEvents.push("connected")},

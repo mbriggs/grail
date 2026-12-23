@@ -322,8 +322,10 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 				}
 			}()
 			data, err := io.ReadAll(resp.Body)
-			if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'none'; worker-src 'none'") {
-				t.Error("missing default script policy")
+			// The import map's hash is the only inline content the policy allows.
+			policy := resp.Header.Get("Content-Security-Policy")
+			if !strings.Contains(policy, "script-src "+resp.Request.URL.Host+"/assets/ 'sha256-") || strings.Contains(policy, "unsafe") || strings.Count(policy, "'sha256-") != 1 || !strings.Contains(policy, "'; worker-src 'none'") {
+				t.Error("missing installed script policy")
 			}
 			if !development {
 				if resp.Header.Get("Strict-Transport-Security") == "" {

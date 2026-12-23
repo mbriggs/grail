@@ -24,7 +24,7 @@ if err != nil {
 }
 ```
 
-Grail serves regular files directly inside `assets`. It skips dotfiles and subdirectories. Keep private uploads and configuration elsewhere. The handler registers the snapshot from the rendered site on the public mux.
+Grail loads the regular files in `assets` and its subdirectories. It skips names that start with a dot. Keep private uploads and configuration elsewhere. A route ending in `{name}` serves only the files directly inside `assets`. The shop uses `{name...}`, which also serves files in folders such as `assets/controllers`. The handler registers the snapshot from the rendered site on the public mux.
 
 ```go
 mux.Handle("GET /assets/{name}", site.assets)
@@ -67,6 +67,6 @@ To see a revision change, run the [Guides application](/examples) locally with `
 
 ## Plan a deployment {#deploy}
 
-Grail leaves imports inside JavaScript and CSS as you wrote them. On this site, `site.js` imports `./syntax.js` by its logical path. The browser checks for changes to that file separately. Use [Assets.Version](https://pkg.go.dev/github.com/mbriggs/grail/web#Assets.Version) when a page needs a revision covering the entire snapshot.
+Grail leaves imports inside JavaScript and CSS as you wrote them. On this site, `site.js` imports `./syntax.js` by its logical path. The browser checks for changes to that file separately. An [import map](https://pkg.go.dev/github.com/mbriggs/grail/web#Importmap) gives imported modules fingerprinted URLs too, and `bin/grail generate javascript` sets one up. Use [Assets.Version](https://pkg.go.dev/github.com/mbriggs/grail/web#Assets.Version) when a page needs a revision covering the entire snapshot.
 
 A newly built server only knows its own files. During a rolling deployment, an older page can request a fingerprint that the new server no longer has. Keep previous fingerprinted assets available through your static host for the lifetime of those pages or coordinate the rollout so readers can finish loading the old version.

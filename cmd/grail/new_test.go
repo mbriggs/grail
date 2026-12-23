@@ -65,6 +65,27 @@ func TestCompactSkeleton(t *testing.T) {
 	}
 }
 
+// A request test must name the command to run after a new migration.
+func checkPendingMigrations(t *testing.T, app string, env []string) {
+	t.Helper()
+	// Neither database has applied this file.
+	path := filepath.Join(app, "db/migrate/20000101000000_unapplied.sql")
+	if err := os.WriteFile(path, []byte("SELECT 1;\n---- create above / drop below ----\nSELECT 1;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+	}()
+	cmd := shopCommand(t, "go", "test", "-count=1", "-run=^TestProducts$", "./web")
+	cmd.Dir, cmd.Env = app, env
+	out, err := cmd.CombinedOutput()
+	if err == nil || !bytes.Contains(out, []byte(`DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare`)) {
+		t.Fatalf("tests with a pending migration: %v\n%s", err, out)
+	}
+}
+
 func TestNewApp(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs("../..")
@@ -141,6 +162,9 @@ func TestNewApp(t *testing.T) {
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "fmt", "--check", ".")
 			command(bin, "db:prepare")
+			if backend == "postgres" {
+				checkPendingMigrations(t, app, env)
+			}
 			command(bin, "lint", ".")
 			if backend == "sqlite" {
 				command(bin, "db:backup", "shop copy.sqlite3")
@@ -242,7 +266,7 @@ func TestNewApp(t *testing.T) {
 			inApp("generate", "scaffold", "Person", "active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer")
 			inApp("generate", "scaffold", "Review", "product:references", "body:text")
 			inApp("generate", "scaffold", "Offer", "sku:string:uniq", "quantity:bigint:index", "rate:float", "lock_version:integer")
-			edit("web/offers_test.go", `client.Get(path+"/edit", 200)`, `client.Get(path+"/edit",200)
+			edit("web/offers_test.go", `editPage := client.Get(path+"/edit", 200)`, `editPage:=client.Get(path+"/edit",200)
  values.Set("offer[sku]","Other")
  values.Set("offer[quantity]","4294967296")
  other:=post(base,values,303).Header().Get("Location")
@@ -253,6 +277,7 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(path,200),"Example")
  values.Set("offer[quantity]","7")
  values.Set("offer[sku]","Example")`)
+			copySource("outer_save", "outer_save_test.go")
 			inApp("generate", "scaffold", "Charge", "total:decimal:uniq", "reference:uuid:uniq", "lock_version:integer")
 			edit("web/charges_test.go", `path := post(base, values, 303)`, `
  const amount="9007199254740993.01234567890123456789"
@@ -265,10 +290,10 @@ func TestNewApp(t *testing.T) {
  values.Set("charge[total]",amount+"00")
  values.Set("charge[reference]","10AC3268-A6AB-4D35-BD42-8BBC09D2E68F")
  path := post(base, values, 303)`)
-			edit("web/charges_test.go", `client.Get(path+"/edit", 200)`, `
- edit:=client.Get(path+"/edit",200)
- webtest.AssertValue(t,edit,"charge[total]",amount)
- webtest.AssertValue(t,edit,"charge[reference]",uuid)
+			edit("web/charges_test.go", `editPage := client.Get(path+"/edit", 200)`, `
+ editPage:=client.Get(path+"/edit",200)
+ webtest.AssertValue(t,editPage,"charge[total]",amount)
+ webtest.AssertValue(t,editPage,"charge[reference]",uuid)
  webtest.AssertText(t,client.Get(path,200),amount)
  values.Set("charge[total]","1.20")
  values.Set("charge[reference]",uuid)
@@ -280,6 +305,16 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,post(base,values,422),"Total is already in use.")
  values.Set("charge[total]",amount)
  values.Set("charge[reference]",uuid)`)
+			// Later generators and the browser flow must work with Turbo installed.
+			if routes, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(routes, userRoutes) {
+				t.Fatal("scaffolds modified application routes", err)
+			}
+			inApp("generate", "javascript")
+			if userRoutes, readRoutesErr = shop.ReadFile("web/routes.go"); readRoutesErr != nil || !bytes.Contains(userRoutes, []byte("\"/assets/\"")) {
+				t.Fatal("scripts are still blocked", readRoutesErr)
+			}
+			inApp("generate", "stimulus", "admin/stock_level")
+			edit("web/assets/controllers/admin/stock_level_controller.js", "connect() {", "connect() {\n    this.element.textContent = \"connected\"")
 			inApp("generate", "scaffold", "Appointment", "starts_at:datetime", "expires_at:timestamp", "lock_version:integer")
 			fraction := "123456789"
 			if backend == "postgres" {
@@ -292,10 +327,10 @@ func TestNewApp(t *testing.T) {
 			edit("web/appointments_test.go", `path := post(base, values, 303)`, `
  values.Set("appointment[expires_at]","2024-02-29T23:40:30.`+fraction+`-04:00")
  path := post(base, values, 303)`)
-			edit("web/appointments_test.go", `client.Get(path+"/edit", 200)`, `
+			edit("web/appointments_test.go", `editPage := client.Get(path+"/edit", 200)`, `
  webtest.AssertText(t,client.Get(path,200),"2024-03-01T03:40:30.`+fraction+`Z")
  values.Set("appointment[expires_at]","2024-03-01T03:40:30.`+fraction+`")
- client.Get(path+"/edit",200)`)
+ editPage:=client.Get(path+"/edit",200)`)
 			edit("web/reviews_test.go", `"net/url"`, `adapter "`+adapter+`"
  "net/url"`)
 			if backend == "sqlite" {
@@ -309,15 +344,15 @@ func TestNewApp(t *testing.T) {
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "controllers/reviews/review_import.go")
-			edit("web/views/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
-			edit("web/views/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
+			edit("web/views/reviews/new.html.grail", "FormWith(data) do", "FormWith(data, multipart: true) do")
+			edit("web/views/reviews/new.html.grail", `{{ f.Submit("Save Review") }}`, `<label>Review file {{ f.FileField("draft") }}</label>
  <label>Import key <input type="password" name="import_key"></label>
- <button>Save Review</button>`)
-			edit("web/controllers/reviews/reviews_controller.go", "if !f.Valid(in.Validate()) {", `ok,err:=importDraft(c.Request,&in.Body)
+ {{ f.Submit("Save Review") }}`)
+			edit("web/controllers/reviews/reviews_controller.go", "f.AddErrors(in.Validate())", `ok,err:=importDraft(c.Request,&in.Body)
  if err!=nil{return nil,err}
  errs:=in.Validate()
  if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}
- if !f.Valid(errs) {`)
+ f.AddErrors(errs)`)
 			if backend == "postgres" {
 				copySource("failures", "failures_test.go")
 			}
@@ -484,7 +519,7 @@ func TestNewApp(t *testing.T) {
 			installExample(t, guide, "Check the account {#controller}", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
 			route := guideBlock(t, guide, "Register the actions and form {#routes}", "go")
 			edit("web/resources.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
-			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
+			const signout = `{{ ButtonTo("Sign out", "/session", method: "delete") }}`
 			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "grail"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
@@ -587,7 +622,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
  native,ok:=errors.AsType[interface{error; SQLState() string}](err)
  if !ok || native.SQLState()!="55P03"{t.Errorf("expected product lock, got %v",err)}`
 	if backend == "sqlite" {
-		edit("web/reviews_test.go", `"net/url"`, `"database/sql"; "net/url"; "github.com/mbriggs/grail/testdb"`)
+		edit("web/reviews_test.go", `"net/url"`, `"net/url"; "github.com/mbriggs/grail/testdb"`)
 		open = `file:=testdb.SQLitePath(t,pool)
  uri:=url.URL{Scheme:"file",Path:file,RawQuery:"mode=rw&_txlock=immediate&_pragma=foreign_keys(1)"}
  other,err:=sql.Open("sqlite",uri.String())
@@ -644,13 +679,12 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
  "github.com/mbriggs/grail/model"
  "net/http"
- "example.com/shop/domain"
  productinput "example.com/shop/domain/product"
  reviewinput "example.com/shop/domain/review"
- "context"
- "strconv"
- "errors"`)
-	edit("web/reviews_test.go", "// Create parent records here and submit their IDs to exercise a successful write.", `
+ "context"`)
+	// Run last. The rejected foreign key aborts a PostgreSQL transaction.
+	edit("web/reviews_test.go", "client.Get(path, 404)\n\tclient.Get(base+\"/\"+strconv.FormatInt(exampleReview(t, db, client), 10), 200)\n}", `client.Get(path,404)
+ values.Del("_method")
  product := func(name string) string {
      path:=post("/products",url.Values{"product[name]":{name},"product[inventory_count]":{"1"}},303).Header().Get("Location")
      return strings.TrimPrefix(path,"/products/")
@@ -670,7 +704,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  if !strings.Contains(client.Get(imported,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
  post(imported,url.Values{"_method":{"DELETE"}},303)
  values.Set("review[product_id]",first)
- path:=post(base,values,303).Header().Get("Location")
+ path=post(base,values,303).Header().Get("Location")
  check:=func(want string){
      t.Helper()
      if !strings.Contains(client.Get(path,200).Body.String(),"<dd>"+want+"</dd>"){t.Fatal("wrong parent",want)}
@@ -695,7 +729,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  if !validErr || !issues.Has(domain.Reviews.ProductID){t.Fatal("missing product was not a validation failure",invalid)}
  // Bypass input validation. The database still enforces the relationship.
  _,failure:=domain.Reviews.Create(ctx,db,domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
- `+constraint)
+ `+constraint+"\n}")
 	checkReviewLocks(backend, edit)
 }
 
@@ -719,9 +753,6 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	}
 	const file = "web/products_test.go"
 	if backend == "sqlite" {
-		edit(file, `"net/url"`, `"net/url"
- "errors"
- "github.com/mbriggs/grail/record"`)
 		edit(file, "client := webtest.New", `
  cancel:=errors.New("discard import")
  err=db.Transaction(ctx,func(tx record.Tx)error{
@@ -738,8 +769,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	}
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/web/controllers"
- productinput "example.com/shop/domain/product"
- "example.com/shop/domain"`)
+ productinput "example.com/shop/domain/product"`)
 	edit(file, `"net/url"`, `"net/url"
  "net/http"`)
 	edit(file, "client := webtest.New", `
@@ -825,7 +855,7 @@ func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
 	edit("web/controllers/application_controller.go", `"io/fs"`, `"io/fs"
  "fmt"
  "example.com/shop/domain"`)
-	edit("web/controllers/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
+	edit("web/controllers/application_controller.go", "type ApplicationHelper struct{ helper.Base }", `type ApplicationHelper struct{ helper.Base }
 
 func (ApplicationHelper) Stock(p domain.Product) string {
  return fmt.Sprintf("%s · %d left",p.Name,p.InventoryCount)
@@ -837,7 +867,7 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
  html,err:=card.Render(c.Views.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
-	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.grail"), []byte(`<strong>{{ view.Stock(data) }}</strong>`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.grail"), []byte(`<strong>{{ Stock(data) }}</strong>`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data.Product %}<dl>`)
@@ -926,7 +956,11 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 // collection action still needs a session, including through an alias.
 func openCatalog(edit func(string, string, string), webName string) {
 	edit("web/controllers/products/products_controller.go", "type ProductsController struct", `func (*ProductsController) Filters() web.Filters[*ProductsController] {
- return web.Filters[*ProductsController]{{Skip:"session",Only:[]string{"Index","Show"}}}
+ return web.Filters[*ProductsController]{{Skip:"sign_in",Only:[]string{"Index","Show","Viewer"}}}
+}
+func (c *ProductsController) Viewer(context.Context)(web.Response,error){
+ if c.UserID==0{return web.Head(202),nil}
+ return web.Head(204),nil
 }
 func (c *ProductsController) Export(context.Context)(web.Response,error){
  return func(w http.ResponseWriter)error{
@@ -936,15 +970,18 @@ func (c *ProductsController) Export(context.Context)(web.Response,error){
 }
 type ProductsController struct`)
 	edit("web/controllers/products/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
- Custom:web.Custom[*ProductsController]{"Export":(*ProductsController).Export},`)
+ Custom:web.Custom[*ProductsController]{"Export":(*ProductsController).Export,"Viewer":(*ProductsController).Viewer},`)
 	edit("web/resources.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(app, pathProducts))`, `
  catalog:=products.Actions(app, pathProducts)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
+ products.Collection("GET","viewer",catalog.Custom("Viewer"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)
 	edit("web/products_test.go", "const base =", `
  guest:=webtest.New(t,handler,"http://shop.example").Get
  guest("/products",200)
+ guest("/products/viewer",202)
+ client.Get("/products/viewer",204)
  guest("/products/export",302)
  guest("/export",302)
  guest("/orders",302)

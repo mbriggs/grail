@@ -44,7 +44,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 	for _, src := range []string{
 		"type ApplicationController struct { DB any }",
 		"func (*ApplicationController) Filters() {}",
-		"func (ApplicationController) requireAuthentication() {}",
+		"func (ApplicationController) requireSignIn() {}",
 	} {
 		guardsPath := app.path("web/guards.go")
 		if err := os.WriteFile(guardsPath, []byte("package web\n"+src), 0600); err != nil {
@@ -59,7 +59,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	guard := app.path("web/controllers/guards.go")
-	if err := os.WriteFile(guard, []byte("package controllers\nfunc requireAuthentication() {}"), 0600); err != nil {
+	if err := os.WriteFile(guard, []byte("package controllers\nfunc requireSignIn() {}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
@@ -162,7 +162,7 @@ func (*ApplicationController) Label() string { return "shop" }
 			t.Fatal(err)
 		}
 		// Publishing routes to a directory fails after the controller update.
-		err := writeScaffold(root, "migration.sql", nil, scaffoldUpdate{path: ".", filter: edit})
+		err := writeScaffold(root, "migration.sql", nil, scaffoldUpdate{path: ".", edits: []sourceEdit{*edit}})
 		if err == nil || conflict != strings.Contains(err.Error(), "changed during generation") {
 			t.Fatal(conflict, err)
 		}
@@ -175,7 +175,7 @@ func (*ApplicationController) Label() string { return "shop" }
 	}
 	// Authentication can also be the first generator in a new application.
 	files := map[string][]byte{name: original}
-	if edit, err := addSessionFilter(root, name, files); err != nil || edit != nil || !bytes.Contains(files[name], []byte("Before: requireAuthentication")) {
+	if edit, err := addSessionFilter(root, name, files); err != nil || edit != nil || !bytes.Contains(files[name], []byte("Before: requireSignIn")) {
 		t.Fatal(edit, err)
 	}
 }

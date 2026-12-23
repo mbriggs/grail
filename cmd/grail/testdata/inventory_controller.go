@@ -3,31 +3,22 @@ package items
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/web"
 )
 
-type itemEditor struct {
-	web.Form[domain.Item]
-	Notify bool
-}
-
-func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (itemEditor, error) {
+func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
 	if f.ID != 0 {
 		c.Heading = "Editing " + current.Name
 	}
 	categories, err := domain.Categories.Order(domain.Categories.Name.Asc()).All(ctx, c.DB)
 	if err != nil {
-		return itemEditor{}, err
+		return f, err
 	}
-	choices := []web.Option{{Label: "Choose a category"}}
-	for _, category := range categories {
-		choices = append(choices, web.Option{Value: strconv.FormatInt(category.ID, 10), Label: category.Name})
-	}
-	err = f.Select(domain.Items.CategoryID, choices)
-	return itemEditor{Form: f, Notify: c.notify}, err
+	choices := web.Options(categories, func(c domain.Category) (any, string) { return c.ID, c.Name })
+	err = f.Select(domain.Items.CategoryID, append([]web.Option{{Label: "Choose a category"}}, choices...))
+	return f, err
 }
 
 type itemDetail struct {

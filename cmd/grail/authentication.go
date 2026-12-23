@@ -95,6 +95,9 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		return err
 	}
 	fmt.Println("Sign-in is now required on existing and new controllers embedding ApplicationController. Use controller Filters to exempt public actions. Direct HTTP handlers keep their own policy.")
+	if src, err := os.ReadFile(c.path(streamsSource)); err == nil && !bytes.Contains(src, []byte("Check:")) {
+		fmt.Println("To use private streams, set Check in " + streamsSource + " and pass controllers.SessionCookie.Token to streams.New in web/routes.go.")
+	}
 	fmt.Println("Run bin/grail db:prepare, then go run ./cmd/create-user seller@example.org and bin/grail server.")
 	fmt.Println("Sign in at /session/new. Set RESET_KEY to enable password resets.")
 	return nil
@@ -284,9 +287,13 @@ func addSessionFilter(root *os.Root, path string, files map[string][]byte) (*sou
 		return nil, fmt.Errorf("%s must declare ApplicationController", path)
 	}
 	method := fmt.Sprintf(`
-// All controllers inheriting ApplicationController require sign-in.
+// Every action loads the session, then requires sign-in. A public action
+// skips sign_in and still knows who is signed in.
 func (*ApplicationController) Filters() %[1]s.Filters[*ApplicationController] {
-	return %[1]s.Filters[*ApplicationController]{{Name: "session", Before: requireAuthentication}}
+	return %[1]s.Filters[*ApplicationController]{
+		{Name: "session", Before: loadSession},
+		{Name: "sign_in", Before: requireSignIn},
+	}
 }
 `, name)
 	updated := append(bytes.Clone(src), method...)
@@ -337,10 +344,10 @@ func (c cli) authenticationResource(lite bool) (resource, error) {
 }
 
 func sessionMethodConflict(pkg string, d *ast.FuncDecl) error {
-	if d.Recv == nil && pkg == "controllers" && (d.Name.Name == "requireAuthentication" || d.Name.Name == "Authentication") {
+	if d.Recv == nil && pkg == "controllers" && slices.Contains([]string{"Authentication", "loadSession", "requireSignIn"}, d.Name.Name) {
 		return fmt.Errorf("authentication already defines %s", d.Name.Name)
 	}
-	if d.Recv == nil || d.Name.Name != "Filters" && d.Name.Name != "requireAuthentication" {
+	if d.Recv == nil || !slices.Contains([]string{"Filters", "loadSession", "requireSignIn"}, d.Name.Name) {
 		return nil
 	}
 	receiver := ast.Unparen(d.Recv.List[0].Type)

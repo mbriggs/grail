@@ -27,7 +27,10 @@ sockets := &actioncable.Server{Connect: connect}
 mux.Handle("GET /cable", sockets)
 ```
 
-With the Rails JavaScript client, call the action after confirmation.
+`bin/grail generate javascript` adds the Rails client to a
+[generated app](../cmd/grail/README.md#add-turbo-stimulus-and-the-action-cable-client).
+Test channels with [cabletest](cabletest/README.md). In an app with its own
+JavaScript build, install the npm package. Call the action after confirmation.
 
 ```js
 import { createConsumer } from "@rails/actioncable"
@@ -283,7 +286,7 @@ until unsubscribe or teardown.
 Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.
 
 ```go
-log := cable.Log{DB: pg.Open(pool)}
+log := cable.Log{DB: pg.Wrap(pool)}
 server.Listener = &cable.Listener{Source: log, Hub: hub}
 
 // During Connect, before returning the authenticated connection

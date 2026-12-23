@@ -49,6 +49,7 @@ var commands = map[string]sliceSpec{
 	"controls":       {run: controls, database: true, heartbeat: true},
 	"browsers":       {run: browsers, database: true, heartbeat: true},
 	"external":       {run: external, database: true, heartbeat: true},
+	"guides":         {run: guides, database: true, heartbeat: true},
 	"formal":         {run: formal, database: true},
 	"upgrade":        {run: upgrade, database: true},
 	"drivers":        {run: drivers},
@@ -370,6 +371,15 @@ func external(r runner) error {
 		return r.events(check, append(args, "-skip=^Test(Browser|LiveBrowsers)", all)...)
 	}
 	return browserTests(r.with("GRAIL_BROWSER_ENGINE=chromium", "ONCE_MEDIA_BROWSER="), check, append(args, all))
+}
+
+// Run every command and edit in the guides as a reader would. A Rails
+// checkout stays optional here, so don't assume the usual sibling directory.
+func guides(r runner) error {
+	if os.Getenv("GRAIL_PLAYWRIGHT") == "" {
+		return errors.New("set GRAIL_PLAYWRIGHT")
+	}
+	return r.events([]string{"-no-skips", "-require", prefix + "tools/verify.TestBrowserTutorial"}, "-count=1", "-timeout=45m", "-run=^TestBrowserTutorial$", "./tools/verify")
 }
 
 func soak(r runner) error {

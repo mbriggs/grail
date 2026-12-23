@@ -49,7 +49,7 @@ for _, tooMany := range []string{"501", "4294967296"} {
 
 [Clone](https://pkg.go.dev/net/url#Values.Clone) gives the stock check its own form values. Otherwise the last rejected count would also go out with the next [shelf edit](/guides/migrations#clear).
 
-Run the same test again. Expect `POST returned 303, want 422`. The test client reports the POST it sent. Grail reads `_method` and follows the PATCH route to `Update`. The redirect tells you the shop accepted 501 units.
+Run the same test again. Expect `POST /products/1 returned 303, want 422 (redirects to "/products/1")`. Your product ID may differ. The test client reports the POST it sent. Grail reads `_method` and follows the PATCH route to `Update`. The redirect tells you the shop accepted 501 units.
 
 ## Make the rule pass {#capacity}
 
@@ -86,6 +86,7 @@ to any domain calls that set up or check the data.
   the ID from the saved product. Without `GRAIL_APP_TEST_URL`, `requestDB(t)` returns
   `nil`. The generated test can still open an anonymous form. It skips
   requests that need the database. Run `go test -v ./web` to see why.
+  If the test database is missing a migration, the test stops and names the command to run.
 
 A worker with its own PostgreSQL connection can’t see uncommitted
 rows. For a [test that runs a worker](/guides/recovery), import
@@ -132,6 +133,7 @@ rejected := second.Post(base, other, 422)
 webtest.AssertText(t, rejected, "Reference is already in use.")
 webtest.AssertValue(t, rejected, "rate[price]", "0.02")
 webtest.AssertText(t, second.Get(path, 200), "0.01")
+values.Set("rate[reference]", "10ac3268-a6ab-4d35-bd42-8bbc09d2e68f")
 ```
 
 ```bash
@@ -141,12 +143,13 @@ go test -count=1 -v ./web -run '^TestRates$'
 The clients share a handler and database. [NewSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.NewSession) gives the second clerk an empty cookie jar at the same address.
 The generated `post` function supplies the first client’s token, so
 the second clerk uses `second.Post` with the token from their own form.
+The last line expects the edit page to show the stored UUID in lowercase.
 The second clerk sees their draft price of `0.02` and can still open
 the first clerk’s saved quote for `0.01`.
 
-Look for `--- PASS: TestRates`. Change the last digit of the lowercase
-reference from `f` to `e` and rerun the test. Expect
-`POST returned 303, want 422`. The second reference now identifies a
+Look for `--- PASS: TestRates`. In the second clerk’s form, `other`,
+change the last digit of the reference from `f` to `e` and rerun the test. Expect
+`returned 303, want 422` in the failure. The second reference now identifies a
 different quote. Change `e` back to `f` and rerun `TestRates`. It should
 pass again. Before adding sign-in, restore the original two lines.
 
@@ -168,6 +171,63 @@ Pass the full text between tags. For example, the generated account
 page displays `Signed in as customer@example.org` in one text node.
 An assertion for just `customer@example.org` fails. If you want to know
 whether the post title is a heading, check for a heading in a browser.
+
+To ask that question, give a script the same page. Save this in the blog as `web/post_browser_test.go`.
+
+```go
+package web_test
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/blog/domain"
+	"example.com/blog/internal/testapp"
+	"example.com/blog/web"
+	"github.com/mbriggs/grail/web/browsertest"
+)
+
+func TestPostHeading(t *testing.T) {
+	db := testapp.Records(t)
+	post, err := domain.Posts.Create(t.Context(), db,
+		domain.Posts.Title.Set("The herons are back"), domain.Posts.Body.Set("Two pairs by the weir."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	browsertest.Run(t, "testdata/heading.mjs", fmt.Sprintf("%s/posts/%d", server.URL, post.ID), post.Title)
+}
+```
+
+Save the script as `web/testdata/heading.mjs`. It gets the browser from Grail and the page address from the test.
+
+```javascript
+const {launchBrowser} = await import(process.env.GRAIL_BROWSER_MODULE)
+const [address, title] = process.argv.slice(2)
+const browser = await launchBrowser()
+try {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  await page.goto(address)
+  await page.getByRole("heading", {name: title}).waitFor()
+} finally {
+  await browser.close()
+}
+```
+
+[Install Playwright](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md) and set `GRAIL_PLAYWRIGHT` to its directory. Without it the test is skipped.
+
+```bash
+go test -count=1 -v ./web -run '^TestPostHeading$'
+```
+
+Change the `h2` in `web/views/posts/show.html.grail` to a `p` and run it again. The page still reads the same and `TestPosts` passes, but the script times out waiting for a heading. Put the `h2` back.
 
 If you move a controller into a package such as `web/controllers/posts`,
 load its views with [webtest.Files(t)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Files).
@@ -211,7 +271,7 @@ address so a reader can sign in and continue there. The POST returns
 
 The cloned fields include the author’s `_method=PATCH` and form token.
 Remove the line that calls `reader.GetToken` and rerun the test.
-Expect `POST returned 403, want 303`. The author’s token fails the
-reader’s CSRF check before the session filter can run. Restore the
+Expect `returned 403, want 303: web: This form's token doesn't match the browser's session`.
+The author’s token fails the reader’s CSRF check before the session filter can run. Restore the
 line and check for `--- PASS: TestPosts`. The last assertion proves
 that the public title stayed the same.

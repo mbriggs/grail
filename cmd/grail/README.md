@@ -75,7 +75,8 @@ operations and pass transactions.
 | Diagnostic | What to change |
 | --- | --- |
 | `discarded-relation` | Keep the result of an immutable operation. Write `q = q.Where(...)` or chain the next call. |
-| `transaction-escape` | Use the callback's transaction for reads and writes instead of the outer database handle. |
+| `transaction-escape` | Use the callback's transaction for reads and writes instead of the outer database handle. This covers `record.Transaction` and `db.Transaction`. |
+| `filter-method` | A controller method named `Filter` or `BeforeFilters` never runs. Rename it to `Filters` so its access rules take effect. |
 | `view-database` | Load records before rendering. Pass the results to views and helpers, including methods on types ending in `Helper` or `Helpers`. |
 | `query-in-loop` | Preload associations or fetch records in a batch before iterating. |
 | `unloaded-view` | Startup checks only the views passed to `LoadViews`. Rendering any other view returns 500. Load the page, view or resource form page named in the message. Lint follows local copies such as `page.WithLayout(...)`. It skips exported and imported views, which another package may load, so request those pages in a test. |
@@ -156,11 +157,11 @@ forms submit the version the user saw. Invalid edits retain it. A stale
 submission returns 409 even if the submitted values match the current row.
 Missing, repeated or invalid versions return 400.
 
-To enable optimistic locking on an existing table, add `lock_version INTEGER NOT NULL DEFAULT 0`
-in a migration and run `bin/grail db:migrate`. This regenerates records and
+To enable optimistic locking on an existing table, add `lock_version BIGINT NOT NULL DEFAULT 0`
+on PostgreSQL or `lock_version INTEGER NOT NULL DEFAULT 0` on SQLite in a migration and run `bin/grail db:migrate`. This regenerates records and
 leaves your controller, input and templates alone. The `Destroy`
 signature requires a version. Pass the hidden form value to both destroy
-and update (`int32` on PostgreSQL, `int64` on SQLite). Inside the write
+and update. It is an `int64` on both engines. Inside the write
 transaction compare it with the locked row before checking for changes.
 Keep it out of permitted attributes. When redisplaying errors, keep the
 submitted version so a retry cannot overwrite someone else's edit.
@@ -170,12 +171,15 @@ To associate reviews with products, run
 `bin/grail g scaffold Review product:references body:text` and
 `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id`
 pointing to `products.id` and an integer input labeled Product ID.
-`:belongs_to` is an alias. Use a parent with a generated 64-bit ID.
+`:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The
+generator stops before writing anything if no migration creates the parent's
+table.
 
 The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.
-Call `in.SaveTx(ctx, tx, id)` to join an existing `record.Tx`. Both return a validation error on
-`product_id` if the parent is missing. PostgreSQL holds a key-share lock
+Call `in.Save(ctx, tx, id)` to save as part of an existing `record.Tx`. A nested save adds a
+savepoint, so the outer transaction can continue after a rejected one. Either way you get a
+validation error on `product_id` if the parent is missing. PostgreSQL holds a key-share lock
 on the product. SQLite uses the generated app's immediate write
 transaction. When adding authorization, scope the lookup in the input
 to products the current user may reference.
@@ -194,7 +198,7 @@ to exercise the resource through the router.
 The router builds one `ApplicationController` in `web/routes.go` and passes it to
 each resource. Add shared dependencies there. Put public stylesheets beside
 `web/assets/app.css` and refresh. The development server rebuilds the embedded assets.
-The layout uses `view.Assets.Path("app.css")` to link the fingerprinted file.
+The layout uses `StylesheetLinkTag("app.css")` to link the fingerprinted file.
 
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
 If a template fails on the first load, controllers using the affected views
@@ -349,7 +353,8 @@ pass a single `record.DB` to both the router and the models.
 SQLite tests use a temporary database with the shop’s migrations applied.
 PostgreSQL tests can render an anonymous form and reject invalid input
 offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated test database
-to exercise writes. [pgtest.Tx](../../testdb/README.md#roll-back-a-request-test)
+to exercise writes. If it is missing a migration, `requestDB(t)` stops the test
+and names the command to run. [pgtest.Tx](../../testdb/README.md#roll-back-a-request-test)
 rolls back each test’s writes. PostgreSQL sequences still advance.
 
 Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
@@ -363,6 +368,72 @@ and copies the result for each call. On PostgreSQL, the role in
 `GRAIL_APP_TEST_URL` needs `CREATEDB` for this helper. The
 [mail delivery test](../../testdb/README.md) shows how to use a
 separate role and check delivery on either engine.
+
+## Add Turbo, Stimulus and the Action Cable client
+
+A generated app sends no JavaScript and its policy blocks scripts. To use Turbo
+frames, streams or channels, run
+
+```sh
+bin/grail generate javascript
+```
+
+| File | What changes |
+| --- | --- |
+| `web/assets/turbo.min.js` | Turbo 8.0.23 and the Action Cable client in one module, with exports `Turbo` and `cable` |
+| `web/assets/stimulus.min.js`, `stimulus-loading.js` | Stimulus 3.2.2 and the Rails controller loader |
+| `web/assets/*.LICENSE.txt` | Their licenses |
+| `web/assets/controllers/` | Your Stimulus controllers and the two files that start them |
+| `web/assets/application.js` | Your script. It turns Turbo Drive off and loads the controllers. |
+| `web/assets/live.js` | Refetches a frame when a [live page](../../turbo/README.md) connects |
+| `web/importmap.go` | The names your scripts can import |
+| `web/views/layouts/application.html.grail` | Calls `ImportmapTags()`, which loads `application.js` |
+| `web/routes.go` | Builds the import map and allows scripts from `/assets/` |
+
+There is no Node or build step. Add a controller with
+
+```sh
+bin/grail generate stimulus line_item
+```
+
+It writes `web/assets/controllers/line_item_controller.js`, which connects to
+`data-controller="line-item"`. For `admin/menu`, use `admin--menu`. To use
+another library, save its module in `web/assets` and add a line to `pins` in
+`web/importmap.go`. See [import maps](../../web/README.md#import-maps).
+
+With Drive off, links and forms outside a `<turbo-frame>` still load whole pages.
+Inside a frame, Turbo sends them with `fetch` and expects a frame with the same
+ID in the response. Put `data-turbo="false"` on the frame, or on one link or
+form, to load a whole page instead. `target="_top"` also leaves the frame, but
+Turbo then replaces the page itself, even with Drive off.
+
+Other scripts in `web/assets` can `import {cable} from "application"`.
+Importing `@hotwired/turbo-rails` alone would turn Drive on. Never serve
+uploads from `/assets/`, since the browser now runs scripts from there. The
+channels themselves need [server code](../../actioncable/README.md).
+
+If you have edited the stylesheet link or the script policy, the generator leaves
+the layout and routes alone and prints what to add to both. A controller with its
+own layout needs `ImportmapTags()` there too.
+
+An app that installed Turbo with an earlier version can run the command again to
+add Stimulus and the import map. An unedited `application.js` is updated. An
+edited one is kept and still works, since the map also covers
+`./turbo.min.js`. Add `import "controllers"` to it when you want Stimulus.
+
+Upgrading Grail doesn't change the bundle in your app. To take a newer one,
+delete it and its license file and run the command again. It keeps
+your `application.js`.
+
+### Live updates
+
+`bin/grail generate live` runs the command above, then adds the message table,
+`web/streams/streams.go`, a `Streams` field on `ApplicationController`,
+`GET /cable` and `CSRFMetaTags()` in the layout. With session authentication
+installed, private streams check the visitor's session. If you installed
+authentication later, follow the step it prints. As with JavaScript,
+a customized app keeps its files and gets the missing steps. See
+[live updates](../../turbo/README.md).
 
 ## Run jobs before authentication
 
@@ -403,20 +474,20 @@ in place.
 The generator adds users, sessions, a sign-in page at `/session/new` and
 an account page at `/session`. **Installing authentication requires sign-in
 for existing and new actions that inherit ApplicationController.** To keep
-the catalog public, define a session skip on ProductsController. The generated
+the catalog public, skip `sign_in` on ProductsController. The generated
 `web.WithID` bindings still check member IDs after the filters run.
 
 ```go
 func (*ProductsController) Filters() web.Filters[*ProductsController] {
     return web.Filters[*ProductsController]{
-        {Skip: "session", Only: []string{"Index", "Show"}},
+        {Skip: "sign_in", Only: []string{"Index", "Show"}},
     }
 }
 ```
 
-Edits and future actions still require sign-in. The session filter sets
-`c.UserID` on protected requests. Skipping it leaves that field unset, even
-for a signed-in visitor. Authorize each operation separately. Direct HTTP
+Edits and future actions still require sign-in. The separate `session` filter
+runs on every action. It sets `c.UserID` for a signed-in visitor and leaves
+it zero for a guest, so a public page can still greet its owner. Authorize each operation separately. Direct HTTP
 handlers such as webhooks keep their own access rules. Login can return
 to a local GET path with its query. The app owns registration. Use HTTPS
 in deployment and configure trusted proxies.
@@ -426,9 +497,9 @@ in one records package. The generator expects the `// grail:resources`
 marker in `web/resources.go` and a `web.FormProtection` literal in the final
 return statement of `registerResources`. It binds form tokens to the
 session cookie, preserves other form settings, and refuses to overwrite
-an existing `SessionCookie`. It adds the sign-in filter to
+an existing `SessionCookie`. It adds the session and sign-in filters to
 `web/controllers/application_controller.go`. Each controller that embeds
-`ApplicationController` inherits the filter. The public exceptions are in
+`ApplicationController` inherits both. The public exceptions are in
 `web/controllers/sessions_controller.go` and
 `web/controllers/password_resets_controller.go`. Edit these controllers and
 `domain/authentication.go` directly. Record regeneration leaves them alone.

@@ -26,16 +26,19 @@ named helper there when another feature needs the same test environment.
 | Show a low-stock warning and render a product card | Change Show and its template. Keep the lookup for Edit and rejected updates | [enrichProductShow and addStockCard](../cmd/grail/new_test.go) |
 | Add member and nested routes, then generate more resources and authentication | Preserve the application’s routing and controller edits | [TestNewApp](../cmd/grail/new_test.go) |
 | Enrich the editor | Rebuild page data on 422 and 409. Check access before redisplay and keep the submitted version | [TestEditorChoices and TestFormPageAccess](../web/form_pages_test.go), [Stockroom requests](../examples/store/store_test.go) |
-| Add a checkbox that is not a column | Keep `RecordForm`, the version check and the generated save. Queue a job with the write and keep the choice on 422 and 409 | [evolveStock](../cmd/grail/evolution_test.go), [stock requests](../cmd/grail/testdata/inventory_requests.go) and [the form guide](../examples/guides/web/content/forms.md#command) |
+| Add a checkbox that is not a column | Add one `Form.Checkbox` call after `RecordForm`. Keep the generated partial, version check and save. Queue a job with the write and keep the choice on 422 and 409 | [evolveStock](../cmd/grail/evolution_test.go), [stock requests](../cmd/grail/testdata/inventory_requests.go) and [the form guide](../examples/guides/web/content/forms.md#command) |
+| Install Turbo, Stimulus and the Action Cable client, or upgrade an older install | Keep page navigation, forms, routes and later generators unchanged. If the layout or routes were edited, change neither and print the missing lines. Keep an edited `application.js` | [TestJavascriptGeneration, TestJavascriptUpgrade and TestJavascriptCustomizedApp](../cmd/grail/javascript_test.go), [TestNewApp](../cmd/grail/new_test.go), [the frame guide](../examples/guides/web/content/templates.md#frames) and [the channel guide](../examples/guides/web/content/stock-channel.md#listen) |
+| Put a child's form and list on its parent's page | Write one controller with `Form.Save` and `WithIDs`. Show the parent page again on 422 | [TestFormSave](../web/form_builder_test.go), [TestWithIDs](../web/resource_filter_test.go) |
+| Send a new row to open pages | Declare a stream and add one broadcast to the write and one tag to the page. A rollback sends nothing. Stop delivery after sign-out or lost access | [TestLiveGeneration and TestLiveWorker](../cmd/grail/live_test.go), [turbo tests](../turbo/turbo_test.go) and [the browser test](../turbo/browser_test.go) |
+| Test a retry, a lost worker, a channel or a page | Use public helpers. An application's tests need no Grail internals or queue table names | [jobtest](../job/jobtest/README.md), [cabletest](../actioncable/cabletest/README.md), [browsertest](../web/browsertest/README.md) and their callers in Campfire and Stockroom |
 | Bind a room, message or boost target | Use the same ID adapters for filters and actions. Keep membership checks and response negotiation in the application | [Campfire message frames](../examples/campfire/web/messages_test.go), [boost frames](../examples/campfire/web/boosts_test.go) and [room queries](../examples/campfire/web/history_test.go) |
 
 Run `bin/verify fast` while editing. For the generated shop run
 `go test -count=1 ./cmd/grail -run '^(TestNewApp|TestScaffoldColumnEdits|TestControllerSize)$' -v`.
 With no dedicated `GRAIL_TEST_URL` the PostgreSQL branch skips. The
 [verification tiers](../CORRECTNESS.md#running-the-checks) provision a server.
-Run `bin/verify browsers` for cross-browser flows and follow the
-[walkthrough instructions](../examples/guides/README.md) to run
-`TestBrowserTutorial` against the rendered examples.
+Run `bin/verify browsers` for cross-browser flows and `bin/verify guides`
+for every command and edit in the guides. CI runs the guides on each pull request.
 
 ## What the examples taught us
 
@@ -57,6 +60,31 @@ router and pass it into resource registration. Both serve a fingerprinted
 stylesheet. Adding an asset leaves the request test setup alone. The scaffold
 also follows Stockroom’s input mapping. Add a writable column to one
 `apply` method to change both create and update.
+
+A request-only checkbox used to need a custom editor type, a controller field
+and a partial. [Form.Checkbox](../web/form.go) replaces all three with one call
+and issues no query. The choice arrives as `item[notify]` with the other fields.
+A malformed value now returns 422 beside the box instead of a bare 400.
+
+Generated tests save through the real form, then compare the edit page with what
+they submitted. That adds one GET per write and catches an `apply` method that
+forgets a column. A `references` field first creates its parent through that
+parent's own example, so generate the parent resource before the child.
+
+A public page can tell who is visiting. Authentication adds a `session` filter
+that loads the visitor and a `sign_in` filter that requires one. Skipping only
+`sign_in` costs the session lookup on public pages. Skip both to avoid it.
+
+A generated input has one `Save`. It accepts the database or a `record.Tx`, so
+[SaveAndNotify](../cmd/grail/testdata/item_notify.go) reads the same for every
+resource. The former `SaveTx` skipped the savepoint. After a duplicate it returned
+an ordinary validation error on a PostgreSQL transaction that rejected every later
+query. A nested save now costs a savepoint and its release. Creating a record
+without references or unique fields still writes directly. If you add a database
+constraint to one, wrap a save that may fail in its own `record.Transaction`.
+
+A controller can add its own errors before or after `in.Validate()`. The form
+keeps both, and `f.OK()` checks them together.
 
 ## From the shop to inventory
 

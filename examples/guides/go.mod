@@ -9,6 +9,7 @@ require (
 )
 
 require (
+	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/stretchr/testify v1.11.1 // indirect
 	go.uber.org/goleak v1.3.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
