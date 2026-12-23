@@ -17,6 +17,7 @@ import (
 )
 
 func TestAvatarVariants(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

@@ -20,6 +20,7 @@ import (
 const snapshotPragmas = 3
 
 func TestRoomQueries(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	pool, queries := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(sqlite.Wrap(pool))
@@ -77,6 +78,7 @@ func TestRoomQueries(t *testing.T) {
 }
 
 func TestTimelineAccess(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	pool, take := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(sqlite.Wrap(pool))
@@ -140,6 +142,7 @@ func TestTimelineAccess(t *testing.T) {
 }
 
 func TestMessageHistory(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -252,6 +255,7 @@ func TestMessageHistory(t *testing.T) {
 }
 
 func TestCachedShortcode(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -294,6 +298,7 @@ func TestCachedShortcode(t *testing.T) {
 }
 
 func TestMessageCards(t *testing.T) {
+	t.Parallel()
 	db, first, second := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -385,6 +390,7 @@ func TestMessageCards(t *testing.T) {
 // A WAL reader keeps its snapshot across a foreign commit. The next
 // request must see the edit even if the old card is warm.
 func TestMessageSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
@@ -436,6 +442,7 @@ func TestMessageSnapshot(t *testing.T) {
 // The last history read fails after the controller stages last_room.
 // A failed render must publish neither the cookie nor the private article.
 func TestRoomPublication(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET name=? WHERE id=1", "R&D </title><em>Planning</em>"); err != nil {
 		t.Fatal(err)

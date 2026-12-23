@@ -20,6 +20,7 @@ import (
 // Reproduce the interval after bcrypt and before the session write, using
 // the exact user snapshot returned to the credential checker.
 func TestSessionCredentialFence(t *testing.T) {
+	t.Parallel()
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +85,7 @@ func (db activityRace) ExecContext(ctx context.Context, query string, args ...an
 }
 
 func TestSessionActivity(t *testing.T) {
+	t.Parallel()
 	db, token := presenceDB(t)
 	first := WithDevice(t.Context(), "1.1.1.1", "first")
 	session, err := Sessions.Sole(first, sqlite.Wrap(db))
@@ -158,6 +160,7 @@ func TestSessionActivity(t *testing.T) {
 }
 
 func TestViewerProfile(t *testing.T) {
+	t.Parallel()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -181,6 +184,7 @@ func TestViewerProfile(t *testing.T) {
 }
 
 func TestProfilePartialUpdate(t *testing.T) {
+	t.Parallel()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -229,6 +233,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 }
 
 func TestProfileRotation(t *testing.T) {
+	t.Parallel()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -291,6 +296,7 @@ func TestProfileRotation(t *testing.T) {
 // A promotion committed after authentication cannot grant new privileges
 // to a request carrying the old session. Demotion must take effect too.
 func TestSessionSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)

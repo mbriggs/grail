@@ -23,6 +23,7 @@ import (
 )
 
 func TestSQLiteExecCheck(t *testing.T) {
+	t.Parallel()
 	d := Dispatcher{}.Process("dispatch")
 	s := job.ExecSupervisor{}
 	mustOK(t, s.Check(d))
@@ -50,6 +51,7 @@ func execDB(t *testing.T, path string) *sql.DB {
 // The same binary runs as supervisor, scheduler, dispatcher and worker.
 // Reopening by path is essential. A new process cannot share a Go pool.
 func TestSQLiteExecHelper(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("GRAIL_SQLITE_EXEC_FILE")
 	if path == "" {
 		return
@@ -85,6 +87,7 @@ func TestSQLiteExecHelper(t *testing.T) {
 }
 
 func TestSQLiteExecSupervisor(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"crash", "orphan", "drain"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()

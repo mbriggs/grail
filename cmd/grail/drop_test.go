@@ -37,6 +37,7 @@ func (d *dropTrace) TraceQueryEnd(_ context.Context, _ *pgx.Conn, q pgx.TraceQue
 }
 
 func TestDropRetry(t *testing.T) {
+	t.Parallel()
 	raw := os.Getenv("GRAIL_TEST_URL")
 	if raw == "" {
 		t.Skip("set GRAIL_TEST_URL to run PostgreSQL integration tests")

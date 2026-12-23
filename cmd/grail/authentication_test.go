@@ -89,6 +89,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 }
 
 func TestAuthenticationWebAlias(t *testing.T) {
+	t.Parallel()
 	const src = `package web
 import httpweb "github.com/mbriggs/grail/web"
 import ctrl "example.org/shop/web/controllers"
@@ -126,6 +127,7 @@ func registerResources(db DB) (httpweb.FormProtection,error) {
 }
 
 func TestAuthenticationControllerEdit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := sourceRoot(t, dir)
 	name := "application_controller.go"
@@ -179,6 +181,7 @@ func (*ApplicationController) Label() string { return "shop" }
 }
 
 func TestAuthenticationPublication(t *testing.T) {
+	t.Parallel()
 	for _, lite := range []bool{false, true} {
 		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
 		root := sourceRoot(t, app.dir)
@@ -267,6 +270,7 @@ func checkAuthTidyFailure(t *testing.T, root *os.Root, app cli, args []string) {
 }
 
 func TestAppSessionBinding(t *testing.T) {
+	t.Parallel()
 	const src = `package web
  import w "github.com/mbriggs/grail/web"
  import c "example.org/shop/web/controllers"

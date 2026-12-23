@@ -13,6 +13,7 @@ import (
 )
 
 func TestAutomaticPromotions(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"complete", "retry", "park", "discard", "transaction", "rollback", "expire", "select", "clear", "page", "savepoint"} {
 		t.Run(mode, func(t *testing.T) {
 			db, other := openQueue(t)
@@ -176,6 +177,7 @@ func BenchmarkWorkerObservation(b *testing.B) {
 }
 
 func TestPartialClearPromotions(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
 	for _, key := range []string{"one", "two"} {

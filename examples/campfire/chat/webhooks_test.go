@@ -51,6 +51,7 @@ func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
 func hookRender(p Post) ([]byte, error) { return []byte(string(p.Body.HTML) + p.Filename), nil }
 
 func TestWebhookCaption(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, room, mention := webhookRoom(t, "https://bot.example/messages")
 	records := sqlite.Wrap(db)
@@ -81,6 +82,7 @@ func TestWebhookCaption(t *testing.T) {
 }
 
 func TestBlankWebhook(t *testing.T) {
+	t.Parallel()
 	db, direct, mention := webhookRoom(t, "")
 	records := sqlite.Wrap(db)
 	for room, text := range map[int64]string{1: mention, direct: "ping"} {
@@ -98,6 +100,7 @@ func TestBlankWebhook(t *testing.T) {
 }
 
 func TestWebhookDelivery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	requests := make(chan []byte, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -196,6 +199,7 @@ func TestWebhookDelivery(t *testing.T) {
 }
 
 func TestWebhookCancellation(t *testing.T) {
+	t.Parallel()
 	for _, change := range []struct{ name, sql string }{
 		{"key", "UPDATE bot_credentials SET token='changed'"},
 		{"endpoint", "UPDATE bot_credentials SET webhook_url=''"},
@@ -253,6 +257,7 @@ func TestWebhookCancellation(t *testing.T) {
 }
 
 func TestWebhookReplies(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, media, body string
 		want              string
@@ -344,6 +349,7 @@ func TestWebhookReplies(t *testing.T) {
 }
 
 func TestWebhookFailureLog(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		cause error
 		want  string
@@ -376,6 +382,7 @@ func TestWebhookFailureLog(t *testing.T) {
 }
 
 func TestWebhookFailure(t *testing.T) {
+	t.Parallel()
 	var reported int
 	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) {
 		reported++
@@ -427,6 +434,7 @@ func TestWebhookFailure(t *testing.T) {
 }
 
 func TestWebhookAtomicity(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "http://example.invalid")
 	records := sqlite.Wrap(db)
@@ -466,6 +474,7 @@ func TestWebhookAtomicity(t *testing.T) {
 }
 
 func TestWebhookPlan(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
 		_, err := mentionedWebhooks(t.Context(), sqlite.Wrap(reader), 1, 1, 1, []string{"3", "3"})
@@ -480,6 +489,7 @@ func TestWebhookPlan(t *testing.T) {
 // the request again before the reply commits. A lost queue acknowledgement
 // after that commit must not send the request again.
 func TestWebhookRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

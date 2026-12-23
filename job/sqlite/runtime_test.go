@@ -13,6 +13,7 @@ import (
 )
 
 func TestRuntimeDrain(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	pool, _ := openQueue(t)
 	db := sqlite.Wrap(pool)
@@ -46,6 +47,7 @@ func TestRuntimeDrain(t *testing.T) {
 }
 
 func TestSQLiteConsumerDialect(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	const q Queue[int] = "labels"
 	db := foreignTransaction{}
@@ -61,6 +63,7 @@ func TestSQLiteConsumerDialect(t *testing.T) {
 }
 
 func TestRuntimeDrainPastFailedBatch(t *testing.T) {
+	t.Parallel()
 	pool, _ := openQueue(t)
 	db := sqlite.Wrap(pool)
 	ctx := t.Context()

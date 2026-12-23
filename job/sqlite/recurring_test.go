@@ -34,6 +34,7 @@ func tick(t *testing.T, s Scheduler, db *sql.DB, want int) {
 }
 
 func TestRecurringClaims(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, job.Options{Priority: -3})}}
@@ -113,6 +114,7 @@ func TestRecurringClaims(t *testing.T) {
 }
 
 func TestRecurringClockRestart(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	task := scheduleTask(t, "daily", "30 1 * * *", 1, job.Options{})
@@ -139,6 +141,7 @@ func TestRecurringClockRestart(t *testing.T) {
 }
 
 func TestDynamicSchedule(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -176,6 +179,7 @@ func TestDynamicSchedule(t *testing.T) {
 }
 
 func TestRecurringFailureIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	s := Scheduler{CatchUp: true, BatchSize: 1}
@@ -217,6 +221,7 @@ func TestRecurringFailureIsolation(t *testing.T) {
 }
 
 func TestRecurringConflict(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -254,6 +259,7 @@ func TestRecurringRun(t *testing.T) {
 }
 
 func TestConcurrentSchedulers(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -322,6 +328,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 }
 
 func TestRecurringValidation(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

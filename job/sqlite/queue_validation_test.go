@@ -11,6 +11,7 @@ import (
 )
 
 func TestEnqueueRejectsInvalidQueueBeforeDatabase(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"", " spaced", "bad\x00queue", "*", "prefix*", "spaced ", "\xff"} {
 		q := Queue[int](name)
 		if err := q.Enqueue(t.Context(), nil, 1); !errors.Is(err, errSchedule) {
@@ -42,6 +43,7 @@ type foreignTransaction struct{ record.Tx }
 func (foreignTransaction) Dialect() arel.Dialect { return arel.PostgreSQL }
 
 func TestProducerDatabaseBoundary(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	const q Queue[int] = "labels"
 	db, _ := openQueue(t)

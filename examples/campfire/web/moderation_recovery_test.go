@@ -23,6 +23,7 @@ import (
 // Stop the same cleanup on either side of its first page commit. The child
 // blocks inside the synchronous observer until the parent kills it.
 func TestModerationRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	if path := os.Getenv("GRAIL_CAMPFIRE_REMOVAL_CHILD"); path != "" {
 		db, err := sqlite.Open(ctx, path)

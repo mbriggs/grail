@@ -13,6 +13,7 @@ import (
 )
 
 func TestPausedClaims(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)

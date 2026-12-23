@@ -14,6 +14,7 @@ import (
 )
 
 func TestIdleClaimsLeaveWriterFree(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -63,6 +64,7 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 }
 
 func TestSelectedClaims(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -143,6 +145,7 @@ func TestSelectedClaims(t *testing.T) {
 }
 
 func TestInvalidSelection(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
 	fn := func(context.Context, int64, int) error { return nil }
@@ -166,6 +169,7 @@ func TestInvalidSelection(t *testing.T) {
 }
 
 func TestQueueRegistration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)

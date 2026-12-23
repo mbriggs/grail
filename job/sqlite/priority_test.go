@@ -7,6 +7,7 @@ import (
 )
 
 func TestClaimPriority(t *testing.T) {
+	t.Parallel()
 	for _, ahead := range []int{0, 127, 128, 20000} {
 		db, other := backlog(t, ahead, 6)
 		ctx := t.Context()

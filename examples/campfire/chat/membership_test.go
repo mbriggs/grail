@@ -13,6 +13,7 @@ import (
 )
 
 func TestMemberAccountStatus(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	pool, _ := presenceDB(t)
 	poolRecords := sqlite.Wrap(pool)
@@ -38,6 +39,7 @@ func TestMemberAccountStatus(t *testing.T) {
 }
 
 func TestRoomMembershipRevision(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -66,6 +68,7 @@ func TestRoomMembershipRevision(t *testing.T) {
 }
 
 func TestRoomGrantRollback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

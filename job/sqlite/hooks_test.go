@@ -18,6 +18,7 @@ import (
 )
 
 func TestIndividualHooks(t *testing.T) {
+	t.Parallel()
 	const want = "enqueue 0\nenqueue 1\nqueued 10\nenqueue 2\nqueued 20\nperform 10\nperform 20\nprint 21\ndone 21\n"
 	if got := individualHooks(t); got != want {
 		t.Fatalf("individual hooks %q, want %q", got, want)
@@ -83,6 +84,7 @@ func TestRailsIndividualHooks(t *testing.T) {
 }
 
 func TestProducerLifecycle(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
@@ -150,6 +152,7 @@ func TestProducerLifecycle(t *testing.T) {
 }
 
 func TestTransactionalPerformHook(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	var outcomes []job.EventKind
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
@@ -203,6 +206,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 }
 
 func TestProducerPanics(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
@@ -232,6 +236,7 @@ func TestProducerPanics(t *testing.T) {
 }
 
 func TestNestedEnqueueAbort(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, record.Tx, *job.Entry[int], job.Next) error { return nil }}
@@ -252,6 +257,7 @@ func TestNestedEnqueueAbort(t *testing.T) {
 }
 
 func TestPerformHookPause(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	var finished int

@@ -11,6 +11,7 @@ import (
 )
 
 func TestVerificationExpiry(t *testing.T) {
+	t.Parallel()
 	links, err := NewMailLinks(strings.Repeat("da", 32))
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +29,7 @@ func TestVerificationExpiry(t *testing.T) {
 // A page can stay open across a policy change or rotation. Neither the
 // controller's successful check nor a valid address proof authorizes a write.
 func TestInvitationRecheck(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -68,6 +70,7 @@ func TestInvitationRecheck(t *testing.T) {
 // A verified address can have several live links. Only one request may
 // commit the account, open-room grants and session.
 func TestVerifiedJoinCommit(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)

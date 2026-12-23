@@ -55,6 +55,7 @@ func TestUpgradePage(t *testing.T) {
 }
 
 func TestUpgradePreview(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -82,6 +83,7 @@ func TestUpgradePreview(t *testing.T) {
 const edgePhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/130.0 Mobile/15E148 Safari/605.1.15"
 
 func TestInstallHelp(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {

@@ -42,6 +42,7 @@ func permalinkWindow(t *testing.T) [][]int64 {
 }
 
 func TestPermalinkWindow(t *testing.T) {
+	t.Parallel()
 	for i, row := range permalinkWindow(t) {
 		id := int64(83 - i)
 		want := []int64{id, 1 + int64(i%2)}
@@ -57,6 +58,7 @@ func TestPermalinkWindow(t *testing.T) {
 // Rails Campfire compares timestamps alone and returns just the anchor.
 // Campfire on Grail breaks ties by ID so adjacent messages stay reachable.
 func TestTiedPermalink(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE posts(i) AS (
  VALUES(1) UNION ALL SELECT i+1 FROM posts WHERE i<4001)

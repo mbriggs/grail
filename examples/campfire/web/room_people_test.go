@@ -80,6 +80,7 @@ func TestBrowserRoomPeople(t *testing.T) {
 }
 
 func TestRoomPeople(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -109,6 +110,7 @@ func TestRoomPeople(t *testing.T) {
 }
 
 func TestRoomSuggestionPages(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	for i := range 24 {
 		addPerson(t, db, "Straße", i)
@@ -160,6 +162,7 @@ func TestRoomSuggestionPages(t *testing.T) {
 }
 
 func TestPingSuggestions(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	addPerson(t, db, "Давид", 1)
 	for i := range 21 {
@@ -254,6 +257,7 @@ func TestPingSuggestions(t *testing.T) {
 }
 
 func TestSidebarPings(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	for i := range 24 {
@@ -297,6 +301,7 @@ func TestSidebarPings(t *testing.T) {
 }
 
 func TestSidebarRevalidation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)

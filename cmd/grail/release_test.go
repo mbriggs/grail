@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 )
 
 func TestInstalledVersion(t *testing.T) {
+	t.Parallel()
 	version := "v0.0.0-20261215173336-aaf3bfd8fee3"
 	info := debug.BuildInfo{Main: debug.Module{Path: frameworkModule, Version: version}}
 	if installedVersion(&info) != version {
@@ -96,6 +98,7 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 }
 
 func TestReleasedShop(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	proxy := releaseProxy(t, root, firstRelease, secondRelease)
 	env := append(os.Environ(),
@@ -105,7 +108,9 @@ func TestReleasedShop(t *testing.T) {
 	run := testcases.Expect(t, 2)
 	for _, backend := range []string{"sqlite", "postgres"} {
 		run(backend, func(t *testing.T) {
-			releasedShop(t, backend, env)
+			t.Parallel()
+			// Each backend appends its own variables.
+			releasedShop(t, backend, slices.Clip(env))
 		})
 	}
 }

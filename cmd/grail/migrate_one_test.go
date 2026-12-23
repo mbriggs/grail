@@ -10,6 +10,7 @@ import (
 )
 
 func TestMigrateOneDirection(t *testing.T) {
+	t.Parallel()
 	files := fstest.MapFS{
 		"1_first.sql":  {Data: []byte("CREATE TABLE first(id INTEGER);\n---- create above / drop below ----\nDROP TABLE first;")},
 		"2_second.sql": {Data: []byte("CREATE TABLE second(id INTEGER);\n---- create above / drop below ----\nDROP TABLE second;")},

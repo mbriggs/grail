@@ -64,6 +64,7 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 }
 
 func TestPruneDuringClaim(t *testing.T) {
+	t.Parallel()
 	run := func(t *testing.T, engine string) {
 		for _, mode := range []string{"live", "transferred"} {
 			t.Run(mode, func(t *testing.T) {

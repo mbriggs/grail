@@ -20,6 +20,7 @@ import (
 )
 
 func TestTransactionalDelivery(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"commit", "retry", "panic", "cancel after work", "lost", "rollback failure", "malformed"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -191,6 +192,7 @@ func TestRejectedLabelCommit(t *testing.T) {
 }
 
 func TestWorkerPolicyAndMigration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "policy.db")
 	migrations := migrate.Runner{SQLitePath: path, Sources: []fs.FS{Migrations()}}
@@ -349,6 +351,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 }
 
 func TestInvalidPollers(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	for _, r := range []Runner[int]{{Queue: "q", Attempts: -1}, {Queue: "q", Wait: -1}} {
 		for _, h := range []Handler{

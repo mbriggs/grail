@@ -14,6 +14,7 @@ import (
 )
 
 func TestLinkPreview(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -53,6 +54,7 @@ func TestLinkPreview(t *testing.T) {
 }
 
 func TestUnsignedPreviews(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

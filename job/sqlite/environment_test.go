@@ -52,6 +52,7 @@ func checkEnvironment(t *testing.T, ctx context.Context, want job.Environment) {
 }
 
 func TestEnvironmentAttempts(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
 	const q Queue[int] = "reports"
@@ -101,6 +102,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 }
 
 func TestEnvironmentBatchAndSchedule(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
 	const q Queue[int] = "reports"
@@ -142,6 +144,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 }
 
 func TestInvalidEnvironment(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	const q Queue[int] = "reports"
 	ctx := scoped(t, eastern)
@@ -168,6 +171,7 @@ func TestInvalidEnvironment(t *testing.T) {
 }
 
 func TestEnvironmentUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "jobs.db")
 	m := migrate.Runner{SQLitePath: path, Sources: []fs.FS{Migrations()}}
@@ -218,6 +222,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 }
 
 func TestEnvironmentTrace(t *testing.T) {
+	t.Parallel()
 	const want = "parent|fr|Eastern Time (US & Canada)\nparent|ja|Asia/Tokyo\nchild|fr|Eastern Time (US & Canada)\nstop|fr|Eastern Time (US & Canada)\nchild|ja|Asia/Tokyo\nstop|ja|Asia/Tokyo\n"
 	if got := environmentTrace(t); got != want {
 		t.Fatalf("event history %q, want %q", got, want)

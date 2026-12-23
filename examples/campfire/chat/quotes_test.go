@@ -29,6 +29,7 @@ func fileToken(t *testing.T, db *sql.DB, id string) string {
 // Existing rich text can contain a signed file even though the composer
 // only creates standalone uploads.
 func TestQuotedFileIdentity(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}

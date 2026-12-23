@@ -23,6 +23,7 @@ func upload(name string, data []byte) *storage.Upload {
 }
 
 func TestMessageMediaType(t *testing.T) {
+	t.Parallel()
 	const webm = "\x1a\x45\xdf\xa3"
 	const webkit = "\x00\x00\x00\x20ftypiso5\x00\x00\x00\x01isomiso5hlsfcmfc"
 	const mp4 = "\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42"
@@ -51,6 +52,7 @@ func TestMessageMediaType(t *testing.T) {
 }
 
 func TestAttachmentSize(t *testing.T) {
+	t.Parallel()
 	for limit, want := range map[AttachmentLimit]string{
 		0: "unlimited", 1: "1 Byte", 10: "10 Bytes", 1152: "1.13 KB",
 		12345: "12.1 KB", 1<<20 - 1: "1020 KB", 5 << 19: "2.5 MB",
@@ -73,6 +75,7 @@ func TestAttachmentSize(t *testing.T) {
 }
 
 func TestMessageFileParts(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -133,6 +136,7 @@ func TestMessageFileParts(t *testing.T) {
 }
 
 func TestAttachmentEditRollback(t *testing.T) {
+	t.Parallel()
 	for step, fault := range map[string]string{
 		"chunk":   "CREATE TRIGGER reject BEFORE UPDATE ON message_file_parts BEGIN SELECT RAISE(ABORT,'offline'); END",
 		"caption": "CREATE TRIGGER reject BEFORE UPDATE OF body ON messages BEGIN SELECT RAISE(ABORT,'offline'); END",
@@ -178,6 +182,7 @@ func TestAttachmentEditRollback(t *testing.T) {
 }
 
 func TestAttachmentProbe(t *testing.T) {
+	t.Parallel()
 	// A non-image needs only the signature before storage, even if the
 	// client claims it is an image. Fail reads past the first 512 bytes.
 	f := upload("clip.png", append([]byte("ID3"), make([]byte, 509)...))
@@ -194,6 +199,7 @@ func TestAttachmentProbe(t *testing.T) {
 }
 
 func TestAttachmentPartReuse(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "https://example.org/hook")
 	records := sqlite.Wrap(db)

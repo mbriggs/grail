@@ -13,6 +13,7 @@ import (
 )
 
 func TestRoomCleanupDependentFailure(t *testing.T) {
+	t.Parallel()
 	db, admin, _, _ := roomActors(t)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,'first','first',1),(1,1,'second','second',2);

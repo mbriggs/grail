@@ -10,6 +10,7 @@ import (
 )
 
 func TestTypingWakesLocalListener(t *testing.T) {
+	t.Parallel()
 	db, token := presenceDB(t)
 	store := events.Store{DB: sqlite.Wrap(db), Hub: new(cable.Hub)}
 	session := &accounts.RoomSession{Token: token, UserID: 1, RoomID: 1}

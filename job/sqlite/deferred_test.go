@@ -20,6 +20,7 @@ func TestSolidQueueDeferred(t *testing.T) {
 }
 
 func TestDeferredEnqueue(t *testing.T) {
+	t.Parallel()
 	checkDeferred(t, `rollback []
 inside [1,2]
 hook 5

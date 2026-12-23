@@ -26,6 +26,7 @@ import (
 )
 
 func TestOptionalAttachment(t *testing.T) {
+	t.Parallel()
 	db, ada, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -62,6 +63,7 @@ func messageFileID(t *testing.T, db *sql.DB, message int64) string {
 }
 
 func TestMessageFiles(t *testing.T) {
+	t.Parallel()
 	db, ada, pat := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -169,6 +171,7 @@ func TestMessageFiles(t *testing.T) {
 }
 
 func TestAttachmentCaptionSearch(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -215,6 +218,7 @@ func TestAttachmentCaptionSearch(t *testing.T) {
 }
 
 func TestReplaceMessageFile(t *testing.T) {
+	t.Parallel()
 	db, ada, pat := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -331,6 +335,7 @@ func TestReplaceMessageFile(t *testing.T) {
 }
 
 func TestVideoPlayback(t *testing.T) {
+	t.Parallel()
 	db, _, pat := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -533,6 +538,7 @@ func (w *firstWrite) Write(p []byte) (int, error) {
 // Once's UploadedScriptGuard guards reads after storage selects a type.
 // Campfire serves originals as attachments regardless of the type sent.
 func TestUploadTypes(t *testing.T) {
+	t.Parallel()
 	db, ada, pat := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -577,6 +583,7 @@ func TestUploadTypes(t *testing.T) {
 }
 
 func TestAttachmentAccess(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -685,6 +692,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 }
 
 func TestMessageParameterShapes(t *testing.T) {
+	t.Parallel()
 	db, ada, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {

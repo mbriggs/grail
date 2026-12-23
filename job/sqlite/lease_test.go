@@ -100,6 +100,7 @@ func BenchmarkClaimBacklog(b *testing.B) {
 // TestDelayedWrite replays the Lease.tla histories on separate WAL
 // connections. A failed write leaves an old claim available to the caller.
 func TestDelayedWrite(t *testing.T) {
+	t.Parallel()
 	for _, op := range []struct {
 		run  func(lease, context.Context, writer) error
 		name string

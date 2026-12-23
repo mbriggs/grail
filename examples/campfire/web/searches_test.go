@@ -53,6 +53,7 @@ func messageWindow(page *httptest.ResponseRecorder, count, first, latestFirst in
 }
 
 func TestBenchmarkMessageWindow(t *testing.T) {
+	t.Parallel()
 	const body = `<!doctype html><html><div id="presentation_message_2"></div><div id="presentation_message_3"></div></html>`
 	check := func(input string, want bool) {
 		t.Helper()
@@ -263,6 +264,7 @@ func reportLatency(b *testing.B, path string, elapsed []time.Duration) {
 // Replay Campfire's PostgreSQL rich-text regression against the SQLite
 // index and a second reader. See testdata/grail_search_test.rb for Once.
 func TestRichMessageText(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -297,6 +299,7 @@ func TestRichMessageText(t *testing.T) {
 }
 
 func TestDirectSearchCards(t *testing.T) {
+	t.Parallel()
 	db, first, second := twoReaders(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -348,6 +351,7 @@ func TestDirectSearchCards(t *testing.T) {
 }
 
 func TestSearches(t *testing.T) {
+	t.Parallel()
 	db, _, token := twoReaders(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -437,6 +441,7 @@ func TestSearches(t *testing.T) {
 // Replay the PostgreSQL TestListDocuments cases through the SQLite app.
 // A saved query can contain punctuation even though new submissions normalize it.
 func TestSearchDocuments(t *testing.T) {
+	t.Parallel()
 	db, _, token := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -521,6 +526,7 @@ func TestBrowserSearch(t *testing.T) {
 }
 
 func TestSearchLength(t *testing.T) {
+	t.Parallel()
 	db, _, token := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -546,6 +552,7 @@ func TestSearchLength(t *testing.T) {
 }
 
 func TestBlankSearchHistory(t *testing.T) {
+	t.Parallel()
 	db, _, token := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

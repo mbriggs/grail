@@ -17,9 +17,10 @@ import (
 )
 
 func TestResetExpiry(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
-		db, old := presenceDB(t)
+		db, old := freshPresenceDB(t)
 		records := sqlite.Wrap(db)
 		store := events.Store{DB: records}
 		ctx := t.Context()
@@ -76,6 +77,7 @@ func TestResetExpiry(t *testing.T) {
 }
 
 func TestRegistrationPassword(t *testing.T) {
+	t.Parallel()
 	for _, invalid := range []Registration{
 		{Name: "  ", Email: "ada@example.org", Password: "secret"},
 		{Name: "Ada", Email: "  ", Password: "secret"},
@@ -99,6 +101,7 @@ func TestRegistrationPassword(t *testing.T) {
 }
 
 func TestResetRace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, old := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -181,6 +184,7 @@ func TestResetRace(t *testing.T) {
 }
 
 func TestFirstName(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]string{"Ada Lovelace": "Ada", "Grace": "Grace", "  Ada  Byron Lovelace ": "Ada", "": ""} {
 		if got := FirstName(name); got != want {
 			t.Errorf("FirstName(%q) = %q, want %q", name, got, want)

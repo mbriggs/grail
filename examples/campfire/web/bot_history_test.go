@@ -15,6 +15,7 @@ import (
 )
 
 func TestBotHistory(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
