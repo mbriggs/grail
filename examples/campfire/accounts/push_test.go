@@ -18,6 +18,7 @@ func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
 }
 
 func TestPushEndpoint(t *testing.T) {
+	t.Parallel()
 	// Invalid endpoints must fail before registration opens a transaction.
 	register := func(ctx context.Context, endpoint string, lookup LookupIP) error {
 		s := PushSubscription{Endpoint: endpoint, P256dhKey: "key", AuthKey: "auth"}
@@ -68,6 +69,7 @@ func TestPushEndpoint(t *testing.T) {
 }
 
 func TestPushRegistration(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, token := presenceDB(t)
@@ -136,6 +138,7 @@ func TestPushRegistration(t *testing.T) {
 }
 
 func TestPushRevocation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -188,6 +191,7 @@ func TestPushRevocation(t *testing.T) {
 }
 
 func TestPushDuringValidation(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, token := presenceDB(t)

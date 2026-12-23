@@ -16,6 +16,7 @@ import (
 )
 
 func TestNamedRetryBudgets(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
@@ -79,6 +80,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 }
 
 func TestStopRollbackAndFencing(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	_, err := db.ExecContext(ctx, "CREATE TABLE effects(step TEXT)")
@@ -146,6 +148,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 }
 
 func TestRuleBoundaries(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	ctx := t.Context()
 	const q Queue[int] = "labels"

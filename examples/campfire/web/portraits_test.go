@@ -28,6 +28,7 @@ func TestBrowserPortraitUpdates(t *testing.T) {
 }
 
 func TestPortrait(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)

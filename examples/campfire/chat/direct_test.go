@@ -12,6 +12,7 @@ import (
 )
 
 func TestDirectRoomRace(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -58,6 +59,7 @@ func TestDirectRoomRace(t *testing.T) {
 }
 
 func TestDirectNames(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -80,6 +82,7 @@ func TestDirectNames(t *testing.T) {
 }
 
 func TestSidebarParticipants(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

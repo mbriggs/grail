@@ -14,6 +14,7 @@ import (
 )
 
 func TestDirectLookup(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -68,6 +69,7 @@ func TestDirectLookup(t *testing.T) {
 }
 
 func TestDirectRoomOwner(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(2)

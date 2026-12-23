@@ -35,6 +35,7 @@ func checkCountsContext[T any](t *testing.T, ctx context.Context, db *sql.DB, q 
 }
 
 func TestConcurrencyAdmission(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -74,6 +75,7 @@ func TestConcurrencyAdmission(t *testing.T) {
 }
 
 func TestConcurrencyClear(t *testing.T) {
+	t.Parallel()
 	for _, batch := range []bool{false, true} {
 		ctx := t.Context()
 		db, other := openQueue(t)
@@ -114,6 +116,7 @@ func TestConcurrencyClear(t *testing.T) {
 }
 
 func TestConcurrencyExpiry(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -158,6 +161,7 @@ func TestConcurrencyExpiry(t *testing.T) {
 }
 
 func TestConcurrencyRetries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -202,6 +206,7 @@ func TestConcurrencyRetries(t *testing.T) {
 }
 
 func TestConcurrencySchedules(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
@@ -232,6 +237,7 @@ func TestConcurrencySchedules(t *testing.T) {
 // payload type for the same resource. The second worker must still be
 // able to serve unrelated resources on that queue.
 func TestConcurrencyWorkers(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -286,6 +292,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 }
 
 func TestScheduledConflictPage(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
@@ -318,6 +325,7 @@ func TestScheduledConflictPage(t *testing.T) {
 }
 
 func TestConcurrencyCapacityChanges(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	const q Queue[int] = "capacity"
 	_, err := db.ExecContext(t.Context(), `CREATE TRIGGER reject_redundant_capacity BEFORE UPDATE OF capacity ON grail_jobs_pending

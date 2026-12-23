@@ -9,6 +9,7 @@ import (
 )
 
 func TestNestedApplicationCommands(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dir := filepath.Join(root, "web", "controllers")
 	migrations := filepath.Join(root, "db", "migrate")
@@ -49,6 +50,7 @@ func TestNestedApplicationCommands(t *testing.T) {
 }
 
 func TestSQLiteFlagPosition(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"g", "--sqlite", "scaffold", "Product", "name"},
 		{"g", "scaffold", "Product", "--sqlite", "name"},

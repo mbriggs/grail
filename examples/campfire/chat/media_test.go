@@ -19,6 +19,7 @@ import (
 )
 
 func TestVideoPublication(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -173,6 +174,7 @@ esac`,
 }
 
 func TestVideoRedelivery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -232,6 +234,7 @@ func TestVideoRedelivery(t *testing.T) {
 }
 
 func TestPlaybackWithoutPoster(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	var reports, updates int
@@ -282,6 +285,7 @@ func TestPlaybackWithoutPoster(t *testing.T) {
 }
 
 func TestReplacedVideo(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -333,6 +337,7 @@ INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
 }
 
 func TestAudioPublication(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

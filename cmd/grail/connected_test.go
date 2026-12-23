@@ -61,6 +61,7 @@ func runRailsConnected(t *testing.T, sql, script string) {
 // Both engines see the same cycle and two tenants sharing room and user
 // numbers. Splitting the cycle must retain every scalar FK and local inverse.
 func TestConnectedPackages(t *testing.T) {
+	t.Parallel()
 	for _, engine := range []string{"postgres", "sqlite"} {
 		t.Run(engine, func(t *testing.T) {
 			t.Parallel()

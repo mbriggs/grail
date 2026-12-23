@@ -12,6 +12,7 @@ import (
 )
 
 func TestSharedRoomScope(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -50,6 +51,7 @@ func TestSharedRoomScope(t *testing.T) {
 }
 
 func TestBotBlankWebhook(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

@@ -29,6 +29,7 @@ func (g *grantBetweenReads) QueryContext(ctx context.Context, query string, args
 }
 
 func TestRoomSession(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)

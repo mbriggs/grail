@@ -14,6 +14,7 @@ import (
 )
 
 func TestLiteralEmoji(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
@@ -49,6 +50,7 @@ func TestLiteralEmoji(t *testing.T) {
 // Ruby 4.0.10 String#all_emoji? accepted 2,880 scalars. Compare their
 // UTF-8 bytes in code point order so substitutions also fail.
 func TestEmojiScalars(t *testing.T) {
+	t.Parallel()
 	var accepted []byte
 	for r := rune(0); r <= utf8.MaxRune; r++ {
 		if utf8.ValidRune(r) && onlyEmoji(string(r), nil) {
@@ -62,6 +64,7 @@ func TestEmojiScalars(t *testing.T) {
 }
 
 func TestOnlyEmoji(t *testing.T) {
+	t.Parallel()
 	images := map[string]template.HTML{":campfire:": "<img>"}
 	for text, want := range map[string]bool{
 		":campfire:": true, ":campfire: 🎉": true, "🎉": true, ":campfire: time": false, ":nope:": false, "": false,
@@ -79,6 +82,7 @@ func TestOnlyEmoji(t *testing.T) {
 }
 
 func TestEmojiCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

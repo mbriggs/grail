@@ -13,6 +13,7 @@ import (
 )
 
 func TestUnfurlLink(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {

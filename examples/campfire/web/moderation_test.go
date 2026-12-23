@@ -21,6 +21,7 @@ import (
 )
 
 func TestModeration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -155,6 +156,7 @@ func TestModeration(t *testing.T) {
 }
 
 func TestPeopleVisibility(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)
@@ -367,6 +369,7 @@ func TestAccountMembers(t *testing.T) {
 }
 
 func TestAccountSelfRemoval(t *testing.T) {
+	t.Parallel()
 	db, token, other := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -398,6 +401,7 @@ func TestAccountSelfRemoval(t *testing.T) {
 }
 
 func TestBannedAddress(t *testing.T) {
+	t.Parallel()
 	db, token, _ := twoReaders(t)
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO bans(user_id,ip_address) VALUES(2,'203.0.113.1')"); err != nil {
 		t.Fatal(err)

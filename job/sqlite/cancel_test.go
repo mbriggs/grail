@@ -48,6 +48,7 @@ func (c busyConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx
 }
 
 func TestCanceledWriter(t *testing.T) {
+	t.Parallel()
 	for _, grace := range []bool{false, true} {
 		name := "caller"
 		if grace {
@@ -102,6 +103,7 @@ func TestCanceledWriter(t *testing.T) {
 }
 
 func TestNilTxHandler(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	if err := enqueue(ctx, db, "q", []byte("tea")); err != nil {

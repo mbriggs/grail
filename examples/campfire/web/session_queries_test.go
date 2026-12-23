@@ -14,6 +14,7 @@ import (
 )
 
 func TestSessionQueries(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	pool, takeCount := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(sqlite.Wrap(pool))

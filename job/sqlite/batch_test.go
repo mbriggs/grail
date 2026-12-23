@@ -14,6 +14,7 @@ import (
 )
 
 func TestBatchLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -96,6 +97,7 @@ func TestBatchLifecycle(t *testing.T) {
 }
 
 func TestBatchRetry(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -176,6 +178,7 @@ func TestBatchRetry(t *testing.T) {
 }
 
 func TestBatchRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -390,6 +393,7 @@ func TestBatchEventRollback(t *testing.T) {
 }
 
 func TestClearBatchesRequiresCutoff(t *testing.T) {
+	t.Parallel()
 	if _, err := jobadmin.ClearBatches(t.Context(), nil, time.Time{}, 1); err == nil {
 		t.Fatal("zero cutoff accepted")
 	}

@@ -30,6 +30,7 @@ func roomRouter(t *testing.T, db *sql.DB) http.Handler {
 }
 
 func TestRoomPrecedence(t *testing.T) {
+	t.Parallel()
 	app := roomRouter(t, nil)
 	client := webtest.New(t, app, "http://campfire.example")
 	for path, want := range map[string]string{
@@ -65,6 +66,7 @@ func TestRoomPrecedence(t *testing.T) {
 
 // The same cases run through Once's Journey router in testdata/grail_room_routes_test.rb.
 func TestRoomPatterns(t *testing.T) {
+	t.Parallel()
 	checkRoomRoutes(t, roomRouteCases(t), nil)
 }
 
@@ -126,6 +128,7 @@ func checkRoomRoutes(t *testing.T, data []byte, rails [][4]string) {
 }
 
 func TestRoomMethods(t *testing.T) {
+	t.Parallel()
 	app := roomRouter(t, nil)
 	client := webtest.New(t, app, "http://campfire.example")
 	for _, tc := range []struct{ method, path, allow string }{

@@ -17,6 +17,7 @@ import (
 )
 
 func TestCallbackProducerPair(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	ctx, err := job.WithEnvironment(t.Context(), job.Environment{Locale: "fr"})
 	mustOK(t, err)
@@ -98,6 +99,7 @@ func TestCallbackProducerPair(t *testing.T) {
 }
 
 func TestCallbackProducerVeto(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	_, err := db.ExecContext(t.Context(), "CREATE TABLE audit(id INTEGER)")
@@ -130,6 +132,7 @@ func TestCallbackProducerVeto(t *testing.T) {
 }
 
 func TestCallbackProducerRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[job.BatchResult] = "finish"
@@ -172,6 +175,7 @@ func TestCallbackProducerRecovery(t *testing.T) {
 }
 
 func TestCallbackProducerArguments(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	const q Queue[job.BatchNotification[*int]] = "notify"

@@ -113,6 +113,7 @@ func TestForwardedSignIn(t *testing.T) {
 }
 
 func TestSessions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	db := testapp.Database(t)
@@ -248,6 +249,7 @@ func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, r
 }
 
 func TestFormMetadata(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {

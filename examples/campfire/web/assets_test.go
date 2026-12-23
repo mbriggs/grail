@@ -73,6 +73,7 @@ func TestBrowserRoomDeployment(t *testing.T) {
 }
 
 func TestRegistrationAssets(t *testing.T) {
+	t.Parallel()
 	app, err := campfire.Routes(sqlite.Wrap(testapp.Database(t)))
 	if err != nil {
 		t.Fatal(err)

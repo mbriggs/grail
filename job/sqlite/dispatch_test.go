@@ -13,6 +13,7 @@ import (
 // Both readers finish before any writer advances. The losing dispatcher
 // cannot count the winner's jobs, including conflict discards.
 func TestDispatchSnapshots(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	limit := jobrun.Concurrency{Key: "shared", DiscardOnConflict: true}
@@ -47,6 +48,7 @@ func TestDispatchSnapshots(t *testing.T) {
 // The heartbeat is uncommitted when the dispatcher takes its WAL snapshot.
 // Its newer deadline must win when the dispatcher acquires the writer.
 func TestDispatchRenewal(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	for range 2 {
@@ -90,6 +92,7 @@ func TestDispatchRenewal(t *testing.T) {
 }
 
 func TestDispatchIndexes(t *testing.T) {
+	t.Parallel()
 	db, _ := openQueue(t)
 	for _, tc := range []struct {
 		query string

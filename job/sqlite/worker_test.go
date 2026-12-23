@@ -15,6 +15,7 @@ import (
 )
 
 func TestLostFailure(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"park", "retry", "invalid"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -158,6 +159,7 @@ func BenchmarkDelivery(b *testing.B) {
 }
 
 func TestTransactionRechecksClaim(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	if err := enqueue(ctx, db, "labels", []byte("1")); err != nil {

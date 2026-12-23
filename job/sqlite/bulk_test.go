@@ -17,6 +17,7 @@ import (
 )
 
 func TestBulkPages(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	ctx, err := job.WithEnvironment(t.Context(), job.Environment{Locale: "fr"})
 	mustOK(t, err)
@@ -54,6 +55,7 @@ func TestBulkPages(t *testing.T) {
 }
 
 func TestBulkRollback(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	ctx := t.Context()
 	const q Queue[any] = "labels"
@@ -104,6 +106,7 @@ func bulkLabels(id job.BatchID) []job.Entry[int] {
 }
 
 func TestBulkAdmission(t *testing.T) {
+	t.Parallel()
 	db, other := openQueue(t)
 	ctx := t.Context()
 	const q Queue[int] = "labels"

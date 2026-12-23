@@ -14,6 +14,7 @@ import (
 // Match the submission trace in job.TestRailsSubmissionTimes. Force a
 // different eligibility time so accidentally reading the lease is visible.
 func TestSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)
@@ -67,6 +68,7 @@ func TestSubmissionTimes(t *testing.T) {
 }
 
 func TestLeaseSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "lease"
@@ -88,6 +90,7 @@ func TestLeaseSubmissionTimes(t *testing.T) {
 }
 
 func TestCallbackSubmissionTimes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[job.BatchResult] = "summary"

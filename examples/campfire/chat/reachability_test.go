@@ -129,6 +129,7 @@ func checkRoomCursors(t *testing.T, db *sql.DB, room, anchor int64, all []int64)
 }
 
 func TestHistoryCursorReads(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,'one','a',1),(1,1,'two','b',1),(1,1,'three','c',1)`); err != nil {
@@ -161,6 +162,7 @@ func TestHistoryCursorReads(t *testing.T) {
 }
 
 func TestMessageWriteDuringRemoval(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"post", "edit"} {
 		for _, outcome := range []string{"commit", "rollback"} {
 			t.Run(op+"/"+outcome, func(t *testing.T) {

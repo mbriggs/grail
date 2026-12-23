@@ -63,6 +63,7 @@ func checkHistory(t *testing.T, db *sql.DB, checks map[string]int) {
 }
 
 func TestImportHistory(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"slack", "discord"} {
 		t.Run(source, func(t *testing.T) {
 			h := exportHistory(t, source)
@@ -135,6 +136,7 @@ SELECT (SELECT group_concat(u.name ORDER BY m.created_at,m.id)
 }
 
 func TestRoomCleanupDuringRejoin(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"import", "between deletes", "rollback"} {
 		t.Run(phase, func(t *testing.T) {
 			ctx := t.Context()
@@ -187,6 +189,7 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 }
 
 func TestImportedSignIn(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	h := exportHistory(t, "discord")
 	if err := h.run(ctx); err != nil {
@@ -226,6 +229,7 @@ func TestImportedSignIn(t *testing.T) {
 }
 
 func TestImportReactionNeedsIdentity(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"slack", "discord"} {
 		t.Run(source, func(t *testing.T) {
 			h := exportHistory(t, source)
@@ -248,6 +252,7 @@ func TestImportReactionNeedsIdentity(t *testing.T) {
 }
 
 func TestImportAtomicity(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	ctx := t.Context()
 	exec := func(query string) {
@@ -310,6 +315,7 @@ func TestImportAtomicity(t *testing.T) {
 }
 
 func TestImportedFileQuote(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	ctx := t.Context()
 	file := imports.Message{Key: "slack/message/C01/1", CreatedAt: time.Now(), Files: []imports.File{{Name: "a&b.txt"}}}
@@ -337,6 +343,7 @@ func TestImportedFileQuote(t *testing.T) {
 }
 
 func TestImportBoundaries(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "discord")
 	ctx := t.Context()
 	h.creator = 999
@@ -355,6 +362,7 @@ func TestImportBoundaries(t *testing.T) {
 }
 
 func TestResumeHistory(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "discord")
 	ctx := t.Context()
 	interrupted := errors.New("worker stopped")
@@ -379,6 +387,7 @@ func TestResumeHistory(t *testing.T) {
 }
 
 func TestImportAvatarSize(t *testing.T) {
+	t.Parallel()
 	var source bytes.Buffer
 	if err := png.Encode(&source, image.NewGray(image.Rect(0, 0, 512, 1024))); err != nil {
 		t.Fatal(err)
@@ -403,6 +412,7 @@ func TestImportAvatarSize(t *testing.T) {
 }
 
 func TestImportAvatarOriginChanged(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	h.pool.SetMaxOpenConns(1)
 	fetch := h.fetch
@@ -434,6 +444,7 @@ func TestImportAvatarOriginChanged(t *testing.T) {
 }
 
 func TestImportAvatar(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -485,6 +496,7 @@ func TestImportAvatar(t *testing.T) {
 }
 
 func TestDiscordStickerAuthor(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "discord")
 	const raw = `{"channel":{"id":"10","name":"general"},"messages":[
 		{"id":"801","timestamp":"2024-01-01T00:00:00Z","author":{"id":"91","name":"Pat"},"content":"","stickers":[{"name":"wave"}]},
@@ -507,6 +519,7 @@ func TestDiscordStickerAuthor(t *testing.T) {
 }
 
 func TestDiscordAccess(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "discord")
 	load := func(channel, id string) {
 		t.Helper()
@@ -535,6 +548,7 @@ func TestDiscordAccess(t *testing.T) {
 }
 
 func TestSlackDestination(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	jason := h.plan.Members["U01"]
 	jason.Email = strings.ToUpper(jason.Email)
@@ -557,6 +571,7 @@ func TestSlackDestination(t *testing.T) {
 }
 
 func TestSlackDirectMembers(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "slack")
 	for i, room := range h.plan.Rooms {
 		if room.ID == "D01" {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestScheduledProducer(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
@@ -86,6 +87,7 @@ func TestScheduledProducer(t *testing.T) {
 }
 
 func TestScheduledProducerBoundaries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
@@ -132,6 +134,7 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 }
 
 func TestScheduledProducerSnapshot(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	type link struct{ ID int }

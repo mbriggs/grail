@@ -36,6 +36,7 @@ func staleRoom(t *testing.T, client *webtest.Session, path string) {
 }
 
 func TestStaleRoomLinks(t *testing.T) {
+	t.Parallel()
 	db, _, member := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -80,6 +81,7 @@ func TestBrowserLastRoom(t *testing.T) {
 }
 
 func TestWelcome(t *testing.T) {
+	t.Parallel()
 	db, _, member := twoReaders(t)
 	app, err := web.Routes(sqlite.Wrap(db))
 	if err != nil {
@@ -179,6 +181,7 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 }
 
 func TestRoomBroadcasts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)
 	records := sqlite.Wrap(db)
@@ -252,6 +255,7 @@ func TestRoomBroadcasts(t *testing.T) {
 }
 
 func TestStalePingSelection(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, admin, _, _ := roomActors(t)
 	store := events.Store{DB: sqlite.Wrap(db)}
@@ -312,6 +316,7 @@ func TestStalePingSelection(t *testing.T) {
 }
 
 func TestRoomManagement(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)
 	records := sqlite.Wrap(db)
@@ -493,6 +498,7 @@ func TestRoomManagement(t *testing.T) {
 }
 
 func TestRoomSelfRemoval(t *testing.T) {
+	t.Parallel()
 	db, admin, member := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

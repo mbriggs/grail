@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,9 +13,9 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
 
@@ -74,6 +72,7 @@ func (*brokenLabel) UnmarshalJSON([]byte) error { panic("private decoder detail"
 // A syntax error in a printer response can be transient. Only errors
 // decoding the persisted job arguments should bypass normal retries.
 func TestTypedFailureBudget(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"type", "panic", "printer"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
@@ -130,9 +129,15 @@ func TestTypedFailureBudget(t *testing.T) {
 		})
 	}
 }
+
+var migratedQueue = testdb.SQLiteTemplate(Migrations())
+
 func openQueue(t testing.TB) (*sql.DB, *sql.DB) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "jobs.db")
+	// Copy the migrated schema, then reopen it with this fixture's own settings.
+	template := migratedQueue(t)
+	path := testdb.SQLitePath(t, template)
+	testcases.Close(t, template)
 	open := func() *sql.DB {
 		t.Helper()
 		db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(0)&_txlock=immediate")
@@ -142,10 +147,6 @@ func openQueue(t testing.TB) (*sql.DB, *sql.DB) {
 		db.SetMaxOpenConns(1)
 		t.Cleanup(func() { testcases.Close(t, db) })
 		return db
-	}
-	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{Migrations()}}
-	if err := runner.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
 	}
 	return open(), open()
 }
@@ -319,6 +320,7 @@ func TestFailureGeneration(t *testing.T) {
 }
 
 func TestPriorityRetry(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
 	records := sqlite.Wrap(db)

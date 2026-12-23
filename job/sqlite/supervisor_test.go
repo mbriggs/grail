@@ -180,6 +180,7 @@ func checkWorkerReplacement(t *testing.T) {
 }
 
 func TestSQLiteGroupStartup(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -218,6 +219,7 @@ func TestSQLiteGroupStartup(t *testing.T) {
 }
 
 func TestSQLiteScheduledServices(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -279,6 +281,7 @@ func TestSQLiteScheduledServices(t *testing.T) {
 }
 
 func TestSQLiteSchedulerReplicas(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -340,6 +343,7 @@ func TestSQLiteSchedulerReplicas(t *testing.T) {
 }
 
 func TestSQLiteServiceContention(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
@@ -421,6 +425,7 @@ func TestSQLiteServiceContention(t *testing.T) {
 }
 
 func TestSQLiteWorkerRegistration(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	file := filepath.Join(t.TempDir(), "shop.db")

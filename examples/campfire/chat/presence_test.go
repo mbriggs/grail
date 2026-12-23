@@ -20,6 +20,7 @@ import (
 )
 
 func TestUnreadTransitions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -84,6 +85,7 @@ func TestUnreadTransitions(t *testing.T) {
 }
 
 func TestPresence(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -169,6 +171,7 @@ func TestPresence(t *testing.T) {
 }
 
 func TestSidebarOrder(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -243,6 +246,7 @@ func TestSidebarOrder(t *testing.T) {
 }
 
 func TestUnreadAfterReadInSameSecond(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, token := freshPresenceDB(t)
@@ -288,6 +292,7 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 }
 
 func TestRoomRead(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -358,6 +363,7 @@ func TestMembershipRevocation(t *testing.T) {
 }
 
 func TestConcurrentVisits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -404,6 +410,7 @@ func TestConcurrentVisits(t *testing.T) {
 }
 
 func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
@@ -464,6 +471,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 }
 
 func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)

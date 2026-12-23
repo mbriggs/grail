@@ -12,6 +12,7 @@ import (
 )
 
 func TestSQLiteAddReference(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"author:references", "author:belongs_to"} {
 		t.Run(field, func(t *testing.T) {
 			ctx := t.Context()

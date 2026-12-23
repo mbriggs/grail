@@ -76,6 +76,7 @@ end
 }
 
 func TestProfileSections(t *testing.T) {
+	t.Parallel()
 	db, token, _ := roomMembers(t, "Grace")
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)

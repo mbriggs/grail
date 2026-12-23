@@ -17,6 +17,7 @@ import (
 )
 
 func TestPushSubscriptions(t *testing.T) {
+	t.Parallel()
 	t.Run("register", func(t *testing.T) { registerPush(t, false) })
 	t.Run("refresh", func(t *testing.T) { registerPush(t, true) })
 

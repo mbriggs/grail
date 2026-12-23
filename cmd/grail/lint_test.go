@@ -10,6 +10,7 @@ import (
 )
 
 func TestLint(t *testing.T) {
+	t.Parallel()
 	c := cli{dir: t.TempDir()}
 	write := func(name, src string) {
 		t.Helper()
@@ -47,6 +48,7 @@ func TestLint(t *testing.T) {
 }
 
 func TestLintBuffer(t *testing.T) {
+	t.Parallel()
 	for src, want := range map[string]string{
 		`<textarea{% if data.Bad %} required{% end %}>{{data.Body}}</textarea>`:                                 "newline after the opening textarea",
 		`<TEXTAREA title="{{ view.Label("a>b") }}"{% if data.Bad %} required{% end %}>{{data.Body}}</TEXTAREA>`: "newline after the opening textarea",
@@ -66,6 +68,7 @@ func TestLintBuffer(t *testing.T) {
 }
 
 func TestLintGo(t *testing.T) {
+	t.Parallel()
 	c := cli{dir: t.TempDir()}
 	for path, src := range map[string]string{
 		"web/nested/users.go":      "package users\nfunc show() { c.DB.QueryRow(ctx, query) }",
@@ -91,6 +94,7 @@ func TestLintGo(t *testing.T) {
 }
 
 func TestLintGoBuffer(t *testing.T) {
+	t.Parallel()
 	for name, src := range map[string]string{
 		"domain/users.go":   "package domain; func find() { db.Query(ctx, \"SELECT * FROM users\") }",
 		"web/users_test.go": "package web; func setup() { db.Exec(\"DELETE FROM users\") }",
@@ -115,6 +119,7 @@ func list() {
 }
 
 func TestLintApplication(t *testing.T) {
+	t.Parallel()
 	// Overlay a file in an existing application so the real generated types
 	// and their embedded relation methods are available to the checker.
 	c := cli{dir: "../../examples/store"}
@@ -164,6 +169,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
 }
 
 func TestLintDomain(t *testing.T) {
+	t.Parallel()
 	c := cli{dir: t.TempDir()}
 	for path, src := range map[string]string{
 		"grail.json": `{"records":[{"package":"billing","output":"billing/records.gen.go"},{"package":"main","output":"cmd/demo/queries.gen.go","tables":[]}]}`,
@@ -212,6 +218,7 @@ func lintLayout(t *testing.T, dir string, files map[string]string) error {
 }
 
 func TestLintControllerLayout(t *testing.T) {
+	t.Parallel()
 	// Overlay a small application in this module so controller identity
 	// comes from the real web package, including across package boundaries.
 	err := lintLayout(t, "controllers", map[string]string{
@@ -246,6 +253,7 @@ func (*NetworkController) Reset() {}`,
 }
 
 func TestLintControllerAliasReceiver(t *testing.T) {
+	t.Parallel()
 	err := lintLayout(t, "controllers/users", map[string]string{
 		"avatars_controller.go": `package users
 import "github.com/mbriggs/grail/web"
@@ -262,6 +270,7 @@ func (*avatars) Destroy() {}`,
 }
 
 func TestLintControllerModuleBoundary(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	child := filepath.Join(root, "plugin")
 	if err := os.Mkdir(child, 0700); err != nil {
@@ -282,6 +291,7 @@ func TestLintControllerModuleBoundary(t *testing.T) {
 }
 
 func TestLintControllerBuffer(t *testing.T) {
+	t.Parallel()
 	app := cli{dir: "../../examples/campfire"}
 	err := app.lint([]string{"--stdin-filename", "admin_controller.go", "-"}, strings.NewReader(`package main
 import "github.com/mbriggs/grail/web"
@@ -305,6 +315,7 @@ const query = "SELECT name FROM rooms"`))
 }
 
 func TestLintPartialLayout(t *testing.T) {
+	t.Parallel()
 	c := cli{dir: t.TempDir()}
 	write := func(name, body string) {
 		t.Helper()
@@ -341,6 +352,7 @@ func TestLintPartialLayout(t *testing.T) {
 }
 
 func TestLintChannelLayout(t *testing.T) {
+	t.Parallel()
 	err := lintLayout(t, "", map[string]string{
 		"controllers/room_channel.go": `package controllers
 import ac "github.com/mbriggs/grail/actioncable"
@@ -363,6 +375,7 @@ func unrelatedChannel() (Channel,error) {return Channel{},nil}`,
 }
 
 func TestLintBrokenPackage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for file, data := range map[string]string{"go.mod": "module example.org/app\n", "broken.go": "package app\nvar x = missingName\n"} {
 		if err := os.WriteFile(filepath.Join(root, file), []byte(data), 0600); err != nil {
@@ -375,6 +388,7 @@ func TestLintBrokenPackage(t *testing.T) {
 }
 
 func TestLintUnloadedViews(t *testing.T) {
+	t.Parallel()
 	// Startup checks only the views it is given. Each name containing "lost"
 	// is rendered without reaching a loader.
 	err := lintLayout(t, "controllers", map[string]string{

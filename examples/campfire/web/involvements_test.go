@@ -130,6 +130,7 @@ func TestInvolvement(t *testing.T) {
 }
 
 func TestInvolvementRace(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)

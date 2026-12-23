@@ -6,6 +6,7 @@ import (
 )
 
 func TestControllerSize(t *testing.T) {
+	t.Parallel()
 	cfg := packages{
 		Records: []recordPackage{
 			{Package: "domain", Output: "domain/records.gen.go"},
@@ -76,6 +77,7 @@ func checkReferenceInput(t *testing.T, r resource, controller []byte) {
 // An additional scalar column needs a migration, the domain input and
 // the detail view. In particular the request test must follow the form.
 func TestScaffoldColumnEdits(t *testing.T) {
+	t.Parallel()
 	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}, owners: map[string]int{"": 0}}
 	for _, sqlite := range []bool{false, true} {
 		render := func(name string, fields ...string) []byte {
@@ -106,6 +108,7 @@ func TestScaffoldColumnEdits(t *testing.T) {
 }
 
 func TestScaffoldWebDatabase(t *testing.T) {
+	t.Parallel()
 	app := resource{Module: "example.org/shop", Domain: "domain", Table: "products", Controller: "Products", Relation: "Products", Model: "Product", Scope: "product"}
 	for _, name := range []string{"routes", "resources", "files", "views", "controller", "sessions"} {
 		app.SQLite = false

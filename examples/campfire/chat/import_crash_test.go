@@ -53,6 +53,7 @@ func importUntilKill(t *testing.T, path, phase string) {
 }
 
 func TestImportCrash(t *testing.T) {
+	t.Parallel()
 	if path := os.Getenv("GRAIL_KILL_IMPORT"); path != "" {
 		importUntilKill(t, path, os.Getenv("GRAIL_IMPORT_PHASE"))
 		return

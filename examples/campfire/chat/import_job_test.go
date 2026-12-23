@@ -34,6 +34,7 @@ func importArchive(t *testing.T) *storage.Upload {
 }
 
 func TestQueuedImport(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -88,6 +89,7 @@ func TestQueuedImport(t *testing.T) {
 }
 
 func TestStalledImport(t *testing.T) {
+	t.Parallel()
 	h := exportHistory(t, "discord")
 	db, ctx := h.pool, t.Context()
 	records := sqlite.Wrap(db)
@@ -160,6 +162,7 @@ func TestStalledImport(t *testing.T) {
 }
 
 func TestImportFailures(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
@@ -213,6 +216,7 @@ func TestImportFailures(t *testing.T) {
 }
 
 func TestWaitingImport(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -244,6 +248,7 @@ func TestWaitingImport(t *testing.T) {
 }
 
 func TestImportTakeover(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -299,6 +304,7 @@ func TestImportTakeover(t *testing.T) {
 // The archive and all rooms survived, but the final transaction did not.
 // Redelivery must resume without an administrator waiting for the stall timer.
 func TestImportRedelivery(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -339,6 +345,7 @@ func TestImportRedelivery(t *testing.T) {
 }
 
 func TestImportStorageFailure(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	w := zip.NewWriter(&b)
 	add := func(name string, data []byte) {
@@ -393,6 +400,7 @@ func TestImportStorageFailure(t *testing.T) {
 }
 
 func TestIncompleteImportStageCleaned(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	file := importArchive(t)
@@ -410,6 +418,7 @@ func TestIncompleteImportStageCleaned(t *testing.T) {
 }
 
 func TestImportClaimWaitsForCompleteStage(t *testing.T) {
+	t.Parallel()
 	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

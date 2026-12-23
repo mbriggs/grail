@@ -147,6 +147,7 @@ func (r *onRead) Read(p []byte) (int, error) {
 }
 
 func TestBotRotationDuringPost(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
@@ -178,6 +179,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 }
 
 func TestBotEditPresentation(t *testing.T) {
+	t.Parallel()
 	db, _, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()

@@ -25,6 +25,7 @@ import (
 )
 
 func TestRoomPush(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -173,6 +174,7 @@ func TestRoomPush(t *testing.T) {
 }
 
 func TestDeviceExpiry(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, token := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -231,6 +233,7 @@ func TestDeviceExpiry(t *testing.T) {
 }
 
 func TestPushBadgeBatch(t *testing.T) {
+	t.Parallel()
 	pool, _ := presenceDB(t)
 	db, takeCount := testdb.SQLiteQueries(t, pool)
 	if _, err := pool.ExecContext(t.Context(), "UPDATE memberships SET involvement='everything',unread_at=CASE WHEN user_id=1 THEN 1 END WHERE room_id=1"); err != nil {
@@ -259,6 +262,7 @@ func TestPushBadgeBatch(t *testing.T) {
 // Posting uses one batch of directory refreshes even when Cable switches
 // from bound values to packed input. Push reads access again for each page.
 func TestMessageFanout(t *testing.T) {
+	t.Parallel()
 	small := checkFanout(t, 1)
 	large := checkFanout(t, 1025)
 	if small != large {
@@ -333,6 +337,7 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 }
 
 func TestPushRevocation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -400,6 +405,7 @@ func TestPushRevocation(t *testing.T) {
 }
 
 func TestPushWorkerShutdown(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -460,6 +466,7 @@ func TestPushWorkerShutdown(t *testing.T) {
 }
 
 func TestPushDeviceFailures(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"same error", "panic", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			db, _ := presenceDB(t)
@@ -519,6 +526,7 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 }
 
 func TestPushPayloadSize(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
@@ -597,6 +605,7 @@ func TestPushPayloadSize(t *testing.T) {
 // Rails Campfire's WebPush::Pool invalidates expired subscriptions only.
 // See testdata/grail_push_test.rb for the provider-side comparison.
 func TestPushProviderResponses(t *testing.T) {
+	t.Parallel()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
