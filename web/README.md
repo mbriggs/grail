@@ -458,5 +458,17 @@ Existing cookies with nested Base64 metadata are invalidated on upgrade.
 
 ## Flash messages
 
-Use flash for short notices across a redirect. Read them on the destination
-request and exclude them from shared output.
+`c.RedirectWithNotice(c.Paths.Show(id), "Product saved.")` redirects and gives
+the next page a message. That page's controller finds it in `Notice` and a
+layout prints it with `{{ view.Notice }}`. New applications include that line in
+their layout, and generated controllers send a notice after a save or delete.
+
+The message lives for a minute in a cookie that names its destination, so another
+tab opening a different page leaves it alone. The first page to load there uses it up. A visitor can edit
+the cookie, so use it for words and never for a decision. A page
+that receives a notice is never cached, even if it uses `PublicCache` or
+`RevalidatePublic`. A redirect or an error keeps the notice for the next page at
+that path.
+
+Use a `FlashStore` for a typed or private value. Exclude either kind from shared
+output.

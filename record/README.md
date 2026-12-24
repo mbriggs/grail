@@ -206,7 +206,7 @@ The projection carries the type of People.ID through the subquery. Go checks tha
 - Group predicates with `And`, `Or` and `Not`. A separate `Where` adds another AND condition. SQL NULL semantics apply, including under negation.
 - Use `Posts.ID.In(1, 2)` or `Posts.ID.NotIn(ids...)`. Empty IN is false and empty NOT IN is true. Ordered columns support inclusive `Between`.
 - Use `arel.ColumnOf(Posts.UpdatedAt).Expr().GtExpr(arel.ColumnOf(Posts.CreatedAt))` for a comparison between fields of the same record. Use `Gt` to compare a field to a Go value.
-- Text columns support `Like` and `ILike` with PostgreSQL pattern syntax. An array column's `Contains(value)` tests one element using `value = ANY(column)`.
+- Use `Posts.Title.ContainsFold(text)` for a search box. It ignores case and treats `%` and `_` as ordinary characters. SQLite folds only ASCII letters. `Like` takes a pattern, as do `ILike` on PostgreSQL and `Glob` on SQLite. An array column's `Contains(value)` tests one element using `value = ANY(column)`.
 
 ### Joins and scopes
 

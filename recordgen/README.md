@@ -206,7 +206,7 @@ PostgreSQL fields support array, JSONB, range, interval and full-text
 operators. For example, use `Events.Where(Events.Labels.Contains("urgent"))`.
 
 Set `"associations": true` on a records package to generate
-association helpers. Declaring a `through` path also enables them. Use
+association helpers. New applications set it for `domain`. Declaring a `through` path also enables them. Use
 `Products.Preload(Products.Reviews)` for eager loading.
 These options leave database foreign keys unchanged.
 

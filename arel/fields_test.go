@@ -2,6 +2,7 @@ package arel_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,24 @@ func TestBoundFields(t *testing.T) {
 	}
 	if _, _, err := id.SelectFrom(nil).BuildFor(arel.PostgreSQL); err == nil {
 		t.Fatal("missing projection source compiled")
+	}
+}
+
+func TestContainsFold(t *testing.T) {
+	const search = `50%_\off`
+	posts := arel.From[*post]("", "posts")
+	for dialect, c := range map[arel.Dialect]struct {
+		where arel.Predicate[*post]
+		want  string
+	}{
+		arel.PostgreSQL: {arel.BindText[*post]("title").ContainsFold(search), `"posts"."title" ILIKE $1`},
+		arel.SQLite:     {arel.BindSQLiteText[*post]("title").ContainsFold(search), `"posts"."title" LIKE ?1 ESCAPE '\'`},
+	} {
+		sql, args, err := posts.Where(c.where).BuildFor(dialect)
+		must(t, err)
+		if !strings.HasSuffix(sql, " WHERE "+c.want) || !reflect.DeepEqual(args, []any{`%50\%\_\\off%`}) {
+			t.Errorf("%s %q", sql, args)
+		}
 	}
 }
 

@@ -31,7 +31,7 @@ In the same shell, use a test key and a placeholder relay. Leave the worker stop
 
 ```bash
 cd ../shop-build
-unset GRAIL_RELOAD_VIEWS RESET_OUTBOX SMTP_USERNAME SMTP_PASSWORD
+unset GRAIL_RELOAD_VIEWS MAIL_OUTBOX SMTP_USERNAME SMTP_PASSWORD
 export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM="Shop <support@example.org>"
@@ -46,7 +46,7 @@ The check opens the database and validates settings without contacting the relay
 Try the local delivery setting alongside SMTP. This check should fail because the worker needs a single destination.
 
 ```bash
-RESET_OUTBOX="$PWD" ./worker check
+MAIL_OUTBOX="$PWD" ./worker check
 ```
 
 ## Check the web process {#web}

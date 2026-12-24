@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -32,17 +33,46 @@ func TestWorkerGeneration(t *testing.T) {
 	// A route publication failure must undo the password-mail edit too.
 	var update scaffoldUpdate
 	update.path = "."
-	if err := app.passwordWorker(resource{Module: "example.org/shop", Domain: "domain", SQLite: true}, map[string]string{}, &update); err != nil {
+	if err = app.passwordWorker(resource{Module: "example.org/shop", Domain: "domain", SQLite: true}, map[string]string{}, &update); err != nil {
 		t.Fatal(err)
 	}
 	if len(update.edits) != 1 || !bytes.Contains(update.edits[0].after, []byte("RESET_KEY")) {
 		t.Fatal("missing password mail")
 	}
-	if err := update.publish(root); err == nil {
+	if err = update.publish(root); err == nil {
 		t.Fatal("published routes over a directory")
 	}
 	if got, readErr := root.ReadFile(path); readErr != nil || !bytes.Equal(got, data) {
 		t.Fatal("failed publication left worker changed", readErr)
+	}
+	// A worker from before queues received the mail delivery upgrades too.
+	earlier, err := resource{Module: "example.org/shop", SQLite: true}.render("worker_before_mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const polls = "package main\n\nimport (\n\t\"github.com/mbriggs/grail/job\"\n\t\"github.com/mbriggs/grail/record\"\n)\n\nfunc queues(db record.DB) (job.Worker, error) {\n\treturn mine(db)\n}\n"
+	current, err := root.ReadFile(workerQueues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range map[string][]byte{path: earlier, workerQueues: []byte(polls)} {
+		if err = root.WriteFile(name, src, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update = scaffoldUpdate{}
+	if err = app.passwordWorker(resource{Module: "example.org/shop", Domain: "domain", SQLite: true}, map[string]string{}, &update); err != nil {
+		t.Fatal(err)
+	}
+	upgraded := string(update.edits[0].after)
+	if len(update.edits) != 2 || !strings.Contains(upgraded, "mail *mailer.Delivery") || !strings.Contains(upgraded, `"github.com/mbriggs/grail/mailer"`) || !strings.Contains(upgraded, "return mine(db)") {
+		t.Fatal(upgraded)
+	}
+	if _, err = acceptMail([]byte("package main")); err == nil {
+		t.Fatal("accepted a queues.go without the generated function")
+	}
+	if err = root.WriteFile(workerQueues, current, 0600); err != nil {
+		t.Fatal(err)
 	}
 	custom := append(bytes.Clone(data), []byte("// local changes\n")...)
 	if err := root.WriteFile(path, custom, 0600); err != nil {

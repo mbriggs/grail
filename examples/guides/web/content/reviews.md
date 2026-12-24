@@ -22,7 +22,7 @@ In this tutorial, a review belongs only to its product. **Deleting a product per
 REFERENCES "products" (id) ON DELETE CASCADE
 ```
 
-In `grail.json`, add `"associations": true` to the `domain` records entry before migrating. This enables generated relationships for the tables in that package.
+In `grail.json`, the `domain` records entry has `"associations": true`. This generates relationships for the tables in that package. Add it if your shop is older.
 
 If your shop must retain reviews, keep the restrictive key and replace deletion with an archive action instead. Changing a migration that has already run does not update the database. Use a new migration for an existing installation.
 

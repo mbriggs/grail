@@ -355,7 +355,7 @@ function checkProducts() {
 }
 
 function checkQueries() {
-  const [index,lookup,runLookup,low,lowTest,runLow]=chapter("queries",6)
+  const [index,lookup,runLookup,low,lowTest,runLow,search,searchView,searchTest,runSearch]=chapter("queries",10)
   for (const app of shops) {
     const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
     assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
@@ -368,6 +368,28 @@ function checkQueries() {
       s=>s.replace("Products.ID.Asc()","Products.ID.Desc()"),/got Bowl, want Mug/)
     checkTestEdit(app,"domain/low_test.go",test,
       s=>s.replace("WalkLowStock(ctx, db, 2,","WalkLowStock(ctx, db, 3,"),/in batches \[3\]/)
+    checkSearch(app,search,searchView,searchTest,runSearch)
+  }
+}
+
+// Later chapters start from the plain index, so put it back.
+function checkSearch(app,index,view,test,command) {
+  const controller=join(app,"web/controllers/products/products_controller.go")
+  const template=join(app,"web/views/products/index.html.grail")
+  const [before,page]=[controller,template].map(file=>readFileSync(file,"utf8"))
+  const edited=before.replace(/func \(c \*ProductsController\) Index[^]*?\n}\n/,()=>index)
+    .replace("import (",'import (\n"net/url"\n"strconv"\n"strings"')
+  assert.ok(edited.includes("ContainsFold"),"Index was not replaced")
+  try {
+    writeFileSync(controller,edited)
+    writeFileSync(template,view)
+    checkTestEdit(app,"web/product_search_test.go",[test,command],
+      s=>s.replace('q=plate"','q=Plate_"'),/Fatal|FAIL/)
+    run(app,"go test -count=1 -v ./web -run '^TestProducts$'",shopEnv(app))
+  } finally {
+    writeFileSync(controller,before)
+    writeFileSync(template,page)
+    rmSync(join(app,"web/product_search_test.go"),{force:true})
   }
 }
 
@@ -457,7 +479,7 @@ function checkScanner(app,scan,checks,command) {
   const path="web/parcels_test.go"
   const source=readFileSync(join(app,path),"utf8")
     .replace(/values := webtest.ExampleValues.*/,line=>line+"\n"+scan)
-    .replace(/client\.Get\(path, 200\)\n(?=\teditPage := )/,()=>checks)
+    .replace(/.*"Parcel saved\."\)\n(?=\teditPage := )/,line=>line+checks)
   assert.ok(source.includes(scan) && source.includes(checks))
   checkTestEdit(app,path,[source,command],
     code=>code.replace('.123456")','.123")'),/saved "parcel\[scanned_at\]" as/)
@@ -781,7 +803,7 @@ function checkReviews() {
     writeFileSync(migration,ddl.replace(clause,ownership.trim()))
     const config=join(app,"grail.json")
     const settings=JSON.parse(readFileSync(config,"utf8"))
-    settings.records.find(r=>r.package==="domain").associations=true
+    assert.equal(settings.records.find(r=>r.package==="domain").associations,true)
     writeFileSync(config,JSON.stringify(settings))
     run(app,apply,env)
     const before=execFileSync("sh",["-ec",status],{cwd:app,env,encoding:"utf8"}).trim()
@@ -1095,7 +1117,7 @@ async function checkDeployment(page) {
     const bad=spawnSync("sh",["-ec",settings+conflict],{cwd:app,env,encoding:"utf8"})
     assert.equal(bad.status,1,bad.stderr)
     assert.match(bad.stdout,/Worker configuration is valid/)
-    assert.match(bad.stderr,/choose either RESET_OUTBOX or SMTP_ADDRESS/)
+    assert.match(bad.stderr,/choose either MAIL_OUTBOX or SMTP_ADDRESS/)
     const start=server.replace("127.0.0.1:3000","127.0.0.1:0").replace("./server","exec ./server")
     await withServer(settings+start,async origin=>{
       assert.equal((await page.request.get(origin+"/up")).status(),200)
@@ -1486,8 +1508,8 @@ async function checkStockChannel(page,serve,password) {
 }
 
 async function checkQuestions(create,generate,serve) {
-  const [scaffold,cascade,migrate,pageData,show,views,asking,removing,list,testPath,test,verify,
-    live,field,declare,change,save,destroy,openFrame,closeFrame]=chapter("questions",20)
+  const [scaffold,cascade,migrate,pageData,declared,show,custom,routes,removing,list,test,verify,
+    live,field,declare,change,save,saveEdit,destroy,openFrame,closeFrame]=chapter("questions",21)
   const app=join(workspace,"questions")
   run(root,create.replaceAll(" ../shop",' "$QUESTIONS"'),{...process.env,QUESTIONS:app})
   run(app,generate+scaffold)
@@ -1496,7 +1518,7 @@ async function checkQuestions(create,generate,serve) {
   function edit(path,from,to) {
     const file=join(app,path)
     const source=readFileSync(file,"utf8")
-    const changed=source.replace(from,()=>to)
+    const changed=source.replace(from,typeof to==="function"?to:()=>to)
     assert.notEqual(changed,source,path)
     writeFileSync(file,changed)
   }
@@ -1510,14 +1532,15 @@ async function checkQuestions(create,generate,serve) {
   const controller="web/controllers/questions/questions_controller.go"
   const products="web/controllers/products/products_controller.go"
   const template="web/views/products/show.html.grail"
-  writeFileSync(join(app,"web/controllers/questions/product_page.go"),pageData)
-  edit(products,"import (",'import (\n"example.com/shop/web/controllers/questions"')
+  writeFileSync(join(app,"web/controllers/products/product_page.go"),pageData)
+  edit(products,"import (",'import (\n"example.com/shop/domain/question"')
+  edit(products,/\tshow := .*\n/,"")
+  edit(products,/var productForms = .*\n/,line=>line+declared)
   edit(products,/func \(c \*ProductsController\) Show[^]*?\n}\n/,show)
-  edit(controller,/c\.LoadViews\(.*\)\n/,views)
-  edit(controller,/func \(c \*QuestionsController\) Create[^]*?\n}\n/,asking)
+  edit(products,"web.Methods[*ProductsController]{\n",line=>line+custom)
+  edit("web/resources.go",/\tweb\.NewRoutes\(mux\)\.Resources\(pathProducts, .*\n/,routes)
   edit(controller,/func \(c \*QuestionsController\) Destroy[^]*?\n}\n/,removing)
   writeFileSync(join(app,template),readFileSync(join(app,template),"utf8")+list)
-  edit("web/questions_test.go",/\tpath := post\(base.*\n/,testPath)
   writeFileSync(join(app,"web/product_questions_test.go"),test)
   checkTests()
   const page=await browser.newPage()
@@ -1542,13 +1565,21 @@ async function checkQuestions(create,generate,serve) {
     await ask(page,"Ann","Dishwasher safe?")
     await page.waitForURL(address+path)
     await page.getByText("Dishwasher safe?").waitFor()
+    await page.getByRole("status").filter({hasText:"Question posted."}).waitFor()
+    await page.reload()
+    assert.equal(await page.getByText("Question posted.").count(),0)
   },app,process.env)
   run(app,live)
   edit("web/streams/streams.go",/type Streams struct {[^]*?\n}/,"type Streams struct {\n*turbo.Streams[int64]\n"+field+"}")
   edit("web/streams/streams.go",/return s, nil\n/,declare)
-  edit(controller,/saved, err := f\.Save[^]*?\n\t?}\)\n/,save)
+  edit(products,/saved, err := f\.Save[^]*?\n\t?}\)\n/,save)
+  edit(products,"import (",'import (\n"github.com/mbriggs/grail/record"')
   edit(controller,/_, err := domain\.Questions\.DestroyWhere.*\n/,destroy)
-  writeFileSync(join(app,controller),readFileSync(join(app,controller),"utf8")+"\n"+change)
+  const application="web/controllers/application_controller.go"
+  edit(application,"import (",'import (\n"context"')
+  writeFileSync(join(app,application),readFileSync(join(app,application),"utf8")+"\n"+change)
+  edit(controller,/\trow, err := in\.Save\(.*\n/,saveEdit)
+  if (!readFileSync(join(app,controller),"utf8").includes('"github.com/mbriggs/grail/record"')) edit(controller,"import (",'import (\n"github.com/mbriggs/grail/record"')
   edit(template,"<ul>\n",openFrame)
   edit(template,"</ul>\n",closeFrame)
   checkTests()

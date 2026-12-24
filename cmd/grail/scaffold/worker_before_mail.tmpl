@@ -1,0 +1,41 @@
+package main
+
+import (
+ "context"
+ "log/slog"
+ "errors"
+ "fmt"
+ "os"
+ "os/signal"
+ "syscall"
+
+ "<%.Module%>/internal/boot"
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/report"
+)
+
+func main(){
+ if err:=run();err!=nil{slog.Error("worker stopped","error",err);os.Exit(1)}
+}
+
+func run()(result error){
+ check:=len(os.Args)==2&&os.Args[1]=="check"
+ if len(os.Args)!=1&&!check{return errors.New("usage: worker [check]")}
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+ defer stop()
+ pool,err:=boot.Database(ctx)
+ if err!=nil{return err}
+ <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ worker,err:=queues(boot.Wrap(pool))
+
+ if err!=nil{return err}
+ if len(worker.Queues)==0{return errors.New("register a queue in cmd/worker/queues.go")}
+ if check{
+ if err:=worker.Check();err!=nil{return err}
+ fmt.Println("Worker configuration is valid.")
+ return nil
+ }
+ ctx=report.WithEnvironment(ctx,os.Getenv)
+ return worker.Run(job.WithLogging(ctx,nil))
+}
+

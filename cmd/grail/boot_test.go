@@ -27,7 +27,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		return ctx
 	}
 	env = append(env,
-		"SMTP_ADDRESS=", "RESET_KEY="+strings.Repeat("ab", 32), "RESET_OUTBOX="+t.TempDir(),
+		"SMTP_ADDRESS=", "RESET_KEY="+strings.Repeat("ab", 32), "MAIL_OUTBOX="+t.TempDir(),
 		"RESET_ORIGIN=https://shop.example", "RESET_FROM=reset@shop.example",
 		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=")
 	command := func(name string, override ...string) *exec.Cmd {
@@ -71,9 +71,15 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Worker configuration is valid." {
 		t.Fatal(err, string(out))
 	}
-	relay := command("worker", "RESET_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
+	relay := command("worker", "MAIL_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
 	relay.Args = append(relay.Args, "check")
 	if out, err := relay.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	// The rest of the queues must run in an app that never set up resets.
+	off := command("worker", "MAIL_OUTBOX=", "RESET_KEY=", "RESET_ORIGIN=", "RESET_FROM=")
+	off.Args = append(off.Args, "check")
+	if out, err := off.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("password resets are off")) || !bytes.Contains(out, []byte("Worker configuration is valid.")) {
 		t.Fatal(err, string(out))
 	}
 	invalid := command("worker", "RESET_ORIGIN=http://private-credential")
@@ -148,9 +154,9 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	}
 	// The web app can boot without an outbox. Only the generated worker
 	// rejects this configuration, and its failure must stop the pair.
-	pair := command("grail", "RESET_OUTBOX=")
+	pair := command("grail", "MAIL_OUTBOX=")
 	pair.Args = append(pair.Args, "server", "--no-reload", "--worker", "./cmd/worker")
-	bootFailure(t, pair, "set RESET_OUTBOX")
+	bootFailure(t, pair, "set MAIL_OUTBOX")
 	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "pending_at_boot", "SELECT 1;", "SELECT 1;"); err != nil {
 		t.Fatal(err)
 	}

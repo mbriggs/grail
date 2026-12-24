@@ -171,9 +171,11 @@ Keep the entry point in `cmd/worker/main.go` unchanged until then.
 
 In `cmd/worker/queues.go`, build a poll with
 `reviews, err := domain.Restocks.Handle(send).Poll(db)`. Return any error,
-then return `job.Worker{Queues: []job.Poll{reviews}}, nil`. Run
+then return `job.Worker{Queues: []job.Poll{reviews}}, nil`. To send email from
+a job, pass `mail.Send` to its handler. Set `MAIL_OUTBOX` to a private directory
+while you develop, or `SMTP_ADDRESS` to use a relay. Run
 `go run ./cmd/worker check` before starting the worker. After authentication,
-the entry point appends password mail to your queues.
+the entry point appends password mail to your queues when `RESET_KEY` is set.
 The worker rotates between queues. Keep network calls outside database
 transactions. For a local alert, [the inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory.go)
 writes the alert and acknowledges the job in one transaction.

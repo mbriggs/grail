@@ -170,7 +170,7 @@ func writeSkeleton(stage *os.Root, r resource) error {
 
 	const config = `{
   "records": [
-    {"package": "domain", "output": "domain/records.gen.go"}
+    {"package": "domain", "output": "domain/records.gen.go", "associations": true}
   ]
 }
 `

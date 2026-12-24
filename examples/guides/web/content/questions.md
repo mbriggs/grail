@@ -22,20 +22,15 @@ REFERENCES "products" (id) ON DELETE CASCADE
 bin/grail db:migrate
 ```
 
-## Describe the page once {#page}
+## Give the page its data {#page}
 
-Two actions show this page. The products controller shows it with an empty form. The questions controller shows it again after a mistake, with the customer’s words still in the form. Give both the same data.
-
-Create `web/controllers/questions/product_page.go`.
+The product page now shows three things. Create `web/controllers/products/product_page.go` to describe them.
 
 ```go
-package questions
+package products
 
 import (
-	"context"
-
 	"example.com/shop/domain"
-	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -45,52 +40,46 @@ type ProductPage struct {
 	Questions []domain.Question
 	Form      web.Form[domain.Question]
 }
-
-const productPage web.View[*QuestionsController, ProductPage] = "products/show"
-
-func NewProductPage(ctx context.Context, db record.DB, product domain.Product) (ProductPage, error) {
-	target := web.Paths("/products").Nested(product.ID, "questions").Form(0)
-	form, _ := questionFields(target, domain.Question{}, nil)
-	return loadProductPage(ctx, db, product, form)
-}
-
-func loadProductPage(ctx context.Context, db record.DB, product domain.Product, form web.Form[domain.Question]) (ProductPage, error) {
-	q := domain.Questions
-	rows, err := q.Where(q.ProductID.Eq(product.ID)).Order(q.ID.Asc()).All(ctx, db)
-	return ProductPage{product, rows, form}, err
-}
 ```
 
-In `web/controllers/products/products_controller.go`, import `example.com/shop/web/controllers/questions` and replace `Show`.
+The form is part of the product page, so the products controller handles it. A mistake then brings back the same page, with the heading, links and layout it already had.
+
+In `web/controllers/products/products_controller.go`, import `example.com/shop/domain/question`. Two actions will show the page, so move the `show` declaration out of `Actions`. Delete that line there and put these below `productForms`.
 
 ```go
-func (c *ProductsController) Show(ctx context.Context, id int64) (questions.ProductPage, error) {
+var questionFields = web.RecordForm[domain.Question, question.Input]("question")
+var show = web.Page("products/show", web.WithID((*ProductsController).Show))
+```
+
+If you gave this page [a frame](/guides/templates#frames) or [a layout](/guides/templates#layouts), move that along with it. `InFrame` now receives a `ProductPage`. Change the type in its function, and put the markup below inside that frame.
+
+## Take the question {#save}
+
+Replace `Show` with these three methods.
+
+```go
+func (c *ProductsController) Show(ctx context.Context, id int64) (ProductPage, error) {
 	product, err := c.find(ctx, id)
 	if err != nil {
-		return questions.ProductPage{}, err
+		return ProductPage{}, err
 	}
-	return questions.NewProductPage(ctx, c.DB, product)
+	form, _ := questionFields(c.Paths.Nested(id, "ask").Form(0), domain.Question{}, nil)
+	return c.page(ctx, product, form)
 }
-```
 
-If you gave this page [a frame](/guides/templates#frames), `InFrame` now receives a `questions.ProductPage`. Change the type in its function, and put the markup below inside that frame.
+func (c *ProductsController) page(ctx context.Context, product domain.Product, form web.Form[domain.Question]) (ProductPage, error) {
+	q := domain.Questions
+	rows, err := q.Where(q.ProductID.Eq(product.ID)).Order(q.ID.Asc()).All(ctx, c.DB)
+	return ProductPage{product, rows, form}, err
+}
 
-## Return to the product {#save}
-
-The scaffold sends a rejected question to its New page. In `web/controllers/questions/questions_controller.go`, add the product page to the views the controller loads.
-
-```go
-c.LoadViews(index, show, questionForms.New, questionForms.Edit, productPage)
-```
-
-The rejected page needs the same layout as the ordinary one. Grail finds the application layout, as it does for `web.Page`. If you made [a layout for products](/guides/templates#layouts), name it here with `productPage.WithLayout("products")`, because this controller is not `ProductsController`. For a fragment that should render alone, add `.WithoutLayout()` here.
-
-Then replace `Create`.
-
-```go
-func (c *QuestionsController) Create(ctx context.Context) (web.Response, error) {
-	f, in := questionFields(c.Form(0), domain.Question{}, c.Request)
-	in.ProductID = c.product.ID
+func (c *ProductsController) Ask(ctx context.Context, id int64) (web.Response, error) {
+	product, err := c.find(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	f, in := questionFields(c.Paths.Nested(id, "ask").Form(0), domain.Question{}, c.Request)
+	in.ProductID = id
 	saved, err := f.Save(in.Validate(), func() error {
 		_, err := in.Save(ctx, c.DB, 0)
 		return err
@@ -98,39 +87,42 @@ func (c *QuestionsController) Create(ctx context.Context) (web.Response, error) 
 	if err != nil {
 		return nil, err
 	}
-	if !saved {
-		return c.showProduct(ctx, f)
+	if saved {
+		return c.RedirectWithNotice(c.Paths.Show(id), "Question posted."), nil
 	}
-	return c.backToProduct(), nil
+	page, err := c.page(ctx, product, f)
+	if err != nil {
+		return nil, err
+	}
+	return show.Render(c, page, 422), nil
 }
 ```
 
-Leave `save` where it is. Edit still uses it. Below it, replace `Destroy` with these three methods.
+[Form.Save](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Save) runs the write only if the form has no mistakes. It returns false without an error when the customer has something to fix. A database failure comes back as an error instead.
+
+Name the new action at the top of the `web.Methods` list.
+
+```go
+Custom: web.Custom[*ProductsController]{"Ask": web.WithID((*ProductsController).Ask)},
+```
+
+In `web/resources.go`, replace the line that registers the products. The nested questions keep theirs.
+
+```go
+shopProducts := products.Actions(app, pathProducts)
+web.NewRoutes(mux).Resources(pathProducts, "id", shopProducts).Member("POST", "ask", shopProducts.Custom("Ask"))
+```
+
+Deleting a question should lead back to the product too. In `web/controllers/questions/questions_controller.go`, replace `Destroy`.
 
 ```go
 func (c *QuestionsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	_, err := domain.Questions.DestroyWhere(ctx, c.DB, c.scope(), id)
-	return questionForms.AfterWrite(c.backToProduct(), err)
-}
-
-// showProduct displays the page again with a rejected form.
-func (c *QuestionsController) showProduct(ctx context.Context, form web.Form[domain.Question]) (web.Response, error) {
-	page, err := loadProductPage(ctx, c.DB, c.product, form)
-	if err != nil {
-		return nil, err
-	}
-	c.Paths, c.Heading = "/products", "Products"
-	return web.Render(c, productPage, page, 422), nil
-}
-
-func (c *QuestionsController) backToProduct() web.Response {
-	return c.Redirect(web.Paths("/products").Show(c.product.ID))
+	return questionForms.AfterWrite(c.RedirectWithNotice(web.Paths("/products").Show(c.product.ID), "Question deleted."), err)
 }
 ```
 
-[Form.Save](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Save) runs the write only if the form has no mistakes. It returns false without an error when the customer has something to fix. A database failure comes back as an error instead. `DestroyWhere` checks the product inside the delete itself, so a plate’s URL can’t delete a question about the mug.
-
-The template builds its product links from `view.Paths`, so `showProduct` points that at the products before rendering.
+`DestroyWhere` checks the product inside the delete itself, so a plate’s URL can’t delete a question about the mug.
 
 At the end of `web/views/products/show.html.grail`, add the list and the form.
 
@@ -152,18 +144,11 @@ At the end of `web/views/products/show.html.grail`, add the list and the form.
 {% end %}
 ```
 
-Run `bin/grail server` and open a product. Enter a name, leave the question empty and choose **Ask**. The product page returns with **Body is required.** and the name still filled in. Add the question and ask again. It joins the list.
+Run `bin/grail server` and open a product. Enter a name, leave the question empty and choose **Ask**. The product page returns with **Body is required.** and the name still filled in. Add the question and ask again. It joins the list under **Question posted.**
 
-Anyone can delete a question until you [install authentication](/guides/authentication). The generated pages for a single question still work. Link to Edit if you want customers to fix a typo.
+Anyone can delete a question until you [install authentication](/guides/authentication). The generated pages at `/products/{product_id}/questions` still work, including New. If you add a rule about who may ask, apply it to both controllers. Link to Edit if you want customers to fix a typo.
 
 ## Test the mistakes {#test}
-
-The generated `TestQuestions` follows the redirect to find the new question. That redirect now leads to the product. In `web/questions_test.go`, replace the line that starts with `path := post(base` with these two.
-
-```go
-post(base, values, 303)
-path := base + "/" + strconv.FormatInt(exampleQuestion(t, db, client), 10)
-```
 
 Create `web/product_questions_test.go`. The rejected page must keep the author’s name and the site layout. The plate’s URL tries to delete the mug’s question and gets a 404.
 
@@ -206,12 +191,13 @@ func TestProductQuestions(t *testing.T) {
 		t.Helper()
 		values := url.Values{"question[author]": {"Ann"}, "question[body]": {body}}
 		values.Set("authenticity_token", token)
-		res := client.Post(page+"/questions", values, status)
+		res := client.Post(page+"/ask", values, status)
 		if status == 422 {
 			webtest.AssertText(t, res, "Body is required.")
 			webtest.AssertControlValue(t, res, "question[author]", "Ann")
 			webtest.AssertText(t, res, "Mug")
 			webtest.AssertText(t, res, "Products") // from the layout
+			webtest.AssertText(t, res, "Edit Product")
 		}
 		return res.Header().Get("Location")
 	}
@@ -219,7 +205,9 @@ func TestProductQuestions(t *testing.T) {
 	if next := ask("Dishwasher safe?", 303); next != page {
 		t.Fatal("went to", next)
 	}
-	webtest.AssertText(t, client.Get(page, 200), "Dishwasher safe?")
+	shown := client.Get(page, 200)
+	webtest.AssertText(t, shown, "Question posted.")
+	webtest.AssertText(t, shown, "Dishwasher safe?")
 
 	row, err := domain.Questions.First(ctx, db)
 	if err != nil {
@@ -262,34 +250,45 @@ s.Questions, err = live.Public[int64]("questions")
 return s, err
 ```
 
-Add this method to the questions controller. The message commits with the question, or neither does.
+Both controllers write questions, so give them one method. Import `context` in `web/controllers/application_controller.go` and add it at the end. The message commits with the question, or neither does.
 
 ```go
-func (c *QuestionsController) change(ctx context.Context, write func(tx record.Tx) error) error {
+// ChangeQuestions runs a write and tells the product's open pages about it.
+func (c *ApplicationController) ChangeQuestions(ctx context.Context, product int64, write func(tx record.Tx) error) error {
 	return c.DB.Transaction(ctx, func(tx record.Tx) error {
 		if err := write(tx); err != nil {
 			return err
 		}
-		return c.Streams.Questions.For(c.product.ID).Reload(ctx, tx, "questions")
+		return c.Streams.Questions.For(product).Reload(ctx, tx, "questions")
 	})
 }
 ```
 
-In `Create`, use it for the write.
+In `Ask`, use it for the write. Import `github.com/mbriggs/grail/record` in both controllers.
 
 ```go
 saved, err := f.Save(in.Validate(), func() error {
-	return c.change(ctx, func(tx record.Tx) error {
+	return c.ChangeQuestions(ctx, id, func(tx record.Tx) error {
 		_, err := in.Save(ctx, tx, 0)
 		return err
 	})
 })
 ```
 
-Do the same in `Destroy`. If you link to Edit, wrap the write in `save` too.
+The questions controller has its own pages, and they need to send the message too. In its `save`, replace the line that calls `in.Save`.
 
 ```go
-err := c.change(ctx, func(tx record.Tx) error {
+var row domain.Question
+err := c.ChangeQuestions(ctx, c.product.ID, func(tx record.Tx) (err error) {
+	row, err = in.Save(ctx, tx, id)
+	return err
+})
+```
+
+In its `Destroy`, replace the line that deletes the question.
+
+```go
+err := c.ChangeQuestions(ctx, c.product.ID, func(tx record.Tx) error {
 	_, err := domain.Questions.DestroyWhere(ctx, tx, c.scope(), id)
 	return err
 })
@@ -310,6 +309,6 @@ Replace `</ul>` with these.
 {% end %}
 ```
 
-The frame marks the part to fetch again. `refresh_path` says where from. After a mistake the browser is at the questions URL, and the page there has no such frame. The form stays outside it, so a new question can’t replace what someone is typing. `data-turbo="false"` keeps **Delete** an ordinary button that returns to the whole page.
+The frame marks the part to fetch again. `refresh_path` says where from. After a mistake the browser is at the form’s URL, which has no page to fetch. The form stays outside it, so a new question can’t replace what someone is typing. `data-turbo="false"` keeps **Delete** an ordinary button that returns to the whole page.
 
 Start `bin/grail server` again. Open the mug in two windows and ask a question in one. It appears in the other. Each open page fetches its list again after a change, which costs one page request. If a page has a large audience, [send the rendered row](https://github.com/mbriggs/grail/blob/main/turbo/README.md) instead.

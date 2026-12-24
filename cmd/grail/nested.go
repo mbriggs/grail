@@ -8,7 +8,6 @@ import (
 
 	"github.com/jinzhu/inflection"
 	"github.com/mbriggs/grail/internal/naming"
-	"github.com/mbriggs/grail/recordgen"
 )
 
 // scaffoldArgs takes --under PARENT from any position. The parent becomes the
@@ -54,9 +53,9 @@ func (r resource) FormReferences() []resourceField {
 	return r.References
 }
 
-func (r resource) ParentScope() string { return strings.TrimSuffix(r.Under.Column, "_id") }
+func (r resource) ParentScope() string { return r.Under.parentScope() }
 func (r resource) ParentTable() string { return inflection.Plural(r.ParentScope()) }
-func (r resource) ParentModel() string { return recordgen.GoName(r.ParentScope()) }
+func (r resource) ParentModel() string { return r.Under.ParentModel() }
 func (r resource) ParentLabel() string { return strings.ReplaceAll(r.ParentScope(), "_", " ") }
 
 func (r resource) ParentPackage() string {
@@ -70,7 +69,7 @@ func (r resource) ParentField() string {
 	model := r.ParentModel()
 	name := strings.ToLower(model[:1]) + model[1:]
 	switch name {
-	case "find", "save", "scope":
+	case "find", "save", "scope", "editor":
 		return name + "Record"
 	}
 	if token.IsKeyword(name) {

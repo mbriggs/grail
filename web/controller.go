@@ -28,8 +28,10 @@ type Controller struct {
 	Assets *Assets
 	// Importmap supplies ImportmapTags. Set it when the app serves scripts.
 	Importmap *Importmap
-	snapshot  *ViewSnapshot
-	out       *buffer
+	// Notice is the message from RedirectWithNotice, on the page it was sent to.
+	Notice   string
+	snapshot *ViewSnapshot
+	out      *buffer
 }
 
 // HeaderWriter lets cookie helpers work with a controller or an HTTP writer.
@@ -59,6 +61,7 @@ func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) 
 	c.out = out
 	c.Request = r
 	c.Query = query
+	c.takeNotice()
 	if c.Views != nil {
 		c.snapshot, rejected = c.Views.Latest()
 		// A page that ignores the latest edit looks like a working one. The
@@ -236,6 +239,7 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 	if b.public && setsCookie(b.frozen) {
 		return errPublicCookie
 	}
+	b.spendNotice()
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, b.frozen)
@@ -293,6 +297,7 @@ type buffer struct {
 	status int
 	head   bool
 	public bool
+	notice string // Set-Cookie header that removes a notice once shown.
 }
 
 func (b *buffer) Header() http.Header { return b.header }

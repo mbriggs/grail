@@ -1,6 +1,6 @@
 # Read products
 
-The packing team needs to identify a product from a label and see which items are closest to selling out. Try a lookup that can fail in two ways. Then use one filter for both a packing list and a nightly export.
+The packing team needs to identify a product from a label and see which items are closest to selling out. Try a lookup that can fail in two ways. Use one filter for both a packing list and a nightly export. Then put a search box on the catalog.
 
 ## Follow the index {#index}
 
@@ -197,6 +197,133 @@ The packing list starts with the cup. Try changing only `Products.ID.Asc()` in t
 The first export batch contains the mug and cup, in that order. The second contains just the bowl.
 
 Try changing the batch size from two to three in the call to `WalkLowStock`. The packing assertion still passes. The export now reports a single batch of three, with the names in the same order. Restore the batch size to two.
+
+## Search and page the index {#search-box}
+
+The catalog has outgrown one page. Give it a search box and show 20 products at a time. In the products controller, import `net/url`, `strconv` and `strings`, then replace `Index`.
+
+```go
+const (
+	perPage = 20
+	maxPage = 500
+)
+
+type productList struct {
+	Products       []domain.Product
+	Search         string
+	Previous, Next string
+}
+
+func (c *ProductsController) Index(ctx context.Context) (productList, error) {
+	list := productList{Search: strings.TrimSpace(c.Query.Get("q"))}
+	page, err := strconv.Atoi(c.Query.Get("page"))
+	if err != nil || page < 1 || page > maxPage {
+		page = 1
+	}
+	rows := domain.Products.Order(domain.Products.Name.Asc(), domain.Products.ID.Asc())
+	if list.Search != "" {
+		rows = rows.Where(domain.Products.Name.ContainsFold(list.Search))
+	}
+	// One extra row says whether there is a next page.
+	list.Products, err = rows.Offset((page-1)*perPage).Limit(perPage+1).All(ctx, c.DB)
+	if err != nil {
+		return productList{}, err
+	}
+	link := func(page int) string {
+		return string(c.Paths) + "?" + url.Values{"q": {list.Search}, "page": {strconv.Itoa(page)}}.Encode()
+	}
+	if len(list.Products) > perPage {
+		list.Products = list.Products[:perPage]
+		if page < maxPage {
+			list.Next = link(page + 1)
+		}
+	}
+	if page > 1 {
+		list.Previous = link(page - 1)
+	}
+	return list, nil
+}
+```
+
+`ContainsFold` finds the text anywhere in the name, whatever its case. It treats `%` and `_` as ordinary characters, so a search for **50%** finds that sale and leaves **500** alone. SQLite ignores case only for the letters A to Z. PostgreSQL follows the database’s locale.
+
+Both links carry the search, or **Next** would drop it. Ordering by ID after the name keeps two products with one name from trading places between pages.
+
+Replace `web/views/products/index.html.grail`.
+
+```grail
+{% FormTag(view.Paths, method: "get") do |f| %}
+	{{ f.SearchField("q", value: data.Search, aria: {label: "Search products"}) }}
+	{{ f.Submit("Search") }}
+{% end %}
+{{ LinkTo("New Product", view.Paths.New()) }}
+<ul>
+	{% for row in data.Products %}<li>{{ LinkTo(row.Name, view.Paths.Show(row.ID)) }}</li>
+	{% else %}<li>No products found.</li>{% end %}
+</ul>
+{% if data.Previous != "" %}{{ LinkTo("Previous", data.Previous, rel: "prev") }}{% end %}
+{% if data.Next != "" %}{{ LinkTo("Next", data.Next, rel: "next") }}{% end %}
+```
+
+Save this as `web/product_search_test.go`. It follows **Next** from a filtered page.
+
+```go
+package web_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"example.com/shop/domain"
+	"example.com/shop/web"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestProductSearch(t *testing.T) {
+	db := requestDB(t)
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, handler, "http://shop.example")
+	if resourceSession != nil {
+		resourceSession(t, db, client)
+	}
+	add := func(name string) {
+		t.Helper()
+		if _, err := domain.Products.Create(t.Context(), db, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("50% Off Mug")
+	add("500 off")
+	for i := range 21 {
+		add(fmt.Sprintf("Plate %02d", i))
+	}
+
+	sale := client.Get("/products?q=50%25+off", 200).Body.String()
+	if !strings.Contains(sale, "50% Off Mug") || strings.Contains(sale, "500 off") {
+		t.Fatal(sale)
+	}
+	first := client.Get("/products?q=plate", 200).Body.String()
+	if !strings.Contains(first, "Plate 19") || strings.Contains(first, "Plate 20") || strings.Contains(first, "Previous") {
+		t.Fatal(first)
+	}
+	_, next, _ := strings.Cut(first, `href="/products?page=2`)
+	query, _, _ := strings.Cut(next, `"`)
+	last := client.Get("/products?page=2"+strings.ReplaceAll(query, "&amp;", "&"), 200).Body.String()
+	if !strings.Contains(last, "Plate 20") || strings.Contains(last, "Mug") || strings.Contains(last, ">Next<") {
+		t.Fatal(last)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./web -run '^TestProductSearch$'
+```
+
+The database still reads and discards every skipped row, so a late page costs more than an early one. That is why the code stops at page 500. A name search also reads the whole table. For a large catalog, add a trigram index on PostgreSQL or a full-text table on SQLite.
 
 ## Keep a transaction together {#transaction}
 

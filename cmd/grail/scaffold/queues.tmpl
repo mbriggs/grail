@@ -2,10 +2,12 @@ package main
 
 import (
  "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/mailer"
  "github.com/mbriggs/grail/record"
 )
 
-// Register application polls here. Both check and run use this worker.
-func queues(db record.DB)(job.Worker,error){
+// Register application polls here. Both check and run use this worker. Give
+// mail.Send to a mailer that sends from a job.
+func queues(db record.DB,mail *mailer.Delivery)(job.Worker,error){
  return job.Worker{},nil
 }

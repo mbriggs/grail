@@ -1,5 +1,5 @@
 <dl>
-<%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%.Name%><%.Display%> }}</dd>
+<%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%if .Association%><%.Association%>.<%.ChoiceName%><%else%><%.Name%><%.Display%><%end%> }}</dd>
 <%end%></dl>
 {{ LinkTo("Edit <%.Model%>", view.Paths.Edit(data.ID)) }}
 <%if .LockType%>{% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}

@@ -11,9 +11,9 @@ import (
 
  "<%.Module%>/internal/boot"
  <%if .Domain%>domain "<%.Module%>/<%.Domain%>"
- "github.com/mbriggs/grail/mailer"
  "github.com/mbriggs/grail/record"
  <%end%>"github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/mailer"
  "github.com/mbriggs/grail/report"
 )
 
@@ -29,17 +29,21 @@ func run()(result error){
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
  <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
- <%if .Domain%>passwords,err:=domain.NewPasswords(os.Getenv("RESET_KEY"))
+ mail,err:=openMail()
+ if err!=nil{return err}
+ defer func(){result=errors.Join(result,mail.Close())}()
+ db:=boot.Wrap(pool)
+ worker,err:=queues(db,mail)
+ if err!=nil{return err}
+ <%if .Domain%>if key:=os.Getenv("RESET_KEY");key!=""{
+ passwords,err:=domain.NewPasswords(key)
  if err!=nil{return errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
- outbox,err:=mailer.OpenDelivery(os.Getenv,"RESET_OUTBOX")
- if err!=nil{return err}
- defer func(){result=errors.Join(result,outbox.Close())}()
- delivery:=domain.PasswordMailer{Passwords:passwords,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:outbox.Send}
- worker,err:=withPasswordMail(boot.Wrap(pool),delivery)
- <%else%>worker,err:=queues(boot.Wrap(pool))
- <%end%>
- if err!=nil{return err}
- if len(worker.Queues)==0{return errors.New("register a queue in cmd/worker/queues.go")}
+ delivery:=domain.PasswordMailer{Passwords:passwords,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:mail.Send}
+ if worker,err=withPasswordMail(worker,db,delivery);err!=nil{return err}
+ }else{
+ slog.Warn("password resets are off, set RESET_KEY here and on the web server to send them")
+ }
+ <%end%> if len(worker.Queues)==0{return errors.New("<%if .Domain%>set RESET_KEY or <%end%>register a queue in cmd/worker/queues.go")}
  if check{
  if err:=worker.Check();err!=nil{return err}
  fmt.Println("Worker configuration is valid.")
@@ -49,10 +53,18 @@ func run()(result error){
  return worker.Run(job.WithLogging(ctx,nil))
 }
 
-<%if .Domain%>func withPasswordMail(db record.DB, delivery domain.PasswordMailer)(job.Worker,error){
+// openMail reads MAIL_OUTBOX or SMTP_ADDRESS. A worker that sends no mail can leave
+// both unset. A job that tries to send then fails and is retried.
+func openMail()(*mailer.Delivery,error){
+ if os.Getenv("MAIL_OUTBOX")==""&&os.Getenv("SMTP_ADDRESS")==""<%if .Domain%>&&os.Getenv("RESET_KEY")==""<%end%>{
+ slog.Info("mail is off, set MAIL_OUTBOX or SMTP_ADDRESS to send it")
+ return &mailer.Delivery{},nil
+ }
+ return mailer.OpenDelivery(os.Getenv,"MAIL_OUTBOX")
+}
+
+<%if .Domain%>func withPasswordMail(worker job.Worker,db record.DB,delivery domain.PasswordMailer)(job.Worker,error){
  resets,err:=delivery.Poll(db)
- if err!=nil{return job.Worker{},err}
- worker,err:=queues(db)
  if err!=nil{return job.Worker{},err}
  worker.Queues=append(worker.Queues,resets)
  return worker,nil

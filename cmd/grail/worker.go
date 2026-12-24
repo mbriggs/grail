@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/format"
 	"os"
 	"slices"
+	"strings"
 )
 
 const workerMain = "cmd/worker/main.go"
@@ -59,15 +61,27 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 		return err
 	}
 	bare := resource{Module: r.Module, SQLite: r.SQLite}
-	original, err := bare.render("worker")
+	current, err := bare.render("worker")
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(src, original) {
+	earlier, err := bare.render("worker_before_mail")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(src, current) && !bytes.Equal(src, earlier) {
 		return errors.New("authentication needs the generated cmd/worker/main.go; move application polls to cmd/worker/queues.go")
 	}
-	if _, err = readSource(c.path("."), workerQueues); err != nil {
+	polls, err := readSource(c.path("."), workerQueues)
+	if err != nil {
 		return err
+	}
+	if bytes.Equal(src, earlier) {
+		passed, mailErr := acceptMail(polls)
+		if mailErr != nil {
+			return mailErr
+		}
+		update.edits = append(update.edits, sourceEdit{path: workerQueues, before: polls, after: passed})
 	}
 	after, err := r.render("worker")
 	if err != nil {
@@ -75,6 +89,22 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	}
 	update.edits = append(update.edits, sourceEdit{path: workerMain, before: src, after: after})
 	return nil
+}
+
+// acceptMail lets an earlier queues.go receive the mail delivery that main.go now
+// passes to it, and leaves the application's polls alone.
+func acceptMail(polls []byte) ([]byte, error) {
+	const before, after = "func queues(db record.DB) (", "func queues(db record.DB, mail *mailer.Delivery) ("
+	const queue, delivery = `"github.com/mbriggs/grail/job"`, `"github.com/mbriggs/grail/mailer"`
+	src := string(polls)
+	if !strings.Contains(src, before) || !strings.Contains(src, queue) {
+		return nil, errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery), and cmd/worker/main.go to match a new application")
+	}
+	src = strings.Replace(src, before, after, 1)
+	if !strings.Contains(src, delivery) {
+		src = strings.Replace(src, queue, queue+"\n\t"+delivery, 1)
+	}
+	return format.Source([]byte(src))
 }
 
 func withJobMigrations(dir string, lite bool, publish func() error) error {

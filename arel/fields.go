@@ -98,6 +98,10 @@ type StringField[T any] interface {
 	OrderedField[T, string]
 	Like(string) Predicate[T]
 	ILike(string) Predicate[T]
+	// ContainsFold matches text anywhere in the column, whatever its case. It
+	// takes % and _ literally, so it is safe for a search box. PostgreSQL
+	// folds case by the database locale.
+	ContainsFold(text string) Predicate[T]
 }
 
 // SQLiteStringField supports SQLite text patterns.
@@ -105,6 +109,10 @@ type SQLiteStringField[T any] interface {
 	OrderedField[T, string]
 	Like(string) Predicate[T]
 	Glob(string) Predicate[T]
+	// ContainsFold matches text anywhere in the column, whatever its case. It
+	// takes % and _ literally, so it is safe for a search box. SQLite
+	// folds only ASCII letters.
+	ContainsFold(text string) Predicate[T]
 }
 
 // Generated table columns bind their type parameter only to the result.
@@ -242,11 +250,21 @@ func (d calendar[T]) SelectFrom(src Scope[T]) Projection[time.Time] {
 
 // BindSQLiteText binds a SQLite text column.
 func BindSQLiteText[T any](name string) SQLiteStringField[T] {
-	return stringAttribute[T]{attribute[T, string](name)}
+	return sqliteText[T]{stringAttribute[T]{attribute[T, string](name)}}
+}
+
+type sqliteText[T any] struct{ stringAttribute[T] }
+
+func (c sqliteText[T]) ContainsFold(text string) Predicate[T] {
+	return c.Like("%" + EscapeLike(text) + "%")
 }
 
 func (c stringAttribute[T]) Glob(s string) Predicate[T] {
 	return Predicate[T](Column[any, any](c.Name()).compare(" GLOB ", ast.Value(s)))
+}
+
+func (c stringAttribute[T]) ContainsFold(text string) Predicate[T] {
+	return c.ILike("%" + EscapeLike(text) + "%")
 }
 
 func (c stringAttribute[T]) ILike(s string) Predicate[T] {

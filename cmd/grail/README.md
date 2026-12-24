@@ -16,7 +16,8 @@ Database commands take a filename after `--sqlite`.
 Use `grail new shop` or `grail new --sqlite shop`.
 The command writes a `grail.json` that configures
 [record collections](../../recordgen/README.md).
-Set `"associations": true` on a records package for generated associations.
+New applications set `"associations": true` on their records package, which
+generates a field for each related record. Remove it if you don't want them.
 
 `bin/grail g scaffold Product name:string` writes
 `product.Input` in `domain/product/input.go` and `ProductsController` in
@@ -170,7 +171,12 @@ Follow [the step-by-step edit](../../examples/guides/web/content/transactions.md
 To associate reviews with products, run
 `bin/grail g scaffold Review product:references body:text` and
 `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id`
-pointing to `products.id` and an integer input labeled Product ID.
+pointing to `products.id` and a list of product names. The list comes from
+`editor` in the controller, at one query per form. Narrow it there if some
+visitors may not see every product. Show prints the name too when both tables
+are in one package with associations on. A parent with no required `name` or
+`title` column gets a number box for its ID, as does one that stores a password
+or token.
 `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The
 generator stops before writing anything if no migration creates the parent's
 table.
@@ -193,7 +199,7 @@ generate authentication. If some products are private, check in `setProduct` tha
 the visitor may see this one. To put the form and list
 on the product page instead, follow
 [the questions guide](../../examples/guides/web/content/questions.md). It keeps
-the generated controller and replaces two actions.
+the generated controller and adds one action to the products.
 
 The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.
@@ -549,7 +555,9 @@ See the [session checks](../../docs/archive/COVERAGE-HISTORY.md#editable-session
 ### Enable password resets
 
 Install the job migrations once, as above. With no `RESET_KEY` the shop
-omits the reset routes and link. The password mail worker always requires a key.
+omits the reset routes and link, and the worker logs a warning and runs your
+other queues. With a key, the worker also needs `RESET_ORIGIN`, `RESET_FROM` and
+a mail destination, and stops if one is missing.
 A nonempty key must encode exactly 32 bytes in hex. Both processes
 reject invalid keys at startup without printing them.
 To move recovery to another URL, change `PasswordResetPath` in
@@ -568,7 +576,7 @@ commands from the app root. Replace the origin with your HTTPS endpoint.
 export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM="Shop <support@example.org>"
-export RESET_OUTBOX="$(mktemp -d)"
+export MAIL_OUTBOX="$(mktemp -d)"
 go run ./cmd/worker check
 bin/grail server --worker ./cmd/worker
 ```
@@ -578,7 +586,9 @@ The worker uses its ASCII domain for reset email IDs.
 
 New applications use `cmd/worker`. Existing `cmd/passwords` commands keep
 working at their original path. Register additional polls in `queues` so
-both startup and `check` validate them. See [stock reviews](../../examples/guides/web/content/restocks.md#worker).
+both startup and `check` validate them. `queues` also receives the mail delivery,
+so a job can pass `mail.Send` to its own mailer. Without `MAIL_OUTBOX` or
+`SMTP_ADDRESS` a send returns an error and the job retries. See [stock reviews](../../examples/guides/web/content/restocks.md#worker).
 
 Use `--worker` with one local Go command. Grail builds both commands before
 starting either. Ctrl-C or SIGTERM to the CLI interrupts both. When either
@@ -608,7 +618,7 @@ To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
 `web.App` assigns the ID before handling a request so error reports include it.
 
-For SMTP, unset `RESET_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
+For SMTP, unset `MAIL_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
 [check the compiled worker](../../examples/guides/web/content/deployment.md).
 The generated worker already supports STARTTLS and implicit TLS. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in

@@ -33,6 +33,8 @@ type resourceField struct {
 	Column, Name, Query, Label, Type, Control, Parent string
 	Display, EditValue, EditedText                    string
 	Example                                           string // Test helper that supplies a parent ID.
+	Choice                                            string // Parent column that names it in a list.
+	Association                                       string // Field that Show loads the parent into.
 	Placeholder                                       bool   // No earlier scaffold wrote that helper.
 }
 
@@ -46,6 +48,7 @@ type resource struct {
 	References, Unique          []resourceField
 	SQLite, Dates, Formatted    bool
 	SignedIn                    bool
+	SilentLayout                bool           // The application layout does not print notices.
 	Under                       *resourceField // The parent in the URL, with --under.
 }
 
@@ -236,6 +239,18 @@ type scaffoldUpdate struct {
 	routes []byte
 }
 
+const applicationLayout = "web/views/layouts/application.html.grail"
+
+// silentLayout reports whether an existing layout leaves out saved notices, as one
+// from an earlier version does.
+func silentLayout(root *os.Root) (bool, error) {
+	src, err := root.ReadFile(applicationLayout)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return !bytes.Contains(src, []byte("view.Notice")), err
+}
+
 func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
 	if err := c.checkBootDatabase(r.SQLite); err != nil {
 		return err
@@ -245,6 +260,9 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		return err
 	}
 	defer closeResource(root, &result)
+	if r.SilentLayout, err = silentLayout(root); err != nil {
+		return err
+	}
 	files, err := r.renderResourceFiles(root, plans)
 	if err != nil {
 		return err
@@ -267,21 +285,27 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		return err
 	}
 	migrationName := filepath.Join(migrationDir, filepath.Base(path))
-	return writeScaffold(root, migrationName, files, update)
+	if err := writeScaffold(root, migrationName, files, update); err != nil {
+		return err
+	}
+	if r.SilentLayout {
+		fmt.Println("to show messages such as \"Product saved.\", add this above {{ data }} in " + applicationLayout + "\n  " + `{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}`)
+	}
+	return nil
 }
 
 // Render all files before writing the migration. Shared templates are
 // installed once, while a resource-specific file must never be overwritten.
 func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (map[string][]byte, error) {
 	shared := map[string]string{
-		"db/migrations.go":                         "migrations",
-		"internal/boot/database.go":                "database",
-		"internal/testapp/database.go":             "test_database",
-		"web/application_test.go":                  "application_test",
-		applicationController:                      "views",
-		"web/views.go":                             "files",
-		"web/assets/app.css":                       "app.css",
-		"web/views/layouts/application.html.grail": "layout.html",
+		"db/migrations.go":             "migrations",
+		"internal/boot/database.go":    "database",
+		"internal/testapp/database.go": "test_database",
+		"web/application_test.go":      "application_test",
+		applicationController:          "views",
+		"web/views.go":                 "files",
+		"web/assets/app.css":           "app.css",
+		applicationLayout:              "layout.html",
 	}
 	for file, key := range shared {
 		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {

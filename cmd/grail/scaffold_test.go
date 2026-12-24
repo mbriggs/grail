@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,9 +133,52 @@ func TestScaffoldParents(t *testing.T) {
 	if src := requests("reviews"); !strings.Contains(src, blank) || !strings.Contains(src, "func exampleReview(") {
 		t.Fatal(src)
 	}
+	generated := func(table string) string {
+		t.Helper()
+		src, err := os.ReadFile(app.path("web/controllers/" + table + "/" + table + "_controller.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	// A model's columns may be null, and a missing name is no use in a list.
+	if src := generated("reviews"); strings.Contains(src, "editor") {
+		t.Fatal(src)
+	}
+	run("", "scaffold", "Shelf", "body:text", "title:string")
+	run("", "scaffold", "Box", "shelf:references", "note:string")
+	if src := generated("boxes"); !strings.Contains(src, "domain.Shelves.Order(domain.Shelves.Title.Asc(), domain.Shelves.ID.Asc())") {
+		t.Fatal("no list of shelf titles", src)
+	}
+	// A list must not show every account, or a column that may be long.
+	run("", "scaffold", "Account", "name:string", "password_digest:string")
+	run("", "scaffold", "Login", "account:references", "review:references", "note:string")
+	if src := generated("logins"); strings.Contains(src, "editor") || strings.Contains(src, "Accounts") {
+		t.Fatal(src)
+	}
 	run("", "scaffold", "Reply", "review:references", "product:references")
 	if src := requests("replies"); strings.Contains(src, "t.Fatal(\"create a record") || !strings.Contains(src, "exampleReview(t, db, client)") {
 		t.Fatal(src)
+	}
+
+	// An earlier layout prints no notice, so its generated tests cannot look for one.
+	const layout = "web/views/layouts/application.html.grail"
+	if src := requests("replies"); !strings.Contains(src, `"Reply saved."`) {
+		t.Fatal(src)
+	}
+	markup, err := os.ReadFile(app.path(layout))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(app.path(layout), []byte("<main>{{ data }}</main>"), 0600); err != nil { //nolint:gosec // A temporary application.
+		t.Fatal(err)
+	}
+	run("", "scaffold", "Label", "name:string")
+	if src := requests("labels"); strings.Contains(src, "saved.") {
+		t.Fatal(src)
+	}
+	if err = os.WriteFile(app.path(layout), markup, 0600); err != nil { //nolint:gosec // A temporary application.
+		t.Fatal(err)
 	}
 
 	// A retry after a partial failure must produce the same file, even though
@@ -151,6 +195,83 @@ func TestScaffoldParents(t *testing.T) {
 
 	// The parent's own scaffold would declare the placeholder a second time.
 	run("already declares exampleProduct", "scaffold", "Product", "name:string")
+}
+
+func TestTextColumns(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir()}
+	for name, src := range map[string]string{
+		"1.sql": `CREATE TABLE "people" (
+  "id" INTEGER PRIMARY KEY,
+  "bio" TEXT,
+  "name" TEXT NOT NULL CHECK (length("name") < 9),
+  "title" varchar(9) NOT NULL
+);
+CREATE TABLE teams (
+  title TEXT NOT NULL
+);
+CREATE TABLE keys (
+  name TEXT NOT NULL,
+  "reset_token" TEXT
+);
+CREATE TABLE tags (id INTEGER, price DECIMAL(9, 2), name TEXT NOT NULL, Api_Token TEXT);
+CREATE TABLE posts (
+  title TEXT NOT NULL,
+  CHECK (
+    title <> 'a;b'
+  ),
+  PASSWORD_DIGEST TEXT -- a; comment
+);
+CREATE TABLE moved (
+  name TEXT NOT NULL
+);
+CREATE TABLE new_rebuilt (
+  title TEXT NOT NULL
+);
+CREATE TABLE rebuilt (
+  name TEXT NOT NULL
+);
+---- create above / drop below ----
+CREATE TABLE people (
+  dropped TEXT NOT NULL
+);`,
+		"2.sql": `ALTER TABLE teams ADD COLUMN motto TEXT;
+ALTER TABLE people ADD COLUMN api_token TEXT;
+ALTER TABLE moved RENAME COLUMN name TO title;
+DROP TABLE rebuilt;
+ALTER TABLE new_rebuilt RENAME TO rebuilt;`,
+	} {
+		if err := os.WriteFile(app.path(name), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for table, want := range map[string][]string{"people": {"name", "title", "api_token"}, "teams": {"title"}, "keys": {"name", "reset_token"},
+		"tags": {"name", "api_token"}, "posts": {"title", "password_digest"}, "moved": nil, "rebuilt": nil, "missing": nil} {
+		got, err := app.textColumns(table, app.dir)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: got %v %v, want %v", table, got, err, want)
+		}
+	}
+	for want, columns := range map[string][]string{"name": {"title", "name"}, "title": {"body", "title"}, "": {"name", "api_token"}} {
+		if got := labelColumn(columns); got != want {
+			t.Errorf("%v: got %q, want %q", columns, got, want)
+		}
+	}
+	if err := os.WriteFile(app.path("records.go"), []byte("package domain\ntype Tag struct { ID int64; Title string; Note *string }"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := app.textFields("records.go", "Tag"); err != nil || !ok || !slices.Equal(got, []string{"title"}) {
+		t.Error(got, ok, err)
+	}
+	if got, ok, err := app.textFields("records.go", "Other"); err != nil || ok || got != nil {
+		t.Error(got, ok, err)
+	}
+	if _, ok, err := app.textFields("missing.go", "Tag"); err != nil || ok {
+		t.Error(ok, err)
+	}
+	if got := labelColumn([]string{"body"}); got != "" {
+		t.Error("listed a body", got)
+	}
 }
 
 func TestScaffoldPreflight(t *testing.T) {

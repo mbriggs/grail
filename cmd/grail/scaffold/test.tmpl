@@ -24,8 +24,8 @@ func Test<%.Controller%>(t *testing.T){
  resourceSession(t,db,client)
  }
 
- <%if .Under%><%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
- <%end%>client.Get("/<%.ParentTable%>/9223372036854775807/<%.Table%>",404)
+ <%if and .NeedsDB (not .SQLite)%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%end%><%if .Under%>client.Get("/<%.ParentTable%>/9223372036854775807/<%.Table%>",404)
  base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Table%>"
  <%else%>const base="/<%.Table%>"
  <%end%> page:=client.Get(base+"/new",200)
@@ -36,7 +36,7 @@ func Test<%.Controller%>(t *testing.T){
  return client.Post(path,values,status)
  }
  post(base,url.Values{},422)
- <%if not (or .SQLite .Under)%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%if not (or .SQLite .NeedsDB)%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
  <%end%>post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
  <%if .FormReferences%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
@@ -46,7 +46,7 @@ func Test<%.Controller%>(t *testing.T){
  <%end%><%end%>path:=post(base,values,303).Header().Get("Location")
  <%if .Unique%>post(base,values,422) // Duplicate submissions should leave the connection usable.
  <%end%>client.Get(base,200)
- client.Get(path,200)
+ <%if .SilentLayout%>client.Get(path,200)<%else%>webtest.AssertText(t,client.Get(path,200),"<%.ModelLabel%> saved.")<%end%>
  editPage:=client.Get(path+"/edit",200)
  webtest.AssertValues(t,editPage,"<%.Scope%>",values)
  values.Set("_method","PATCH")

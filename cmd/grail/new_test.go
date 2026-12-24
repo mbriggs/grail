@@ -400,8 +400,8 @@ func TestNewApp(t *testing.T) {
  values.Set(key,"2025-02-29")
  post(path,values,422)
  values.Set(key,"2024-02-29")
- if !strings.Contains(client.Get(path,200).Body.String(),"<dd>2024-02-29</dd>"){t.Fatal("invalid edit persisted")}
  editor:=client.Get(path+"/edit",200).Body.String()
+ if !strings.Contains(editor,"2024-02-29"){t.Fatal("invalid edit persisted")}
  if !strings.Contains(editor,">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
@@ -713,17 +713,17 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
      t.Helper()
      if !strings.Contains(client.Get(path,200).Body.String(),"<dd>"+want+"</dd>"){t.Fatal("wrong parent",want)}
  }
- check(first)
+ check("Tea")
  values.Set("_method","PATCH")
  for _,raw:=range [][]string{{first,second},{"9223372036854775807"},{"9223372036854775808"}}{
     values["review[product_id]"]=raw
     w:=post(path,values,422)
     if !strings.Contains(w.Body.String(),"review-product_id-error"){t.Fatal(w.Body)}
-    check(first)
+    check("Tea")
  }
  values.Set("review[product_id]",second)
  post(path,values,303)
- check(second)
+ check("Coffee")
  post(path,url.Values{"_method":{"DELETE"}},303)
  client.Get(path,404)
  // competing deletion
@@ -888,7 +888,7 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
 		t.Fatal(err)
 	}
 	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data.Product %}<dl>`)
-	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
+	edit("web/products_test.go", `webtest.AssertText(t, client.Get(path, 200), "Product saved.")`, `body := client.Get(path, 200).Body.String()
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
  renderer:=controllers.ApplicationController{Files:os.DirFS(".")}

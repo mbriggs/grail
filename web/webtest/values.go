@@ -12,7 +12,8 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// ExampleValues fills the visible scalar controls of a scaffolded form.
+// ExampleValues fills the visible scalar controls of a scaffolded form. A select
+// that starts blank gets its first real choice.
 // Use a unique scope on the page. Set application-specific values such
 // as foreign keys on the returned map before posting it. Supply the
 // authenticity token, lock version and method override separately.
@@ -31,7 +32,7 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 			t.Fatalf("webtest: duplicate example field %q", name)
 		}
 		if n.DataAtom == atom.Select {
-			values.Set(name, controlValue(n))
+			values.Set(name, exampleOption(n))
 		} else {
 			setExampleValue(t, values, name, kind, mode)
 		}
@@ -40,6 +41,21 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 		t.Fatalf("webtest: no example fields for %q", scope)
 	}
 	return values
+}
+
+// exampleOption keeps the selected choice, or picks the first real one when a
+// blank choice is selected.
+func exampleOption(n *html.Node) string {
+	value := controlValue(n)
+	for option := range n.Descendants() {
+		if value != "" {
+			break
+		}
+		if option.DataAtom == atom.Option && !disabledOption(option) {
+			value = controlValue(option)
+		}
+	}
+	return value
 }
 
 // AssertValue checks the exact HTML value of one named scalar input,

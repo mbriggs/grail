@@ -61,7 +61,7 @@ func (d *Delivery) Close() error {
 // returns ErrDeliveryUnknown if acknowledgement of DATA is lost.
 func (d *Delivery) Send(ctx context.Context, m Message) error {
 	if d == nil || d.send == nil {
-		return errors.New("mailer: missing delivery")
+		return errors.New("mailer: no delivery is configured")
 	}
 	return d.send(ctx, m)
 }

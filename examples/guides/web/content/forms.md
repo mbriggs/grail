@@ -105,8 +105,8 @@ In the [parcel shop](/guides/migrations#barcodes), open
 values.Set("parcel[scanned_at]", "2024-02-29T23:40:30.123456-04:00")
 ```
 
-Find `client.Get(path, 200)`, just above the request for the edit page.
-Replace that line with these two.
+Find the line that checks for **Parcel saved.**, just above the request for
+the edit page. Add these two below it.
 
 ```go
 webtest.AssertText(t, client.Get(path, 200), "2024-03-01T03:40:30.123456Z")
@@ -174,13 +174,13 @@ Stockroom tests this next change with [two simultaneous editors](https://github.
 
 ## Choose a related record {#choices}
 
-For a short list of categories, keep the generated `category_id` binding and change how the editor displays it. The [inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory_controller.go) uses an Item scaffold with `category:references`. In the controller, replace `web.FormPages` with `web.FormPagesWith` and pass `(*ItemsController).editor` as the last argument.
+Generate an Item with `category:references` and its form lists the categories by name. The scaffold uses the category’s required `name` column, or `title` if it has no name. The Show page prints the same name. With neither column, or with a password or token in the table, you get a box for the ID instead. That keeps a new form from listing everyone’s account.
 
-The editor receives the context, the current Item and the form. Use the saved name in the heading and the form value in the input. A rejected rename then leaves both visible. The current Item is zero for a new record.
+The list comes from `editor` in the controller. It runs one query each time the form is shown, including after a mistake. Edit it to change the order or the label, or to leave out categories this visitor shouldn’t see. A private list also needs a check in the input’s `Save`, because someone can submit an ID the page never offered. The generated save checks only that the category exists.
 
-The editor reads the categories in display order. Give each `web.Option` the ID as its string value and the name as its label. Call `f.Select(domain.Items.CategoryID, choices)` and return the form and any error. `f.Rows()` then writes a select. Keep the database check in the input’s save method. Someone can submit an ID the page never offered.
+The editor also receives the saved Item, which is zero for a new record. The [inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/evolution_test.go) puts its name in the heading. A rejected rename then shows the old name above and the new one in the box.
 
-Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For large or private catalogs, scope the query to the seller and use a search page when a full list would be too expensive.
+Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For a large catalog, replace the list with a [search page](/guides/queries#search-box).
 
 ## Add a choice that isn’t a column {#command}
 

@@ -10,8 +10,8 @@ import (
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  "<%.Module%>/<%.Domain%>/<%.InputPackage%>"
- <%if .Under%><%range $alias,$dir:=.Parents%><%if eq $alias $.ParentPackage%><%$alias%> "<%$.Module%>/<%$dir%>"
- <%end%><%end%><%end%>"<%.Module%>/web/controllers"
+ <%range $alias,$dir:=.ControllerImports%><%$alias%> "<%$.Module%>/<%$dir%>"
+ <%end%>"<%.Module%>/web/controllers"
  "github.com/mbriggs/grail/web"
 )
 
@@ -21,7 +21,7 @@ type <%$controller%> struct {
  <%end%>}
 
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
-var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).find, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
+var <%.Scope%>Forms = web.FormPages<%if .Choices%>With<%end%>("<%.Table%>", (*<%$controller%>).find, <%.Scope%>Fields<%if .Choices%>, (*<%$controller%>).editor<%end%>)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 
 func Actions(app <%$base%><%if not .Under%>, collection string<%end%>) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
@@ -65,9 +65,22 @@ func(c *<%$controller%>) scope() record.Collection[domain.<%.Model%>]{
 }
 
 func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
- return c.find(ctx,id)
+ <%if .Shown%>row,err:=<%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Where(domain.<%.Relation%>.ID.Eq(id)).Preload(<%range $i,$f:=.Shown%><%if $i%>,<%end%>domain.<%$.Relation%>.<%.Association%><%end%>).Take(ctx,c.DB)
+ if err!=nil{return domain.<%.Model%>{},err}
+ return *row,nil
+ <%else%>return c.find(ctx,id)
+<%end%>}
+
+<%if .Choices%>// editor lists the records that the form can refer to. Narrow a query here if some
+// visitors may not see every one, and check the choice again when saving.
+func(c *<%$controller%>) editor(ctx context.Context,_ domain.<%.Model%>,f web.Form[domain.<%.Model%>])(web.Form[domain.<%.Model%>],error){
+ <%range .Choices%><%.ParentRows%>,err:=<%.Parent%>.Order(<%.Parent%>.<%.ChoiceQuery%>.Asc(),<%.Parent%>.ID.Asc()).All(ctx,c.DB)
+ if err!=nil{return f,err}
+ if err:=f.Select(domain.<%$.Relation%>.<%.Query%>,web.Options(<%.ParentRows%>,func(row <%.ParentType%>)(any,string){return row.ID,row.<%.ChoiceName%>}));err!=nil{return f,err}
+ <%end%>return f,nil
 }
 
+<%end%>
 func(c *<%$controller%>) find(ctx context.Context,id int64)(domain.<%.Model%>,error){
  <%if .Under%>row,err:=c.scope().Where(domain.<%.Relation%>.ID.Eq(id)).Take(ctx,c.DB)
  if err!=nil{return domain.<%.Model%>{},err}
@@ -87,10 +100,10 @@ func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,versi
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
  row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
+ return <%.Scope%>Forms.AfterSave(c,ctx,f,c.RedirectWithNotice(c.Paths.Show(row.ID),"<%.ModelLabel%> saved."),err)
 }
 
 func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  _,err:=domain.<%.Relation%>.Destroy<%if .Under%>Where<%end%>(ctx,c.DB,<%if .Under%>c.scope(),<%end%>id<%if .LockType%>,version<%end%>)
- return <%.Scope%>Forms.AfterWrite(c.Redirect(string(c.Paths)),err)
+ return <%.Scope%>Forms.AfterWrite(c.RedirectWithNotice(string(c.Paths),"<%.ModelLabel%> deleted."),err)
 }

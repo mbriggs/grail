@@ -8,19 +8,6 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *ItemsController) editor(ctx context.Context, current domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
-	if f.ID != 0 {
-		c.Heading = "Editing " + current.Name
-	}
-	categories, err := domain.Categories.Order(domain.Categories.Name.Asc()).All(ctx, c.DB)
-	if err != nil {
-		return f, err
-	}
-	choices := web.Options(categories, func(c domain.Category) (any, string) { return c.ID, c.Name })
-	err = f.Select(domain.Items.CategoryID, append([]web.Option{{Label: "Choose a category"}}, choices...))
-	return f, err
-}
-
 type itemDetail struct {
 	domain.Item
 	Deliveries  []domain.Delivery
@@ -29,7 +16,7 @@ type itemDetail struct {
 }
 
 func (c *ItemsController) Show(ctx context.Context, id int64) (itemDetail, error) {
-	item, err := c.find(ctx, id)
+	item, err := domain.Items.Where(domain.Items.ID.Eq(id)).Preload(domain.Items.Category).Take(ctx, c.DB)
 	if err != nil {
 		return itemDetail{}, err
 	}
@@ -38,7 +25,7 @@ func (c *ItemsController) Show(ctx context.Context, id int64) (itemDetail, error
 		return itemDetail{}, err
 	}
 	recent, err := domain.Deliveries.Where(domain.Deliveries.ItemID.Eq(id)).Order(domain.Deliveries.ID.Desc()).FirstN(ctx, c.DB, 5)
-	return itemDetail{Item: item, Deliveries: recent, CanRestock: user.Staff == 1, RestockPath: c.Paths.Show(id) + "/restock"}, err
+	return itemDetail{Item: *item, Deliveries: recent, CanRestock: user.Staff == 1, RestockPath: c.Paths.Show(id) + "/restock"}, err
 }
 
 var itemPage = web.Page("items/show", web.WithID((*ItemsController).Show)).InFrame(func(itemDetail) string { return "stock" })

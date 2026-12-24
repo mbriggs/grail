@@ -6,6 +6,7 @@
 {{ StylesheetLinkTag("app.css") }}
 <main>
 <h1>{{ LinkTo(view.Heading, view.Paths) }}</h1>
+{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}
 {{ data }}
 </main>
 </html>

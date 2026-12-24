@@ -56,8 +56,8 @@ unset SMTP_ADDRESS
 export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM="Shop <support@example.org>"
-export RESET_OUTBOX="$(mktemp -d)"
-echo "$RESET_OUTBOX"
+export MAIL_OUTBOX="$(mktemp -d)"
+echo "$MAIL_OUTBOX"
 go run ./cmd/worker check
 ```
 
@@ -93,4 +93,4 @@ Stop both processes with Ctrl+C. Remove the test email from the private director
 
 If the sign-in page has no reset link, check that you started the server in the shell with `RESET_KEY`. If the directory stays empty, check the account address, confirm the worker is running and compare the response’s `X-Request-ID` with the worker’s `request_id`. The server and worker must use the same database.
 
-For deployment, set `RESET_ORIGIN` to your actual HTTPS origin and supply a persistent key to both processes. Use one delivery destination. Unset `RESET_OUTBOX` before configuring [SMTP delivery](https://pkg.go.dev/github.com/mbriggs/grail/mailer#OpenDelivery). The check command validates settings without contacting the relay. Verify delivery to a mailbox you control before enabling recovery for customers.
+For deployment, set `RESET_ORIGIN` to your actual HTTPS origin and supply a persistent key to both processes. Use one delivery destination. Unset `MAIL_OUTBOX` before configuring [SMTP delivery](https://pkg.go.dev/github.com/mbriggs/grail/mailer#OpenDelivery). The check command validates settings without contacting the relay. Verify delivery to a mailbox you control before enabling recovery for customers.

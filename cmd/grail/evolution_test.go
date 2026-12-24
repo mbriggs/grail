@@ -56,7 +56,10 @@ func evolveStock(t *testing.T, app, backend, webName string, edit func(string, s
 	edit(ctrl, "import (", `import (
  "errors"
  "net/http"`)
-	edit(ctrl, `web.FormPages("items", (*ItemsController).find, itemFields)`, `web.FormPagesWith("items", (*ItemsController).find, itemFields, (*ItemsController).editor)`)
+	edit(ctrl, "_ domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {", `current domain.Item, f web.Form[domain.Item]) (web.Form[domain.Item], error) {
+	if f.ID != 0 {
+		c.Heading = "Editing " + current.Name
+	}`)
 	// Notify belongs to one save. It has no column for RecordForm to match.
 	edit("domain/item/input.go", "type Input struct {", "type Input struct {\n Notify bool // One save's choice, not a column.")
 	edit(ctrl, "var itemFields = web.RecordForm", `func itemFields(target web.FormTarget, row domain.Item, r *http.Request) (web.Form[domain.Item], item.Input) {
@@ -73,7 +76,7 @@ var itemColumns = web.RecordForm`)
 		save = in.SaveAndNotify
 	}
 	row, err := save(ctx, c.DB, id, version)`)
-	edit(ctrl, "func (c *ItemsController) Show(ctx context.Context, id int64) (domain.Item, error) {\n\treturn c.find(ctx, id)\n}", methods)
+	edit(ctrl, "func (c *ItemsController) Show(ctx context.Context, id int64) (domain.Item, error) {\n\trow, err := domain.Items.Where(domain.Items.ID.Eq(id)).Preload(domain.Items.Category).Take(ctx, c.DB)\n\tif err != nil {\n\t\treturn domain.Item{}, err\n\t}\n\treturn *row, nil\n}", methods)
 	edit(ctrl, `show := web.Page("items/show", web.WithID((*ItemsController).Show))`, "show := itemPage")
 	edit(ctrl, "web.Methods[*ItemsController]{", `web.Methods[*ItemsController]{
  Custom: web.Custom[*ItemsController]{"Restock":web.WithID((*ItemsController).Restock)},`)
