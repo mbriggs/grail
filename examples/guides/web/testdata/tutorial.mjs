@@ -178,6 +178,7 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
+  await checkQuestions(create,generate,serve)
   await checkPostgresRestore(page,edit)
   if (process.env.GRAIL_TEST_URL) run(pgshop,verify,shopEnv(pgshop))
   const [version,upgrade]=chapter("upgrades",2)
@@ -1482,6 +1483,98 @@ async function checkStockChannel(page,serve,password) {
     await page.getByText("Enamel mug").click()
     await page.getByText("8",{exact:true}).waitFor()
   })
+}
+
+async function checkQuestions(create,generate,serve) {
+  const [scaffold,cascade,migrate,pageData,show,views,asking,removing,list,testPath,test,verify,
+    live,field,declare,change,save,destroy,openFrame,closeFrame]=chapter("questions",20)
+  const app=join(workspace,"questions")
+  run(root,create.replaceAll(" ../shop",' "$QUESTIONS"'),{...process.env,QUESTIONS:app})
+  run(app,generate+scaffold)
+  const dir=join(app,"db/migrate")
+  // An edit that no longer matches the generated file would test nothing.
+  function edit(path,from,to) {
+    const file=join(app,path)
+    const source=readFileSync(file,"utf8")
+    const changed=source.replace(from,()=>to)
+    assert.notEqual(changed,source,path)
+    writeFileSync(file,changed)
+  }
+  function checkTests() {
+    const output=run(app,verify)
+    for (const name of ["TestProducts","TestQuestions","TestProductQuestions"]) assert.ok(output.includes("--- PASS: "+name+" ("),name)
+  }
+  const migration=readdirSync(dir).find(name=>name.endsWith("_create_questions.sql"))
+  edit("db/migrate/"+migration,'REFERENCES "products" (id)',cascade.trim())
+  run(app,migrate)
+  const controller="web/controllers/questions/questions_controller.go"
+  const products="web/controllers/products/products_controller.go"
+  const template="web/views/products/show.html.grail"
+  writeFileSync(join(app,"web/controllers/questions/product_page.go"),pageData)
+  edit(products,"import (",'import (\n"example.com/shop/web/controllers/questions"')
+  edit(products,/func \(c \*ProductsController\) Show[^]*?\n}\n/,show)
+  edit(controller,/c\.LoadViews\(.*\)\n/,views)
+  edit(controller,/func \(c \*QuestionsController\) Create[^]*?\n}\n/,asking)
+  edit(controller,/func \(c \*QuestionsController\) Destroy[^]*?\n}\n/,removing)
+  writeFileSync(join(app,template),readFileSync(join(app,template),"utf8")+list)
+  edit("web/questions_test.go",/\tpath := post\(base.*\n/,testPath)
+  writeFileSync(join(app,"web/product_questions_test.go"),test)
+  checkTests()
+  const page=await browser.newPage()
+  page.setDefaultTimeout(6000)
+  const ask=async(page,author,body)=>{
+    await page.getByLabel("Author").fill(author)
+    await page.getByLabel("Body").fill(body)
+    await page.getByRole("button",{name:"Ask"}).click()
+  }
+  let path
+  await withServer("exec "+serve,async address=>{
+    await page.goto(address+"/products/new")
+    await page.getByLabel("Name").fill("Enamel mug")
+    await page.getByLabel("Inventory count").fill("5")
+    await page.getByRole("button",{name:"Save Product"}).click()
+    await page.getByText("No questions yet.").waitFor()
+    path=new URL(page.url()).pathname
+    await ask(page,"Ann","")
+    await page.getByText("Body is required.").first().waitFor()
+    assert.equal(await page.getByLabel("Author").inputValue(),"Ann")
+    assert.equal(await page.getByRole("link",{name:"Edit Product"}).getAttribute("href"),path+"/edit")
+    await ask(page,"Ann","Dishwasher safe?")
+    await page.waitForURL(address+path)
+    await page.getByText("Dishwasher safe?").waitFor()
+  },app,process.env)
+  run(app,live)
+  edit("web/streams/streams.go",/type Streams struct {[^]*?\n}/,"type Streams struct {\n*turbo.Streams[int64]\n"+field+"}")
+  edit("web/streams/streams.go",/return s, nil\n/,declare)
+  edit(controller,/saved, err := f\.Save[^]*?\n\t?}\)\n/,save)
+  edit(controller,/_, err := domain\.Questions\.DestroyWhere.*\n/,destroy)
+  writeFileSync(join(app,controller),readFileSync(join(app,controller),"utf8")+"\n"+change)
+  edit(template,"<ul>\n",openFrame)
+  edit(template,"</ul>\n",closeFrame)
+  checkTests()
+  await withServer("exec "+serve,async address=>{
+    // Ann's rejected page has to stay live, and her draft has to survive.
+    await page.goto(address+path)
+    await ask(page,"Ann","")
+    await page.getByText("Body is required.").first().waitFor()
+    await page.locator("turbo-cable-stream-source[connected]").waitFor({state:"attached"})
+    await page.getByLabel("Body").fill("Half a question")
+    const other=await browser.newPage()
+    await other.goto(address+path)
+    await ask(other,"Bo","Oven safe?")
+    await page.getByText("Oven safe?").waitFor()
+    assert.equal(await page.getByLabel("Body").inputValue(),"Half a question")
+    const row=other.getByRole("listitem").filter({hasText:"Oven safe?"})
+    await row.getByRole("button",{name:"Delete"}).click()
+    await page.getByText("Oven safe?").waitFor({state:"detached"})
+    await other.getByLabel("Author").waitFor()
+    assert.equal(new URL(other.url()).pathname,path)
+    await other.close()
+    await page.getByRole("button",{name:"Delete Product"}).click()
+    await page.waitForURL(address+"/products")
+    await page.getByText("No records yet.").waitFor()
+  },app,process.env)
+  await page.close()
 }
 
 async function buildBlog(guide) {

@@ -2,6 +2,8 @@
 
 Build a small HTTP API that serves a review as JSON or plain text. The seller must sign in, and a review of a mug must never appear at a plate’s URL.
 
+This chapter writes the lookup by hand to show how the scoping works. For ordinary pages, `bin/grail generate scaffold` takes `--under product` and writes the scoped controller for you. [Ask a question on the product page](/guides/questions) starts there.
+
 ## Constrain the lookup {#owner}
 
 Use the SQLite shop after [adding reviews](/guides/reviews) and [installing authentication](/guides/authentication). Stop the development server. In this shop every seller can see every product. In a shop with separate catalogs, scope the products to the seller as well.

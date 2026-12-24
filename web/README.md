@@ -339,7 +339,9 @@ Pass data explicitly to partials. A wrapper renders its block at yield.
 
 When an action might redirect or return different templates, declare each
 entry with its controller and data type. Register `edit.WithLayout("application")`
-in the view set. Render with the same entry after validation.
+in the view set. Render with the same entry after validation. An entry registered
+without `WithLayout` renders alone, with no styles or scripts, which suits a
+fragment. `web.Page` finds its layout by itself.
 
 ```go
 const edit web.View[*ProductsController, ProductForm] = "products/edit"

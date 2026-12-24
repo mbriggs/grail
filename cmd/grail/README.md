@@ -191,8 +191,9 @@ the reviews from `web/views/products/show.html.grail`:
 Nested pages follow the application's sign-in rules, so they are public until you
 generate authentication. If some products are private, check in `setProduct` that
 the visitor may see this one. To put the form and list
-on the product page instead, write one controller with `Form.Save` and `WithIDs`.
-[TestFormSave](../../web/form_builder_test.go) shows the form.
+on the product page instead, follow
+[the questions guide](../../examples/guides/web/content/questions.md). It keeps
+the generated controller and replaces two actions.
 
 The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.

@@ -160,6 +160,8 @@ func turboHeader(w http.ResponseWriter, status int) {
 
 // Render responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
+// It adds a layout only if the entry was registered with one, as in
+// LoadViews(files, entry.WithLayout("application")). Page finds its own.
 func Render[C controller, D any](c C, entry View[C, D], data D, status int) Response {
 	return renderHTML(c, entry, data, status, nil)
 }
