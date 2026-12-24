@@ -44,22 +44,20 @@ In the layout, `{{ data }}` marks where the rendered page goes. That explains wh
 
 ## Share the form {#partials}
 
-The new and edit pages render the same field partial. `FormWith` supplies the action, method and hidden values. The block supplies the visible fields and button.
+The new and edit pages write the same fields. `FormWith` supplies the action, method and hidden values. The block supplies the visible fields and button.
 
 ```grail
 {% FormWith(data) do |f| %}
-	{% render "shared/fields", data %}
+	{{ f.Rows() }}
 	{{ f.Submit("Save Product") }}
 {% end %}
 ```
 
-Follow the render call under `web/views`. Omit the leading underscore and file suffix when referring to a partial.
+The block keeps the page’s `data` and adds `f`, which writes the controls. `f.Rows()` writes every field on `Input` with its label and [validation error](/guides/forms#binding). `f.Row("name")` writes just one. For full control of the markup on one page, call `f.Label("name")`, `f.TextField("name")` and `f.Error("name")`.
 
-| File | What it receives as `data` | What it renders |
-| --- | --- | --- |
-| `shared/_fields.html.grail` | The page’s form | Labels, controls and [validation errors](/guides/forms#binding) |
+To give every form in the shop your own classes or markup, [write a renderer](https://github.com/mbriggs/grail/blob/main/helper/README.md#style-your-forms). It applies to New, Edit and the sign-in pages.
 
-The block keeps the page’s `data` and adds `f`, which writes one control at a time. To arrange the fields on just one page, replace the render call there with calls such as `f.Label("name")`, `f.TextField("name")` and `f.Error("name")`.
+When two pages need more in common than the fields, move the markup into a partial. A file named `web/views/products/_form.html.grail` is rendered with `{% render "products/form", data %}`. Omit the leading underscore and the suffix.
 
 ## Reuse the product page inside a frame {#frames}
 

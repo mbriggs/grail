@@ -147,7 +147,7 @@ At the end of `web/views/products/show.html.grail`, add the list and the form.
 	{% end %}
 </ul>
 {% FormWith(data.Form) do |f| %}
-	{% render "shared/fields", data.Form %}
+	{{ f.Rows() }}
 	{{ f.Submit("Ask") }}
 {% end %}
 ```

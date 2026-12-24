@@ -402,7 +402,7 @@ func TestNewApp(t *testing.T) {
  values.Set(key,"2024-02-29")
  if !strings.Contains(client.Get(path,200).Body.String(),"<dd>2024-02-29</dd>"){t.Fatal("invalid edit persisted")}
  editor:=client.Get(path+"/edit",200).Body.String()
- if !strings.Contains(editor,"<textarea id=\"person-bio\" name=\"person[bio]\">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
+ if !strings.Contains(editor,">\n\nTea &amp; &lt;coffee&gt;\n</textarea>"){t.Fatal("lost textarea",editor)}`)
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
 				edit("web/products_test.go", `handler, err := web.Routes(db)`, `
@@ -495,6 +495,8 @@ func TestNewApp(t *testing.T) {
 			if err := shop.WriteFile("web/views/layouts/guest.html.grail", []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0600); err != nil {
 				t.Fatal(err)
 			}
+			edit("web/sessions_test.go", `if !strings.Contains(guest.Get("/session/new?return_to`, `if strings.Count(guest.Get("/session/new",200).Body.String(), `+"`<div class=\"row\">`"+`)!=2 {t.Fatal("unstyled sign-in rows")}
+ if !strings.Contains(guest.Get("/session/new?return_to`)
 			edit("web/controllers/sessions_controller.go", `web.Page("session/new", (*SessionsController).New)`, `web.Page("session/new", (*SessionsController).New).WithLayout("layouts/guest")`)
 			edit("web/controllers/sessions_controller.go", "Check your email address and password.", "Check your shop credentials.")
 			edit("domain/password_mailer/reset.text.grail", "If you did not request", "Shop support: If you did not request")
@@ -823,13 +825,26 @@ func TestNewAppRejectsInvalidTargets(t *testing.T) {
 }
 
 func customizeProductFields(edit func(string, string, string)) {
-	edit("web/views/products/new.html.grail", `{% render "shared/fields", data %}`, `{% render "shared/errors", data %}
+	edit("web/views/products/new.html.grail", `{{ f.Rows() }}`, `{{ f.Errors() }}
   <fieldset>
     <legend>Initial stock</legend>
-    {% render "shared/field", data.Field("inventory_count") %}
+    {{ f.Row("inventory_count") }}
   </fieldset>
-  {% render "shared/field", data.Field("name") %}`)
+  {{ f.Row("name") }}`)
+	// One renderer restyles every generated form, including the sign-in page's.
+	const application = "web/controllers/application_controller.go"
+	edit(application, "RequestHelpers: c.RequestHelpers()", "RequestHelpers: c.RequestHelpers().WithRenderer(controls)")
+	edit(application, "import (", `import (
+ "html/template"`)
+	edit(application, "type ApplicationController struct {", `func controls(c web.Control) (template.HTML, error) {
+ if c.IsInput() {c.Class = "input"}
+ if c.Kind == "row" {c.Class = "row"}
+ return c.HTML()
+}
+
+type ApplicationController struct {`)
 	edit("web/products_test.go", "token := webtest.Token(t, page)", `bodyNew:=page.Body.String()
+ if strings.Count(bodyNew,"class=\"input\"")!=2{t.Fatal("unstyled controls",bodyNew)}
  count:=strings.Index(bodyNew, "product[inventory_count]")
  if count<0 || count>=strings.Index(bodyNew,"product[name]"){t.Fatal("custom field order",bodyNew)}
  token := webtest.Token(t, page)`)

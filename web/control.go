@@ -37,13 +37,17 @@ var selectControl = template.Must(template.New("select").Parse(
 	`<select id="{{.ID}}" name="{{.Name}}"{{if .Error}} ` + errorAttributes + `{{end}}>` +
 		`{{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}</select>`))
 
+// needsText reports a timestamp that a native control would damage. Browsers erase
+// offsets, invalid dates and anything finer than a millisecond.
+func (f Field) needsText() bool {
+	return f.Value != "" && (f.Error != "" || !nativeTimestamp.MatchString(f.Value))
+}
+
 // Control renders an input, select or textarea, including a checkbox's
 // hidden fallback. Pair it with a label for ID and put any error at ID+"-error".
 func (f Field) Control() (template.HTML, error) {
 	t := controls[f.Kind]
-	// Browsers erase offsets, invalid dates and sub-millisecond precision
-	// from native controls. Preserve the actual value in an editable field.
-	if t == nil || f.Kind == "timestamp" && f.Value != "" && (f.Error != "" || !nativeTimestamp.MatchString(f.Value)) {
+	if t == nil || f.Kind == "timestamp" && f.needsText() {
 		t = textControl
 	}
 	var out strings.Builder

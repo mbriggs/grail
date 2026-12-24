@@ -900,7 +900,7 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
   assert.ok(localized.includes(translate))
   const newView=join(shop,"web/views/products/new.html.grail")
   const stock=readFileSync(newView,"utf8")
-  const custom=stock.replace('{% render "shared/fields", data %}',layout)
+  const custom=stock.replace("{{ f.Rows() }}",layout)
   assert.notEqual(custom,stock)
   writeFileSync(newView,custom)
   writeFileSync(file,updated)

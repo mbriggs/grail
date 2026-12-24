@@ -4,12 +4,12 @@
   <p>{{ LinkTo("Review the latest version", data.EditorPath()) }}</p>
   <fieldset disabled>
     <legend>Your unsaved changes</legend>
-    {% render "shared/fields", data %}
+    {% FieldsFor(data) do |f| %}{{ f.Rows() }}{% end %}
   </fieldset>
 {% else %}
 <%end%>{% FormWith(data) do |f| %}
-<%if .LockType%>  <input type="hidden" name="version" value="{{ data.Version }}">
-<%end%>  {% render "shared/fields", data %}
+<%if .LockType%>  {{ HiddenFieldTag("version", data.Version) }}
+<%end%>  {{ f.Rows() }}
   {{ f.Submit("Save <%.Model%>") }}
 {% end %}<%if .LockType%>
 {% end %}<%end%>

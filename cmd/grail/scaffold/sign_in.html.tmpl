@@ -1,8 +1,8 @@
 <h2>Sign in</h2>
 {% if data != "" %}<p class="error" role="alert">{{ data }}</p>{% end %}
-{% render "shared/form", view.LoginSubmission("/session", "/session") do %}
-  <label>Email address <input type="email" name="email_address" autocomplete="username" required></label>
-  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-  <button>Sign in</button>
+{% FormTag("/session", return_to: "/session") do |f| %}
+  {% f.Row("email_address") do %}{{ f.EmailField("email_address", autocomplete: "username", required: true) }}{% end %}
+  {% f.Row("password") do %}{{ f.PasswordField("password", autocomplete: "current-password", required: true) }}{% end %}
+  {{ f.Submit("Sign in") }}
 {% end %}
-{% if view.NewResetPath != "" %}<a href="{{ view.NewResetPath }}">Forgot password?</a>{% end %}
+{% if view.NewResetPath != "" %}{{ LinkTo("Forgot password?", view.NewResetPath) }}{% end %}

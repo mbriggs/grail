@@ -50,10 +50,8 @@ A [ControlRenderer](../web/form_renderer.go) decides how every control is writte
 Set one for the whole application where the controller declares its helpers.
 
 ```go
-func (c *ApplicationController) Helpers() web.PageHelper {
-	page := c.Controller.Helpers()
-	page.RequestHelpers = page.WithRenderer(controls)
-	return page
+func (c *ApplicationController) Helpers() PageHelper {
+	return PageHelper{RequestHelpers: c.RequestHelpers().WithRenderer(controls)}
 }
 
 func controls(c web.Control) (template.HTML, error) {
@@ -84,9 +82,19 @@ adds an icon beside an input, a sliding switch and a save button.
 ```
 
 `f.Rows()` writes every field the form declares, each with its label and error.
-`f.Row("name")` writes one. A generated app's `shared/_field` partial calls
-`field.Control()`, which has no builder and so ignores a renderer. Edit the
-partial, or replace the call to `shared/fields` with `f.Rows()`.
+`f.Row("name")` writes one. To choose the control yourself, put it in a block.
+
+```grail
+{% f.Row("email") do %}{{ f.EmailField("email") }}{% end %}
+```
+
+Generated pages write all their controls this way, so one renderer restyles them.
+A message about the whole page, such as a failed sign-in, is plain markup in its
+template.
+
+An app generated earlier has a `shared/_fields` partial that ignores a renderer.
+Replace each `render "shared/fields"` with `{{ f.Rows() }}`, then delete
+`shared/_fields`, `_field` and `_errors` once nothing renders them.
 
 ## Change a helper
 

@@ -19,7 +19,8 @@ type PageHelper struct {
  ApplicationHelper
 }
 
-// Helpers supplies the names that a page can call.
+// Helpers supplies the names that a page can call. To restyle every form, pass a
+// web.ControlRenderer to RequestHelpers.WithRenderer here.
 func (c *ApplicationController) Helpers() PageHelper {
  return PageHelper{RequestHelpers:c.RequestHelpers()}
 }

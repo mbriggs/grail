@@ -282,12 +282,6 @@ func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (m
 		"web/views.go":                             "files",
 		"web/assets/app.css":                       "app.css",
 		"web/views/layouts/application.html.grail": "layout.html",
-		"web/views/shared/_form.html.grail":        "form.html",
-	}
-	if r.Model != "" {
-		for _, partial := range []string{"fields", "field", "errors"} {
-			shared["web/views/shared/_"+partial+".html.grail"] = partial + ".html"
-		}
 	}
 	for file, key := range shared {
 		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {

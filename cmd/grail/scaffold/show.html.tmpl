@@ -2,7 +2,7 @@
 <%range .Fields%>  <dt><%.Label%></dt><dd>{{ data.<%.Name%><%.Display%> }}</dd>
 <%end%></dl>
 {{ LinkTo("Edit <%.Model%>", view.Paths.Edit(data.ID)) }}
-<%if .LockType%>{% FormTag(view.Paths.Show(data.ID), method: "delete") do %}
-  <input type="hidden" name="version" value="{{ data.LockVersion }}">
-  <button>Delete <%.Model%></button>
+<%if .LockType%>{% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}
+  {{ HiddenFieldTag("version", data.LockVersion) }}
+  {{ f.Submit("Delete <%.Model%>") }}
 {% end %}<%else%>{{ ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), method: "delete") }}<%end%>

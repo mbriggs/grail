@@ -648,7 +648,7 @@ func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTM
 	case field.Kind == "date":
 		return b.DateField(name, o)
 	case field.Kind == "timestamp":
-		if field.Error != "" { // A native control may drop what was rejected.
+		if field.needsText() {
 			return b.TextField(name, o)
 		}
 		if helper.Text(o.Step) == "" {
@@ -662,6 +662,11 @@ func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTM
 	case field.Kind == "uuid":
 		o.Pattern = cmp.Or(o.Pattern, model.UUIDPattern)
 		o.Placeholder = cmp.Or(o.Placeholder, "00000000-0000-0000-0000-000000000000")
+		if _, set := o.Other["spellcheck"]; !set {
+			other := map[string]any{"spellcheck": "false"}
+			maps.Copy(other, o.Other)
+			o.Other = other
+		}
 	}
 	return b.TextField(name, o)
 }
@@ -673,11 +678,28 @@ func (b FormBuilder) Row(name string, options ...InputOptions) (template.HTML, e
 	if err != nil {
 		return "", err
 	}
-	label, err := b.Label(name, LabelOptions{For: option(options).ID})
+	return b.row(field, name, LabelOptions{For: option(options).ID}, func() (template.HTML, error) {
+		return b.Control(name, options...)
+	})
+}
+
+// RowBlock writes the same row around a control of your choice, such as an email
+// field on a form with no record. Its options belong to the label. A template
+// calls it as f.Row("email") do.
+func (b FormBuilder) RowBlock(name string, options LabelOptions, control helper.Block) (template.HTML, error) {
+	field, err := b.form.Field(name)
 	if err != nil {
 		return "", err
 	}
-	control, err := b.Control(name, options...)
+	return b.row(field, name, options, control)
+}
+
+func (b FormBuilder) row(field Field, name string, options LabelOptions, control helper.Block) (template.HTML, error) {
+	label, err := b.Label(name, options)
+	if err != nil {
+		return "", err
+	}
+	body, err := control()
 	if err != nil {
 		return "", err
 	}
@@ -685,7 +707,7 @@ func (b FormBuilder) Row(name string, options ...InputOptions) (template.HTML, e
 	if err != nil {
 		return "", err
 	}
-	return b.write(Control{Kind: "row", Field: field, Attrs: helper.Attrs{Class: "field"}, Body: label + control + message, element: "div"})
+	return b.write(Control{Kind: "row", Field: field, Attrs: helper.Attrs{Class: "field"}, Body: label + body + message, element: "div"})
 }
 
 // Rows writes the form's general errors and a row for every field it declares.

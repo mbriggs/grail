@@ -231,11 +231,12 @@ Choose the slot count for the memory each image decode can use.
 Append this to `web/views/session/show.html.grail`.
 
 ```grail
-{% render "shared/form", view.Submission("/portrait", "POST").WithFiles() do %}
-	<label>Portrait <input type="file" name="portrait" required></label>
-	<button>Upload</button>
+{% FormTag("/portrait", multipart: true) do |f| %}
+	{{ f.Label("portrait") }}
+	{{ f.FileField("portrait", required: true) }}
+	{{ f.Submit("Upload") }}
 {% end %}
-<a href="/portrait">Download</a>
+{{ LinkTo("Download", "/portrait") }}
 ```
 
 ## Check the upload {#verify}

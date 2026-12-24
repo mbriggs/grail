@@ -30,15 +30,15 @@ The controller checks the input to redisplay the submitted form. The save method
 
 ## Change the order on one page {#layout}
 
-In `web/views/products/new.html.grail`, replace the call to `shared/fields` with these lines to ask for the count first.
+In `web/views/products/new.html.grail`, replace `{{ f.Rows() }}` with these lines to ask for the count first.
 
 ```grail
-{% render "shared/errors", data %}
-{% render "shared/field", data.Field("inventory_count") %}
-{% render "shared/field", data.Field("name") %}
+{{ f.Errors() }}
+{{ f.Row("inventory_count") }}
+{{ f.Row("name") }}
 ```
 
-Use the name from the form tag. An unknown name fails when the page renders. The shared field partial keeps the label, control and error together. Try a negative count and check that the name survives. Edit still uses the original order. Restore the loop before adding more fields so they appear automatically.
+Use the name from the form tag. An unknown name fails when the page renders. `f.Row` keeps the label, control and error together. `f.Errors` shows the messages that belong to no single field. Try a negative count and check that the name survives. Edit still uses the original order. Restore `{{ f.Rows() }}` before adding more fields so they appear automatically.
 
 ## Follow a field through the form {#binding}
 
@@ -64,7 +64,7 @@ For a partial edit, [Selection.Apply](https://pkg.go.dev/github.com/mbriggs/grai
 
 How do you tell an unchecked box from a setting the seller never saw? Put a hidden input with value `0` before the checkbox. Give both the same name and set the checkbox value to `1`. Call [WithCheckboxes](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.WithCheckboxes) on the selection. Grail reads `0` as off and the pair `0`, `1` as on. A blank value is invalid. Leave both controls out to keep the setting unchanged.
 
-In `web/views/shared/_fields.html.grail`, each control has a label and a place for its error. For a rule that applies to the whole product, use `errs.AddBase(code, message)`. The template shows it in the summary above the fields.
+`f.Rows()` puts each error beside its control. For a rule that applies to the whole product, use `errs.AddBase(code, message)`. It appears in the summary above the fields.
 
 ## Choose a different input shape {#input}
 
@@ -178,7 +178,7 @@ For a short list of categories, keep the generated `category_id` binding and cha
 
 The editor receives the context, the current Item and the form. Use the saved name in the heading and the form value in the input. A rejected rename then leaves both visible. The current Item is zero for a new record.
 
-The editor reads the categories in display order. Give each `web.Option` the ID as its string value and the name as its label. Call `f.Select(domain.Items.CategoryID, choices)` and return the form and any error. The existing partial renders a select. Keep the database check in the input’s save method. Someone can submit an ID the page never offered.
+The editor reads the categories in display order. Give each `web.Option` the ID as its string value and the name as its label. Call `f.Select(domain.Items.CategoryID, choices)` and return the form and any error. `f.Rows()` then writes a select. Keep the database check in the input’s save method. Someone can submit an ID the page never offered.
 
 Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For large or private catalogs, scope the query to the seller and use a search page when a full list would be too expensive.
 
@@ -198,7 +198,7 @@ func productFields(target web.FormTarget, row domain.Product, r *http.Request) (
 }
 ```
 
-The generated partial renders the new field, and the page keeps the choice after a rejected count or a stale version. The last argument is the state on a fresh page. Only the edit form offers the choice, so `target.ID != 0` leaves it off New and ignores it on Create. A submission without the field means no. A malformed value returns 422 with a message beside the box.
+`f.Rows()` writes the new field, and the page keeps the choice after a rejected count or a stale version. The last argument is the state on a fresh page. Only the edit form offers the choice, so `target.ID != 0` leaves it off New and ignores it on Create. A submission without the field means no. A malformed value returns 422 with a message beside the box.
 
 In `save`, pick the method before calling it.
 

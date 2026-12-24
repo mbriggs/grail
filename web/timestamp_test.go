@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"html/template"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -23,9 +24,19 @@ func TestTimestampForm(t *testing.T) {
 	f, in := bind(paths.Form(2), old, nil)
 	check := func(field web.Field, native bool, value string) {
 		t.Helper()
-		html, err := field.Control()
-		if err != nil || strings.Contains(string(html), `type="datetime-local"`) != native || !strings.Contains(string(html), `value="`+value+`"`) {
-			t.Fatal(html, err)
+		own, err := field.Control()
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := strings.TrimSuffix(strings.TrimPrefix(field.Name, "visit["), "]")
+		built, err := (&web.Controller{}).Helpers().FieldsForBlock(f, web.FieldsOptions{}, func(b web.FormBuilder) (template.HTML, error) { return b.Control(name) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, html := range []template.HTML{own, built} {
+			if strings.Contains(string(html), `type="datetime-local"`) != native || !strings.Contains(string(html), `value="`+value+`"`) {
+				t.Fatal(html)
+			}
 		}
 	}
 	check(f.Fields[0], false, "2024-02-29T08:20:00.123456")

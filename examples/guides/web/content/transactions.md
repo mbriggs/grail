@@ -145,12 +145,12 @@ Replace the form in `web/views/products/edit.html.grail`.
 	<p>{{ LinkTo("Review the latest version", data.EditorPath()) }}</p>
 	<fieldset disabled>
 		<legend>Your unsaved changes</legend>
-		{% render "shared/fields", data %}
+		{% FieldsFor(data) do |f| %}{{ f.Rows() }}{% end %}
 	</fieldset>
 {% else %}
 	{% FormWith(data) do |f| %}
-		<input type="hidden" name="version" value="{{ data.Version }}">
-		{% render "shared/fields", data %}
+		{{ HiddenFieldTag("version", data.Version) }}
+		{{ f.Rows() }}
 		{{ f.Submit("Save Product") }}
 	{% end %}
 {% end %}
@@ -159,9 +159,9 @@ Replace the form in `web/views/products/edit.html.grail`.
 Replace the delete button in `show.html.grail` too.
 
 ```grail
-{% FormTag(view.Paths.Show(data.ID), method: "delete") do %}
-	<input type="hidden" name="version" value="{{ data.LockVersion }}">
-	<button>Delete Product</button>
+{% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}
+	{{ HiddenFieldTag("version", data.LockVersion) }}
+	{{ f.Submit("Delete Product") }}
 {% end %}
 ```
 

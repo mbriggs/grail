@@ -258,7 +258,7 @@ func checkRejected(t *testing.T, ctx context.Context, target string) {
 	if closeErr := resp.Body.Close(); closeErr != nil {
 		t.Error(closeErr)
 	}
-	if err != nil || resp.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(data, []byte("shared/_form.html.grail:2:")) {
+	if err != nil || resp.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(data, []byte("session/new.html.grail:2:")) {
 		t.Fatalf("expected the template error, got %s %q, %v", resp.Status, data, err)
 	}
 }
@@ -268,7 +268,7 @@ func checkRejected(t *testing.T, ctx context.Context, target string) {
 func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app string, development bool) {
 	t.Helper()
 	root := sourceRoot(t, app)
-	const file = "web/views/shared/_form.html.grail"
+	const file = "web/views/session/new.html.grail"
 	original, err := root.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +359,7 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 	if development {
 		want = 1
 	}
-	if strings.Count(log, "view reload:") != want || development && !strings.Contains(log, "shared/_form.html.grail:2:") {
+	if strings.Count(log, "view reload:") != want || development && !strings.Contains(log, "session/new.html.grail:2:") {
 		t.Fatalf("unexpected reload diagnostics: %s", log)
 	}
 }

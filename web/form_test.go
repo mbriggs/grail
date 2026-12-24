@@ -358,7 +358,7 @@ func TestCheckbox(t *testing.T) {
 		}
 		html := out.String()
 		hidden := strings.Index(html, `name="item[active]" value="0"`)
-		box := strings.Index(html, `name="item[active]" value="1" type="checkbox"`)
+		box := strings.Index(html, `name="item[active]" type="checkbox" value="1"`)
 		if hidden < 0 || box <= hidden || strings.Contains(html, " checked") != test.checked || strings.Contains(html, `aria-invalid="true"`) == test.valid {
 			t.Fatalf("%#v: %s", test, html)
 		}

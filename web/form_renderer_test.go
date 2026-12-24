@@ -214,6 +214,53 @@ func TestControlKinds(t *testing.T) {
 	contains(t, render(form), `name="kind[at]" type="text" value="soon" id="kind-at"`)
 }
 
+func TestRowAroundControl(t *testing.T) {
+	t.Parallel()
+	page, err := styledPage(t, `{% FormTag("/session") do |f| %}{% f.Row("email", text: "Login") do %}{{ f.EmailField("email", required: true) }}{% end %}{% end %}`, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := styledPage(t, `{% FormTag("/session") do |f| %}{{ f.Row("email") }}{% end %}`, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := strings.NewReplacer(">Login<", ">Email<", `type="email"`, `type="text"`, ` required="required"`, "").Replace(page)
+	_, same, _ = strings.Cut(same, "<section>")
+	_, row, _ = strings.Cut(row, "<section>")
+	if same == "" || same != row {
+		t.Fatalf("%s\nwant the same row as\n%s", page, row)
+	}
+}
+
+func TestRowKeepsLabelAndError(t *testing.T) {
+	t.Parallel()
+	bind := web.RecordForm[kindRecord, kindInput]("kind")
+	form, _ := bind(web.Paths("/kinds").Form(1), kindRecord{}, &http.Request{PostForm: url.Values{"kind[count]": {"five"}}})
+	c := &web.Controller{Request: webtest.Form(t, "GET", "/kinds", nil)}
+	body, err := c.Helpers().FieldsForBlock(form, web.FieldsOptions{}, func(f web.FormBuilder) (template.HTML, error) {
+		return f.RowBlock("count", web.LabelOptions{For: "units"}, func() (template.HTML, error) {
+			return f.NumberField("count", web.InputOptions{Attrs: helper.Attrs{ID: "units"}})
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(body), `<label for="units">`, `value="five" id="units"`, `aria-describedby="kind-count-error"`, `<p id="kind-count-error"`)
+
+	var value string
+	rows := web.FieldsOptions{Renderer: func(c web.Control) (template.HTML, error) {
+		if c.Kind == "row" {
+			value = c.Field.Value
+		}
+		return c.HTML()
+	}}
+	if _, err := c.Helpers().FieldsBlock(rows, func(f web.FormBuilder) (template.HTML, error) {
+		return f.Row("name", web.InputOptions{Value: "Ada"})
+	}); err != nil || value != "Ada" {
+		t.Fatalf("row renderer saw %q, %v", value, err)
+	}
+}
+
 func TestFormMistakes(t *testing.T) {
 	t.Parallel()
 	for source, want := range map[string]string{

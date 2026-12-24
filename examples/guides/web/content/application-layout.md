@@ -18,7 +18,7 @@ Where you go next depends on what the seller wants to change.
 | --- | --- |
 | Restyle all pages | `web/assets/app.css`. Restart the server to embed the change. |
 | Rename the save button on the edit page | `web/views/products/edit.html.grail` |
-| Change how both forms show errors | `web/views/shared/_field.html.grail` for field errors and `_errors.html.grail` for the summary |
+| Change how every form looks, including its errors | `Helpers` in `web/controllers/application_controller.go`. Give it a [renderer](https://github.com/mbriggs/grail/blob/main/helper/README.md#style-your-forms). |
 | Change a field label on both forms | `Input` in `domain/product/input.go` |
 | Change the heading link on every page that uses the layout | `web/views/layouts/application.html.grail` |
 | Check what happens after a save | `web/products_test.go` |
