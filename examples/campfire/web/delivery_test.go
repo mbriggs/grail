@@ -266,8 +266,6 @@ func TestQueuedMessageEdits(t *testing.T) {
 }
 
 func TestVisitCannotSurviveRejoin(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	db, token, _ := twoReaders(t)
 	records := sqlite.Wrap(db)
 	app, err := web.Routes(records)
@@ -277,6 +275,9 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	client := signedIn(t, app, token)
 	stream := streamID(signedRoom(t, client.Get("/rooms/1", 200).Body.String()))
 	conn := socketFor(t, app, token)
+	// Start the clock after setup, which can take seconds on a busy machine.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	subscribe := func(name string, params json.RawMessage) actioncable.Channel {
 		t.Helper()
 		ch, err := conn.Channels[name](ctx, params)
