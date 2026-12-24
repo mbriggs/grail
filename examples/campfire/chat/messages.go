@@ -446,12 +446,8 @@ func (ref MessageRef) destroy(ctx context.Context, w events.Write, render Remove
 	if !allowed {
 		return nil, accounts.ErrForbidden
 	}
-	n, err := Messages.Where(Messages.ID.Eq(ref.ID), Messages.RoomID.Eq(ref.Room)).DeleteAll(ctx, tx)
-	if err != nil {
+	if _, err = Messages.DestroyWhere(ctx, tx, Messages.Where(Messages.RoomID.Eq(ref.Room)), ref.ID); err != nil {
 		return nil, err
-	}
-	if n != 1 {
-		return nil, sql.ErrNoRows
 	}
 	payload, err := render(ref.ID)
 	if err != nil {

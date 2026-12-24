@@ -101,6 +101,10 @@ Grail's SQLite adapter. It still links only the database driver it imports.
 Callbacks belong to a transaction. Register `AfterCommit` and
 `AfterRollback` on `record.Tx`, since a pool cannot say which one is meant.
 
+`DestroyWhere` is a method on each generated table, like `TouchWhere`. A
+`Destroy` on the filtered collection would read better, but it cannot keep the
+key and version typed, and tables would no longer satisfy `Collection`.
+
 Pass the transaction explicitly. Touch rows at the intended write point
 using the latest lock version. A stale write returns an error immediately.
 Return the error to roll back dependent writes. After-commit callbacks
@@ -123,6 +127,10 @@ checks references. Deleting a parent takes the same locks in the other order, so
 the two can deadlock. An edit that ran inside the caller's transaction avoids
 that but saves only eight lines, and Stockroom could not use it because it
 compares the old row with the saved one.
+
+Generated nested resources keep their own controller. Moving child actions onto
+the parent's controller saves about a dozen lines, but a filter limited to
+`Create` or `Destroy` would silently miss `CreateReview`.
 
 Controllers own HTTP input and response policy. Domain code owns data
 access and transactions. Select permitted fields explicitly. A form label

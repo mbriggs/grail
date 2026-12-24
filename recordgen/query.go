@@ -91,7 +91,7 @@ var sums = map[string][2]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "Table", "TouchFields", "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "IsNew", "IsPersisted", "Save", "Create", "Find", "Update", "Destroy",
+	case "Table", "TouchFields", "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "IsNew", "IsPersisted", "Save", "Create", "Find", "Update", "Destroy", "DestroyWhere",
 		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
@@ -346,7 +346,7 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 	store := "store" + model
 
 	versionType, touchable := policy.versionType, policy.touchable
-	for _, op := range []string{"Find", "Update", "Destroy", "Touch"} {
+	for _, op := range []string{"Find", "Update", "Destroy", "DestroyWhere", "Touch"} {
 		if op == "Touch" && len(touchable) == 0 {
 			continue
 		}
@@ -355,6 +355,10 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		signature := "ctx context.Context, db record.DB"
 		call := "ctx,db"
 
+		if op == "DestroyWhere" {
+			signature += ", scope arel.Scope[*" + model + "]"
+			call += ",scope"
+		}
 		signature += ", " + strings.Join(params, ", ")
 		ids := strings.Join(keys, ", ")
 		if versionType != "" && op != "Find" {

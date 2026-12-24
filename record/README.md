@@ -354,7 +354,15 @@ Create, Update and Destroy return the row from PostgreSQL's RETURNING clause. Fi
 
 Use `Posts.Title.SetPtr(title)` with a `*string` to write its value or SQL NULL. Omit the assignment to preserve the database default or the current value.
 
-See the [Active Record comparison](../docs/archive/ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](../docs/archive/AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy and Touch. Check `errors.Is(err, record.ErrStale)` before handling other failures. [Stockroom](../examples/store/inventory/product.go) exercises this convention.
+When a record must belong to a parent, delete it with `DestroyWhere`. The check and the delete are one statement, so a record that moved to another parent stays.
+
+```go
+row, err := Reviews.DestroyWhere(ctx, tx, Reviews.Where(Reviews.ProductID.Eq(product.ID)), id)
+```
+
+The scope needs a `Where` filter and takes nothing else. A record outside it looks like a missing one: `sql.ErrNoRows`, or `record.ErrStale` on a table with `lock_version`. `DeleteAll` takes any number of rows and reports a count instead.
+
+See the [Active Record comparison](../docs/archive/ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](../docs/archive/AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy, DestroyWhere and Touch. Check `report.IsOnly(err, record.ErrStale)` before handling other failures. `errors.Is` would also match a stale write whose rollback failed. [Stockroom](../examples/store/inventory/product.go) exercises this convention.
 
 Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](../docs/archive/AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
 

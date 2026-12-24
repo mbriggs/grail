@@ -203,6 +203,38 @@ func (s StoreFor[T]) Destroy(ctx context.Context, db DB, keys ...any) (T, error)
 	return s.result(s.scan(ctx, db, arel.Delete[*T](s.schema, s.table).Where(filter...).Returning()))
 }
 
+// DestroyWhere deletes one row by key, but only if it is still in scope, such as
+// the records of one parent. The check is part of the DELETE, so a row that moved
+// to another parent stays. The scope needs a Where filter and nothing else. A row
+// outside it returns the same error as a missing one.
+func (s StoreFor[T]) DestroyWhere(ctx context.Context, db DB, scope arel.Scope[*T], keys ...any) (T, error) {
+	var zero T
+	if scope == nil {
+		return zero, fmt.Errorf("%s: missing delete scope", s.table)
+	}
+	if db != nil && db.Dialect() != s.dialect {
+		return zero, ErrDialectMismatch
+	}
+	filter, err := s.writeKey(keys)
+	if err != nil {
+		return zero, err
+	}
+	query := arel.Query(scope).Project() // A record's own columns are not a filter.
+	// Check the scope alone first. The key would hide a forgotten filter.
+	stmt, err := sqlcore.FilteredDeleteFor(query, s.schema, s.table)
+	if err != nil {
+		return zero, err
+	}
+	stmt = stmt.Where(filter...)
+	if sqlcore.IsNone(query) {
+		if _, _, err := stmt.BuildFor(s.dialect); err != nil {
+			return zero, err
+		}
+		return s.result(zero, sql.ErrNoRows)
+	}
+	return s.result(s.scan(ctx, db, stmt.Returning()))
+}
+
 // Validate the table and scope even when no rows can match.
 func (s StoreFor[T]) updateWhere(ctx context.Context, db DB, query arel.Select[*T], fields []Assignment[T]) ([]T, error) {
 	if sqlcore.Grouped(query) && !slices.Equal(s.keys, s.batches.Primary().Columns) {

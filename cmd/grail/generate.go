@@ -71,7 +71,7 @@ func (c cli) generateMigration(dir string, args []string) error {
 		args = append([]string{args[0]}, args[2:]...)
 	}
 	if args[0] == "scaffold" {
-		return c.scaffold(dir, args[1], args[2:], sqlite)
+		return c.scaffold(dir, args[1:], sqlite)
 	}
 	name := naming.Snake(args[1])
 	switch args[0] {

@@ -5,24 +5,28 @@ package <%.ControllerPackage%>
 
 import (
  "context"
- <%if .LockType%>
+ <%if or .LockType .Under%>
  "github.com/mbriggs/grail/record"<%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  "<%.Module%>/<%.Domain%>/<%.InputPackage%>"
- "<%.Module%>/web/controllers"
+ <%if .Under%><%range $alias,$dir:=.Parents%><%if eq $alias $.ParentPackage%><%$alias%> "<%$.Module%>/<%$dir%>"
+ <%end%><%end%><%end%>"<%.Module%>/web/controllers"
  "github.com/mbriggs/grail/web"
 )
 
-type <%$controller%> struct { <%$base%> }
+type <%$controller%> struct {
+ <%$base%>
+ <%if .Under%><%.ParentField%> <%.ParentPackage%>.<%.ParentModel%>
+ <%end%>}
 
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
 var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).find, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 
-func Actions(app <%$base%>, collection string) web.Actions {
+func Actions(app <%$base%><%if not .Under%>, collection string<%end%>) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
- c.Paths=web.Paths("/"+collection)
- c.Heading="<%.Controller%>"
+ <%if not .Under%>c.Paths=web.Paths("/"+collection)
+ <%end%> c.Heading="<%.Controller%>"
  index:=web.Page("<%.Table%>/index",(*<%$controller%>).Index)
  show:=web.Page("<%.Table%>/show",web.WithID((*<%$controller%>).Show))
  c.LoadViews(index,show,<%.Scope%>Forms.New,<%.Scope%>Forms.Edit)
@@ -37,8 +41,27 @@ func Actions(app <%$base%>, collection string) web.Actions {
  },web.HTMLOnly)
 }
 
-func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
- return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
+<%if .Under%>// Filters loads the <%.ParentLabel%> before every action, so a missing one is a 404.
+func(*<%$controller%>) Filters() web.Filters[*<%$controller%>]{
+ return web.Filters[*<%$controller%>]{{Before:(*<%$controller%>).set<%.ParentModel%>}}
+}
+
+func(c *<%$controller%>) set<%.ParentModel%>(ctx context.Context)(web.Response,error){
+ id,err:=web.PathID(c.Request,"<%.Under.Column%>")
+ if err!=nil{return nil,err}
+ c.Paths=web.Paths("/<%.ParentTable%>").Nested(id,"<%.Table%>")
+ c.<%.ParentField%>,err=<%.Under.Parent%>.Find(ctx,c.DB,id)
+ return nil,err
+}
+
+// scope holds the records of this <%.ParentLabel%>. Start every query here, so one
+// <%.ParentLabel%> cannot reach another's.
+func(c *<%$controller%>) scope() record.Collection[domain.<%.Model%>]{
+ return domain.<%.Relation%>.Where(domain.<%.Relation%>.<%.Under.Query%>.Eq(c.<%.ParentField%>.ID))
+}
+
+<%end%>func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
+ return <%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
 }
 
 func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
@@ -46,8 +69,11 @@ func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,er
 }
 
 func(c *<%$controller%>) find(ctx context.Context,id int64)(domain.<%.Model%>,error){
- return domain.<%.Relation%>.Find(ctx,c.DB,id)
-}
+ <%if .Under%>row,err:=c.scope().Where(domain.<%.Relation%>.ID.Eq(id)).Take(ctx,c.DB)
+ if err!=nil{return domain.<%.Model%>{},err}
+ return *row,nil
+ <%else%>return domain.<%.Relation%>.Find(ctx,c.DB,id)
+<%end%>}
 
 func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
  return c.save(ctx,0<%if .LockType%>,0<%end%>)
@@ -55,7 +81,8 @@ func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
 
 func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
- f.AddErrors(in.Validate())
+ <%if .Under%>in.<%.Under.Name%>=c.<%.ParentField%>.ID
+ <%end%>f.AddErrors(in.Validate())
  if !f.OK(){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
@@ -64,6 +91,6 @@ func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,versi
 }
 
 func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
- _,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ _,err:=domain.<%.Relation%>.Destroy<%if .Under%>Where<%end%>(ctx,c.DB,<%if .Under%>c.scope(),<%end%>id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterWrite(c.Redirect(string(c.Paths)),err)
 }

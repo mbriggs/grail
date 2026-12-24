@@ -454,6 +454,8 @@ func TestNewApp(t *testing.T) {
 			}
 			evolveStock(t, app, backend, webName, edit, copySource)
 			inApp("g", "scaffold", "Order", "number:string")
+			inApp("g", "scaffold", "Question", "title:string", "lock_version:integer", "--under", "product")
+			checkNestedAccess(edit)
 			if after, err := shop.ReadFile("web/routes.go"); err != nil || !bytes.Equal(after, userRoutes) {
 				t.Fatalf("modified application routes: %v", err)
 			}

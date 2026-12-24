@@ -46,6 +46,7 @@ type resource struct {
 	References, Unique          []resourceField
 	SQLite, Dates, Formatted    bool
 	SignedIn                    bool
+	Under                       *resourceField // The parent in the URL, with --under.
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -159,7 +160,11 @@ func resourcePackage(name, suffix string) string {
 	return pkg
 }
 
-func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
+func (c cli) scaffold(dir string, args []string, sqlite bool) error {
+	name, parent, args, err := scaffoldArgs(args)
+	if err != nil {
+		return err
+	}
 	scope := naming.Snake(name)
 	table := inflection.Plural(scope)
 	migration := "create_" + table
@@ -182,8 +187,8 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
 	}
-	if bindFieldsErr := r.bindFields(args, cfg); bindFieldsErr != nil {
-		return bindFieldsErr
+	if bindErr := r.bind(parent, args, cfg); bindErr != nil {
+		return bindErr
 	}
 	input, controller, err := r.sources(cfg)
 	if err != nil {
@@ -306,6 +311,10 @@ func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (m
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
+	if r.Under != nil {
+		return r.insertRoutes(src, r.ControllerPackage(), fmt.Sprintf(
+			`web.NewRoutes(mux).Scope("%s/{%s}").Resources(%q,"id",controllers.Actions(application(db)))`, r.ParentTable(), r.Under.Column, r.Table))
+	}
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
 	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.Actions(application(db),path%[1]s))`, r.Controller, r.Table)
 	return r.insertRoutes(src, r.ControllerPackage(), line)

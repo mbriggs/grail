@@ -108,6 +108,11 @@ func (opsBoost) Destroy(ctx context.Context, db record.DB, keyID int64) (Boost, 
 	return storeBoost.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsBoost) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Boost], keyID int64) (Boost, error) {
+	return storeBoost.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftBoost = defaultsBoost()
 
 func (opsBoost) New() Boost {
@@ -264,6 +269,11 @@ func (opsCustomEmoji) Update(ctx context.Context, db record.DB, keyID int64, fie
 //go:noinline
 func (opsCustomEmoji) Destroy(ctx context.Context, db record.DB, keyID int64) (CustomEmoji, error) {
 	return storeCustomEmoji.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsCustomEmoji) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*CustomEmoji], keyID int64) (CustomEmoji, error) {
+	return storeCustomEmoji.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftCustomEmoji = defaultsCustomEmoji()
@@ -423,6 +433,11 @@ func (opsImportOrigin) Destroy(ctx context.Context, db record.DB, keyKey string)
 	return storeImportOrigin.Destroy(ctx, db, keyKey)
 }
 
+//go:noinline
+func (opsImportOrigin) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*ImportOrigin], keyKey string) (ImportOrigin, error) {
+	return storeImportOrigin.DestroyWhere(ctx, db, scope, keyKey)
+}
+
 var draftImportOrigin = defaultsImportOrigin()
 
 func (opsImportOrigin) New() ImportOrigin {
@@ -564,6 +579,11 @@ func (opsImportPart) Update(ctx context.Context, db record.DB, keyImportRunID in
 //go:noinline
 func (opsImportPart) Destroy(ctx context.Context, db record.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
 	return storeImportPart.Destroy(ctx, db, keyImportRunID, keyPosition)
+}
+
+//go:noinline
+func (opsImportPart) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*ImportPart], keyImportRunID int64, keyPosition int64) (ImportPart, error) {
+	return storeImportPart.DestroyWhere(ctx, db, scope, keyImportRunID, keyPosition)
 }
 
 var draftImportPart = defaultsImportPart()
@@ -756,6 +776,11 @@ func (opsImportRun) Destroy(ctx context.Context, db record.DB, keyID int64) (Imp
 	return storeImportRun.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsImportRun) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*ImportRun], keyID int64) (ImportRun, error) {
+	return storeImportRun.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftImportRun = defaultsImportRun()
 
 func (opsImportRun) New() ImportRun {
@@ -923,6 +948,11 @@ func (opsMembership) Update(ctx context.Context, db record.DB, keyRoomID int64, 
 //go:noinline
 func (opsMembership) Destroy(ctx context.Context, db record.DB, keyRoomID int64, keyUserID int64) (Membership, error) {
 	return storeMembership.Destroy(ctx, db, keyRoomID, keyUserID)
+}
+
+//go:noinline
+func (opsMembership) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Membership], keyRoomID int64, keyUserID int64) (Membership, error) {
+	return storeMembership.DestroyWhere(ctx, db, scope, keyRoomID, keyUserID)
 }
 
 var draftMembership = defaultsMembership()
@@ -1126,6 +1156,11 @@ func (opsMessageFile) Destroy(ctx context.Context, db record.DB, keyMessageID in
 	return storeMessageFile.Destroy(ctx, db, keyMessageID)
 }
 
+//go:noinline
+func (opsMessageFile) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*MessageFile], keyMessageID int64) (MessageFile, error) {
+	return storeMessageFile.DestroyWhere(ctx, db, scope, keyMessageID)
+}
+
 var draftMessageFile = defaultsMessageFile()
 
 func (opsMessageFile) New() MessageFile {
@@ -1291,6 +1326,11 @@ func (opsMessage) Update(ctx context.Context, db record.DB, keyID int64, fields 
 //go:noinline
 func (opsMessage) Destroy(ctx context.Context, db record.DB, keyID int64) (Message, error) {
 	return storeMessage.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsMessage) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Message], keyID int64) (Message, error) {
+	return storeMessage.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftMessage = defaultsMessage()
@@ -1485,6 +1525,11 @@ func (opsRoom) Destroy(ctx context.Context, db record.DB, keyID int64) (Room, er
 	return storeRoom.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsRoom) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Room], keyID int64) (Room, error) {
+	return storeRoom.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftRoom = defaultsRoom()
 
 func (opsRoom) New() Room {
@@ -1649,6 +1694,11 @@ func (opsVisit) Destroy(ctx context.Context, db record.DB, keyID int64) (Visit, 
 	return storeVisit.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsVisit) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Visit], keyID int64) (Visit, error) {
+	return storeVisit.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftVisit = defaultsVisit()
 
 func (opsVisit) New() Visit {
@@ -1797,6 +1847,11 @@ func (opsWebhookDelivery) Update(ctx context.Context, db record.DB, keyID int64,
 //go:noinline
 func (opsWebhookDelivery) Destroy(ctx context.Context, db record.DB, keyID int64) (WebhookDelivery, error) {
 	return storeWebhookDelivery.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsWebhookDelivery) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*WebhookDelivery], keyID int64) (WebhookDelivery, error) {
+	return storeWebhookDelivery.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftWebhookDelivery = defaultsWebhookDelivery()

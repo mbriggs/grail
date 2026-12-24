@@ -106,6 +106,11 @@ func (opsAccount) Destroy(ctx context.Context, db record.DB, keyID int64) (Accou
 	return storeAccount.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsAccount) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Account], keyID int64) (Account, error) {
+	return storeAccount.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftAccount = defaultsAccount()
 
 func (opsAccount) New() Account {
@@ -253,6 +258,11 @@ func (opsAvatar) Destroy(ctx context.Context, db record.DB, keyUserID int64) (Av
 	return storeAvatar.Destroy(ctx, db, keyUserID)
 }
 
+//go:noinline
+func (opsAvatar) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Avatar], keyUserID int64) (Avatar, error) {
+	return storeAvatar.DestroyWhere(ctx, db, scope, keyUserID)
+}
+
 var draftAvatar = defaultsAvatar()
 
 func (opsAvatar) New() Avatar {
@@ -387,6 +397,11 @@ func (opsBan) Update(ctx context.Context, db record.DB, keyUserID int64, keyIPAd
 //go:noinline
 func (opsBan) Destroy(ctx context.Context, db record.DB, keyUserID int64, keyIPAddress string) (Ban, error) {
 	return storeBan.Destroy(ctx, db, keyUserID, keyIPAddress)
+}
+
+//go:noinline
+func (opsBan) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Ban], keyUserID int64, keyIPAddress string) (Ban, error) {
+	return storeBan.DestroyWhere(ctx, db, scope, keyUserID, keyIPAddress)
 }
 
 var draftBan = defaultsBan()
@@ -529,6 +544,11 @@ func (opsBotCredential) Destroy(ctx context.Context, db record.DB, keyUserID int
 	return storeBotCredential.Destroy(ctx, db, keyUserID)
 }
 
+//go:noinline
+func (opsBotCredential) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*BotCredential], keyUserID int64) (BotCredential, error) {
+	return storeBotCredential.DestroyWhere(ctx, db, scope, keyUserID)
+}
+
 var draftBotCredential = defaultsBotCredential()
 
 func (opsBotCredential) New() BotCredential {
@@ -664,6 +684,11 @@ func (opsInvitation) Update(ctx context.Context, db record.DB, keyAccountID int6
 //go:noinline
 func (opsInvitation) Destroy(ctx context.Context, db record.DB, keyAccountID int64) (Invitation, error) {
 	return storeInvitation.Destroy(ctx, db, keyAccountID)
+}
+
+//go:noinline
+func (opsInvitation) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Invitation], keyAccountID int64) (Invitation, error) {
+	return storeInvitation.DestroyWhere(ctx, db, scope, keyAccountID)
 }
 
 var draftInvitation = defaultsInvitation()
@@ -810,6 +835,11 @@ func (opsLogo) Destroy(ctx context.Context, db record.DB, keyAccountID int64) (L
 	return storeLogo.Destroy(ctx, db, keyAccountID)
 }
 
+//go:noinline
+func (opsLogo) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Logo], keyAccountID int64) (Logo, error) {
+	return storeLogo.DestroyWhere(ctx, db, scope, keyAccountID)
+}
+
 var draftLogo = defaultsLogo()
 
 func (opsLogo) New() Logo {
@@ -941,6 +971,11 @@ func (opsMentionKey) Update(ctx context.Context, db record.DB, keyAccountID int6
 //go:noinline
 func (opsMentionKey) Destroy(ctx context.Context, db record.DB, keyAccountID int64) (MentionKey, error) {
 	return storeMentionKey.Destroy(ctx, db, keyAccountID)
+}
+
+//go:noinline
+func (opsMentionKey) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*MentionKey], keyAccountID int64) (MentionKey, error) {
+	return storeMentionKey.DestroyWhere(ctx, db, scope, keyAccountID)
 }
 
 var draftMentionKey = defaultsMentionKey()
@@ -1116,6 +1151,11 @@ func (opsPushSubscription) Destroy(ctx context.Context, db record.DB, keyID int6
 	return storePushSubscription.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsPushSubscription) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*PushSubscription], keyID int64) (PushSubscription, error) {
+	return storePushSubscription.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftPushSubscription = defaultsPushSubscription()
 
 func (opsPushSubscription) New() PushSubscription {
@@ -1263,6 +1303,11 @@ func (opsSearch) Update(ctx context.Context, db record.DB, keyID int64, fields .
 //go:noinline
 func (opsSearch) Destroy(ctx context.Context, db record.DB, keyID int64) (Search, error) {
 	return storeSearch.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsSearch) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Search], keyID int64) (Search, error) {
+	return storeSearch.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftSearch = defaultsSearch()
@@ -1432,6 +1477,11 @@ func (opsSession) Update(ctx context.Context, db record.DB, keyID int64, fields 
 //go:noinline
 func (opsSession) Destroy(ctx context.Context, db record.DB, keyID int64) (Session, error) {
 	return storeSession.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsSession) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Session], keyID int64) (Session, error) {
+	return storeSession.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftSession = defaultsSession()
@@ -1626,6 +1676,11 @@ func (opsUser) Update(ctx context.Context, db record.DB, keyID int64, fields ...
 //go:noinline
 func (opsUser) Destroy(ctx context.Context, db record.DB, keyID int64) (User, error) {
 	return storeUser.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsUser) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*User], keyID int64) (User, error) {
+	return storeUser.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftUser = defaultsUser()

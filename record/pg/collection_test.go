@@ -176,6 +176,9 @@ func checkView(t *testing.T, view record.Table[shipment], db record.DB, write re
 	if _, err := view.Collection.Where(number.Eq(2)).DeleteAll(ctx, write); err == nil {
 		t.Fatal("deleted from a read-only view")
 	}
+	if _, err := view.DestroyWhere(ctx, db, view.Collection.Where(number.Eq(2)), int64(2), int64(0)); err == nil {
+		t.Fatal("deleted one row from a read-only view")
+	}
 	if _, err := view.Create(ctx, db, number.Set(4), label.Set("late")); err == nil {
 		t.Fatal("created a row through a view")
 	}
@@ -219,6 +222,7 @@ func checkTable(t *testing.T, db record.DB, write record.DB, table record.Table[
 	if _, err = table.Destroy(ctx, db, row.Number, row.Version); !errors.Is(err, record.ErrStale) {
 		t.Fatalf("stale delete: %v", err)
 	}
+	checkScopedDelete(t, db, table)
 	checkBulkRows(t, db, table)
 	q := table.Collection
 	checkFinders(t, db, q, missing)
@@ -244,6 +248,110 @@ func checkTable(t *testing.T, db record.DB, write record.DB, table record.Table[
 	}
 	if _, err = table.Find(ctx, db, updated.Number); !errors.Is(err, missing) {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+type otherDialect struct{ record.DB }
+
+func (db otherDialect) Dialect() arel.Dialect {
+	if db.DB.Dialect() == arel.SQLite {
+		return arel.PostgreSQL
+	}
+	return arel.SQLite
+}
+
+// checkScopedDelete leaves the table as it found it. Shipments with the same
+// label stand in for the children of one parent.
+func checkScopedDelete(t *testing.T, db record.DB, table record.Table[shipment]) {
+	t.Helper()
+	ctx := t.Context()
+	for _, id := range []int64{7, 8} {
+		if _, err := table.Create(ctx, db, number.Set(id), label.Set("ours")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ours := table.Where(label.Eq("ours"))
+	misses := map[string]struct {
+		scope   arel.Scope[*shipment]
+		version int64
+	}{
+		"another parent": {table.Where(label.Eq("theirs")), 0},
+		"old version":    {ours, 1},
+	}
+	for name, miss := range misses {
+		if _, err := table.DestroyWhere(ctx, db, miss.scope, int64(7), miss.version); !errors.Is(err, record.ErrStale) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// None never reaches the database.
+	if _, err := table.DestroyWhere(ctx, nil, ours.None(), int64(7), int64(0)); !errors.Is(err, record.ErrStale) {
+		t.Error("none:", err)
+	}
+	if _, err := table.DestroyWhere(ctx, otherDialect{db}, ours.None(), int64(7), int64(0)); !errors.Is(err, record.ErrDialectMismatch) {
+		t.Error("another database:", err)
+	}
+	for name, scope := range map[string]arel.Scope[*shipment]{
+		"missing": nil, "limit": ours.Limit(1), "offset": ours.Offset(1), "order": ours.Order(number.Asc()),
+		"distinct": ours.Distinct(), "alias": ours.As("s"), "group": ours.GroupBy(arel.ColumnOf(note)), "lock": ours.ForUpdate(),
+		"whole table":   table,
+		"another table": arel.From[*shipment]("", "parcels").Where(label.Eq("ours")),
+	} {
+		if _, err := table.DestroyWhere(ctx, db, scope, int64(7), int64(0)); err == nil || errors.Is(err, record.ErrStale) {
+			t.Errorf("accepted %s: %v", name, err)
+		}
+	}
+	if _, err := table.DestroyWhere(ctx, db, ours, int64(7)); err == nil {
+		t.Error("deleted without a version")
+	}
+	if n, err := ours.Count(ctx, db); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	// The key must apply to both sides of an OR.
+	either := table.Where(label.Eq("ours").Or(label.Eq("theirs")))
+	row, err := table.DestroyWhere(ctx, db, either, int64(7), int64(0))
+	if err != nil || row.Number != 7 || row.Revision == nil {
+		t.Fatal(row, err)
+	}
+	if n, err := ours.Count(ctx, db); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := table.DestroyWhere(ctx, db, ours, int64(8), int64(0)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A row can move to another parent while its delete waits for the row's lock.
+func TestScopedDeleteAfterMove(t *testing.T) {
+	pool := testdb.Postgres(t)
+	ctx := t.Context()
+	run := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := pool.Exec(ctx, shipmentsDDL+"; INSERT INTO shipments(id,label) VALUES(1,'ours')")
+	run(err)
+	holder, err := pool.Begin(ctx)
+	run(err)
+	defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = holder.Exec(ctx, "UPDATE shipments SET label='theirs' WHERE id=1")
+	run(err)
+	waiting, err := pool.Begin(ctx)
+	run(err)
+	defer func() { _ = waiting.Rollback(context.WithoutCancel(ctx)) }()
+	parcels := record.NewTable(parcelDefinition())
+	ours := parcels.Where(arel.BindField[*parcel, string]("label").Eq("ours"))
+	pid := waiting.Conn().PgConn().PID()
+	done := make(chan error, 1)
+	go func() {
+		_, err := parcels.DestroyWhere(ctx, pgdb.WrapTx(waiting), ours, int64(1))
+		done <- err
+	}()
+	testdb.WaitForBlock(t, ctx, holder, pid, done)
+	run(holder.Commit(ctx))
+	if err := <-done; !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("deleted another parent's row", err)
 	}
 }
 

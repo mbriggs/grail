@@ -15,7 +15,8 @@ import (
 )
 
 type Input struct {
- <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if .Control%> control:"<%.Control%>"<%end%>`
+ <%with .Under%><%.Name%> <%.Type%> // From the URL. Without a form tag, no form can change it.
+ <%end%> <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if .Control%> control:"<%.Control%>"<%end%>`
  <%end%>
 }
 
@@ -36,7 +37,8 @@ func (in <%if and .SQLite .Formatted%>*<%end%>Input) Validate() model.Errors[<%$
 }
 
 func (in Input) apply(row <%$model%>) <%$model%>{
- <%range .Fields%>row.<%.Name%>=in.<%.Name%>
+ <%with .Under%>row.<%.Name%>=in.<%.Name%>
+ <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
  <%end%>return row
 }
 
@@ -58,7 +60,7 @@ func (in Input) apply(row <%$model%>) <%$model%>{
  <%end%><%if or .References .Unique%>if id==0{
  return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
  }
- <%end%>row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
+ <%end%>row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id)<%with .Under%>,<%$table%>.<%.Query%>.Eq(in.<%.Name%>)<%end%>)<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%$model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},record.ErrStale}
  <%end%>next:=in.apply(*row)

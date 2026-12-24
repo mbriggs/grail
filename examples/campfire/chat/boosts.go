@@ -131,10 +131,7 @@ func (b BoostTarget) Add(ctx context.Context, store events.Store, text string, r
 
 func (b BoostTarget) Remove(ctx context.Context, store events.Store, id int64, render func(Reaction) ([]byte, error)) error {
 	_, err := b.change(ctx, store, render, func(tx record.Tx, r *Reaction) error {
-		n, err := Boosts.Where(Boosts.ID.Eq(id), Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(r.BoosterID)).DeleteAll(ctx, tx)
-		if err == nil && n == 0 {
-			return sql.ErrNoRows
-		}
+		_, err := Boosts.DestroyWhere(ctx, tx, Boosts.Where(Boosts.MessageID.Eq(b.MessageID), Boosts.BoosterID.Eq(r.BoosterID)), id)
 		r.ID = id
 		return err
 	})

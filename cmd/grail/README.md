@@ -175,6 +175,25 @@ pointing to `products.id` and an integer input labeled Product ID.
 generator stops before writing anything if no migration creates the parent's
 table.
 
+If a review only makes sense within its product, put it in the product's URL:
+`bin/grail g scaffold Review author:string body:text --under product`. This
+writes the same pages at `/products/{product_id}/reviews`. The controller loads
+the product before every action and finds, changes and deletes only that
+product's reviews. The product ID is not a form field, so a form cannot move a
+review. With `lock_version`, deleting through the wrong product answers 409, the
+same as a stale delete. The scaffold leaves the product's own page alone. Link to
+the reviews from `web/views/products/show.html.grail`:
+
+```grail
+<a href="{{ view.Paths.Show(data.ID) }}/reviews">Reviews</a>
+```
+
+Nested pages follow the application's sign-in rules, so they are public until you
+generate authentication. If some products are private, check in `setProduct` that
+the visitor may see this one. To put the form and list
+on the product page instead, write one controller with `Form.Save` and `WithIDs`.
+[TestFormSave](../../web/form_builder_test.go) shows the form.
+
 The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.
 Call `in.Save(ctx, tx, id)` to save as part of an existing `record.Tx`. A nested save adds a

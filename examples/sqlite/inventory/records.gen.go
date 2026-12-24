@@ -103,6 +103,11 @@ func (opsBarcode) Destroy(ctx context.Context, db record.DB, keyID int64) (Barco
 	return storeBarcode.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsBarcode) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Barcode], keyID int64) (Barcode, error) {
+	return storeBarcode.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftBarcode = defaultsBarcode()
 
 func (opsBarcode) New() Barcode {
@@ -281,6 +286,11 @@ func (opsCategory) Destroy(ctx context.Context, db record.DB, keyID int64) (Cate
 	return storeCategory.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsCategory) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Category], keyID int64) (Category, error) {
+	return storeCategory.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftCategory = defaultsCategory()
 
 func (opsCategory) New() Category {
@@ -450,6 +460,11 @@ func (opsGalleryPhoto) Destroy(ctx context.Context, db record.DB, keyAccessToken
 	return storeGalleryPhoto.Destroy(ctx, db, keyAccessToken)
 }
 
+//go:noinline
+func (opsGalleryPhoto) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*GalleryPhoto], keyAccessToken string) (GalleryPhoto, error) {
+	return storeGalleryPhoto.DestroyWhere(ctx, db, scope, keyAccessToken)
+}
+
 var draftGalleryPhoto = defaultsGalleryPhoto()
 
 func (opsGalleryPhoto) New() GalleryPhoto {
@@ -600,6 +615,11 @@ func (opsOriginalUpload) Update(ctx context.Context, db record.DB, keyBlobKey st
 //go:noinline
 func (opsOriginalUpload) Destroy(ctx context.Context, db record.DB, keyBlobKey string) (OriginalUpload, error) {
 	return storeOriginalUpload.Destroy(ctx, db, keyBlobKey)
+}
+
+//go:noinline
+func (opsOriginalUpload) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*OriginalUpload], keyBlobKey string) (OriginalUpload, error) {
+	return storeOriginalUpload.DestroyWhere(ctx, db, scope, keyBlobKey)
 }
 
 var draftOriginalUpload = defaultsOriginalUpload()
@@ -768,6 +788,11 @@ func (opsPack) Update(ctx context.Context, db record.DB, keyID int64, fields ...
 //go:noinline
 func (opsPack) Destroy(ctx context.Context, db record.DB, keyID int64) (Pack, error) {
 	return storePack.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsPack) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Pack], keyID int64) (Pack, error) {
+	return storePack.DestroyWhere(ctx, db, scope, keyID)
 }
 
 var draftPack = defaultsPack()
@@ -941,6 +966,11 @@ func (opsPlacement) Destroy(ctx context.Context, db record.DB, keyID int64) (Pla
 	return storePlacement.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
+func (opsPlacement) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Placement], keyID int64) (Placement, error) {
+	return storePlacement.DestroyWhere(ctx, db, scope, keyID)
+}
+
 var draftPlacement = defaultsPlacement()
 
 func (opsPlacement) New() Placement {
@@ -1106,6 +1136,11 @@ func (opsProductPhoto) Update(ctx context.Context, db record.DB, keyProductID in
 //go:noinline
 func (opsProductPhoto) Destroy(ctx context.Context, db record.DB, keyProductID int64) (ProductPhoto, error) {
 	return storeProductPhoto.Destroy(ctx, db, keyProductID)
+}
+
+//go:noinline
+func (opsProductPhoto) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*ProductPhoto], keyProductID int64) (ProductPhoto, error) {
+	return storeProductPhoto.DestroyWhere(ctx, db, scope, keyProductID)
 }
 
 var draftProductPhoto = defaultsProductPhoto()
@@ -1348,6 +1383,11 @@ func (opsProduct) Destroy(ctx context.Context, db record.DB, keyID int64, expect
 }
 
 //go:noinline
+func (opsProduct) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], keyID int64, expectedVersion int64) (Product, error) {
+	return storeProduct.DestroyWhere(ctx, db, scope, keyID, expectedVersion)
+}
+
+//go:noinline
 func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
@@ -1511,6 +1551,11 @@ func (opsWarehouse) Update(ctx context.Context, db record.DB, keyRegion string, 
 //go:noinline
 func (opsWarehouse) Destroy(ctx context.Context, db record.DB, keyRegion string, keyCode string) (Warehouse, error) {
 	return storeWarehouse.Destroy(ctx, db, keyRegion, keyCode)
+}
+
+//go:noinline
+func (opsWarehouse) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Warehouse], keyRegion string, keyCode string) (Warehouse, error) {
+	return storeWarehouse.DestroyWhere(ctx, db, scope, keyRegion, keyCode)
 }
 
 var draftWarehouse = defaultsWarehouse()

@@ -33,7 +33,7 @@ grail generate worker [--sqlite]
 grail generate javascript
 grail generate stimulus NAME
 grail generate live [--sqlite]
-grail generate scaffold [--sqlite] NAME field[:type[:index|uniq]] ...
+grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq]] ...
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE

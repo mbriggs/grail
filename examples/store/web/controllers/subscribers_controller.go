@@ -2,11 +2,11 @@ package controllers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/report"
 
 	"github.com/mbriggs/grail/web"
 )
@@ -38,18 +38,18 @@ func (c *SubscribersController) Create(ctx context.Context, id int64) (web.Respo
 	path := c.Paths.Show(id)
 	restocked := c.Redirect(path)
 	form, email := subscriptionForm(c.Paths, id, c.Request)
-	if form.OK() {
-		var invalid model.Errors[inventory.Subscriber]
-		err := inventory.Subscribe(ctx, c.DB, id, email)
-		switch {
-		case err == nil:
-			return c.notices.Redirect(c.Request, path, 0, "You’ll get an email when this product is back in stock."), nil
-		case errors.Is(err, inventory.ErrStale):
-			return restocked, nil
-		case !errors.As(err, &invalid):
-			return nil, err
-		}
-		form.AddErrors(invalid)
+	saved, err := form.Save(model.Errors[inventory.Subscriber]{}, func() error {
+		return inventory.Subscribe(ctx, c.DB, id, email)
+	})
+	// A failed rollback joins the reason for it. Report that, not a restock.
+	if report.IsOnly(err, inventory.ErrStale) {
+		return restocked, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if saved {
+		return c.notices.Redirect(c.Request, path, 0, "You’ll get an email when this product is back in stock."), nil
 	}
 	product, err := inventory.Products.Find(ctx, c.DB, id)
 	if err != nil {

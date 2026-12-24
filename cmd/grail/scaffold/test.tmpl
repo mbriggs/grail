@@ -6,7 +6,7 @@ import (
  "net/http/httptest"
  "net/url"
  "strconv"
- <%if .References%>"strings"
+ <%if .FormReferences%>"strings"
  <%end%>"testing"
 
  domain "<%.Module%>/<%.Domain%>"
@@ -24,8 +24,11 @@ func Test<%.Controller%>(t *testing.T){
  resourceSession(t,db,client)
  }
 
- const base="/<%.Table%>"
- page:=client.Get(base+"/new",200)
+ <%if .Under%><%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%end%>client.Get("/<%.ParentTable%>/9223372036854775807/<%.Table%>",404)
+ base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Table%>"
+ <%else%>const base="/<%.Table%>"
+ <%end%> page:=client.Get(base+"/new",200)
  token:=webtest.Token(t,page)
  post:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
  t.Helper()
@@ -33,13 +36,13 @@ func Test<%.Controller%>(t *testing.T){
  return client.Post(path,values,status)
  }
  post(base,url.Values{},422)
- <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%if not (or .SQLite .Under)%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
  <%end%>post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
- <%if .References%><%range .References%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
+ <%if .FormReferences%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
  <%end%>rejected:=post(base,values,422)
- <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
- <%end%><%range .References%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%range .FormReferences%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
+ <%end%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
  <%end%><%end%>path:=post(base,values,303).Header().Get("Location")
  <%if .Unique%>post(base,values,422) // Duplicate submissions should leave the connection usable.
  <%end%>client.Get(base,200)
@@ -70,11 +73,13 @@ func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  t.Helper()
  row,err:=domain.<%.Relation%>.First(t.Context(),db)
  if errors.Is(err,sql.ErrNoRows){
- page:=client.Get("/<%.Table%>/new",200)
+ <%if .Under%>base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Table%>"
+ <%else%>const base="/<%.Table%>"
+ <%end%>page:=client.Get(base+"/new",200)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
- <%range .References%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
  <%end%>values.Set("authenticity_token",webtest.Token(t,page))
- client.Post("/<%.Table%>",values,303)
+ client.Post(base,values,303)
  row,err=domain.<%.Relation%>.First(t.Context(),db)
  }
  if err!=nil{t.Fatal(err)}

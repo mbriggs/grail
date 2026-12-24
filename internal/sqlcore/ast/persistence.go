@@ -34,6 +34,13 @@ func (q SelectCore) FilteredUpdate(fields []AssignCore) (MutationCore, error) {
 	return q.filtered(MutationCore{Kind: "UPDATE", Table: q.From, Assignments: fields})
 }
 
+func (q SelectCore) FilteredDeleteFor(schema, table string) (MutationCore, error) {
+	if q.From.Schema != schema || q.From.Name != table {
+		return MutationCore{}, errors.New("delete scope belongs to another table")
+	}
+	return q.FilteredDelete()
+}
+
 //go:noinline
 func (q SelectCore) FilteredDelete() (MutationCore, error) {
 	return q.filtered(MutationCore{Kind: "DELETE FROM", Table: q.From})

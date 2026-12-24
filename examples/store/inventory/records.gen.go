@@ -130,6 +130,11 @@ func (opsProduct) Destroy(ctx context.Context, db record.DB, keyID int64, expect
 }
 
 //go:noinline
+func (opsProduct) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], keyID int64, expectedVersion int64) (Product, error) {
+	return storeProduct.DestroyWhere(ctx, db, scope, keyID, expectedVersion)
+}
+
+//go:noinline
 func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
@@ -296,6 +301,11 @@ func (opsSubscriber) Update(ctx context.Context, db record.DB, keyID int64, fiel
 //go:noinline
 func (opsSubscriber) Destroy(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
 	return storeSubscriber.Destroy(ctx, db, keyID)
+}
+
+//go:noinline
+func (opsSubscriber) DestroyWhere(ctx context.Context, db record.DB, scope arel.Scope[*Subscriber], keyID int64) (Subscriber, error) {
+	return storeSubscriber.DestroyWhere(ctx, db, scope, keyID)
 }
 
 //go:noinline

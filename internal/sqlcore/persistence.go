@@ -31,6 +31,12 @@ func FilteredDelete[T any](q arel.Select[T]) (arel.Mutation[T], error) {
 	return ast.Wrap[arel.Mutation[T]](core), err
 }
 
+// FilteredDeleteFor also requires the source to match the write policy's table.
+func FilteredDeleteFor[T any](q arel.Select[T], schema, table string) (arel.Mutation[T], error) {
+	core, err := ast.Read(q).FilteredDeleteFor(schema, table)
+	return ast.Wrap[arel.Mutation[T]](core), err
+}
+
 // BatchScope separates a relation's total limit from the per-page limit.
 // Only joins to a referenced parent preserve the base row's uniqueness.
 func BatchScope[T any](q arel.Select[T]) (base arel.Select[T], limit, offset int, err error) {

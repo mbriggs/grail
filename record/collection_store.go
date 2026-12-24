@@ -140,6 +140,15 @@ func (s Table[T]) Destroy(ctx context.Context, db DB, keys ...any) (T, error) {
 	return value[T](s.store.Destroy(ctx, db, keys...))
 }
 
+// DestroyWhere deletes one row by key, but only if it is in scope.
+func (s Table[T]) DestroyWhere(ctx context.Context, db DB, scope arel.Scope[*T], keys ...any) (T, error) {
+	if s.store == nil {
+		var zero T
+		return zero, errReadOnly
+	}
+	return value[T](s.store.DestroyWhere(ctx, db, source(scope), keys...))
+}
+
 func (s Table[T]) FindOrCreate(ctx context.Context, db DB, lookup Lookup[T]) (T, bool, error) {
 	if s.store == nil {
 		var zero T
