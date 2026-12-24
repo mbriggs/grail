@@ -2,9 +2,7 @@
 <html lang="en">
 	<meta charset="utf-8">
 	<title>Signing in</title>
-	<form method="{{ data.Method }}" action="{{ data.Action }}" id="transfer">
-		{{ data.Hidden }}
-	</form>
+	{% FormTag(data, method: "put", id: "transfer") do %}{% end %}
 	<noscript><button form="transfer">Sign in</button></noscript>
-	<script type="module" src="/assets/transfer.js"></script>
+	{{ JavascriptIncludeTag("transfer.js") }}
 </html>

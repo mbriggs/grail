@@ -1,16 +1,16 @@
-<fieldset>
-	<legend class="gap">
-		<span class="for-screen-reader">Appearance</span>
-		<img src="/assets/sun.svg" alt="" width="36" height="36" class="colorize--black">
-		<img src="/assets/moon.svg" alt="" width="36" height="36" class="colorize--black">
-	</legend>
-	<div class="color-scheme flex flex-wrap gap-half justify-center txt-small">
-		{% for option in view.Schemes() %}
-			<label class="btn color-scheme__btn">
-				<input type="radio" name="color_scheme" value="{{ option.Value }}" {% if option.Checked %}checked{% end %}>
-				<img src="/assets/{{ option.Icon }}" alt="" width="20" height="20" class="colorize--black">
-				<span>{{ option.Label }}</span>
-			</label>
-		{% end %}
-	</div>
-</fieldset>
+{% Fields() do |f| %}<fieldset>
+		<legend class="gap">
+			<span class="for-screen-reader">Appearance</span>
+			{{ ImageTag("sun.svg", decorative: true, size: 36, class: "colorize--black") }}
+			{{ ImageTag("moon.svg", decorative: true, size: 36, class: "colorize--black") }}
+		</legend>
+		<div class="color-scheme flex flex-wrap gap-half justify-center txt-small">
+			{% for option in view.Schemes() %}
+				<label class="btn color-scheme__btn">
+					{{ f.RadioButton("color_scheme", option.Value, checked: option.Checked) }}
+					{{ ImageTag(option.Icon, decorative: true, size: 20, class: "colorize--black") }}
+					<span>{{ option.Label }}</span>
+				</label>
+			{% end %}
+		</div>
+	</fieldset>{% end %}

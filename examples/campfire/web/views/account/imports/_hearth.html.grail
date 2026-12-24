@@ -4,5 +4,5 @@
 	<span class="hearth__bubble" style="--x:-58px;--y:34px;--i:2"></span>
 	<span class="hearth__bubble" style="--x:82px;--y:22px;--i:3"></span>
 	<span class="hearth__bubble" style="--x:4px;--y:-62px;--i:4"></span>
-	<img src="/assets/campfire-icon.png" class="hearth__fire" width="64" height="54" alt="">
+	{{ ImageTag("campfire-icon.png", decorative: true, width: 64, height: 54, class: "hearth__fire") }}
 </div>

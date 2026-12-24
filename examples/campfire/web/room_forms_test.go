@@ -1,12 +1,12 @@
 package web_test
 
 import (
-	"html"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -25,12 +25,15 @@ func TestRoomFormSubmissions(t *testing.T) {
 	fields := form(admin, name, "2", "999", "2")
 	response := admin.Post(path, fields, 422)
 	body := response.Body.String()
-	for _, want := range []string{`role="alert"`, `action="/rooms/closeds/1"`, `name="_method" type="hidden" value="PATCH"`, `value="` + html.EscapeString(name) + `"`, `value="2" checked`} {
+	for _, want := range []string{`role="alert"`, `action="/rooms/closeds/1"`, `name="_method" type="hidden" value="PATCH"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	if strings.Contains(body, name) || strings.Contains(body, `value="999"`) || strings.Count(body, " checked") != 1 {
+	if !controllertest.HasTag(body, "input", "name", "room[name]", "value", name) || !controllertest.HasTag(body, "input", "value", "2", "checked", "checked") {
+		t.Error("lost the submitted name or selection")
+	}
+	if strings.Contains(body, name) || strings.Contains(body, `value="999"`) || strings.Count(body, ` checked="checked"`) != 1 {
 		t.Error("unsafe room name or wrong selection")
 	}
 	blank := admin.Post(path, form(admin, "   "), 422)

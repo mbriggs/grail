@@ -1,7 +1,7 @@
 {% render "detail" do %}
 	<h1>Stop stock alerts?</h1>
-	{% render "panel", view.Submission(data, "POST") do %}
+	{% FormTag(data, class: "panel", attrs: {novalidate: true}) do |f| %}
 		<p>Unsubscribe from future alerts for this product.</p>
-		<button>Unsubscribe</button>
+		{{ f.Submit("Unsubscribe") }}
 	{% end %}
 {% end %}

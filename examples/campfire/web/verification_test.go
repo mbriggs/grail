@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -102,7 +103,7 @@ func TestVerifiedSignup(t *testing.T) {
 		if strings.Contains(body, "panel shake") != (want != "Check your email") {
 			t.Fatalf("wrong alert style for %q", want)
 		}
-		if strings.Contains(body, "/assets/check.svg") != (want == "Check your email") {
+		if controllertest.HasTag(body, "img", "src", "/assets/check.svg") != (want == "Check your email") {
 			t.Fatalf("wrong confirmation icon for %q", want)
 		}
 	}

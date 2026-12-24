@@ -1,5 +1,5 @@
 <div class="flash">
 	<div class="flash__inner shadow"{% if data == "alert" %} style="--flash-background: var(--color-negative)"{% end %}>
-		<img src="/assets/{{ data }}.svg" alt="" width="24" height="24" class="colorize--white">
+		{{ ImageTag(data + ".svg", decorative: true, size: 24, class: "colorize--white") }}
 	</div>
 </div>

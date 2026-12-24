@@ -7,21 +7,21 @@
 			<div><dt>Created</dt><dd>{{ data.CreatedAt.Format("Jan 2, 2006") }}</dd></div>
 			<div><dt>Updated</dt><dd>{{ data.UpdatedAt.Format("Jan 2, 2006") }}</dd></div>
 		</dl>
-		<a class="button" href="{{ view.Paths.Edit(data.ID) }}">Edit product</a>
+		{{ LinkTo("Edit product", view.Paths.Edit(data.ID), class: "button") }}
 	</section>
 	{% if !data.InStock() %}
-		{% render "panel", view.FormFor(data.Subscription) do %}
+		{% FormWith(data.Subscription, class: "panel", attrs: {novalidate: true}) do |f| %}
 			<h2>Back-in-stock alert</h2>
 			<p class="hint">Get an email when this product is available again.</p>
-			{% render "fields", data.Subscription %}
-			<button>Notify me</button>
+			{{ f.Rows() }}
+			{{ f.Submit("Notify me") }}
 		{% end %}
 	{% end %}
 	<details><summary>Delete product</summary>
 		<p>Remove this product permanently from inventory?</p>
-		{% render "form", view.Submission(view.Paths.Show(data.ID), "DELETE") do %}
-			<input type="hidden" name="version" value="{{ data.LockVersion }}">
-			<button class="danger">Yes, delete product</button>
+		{% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}
+			{{ f.HiddenField("version", value: data.LockVersion) }}
+			{{ f.Submit("Yes, delete product", class: "danger") }}
 		{% end %}
 	</details>
 {% end %}

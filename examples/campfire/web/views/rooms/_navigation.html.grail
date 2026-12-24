@@ -1,31 +1,31 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/room.css">
-	<link rel="stylesheet" href="/assets/ping.css">
+	{{ StylesheetLinkTag("room.css") }}
+	{{ StylesheetLinkTag("ping.css") }}
 {% end %}
 <button id="menu-toggle" aria-label="Room menu" aria-controls="room-menu" aria-expanded="false">☰</button>
 <aside id="room-menu">
-	<turbo-frame id="ping-picker" target="_top"></turbo-frame>
-	{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
+	{{ TurboFrameTag("ping-picker", target: "_top") }}
+	{% FormTag(view.DirectRoomsPath()) do %}
 		<nav aria-label="Rooms" id="rooms" data-sidebar="{{ view.SidebarPath() }}">
 			<section id="pings" aria-label="Pings">
-				<a id="new-ping" href="{{ view.NewDirectRoomPath() }}" data-turbo="true" data-turbo-frame="ping-picker" data-turbo-prefetch="false" aria-label="New Ping">
-					<img src="/assets/messages-add.svg" width="20" height="20" alt="">
+				{% LinkTo(view.NewDirectRoomPath(), id: "new-ping", data: {turbo: "true", turbo_frame: "ping-picker", turbo_prefetch: "false"}, aria: {label: "New Ping"}) do %}
+					{{ ImageTag("messages-add.svg", decorative: true, size: 20) }}
 					<span>Ping</span>
-				</a>
+				{% end %}
 				<div id="ping-list"></div>
 			</section>
 			<div id="shared-rooms"></div>
 		</nav>
 	{% end %}
 	{% if view.CanCreateRooms %}
-		<a href="{{ view.NewOpenRoomPath() }}" style="view-transition-name: new-room">New Chat Room</a>
+		{{ LinkTo("New Chat Room", view.NewOpenRoomPath(), style: "view-transition-name: new-room") }}
 	{% end %}
 	<footer>
-		<a href="{{ view.PeoplePath() }}">People</a>
-		<a href="{{ view.ProfilePath() }}" aria-label="Edit profile" style="view-transition-name: avatar-{{ view.UserID }}"><span id="sidebar-avatar">Edit profile</span></a>
-		<a class="btn btn--icon" href="{{ view.EditAccountPath() }}" aria-label="Account Settings">
-			<img src="/assets/settings.svg" width="20" height="20" alt="" style="view-transition-name: account-settings">
-		</a>
+		{{ LinkTo("People", view.PeoplePath()) }}
+		{% LinkTo(view.ProfilePath(), style: "view-transition-name: avatar-" + view.UserID, aria: {label: "Edit profile"}) do %}<span id="sidebar-avatar">Edit profile</span>{% end %}
+		{% LinkTo(view.EditAccountPath(), class: "btn btn--icon", aria: {label: "Account Settings"}) do %}
+			{{ ImageTag("settings.svg", decorative: true, size: 20, style: "view-transition-name: account-settings") }}
+		{% end %}
 	</footer>
 </aside>
-<script type="module" src="/assets/room.js"></script>
+{{ JavascriptIncludeTag("room.js") }}

@@ -3,32 +3,32 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="color-scheme" content="light dark">
-		<script src="{{ view.Assets.Path("theme.js") }}"></script>
+		<script src="{{ AssetPath("theme.js") }}"></script>
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>{{ view.Heading() }} · Grail for Go</title>
 		<meta name="description" content="{{ view.Summary }}">
 		<link rel="canonical" href="https://go-grail.dev{{ view.URL }}">
-		<link rel="icon" href="{{ view.Assets.Path("favicon.ico") }}" sizes="16x16 32x32 48x48">
-		<link rel="icon" href="{{ view.Assets.Path("favicon.svg") }}" type="image/svg+xml">
-		<link rel="apple-touch-icon" href="{{ view.Assets.Path("apple-touch-icon.png") }}">
-		<link rel="stylesheet" href="{{ view.Assets.Path("site.css") }}">
-		<script type="module" src="{{ view.Assets.Path("site.js") }}"></script>
+		{{ FaviconLinkTag("favicon.ico", attrs: {sizes: "16x16 32x32 48x48"}) }}
+		{{ FaviconLinkTag("favicon.svg", attrs: {type: "image/svg+xml"}) }}
+		<link rel="apple-touch-icon" href="{{ AssetPath("apple-touch-icon.png") }}">
+		{{ StylesheetLinkTag("site.css") }}
+		<script type="module" src="{{ AssetPath("site.js") }}"></script>
 	</head>
 	<body>
-		<a class="skip" href="#main">Skip to content</a>
+		{{ LinkTo("Skip to content", "#main", class: "skip") }}
 		<header>
 			<div class="bar">
-				<a class="brand" href="/" aria-label="Grail">
-					<img class="on-light" src="{{ view.Assets.Path("display-light.svg") }}" alt="" width="165" height="45">
-					<img class="on-dark" src="{{ view.Assets.Path("display-dark.svg") }}" alt="" width="165" height="45">
-				</a>
-				<nav aria-label="Main"><a href="/guides">Guides</a><a href="/api">API</a><a href="/examples">Examples</a><a href="/blog">Blog</a><a href="https://github.com/mbriggs/grail">GitHub</a></nav>
+				{% LinkTo("/", class: "brand", aria: {label: "Grail"}) do %}
+					{{ ImageTag("display-light.svg", decorative: true, width: 165, height: 45, class: "on-light") }}
+					{{ ImageTag("display-dark.svg", decorative: true, width: 165, height: 45, class: "on-dark") }}
+				{% end %}
+				<nav aria-label="Main">{{ LinkTo("Guides", "/guides") }}{{ LinkTo("API", "/api") }}{{ LinkTo("Examples", "/examples") }}{{ LinkTo("Blog", "/blog") }}{{ LinkTo("GitHub", "https://github.com/mbriggs/grail") }}</nav>
 				<button id="search" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Search <kbd>/</kbd></button>
 				<button id="theme" hidden aria-label="Dark mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18Z"/></svg></button>
 			</div>
 		</header>
 		<main id="main">{{ data }}</main>
-		<footer><a href="/">Grail for Go</a><span>Pre-release</span><a href="https://github.com/mbriggs/grail">GitHub ↗</a></footer>
+		<footer>{{ LinkTo("Grail for Go", "/") }}<span>Pre-release</span>{{ LinkTo("GitHub ↗", "https://github.com/mbriggs/grail") }}</footer>
 		<dialog aria-label="Search the guides">
 			<div class="query"><input type="search" placeholder="Search the guides" aria-label="Search the guides" autofocus><form method="dialog"><button>Close</button></form></div>
 			<p role="status"></p>

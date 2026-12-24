@@ -3,4 +3,4 @@
 
 {% render "button", data %}
 
-<p class="mail-fine-print">Can't remember your password? <a href="{{ data.ResetLink }}" style="color: inherit;">Choose a new one</a>. If you didn't try to sign up, you can ignore this email.</p>
+<p class="mail-fine-print">Can't remember your password? {{ LinkTo("Choose a new one", data.ResetLink, style: "color: inherit;") }}. If you didn't try to sign up, you can ignore this email.</p>

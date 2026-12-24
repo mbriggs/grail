@@ -116,7 +116,7 @@ try {
     const browserID = await response.headerValue("x-request-id")
     if (browser.browserType().name() !== "webkit" || browserID !== null) assert.equal(browserID,requestID)
     assert.equal(await tab.getByRole("status").filter({hasText:"Check your email"}).count(),1)
-    await tab.locator(".flash img[src$='/check.svg']").evaluate(img => img.decode())
+    await tab.locator(".flash img[src*='/check-']").evaluate(img => img.decode())
     const mail = await tab.request.post(process.argv[3])
     assert.equal(mail.status(),200)
     assert.equal(mail.headers()["x-job-request-id"],requestID)

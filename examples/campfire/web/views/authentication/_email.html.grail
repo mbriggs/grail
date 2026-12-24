@@ -1,7 +1,6 @@
 <div class="flex align-center gap">
 	{% render "shared/translate", view.EmailHelp() %}
-	<label class="flex align-center gap input input--actor txt-large">
-		<input class="input" type="email" name="email_address" aria-label="Email address" value="{{ data }}" autocomplete="{% if view.Joining %}email{% else %}username{% end %}" placeholder="Enter your email address" autofocus required>
-		<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
-	</label>
+	{% PanelFields() do |f| %}
+		{% f.Actor("email.svg", class: "txt-large") do %}{{ f.EmailField("email_address", value: data, autocomplete: view.EmailAutocomplete(), placeholder: "Enter your email address", autofocus: true, required: true, aria: {label: "Email address"}) }}{% end %}
+	{% end %}
 </div>

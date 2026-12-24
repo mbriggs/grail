@@ -207,6 +207,42 @@ func TestLintHelperCall(t *testing.T) {
 	}
 }
 
+func TestJoinedText(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]string{
+		`{{ LinkTo("Edit " + data.Label, "/n/" + data.Count, title: "#" + data.Count + "!") }}`: `<a href="/n/3" title="#3!">Edit &lt;b&gt; &amp; &quot;q&quot;</a>`,
+		`{{ LinkTo("Next", "/a?page="+data.Count) }}`:                                           `<a href="/a?page=3">Next</a>`,
+		`{{ LinkTo("a", "/b", hidden: data.Count > 2 && data.Current) }}`:                       `<a href="/b" hidden="hidden">a</a>`,
+		`{{ LinkTo("Ready? a="+data.Label, "/b") }}`:                                            `<a href="/b">Ready? a=&lt;b&gt; &amp; &quot;q&quot;</a>`,
+		`{{ LinkTo("a", "/b", hidden: !(len(data.Rows) == 2)) }}`:                               `<a href="/b">a</a>`,
+	} {
+		if err := Lint("page.html.grail", src); err != nil {
+			t.Errorf("lint %s: %v", src, err)
+		}
+		formatted, err := Format("page.html.grail", src)
+		if err != nil || formatted != src {
+			t.Errorf("format %s: %s %v", src, formatted, err)
+		}
+		if got, err := render(t, src, struct{}{}); err != nil || got != want {
+			t.Errorf("%s: %s %v", src, got, err)
+		}
+	}
+	for src, want := range map[string]string{
+		`{{ data.Count + data.Count }}`:                             "arithmetic",
+		`{{ "<b>" + data.Markup }}`:                                 "joins text",
+		`{{ LinkTo("a", "/search?q=" + data.Label) }}`:              "url.Values",
+		`{{ LinkTo("a", "/search?a=1&q=" + data.Label) }}`:          "url.Values",
+		`{{ LinkTo("a", "/search?" + "q=tag:" + data.Label) }}`:     "url.Values",
+		`{{ LinkTo("a", "/search?n=" + data.Count + data.Label) }}`: "url.Values",
+		`{{ LinkTo("a", "/b", hidden: data.Label) }}`:               "bool",
+		`{{ LinkTo("a", "/b", title: data.Count - 1) }}`:            "unsupported expression",
+	} {
+		if _, err := render(t, src, struct{}{}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", src, err, want)
+		}
+	}
+}
+
 type sized struct{}
 
 type SizeOptions struct {

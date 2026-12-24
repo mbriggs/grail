@@ -29,6 +29,12 @@ type layout struct {
 	Posts                []document
 }
 
+// Helpers supplies the bare calls in the site's templates. No request backs a
+// page here, so a form would need a controller.
+func (l *layout) Helpers() web.PageHelper {
+	return (&web.Controller{Assets: l.Assets}).Helpers()
+}
+
 func Routes() (http.Handler, error) {
 	pages, err := pageHandler()
 	if err != nil {

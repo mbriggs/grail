@@ -1,1 +1,1 @@
-<a class="skip-navigation btn" href="#{{ data }}" data-turbo="false">Skip to main content</a>
+{{ LinkTo("Skip to main content", "#" + data, class: "skip-navigation btn", data: {turbo: "false"}) }}

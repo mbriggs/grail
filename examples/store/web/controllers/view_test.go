@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"fmt"
-	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -35,6 +34,8 @@ const editorBody web.View[*ProductsController, *productEditor] = "products/_edit
 
 const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"
 
+var escapedValue = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;", "\x00", "\uFFFD")
+
 func TestEditorBlock(t *testing.T) {
 	tpl := testViews(t, editorBody.WithoutLayout())
 	run := testcases.Expect(t, 32)
@@ -52,7 +53,7 @@ func TestEditorBlock(t *testing.T) {
 						for _, want := range []string{
 							`action="` + p.Form.Action + `"`,
 							`name="authenticity_token" value="` + p.Token + `"`,
-							`name="product[name]" value="` + strings.ReplaceAll(template.HTMLEscaper(name), "+", "&#43;") + `"`,
+							`name="product[name]" type="text" value="` + escapedValue.Replace(name) + `"`,
 							`name="product[inventory_count]"`,
 						} {
 							if !strings.Contains(body, want) {
@@ -61,13 +62,13 @@ func TestEditorBlock(t *testing.T) {
 						}
 						for fragment, required := range map[string]bool{
 							`name="_method" type="hidden" value="PATCH"`:               id != 0,
-							`name="version" value="23"`:                                id != 0,
+							`type="hidden" name="version" value="23"`:                  id != 0,
 							`aria-invalid="true"`:                                      invalid,
 							`<li>Second error</li>`:                                    invalid,
 							`value="oops"`:                                             invalid,
 							`href="` + p.Form.EditorPath() + `">Reload latest version`: stale,
-							`<button>Save changes</button>`:                            !stale && id != 0,
-							`<button>Create product</button>`:                          !stale && id == 0,
+							`<button type="submit">Save changes</button>`:              !stale && id != 0,
+							`<button type="submit">Create product</button>`:            !stale && id == 0,
 						} {
 							if strings.Contains(body, fragment) != required {
 								t.Fatalf("want %q present=%t in %s", fragment, required, body)
@@ -176,17 +177,18 @@ func TestStockStatusAcrossPages(t *testing.T) {
 }
 
 func TestSubscriptionControls(t *testing.T) {
-	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "products/_fields.html.grail"
-	snapshot := testViews(t, fields)
+	snapshot := testViews(t, showProduct.WithoutLayout())
+	c := &ApplicationController{Paths: "/products", Assets: testAssets(t)}
+	c.Request = editFixture(t, 0, false, false, "").Request
 	for _, email := range []string{"a@example.org", `"><script>alert(1)</script>`} {
 		form, _ := subscriptionForm("/products", 7, &http.Request{PostForm: url.Values{"subscriber[email]": {email}}})
 		form.Fields[0].Error = "Invalid <address> & retry"
 		form.Summary = []string{"No <script> allowed"}
-		got, err := fields.Render(snapshot, struct{}{}, form)
+		got, err := showProduct.Render(snapshot, c, productDetail{Subscription: form})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{`type="email"`, `value="` + template.HTMLEscaper(email) + `"`, `aria-invalid="true"`, `Invalid &lt;address&gt; &amp; retry`, `No &lt;script&gt; allowed`} {
+		for _, want := range []string{`type="email"`, `value="` + escapedValue.Replace(email) + `"`, `aria-invalid="true"`, `Invalid &lt;address&gt; &amp; retry`, `No &lt;script&gt; allowed`} {
 			if !strings.Contains(string(got), want) {
 				t.Fatalf("missing %q in %s", want, got)
 			}

@@ -1,16 +1,13 @@
 {% render "authentication/panel", data.Error do %}
-	{% render "authentication/form", view.Submission(data.Action, "PATCH") do %}
-		{% render "shared/alert", data.Error %}
-		<input type="email" name="email_address" value="{{ data.Email }}" autocomplete="username" hidden>
-		<div class="flex align-center gap">
-			{% render "shared/translate", view.ChangePasswordHelp() %}
-			<label class="flex align-center gap input input--actor txt-large">
-				<input class="input" type="password" name="password" aria-label="New password" autocomplete="new-password" placeholder="Choose a new password" maxlength="72" autofocus required>
-				<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-			</label>
-		</div>
-		<button class="btn btn--reversed center txt-large" type="submit">
-			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Save and sign in</span>
-		</button>
-	{% end %}
+	{% PanelForm(data.Action, method: "patch", class: "flex flex-column gap") do |f| %}{% render "authentication/form" do %}
+			{% render "shared/alert", data.Error %}
+			{{ f.EmailField("email_address", value: data.Email, autocomplete: "username", hidden: true) }}
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.ChangePasswordHelp() %}
+				{% f.Actor("password.svg", class: "txt-large") do %}{{ f.PasswordField("password", autocomplete: "new-password", placeholder: "Choose a new password", maxlength: 72, autofocus: true, required: true, aria: {label: "New password"}) }}{% end %}
+			</div>
+			{% f.Submit(class: "btn btn--reversed center txt-large") do %}
+				{{ ImageTag("arrow-right.svg", decorative: true) }}<span class="for-screen-reader">Save and sign in</span>
+			{% end %}
+		{% end %}{% end %}
 {% end %}

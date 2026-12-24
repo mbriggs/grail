@@ -1,1 +1,1 @@
-<p><a href="{{ data.Product }}">{{ data.Name }}</a> is back in stock.</p><p><a href="{{ data.Stop }}">Unsubscribe</a></p>
+<p>{{ LinkTo(data.Name, data.Product) }} is back in stock.</p><p>{{ LinkTo("Unsubscribe", data.Stop) }}</p>

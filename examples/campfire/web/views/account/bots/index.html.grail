@@ -4,16 +4,16 @@
 	<div class="pad-inline-double center">
 		<h1 class="margin-none">Chat bots</h1>
 		<p class="margin-none-block-start">With Chat bots, other sites and services can post updates directly to Campfire.</p>
-		<a class="btn btn--reversed txt-large add" href="{{ view.Paths.New() }}" aria-label="Add a chat bot"><img src="/assets/bot.svg" alt="" width="20" height="20"><img src="/assets/add.svg" alt="" width="20" height="20"></a>
+		{% LinkTo(view.Paths.New(), class: "btn btn--reversed txt-large add", aria: {label: "Add a chat bot"}) do %}{{ ImageTag("bot.svg", decorative: true, size: 20) }}{{ ImageTag("add.svg", decorative: true, size: 20) }}{% end %}
 	</div>
 	<div class="pad-inline pad-block-start min-width">
 		<menu class="flex flex-column gap margin-none pad">
 			{% for bot in data %}
 				<li class="bot flex flex-column gap fill-shade border-radius pad-block pad-inline-double min-width">
 					<header class="flex align-center gap">
-						<figure class="avatar flex-item-no-shrink" style="--avatar-size: 2.65em"><img src="{{ bot.Avatar }}" alt="" loading="lazy"></figure>
+						<figure class="avatar flex-item-no-shrink" style="--avatar-size: 2.65em">{{ ImageTag(bot.Avatar, decorative: true, loading: "lazy") }}</figure>
 						<strong class="txt-large overflow-ellipsis">{{ bot.Name }}</strong>
-						<a class="btn btn--icon flex-item-justify-end" href="{{ view.Paths.Edit(bot.ID) }}" style="view-transition-name: chat-bot-{{ bot.ID }}" aria-label="Edit {{ bot.Name }}"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
+						{{ LinkTo(ImageTag("pencil.svg", decorative: true, size: 20), view.Paths.Edit(bot.ID), class: "btn btn--icon flex-item-justify-end", style: "view-transition-name: chat-bot-" + bot.ID, aria: {label: "Edit " + bot.Name}) }}
 					</header>
 					{% for room in bot.Rooms %}
 						<fieldset class="gap max-width min-width pad border border-radius">
@@ -21,7 +21,7 @@
 							{% for cmd in view.Commands(room.ID, bot.Key) %}
 								{% if cmd.Heading != "" %}<span class="txt-small">{{ cmd.Heading }}</span>{% end %}
 								<div class="flex align-center gap" data-copy-field>
-									<img class="colorize--black" width="24" height="24" src="/assets/{{ cmd.Icon }}.svg" alt="">
+									{{ ImageTag(cmd.Icon + ".svg", decorative: true, size: 24, class: "colorize--black") }}
 									<input class="input full-width fill-white min-width" type="text" aria-label="{{ cmd.Label }}" readonly value="{{ cmd.Text }}">
 									{% render "shared/copy", cmd.Label %}
 								</div>
@@ -33,4 +33,4 @@
 		</menu>
 	</div>
 </section>
-<script type="module" src="/assets/share-link.js"></script>
+{{ JavascriptIncludeTag("share-link.js") }}

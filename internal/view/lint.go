@@ -161,6 +161,11 @@ func (s lintScope) value(x ast.Expr) {
 	if s.literal(x) {
 		return
 	}
+	x = ast.Unparen(x)
+	if isCondition(x) {
+		s.condition(x)
+		return
+	}
 	switch n := x.(type) {
 	case *ast.Ident:
 		if !s[n.Name] {
@@ -171,18 +176,28 @@ func (s lintScope) value(x ast.Expr) {
 		if !n.Sel.IsExported() {
 			reject("unexported member %s", n.Sel.Name)
 		}
-	case *ast.CallExpr:
-		if id, ok := n.Fun.(*ast.Ident); ok && id.Name == "len" {
-			if len(n.Args) != 1 || n.Ellipsis.IsValid() {
-				reject("len expects one argument")
-			}
-			s.value(n.Args[0])
-			return
+	case *ast.BinaryExpr:
+		if n.Op != token.ADD {
+			reject("unsupported expression")
 		}
-		s.method(n)
+		s.value(n.X)
+		s.value(n.Y)
+	case *ast.CallExpr:
+		s.call(n)
 	default:
 		reject("unsupported expression")
 	}
+}
+
+func (s lintScope) call(n *ast.CallExpr) {
+	if id, ok := n.Fun.(*ast.Ident); !ok || id.Name != "len" {
+		s.method(n)
+		return
+	}
+	if len(n.Args) != 1 || n.Ellipsis.IsValid() {
+		reject("len expects one argument")
+	}
+	s.value(n.Args[0])
 }
 
 func (s lintScope) literal(x ast.Expr) bool {

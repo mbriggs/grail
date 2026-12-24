@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -61,7 +62,7 @@ func passwordRecovery(t *testing.T, target string) {
 			t.Fatal(got)
 		}
 		body := client.Get(newPath, 200).Body.String()
-		if strings.Count(body, "Check your email") != 1 || !strings.Contains(body, "/assets/check.svg") {
+		if strings.Count(body, "Check your email") != 1 || !controllertest.HasTag(body, "img", "src", "/assets/check.svg") {
 			t.Fatal("expected a checkmark and a single notice")
 		}
 		if again := client.Get(newPath, 200).Body.String(); strings.Contains(again, "/assets/check.svg") || strings.Contains(again, "Check your email") {
@@ -131,7 +132,7 @@ func passwordRecovery(t *testing.T, target string) {
 	if edit.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")
 	}
-	if !strings.Contains(edit.Body.String(), `name="email_address" value="ada@example.org" autocomplete="username" hidden`) {
+	if !controllertest.HasTag(edit.Body.String(), "input", "name", "email_address", "value", "ada@example.org", "autocomplete", "username", "hidden", "hidden") {
 		t.Fatal("password manager did not receive the verified username")
 	}
 	values := url.Values{"email_address": {"other@example.org"}, "password": {"new passphrase"}, "_method": {"PATCH"}, "authenticity_token": {webtest.Token(t, edit)}}

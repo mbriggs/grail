@@ -1,11 +1,11 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/lexxy-editor.css">
-	<link rel="stylesheet" href="/assets/lexxy-content.css">
-	<link rel="stylesheet" href="/assets/code.css">
+	{{ StylesheetLinkTag("lexxy-editor.css") }}
+	{{ StylesheetLinkTag("lexxy-content.css") }}
+	{{ StylesheetLinkTag("code.css") }}
 {% end %}
 {% render "shared/alert", data.Alert %}
 {% render "shared/notice", data.Notice %}
-<a class="skip-navigation btn" href="#messages_room_{{ data.ID }}" data-turbo="false">Skip to main content</a>
+{{ LinkTo("Skip to main content", "#messages_room_" + data.ID, class: "skip-navigation btn", data: {turbo: "false"}) }}
 {% render "rooms/navigation" %}
 {% render "boosts/controls" %}
 {% render "messages/actions", view.Reactions() %}
@@ -20,7 +20,7 @@
 	{{ view.MessageCards(data.Posts) }}
 </section>
 <button id="later" hidden>Later messages</button>
-<a id="latest" href="{{ view.RoomPath(data.ID) }}" hidden>Jump to latest</a>
+{{ LinkTo("Jump to latest", view.RoomPath(data.ID), id: "latest", hidden: true) }}
 <div id="outbox" data-sounds="{{ view.SoundNames() }}" aria-live="polite"></div>
 <div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
 <template id="pending-message">
@@ -36,8 +36,8 @@
 		<button type="button"><span class="file-thumbnail"></span><bdi><span></span><span></span></bdi> ×</button>
 	</div>
 </template>
-<a href="{{ view.SearchesPath() }}" class="search-link btn btn--icon" style="view-transition-name: input-switcher" aria-label="Search"><img src="/assets/search.svg" width="20" height="20" alt=""></a>
-{% render "shared/form", view.Submission(data.Action, "POST") do %}
+{{ LinkTo(ImageTag("search.svg", decorative: true, size: 20), view.SearchesPath(), class: "search-link btn btn--icon", style: "view-transition-name: input-switcher", aria: {label: "Search"}) }}
+{% FormTag(data.Action, scope: "message") do |f| %}
 	<input type="file" id="files" data-limit="{{ data.FileLimit }}" data-limit-label="{{ data.FileLimit.Label() }}" multiple hidden>
 	<div id="pending-files">
 		{% if data.VoiceNotesEnabled %}
@@ -48,16 +48,16 @@
 		{% end %}
 		<div id="picked-files" aria-live="polite"></div>
 	</div>
-	<label for="composer">Message</label>
-	<img class="composer-hint" style="view-transition-name: input-btn" src="/assets/messages-outlined.svg" width="22" height="22" alt="">
+	{{ f.Label("body", text: "Message", for: "composer") }}
+	{{ ImageTag("messages-outlined.svg", decorative: true, size: 22, class: "composer-hint", style: "view-transition-name: input-btn") }}
 	{% render "messages/prompts", view.Prompts(data.ID, data.HasEmoji) %}
-	<textarea id="composer" name="message[body]" required></textarea>
-	<button type="button" id="attach" aria-label="Attach files" hidden><img src="/assets/attachment.svg" width="22" height="22" alt=""></button>
+	{{ f.TextArea("body", id: "composer", required: true) }}
+	<button type="button" id="attach" aria-label="Attach files" hidden>{{ ImageTag("attachment.svg", decorative: true, size: 22) }}</button>
 	{% if data.VoiceNotesEnabled %}
-		<button type="button" id="record" aria-label="Record a voice note" hidden><img src="/assets/microphone.svg" width="22" height="22" alt=""><img src="/assets/stop.svg" width="22" height="22" alt=""></button>
+		<button type="button" id="record" aria-label="Record a voice note" hidden>{{ ImageTag("microphone.svg", decorative: true, size: 22) }}{{ ImageTag("stop.svg", decorative: true, size: 22) }}</button>
 	{% end %}
-	<button type="button" aria-pressed="false" aria-label="Formatting" hidden><img src="/assets/text-options.svg" width="20" height="20" alt=""></button>
-	<button type="submit" aria-label="Send"><img src="/assets/arrow-up.svg" width="20" height="20" alt=""></button>
+	<button type="button" aria-pressed="false" aria-label="Formatting" hidden>{{ ImageTag("text-options.svg", decorative: true, size: 20) }}</button>
+	{% f.Submit(aria: {label: "Send"}) do %}{{ ImageTag("arrow-up.svg", decorative: true, size: 20) }}{% end %}
 	<div role="status"></div>
 	<div id="typing" aria-live="polite"></div>
 {% end %}

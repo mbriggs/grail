@@ -2,22 +2,21 @@
 {% render "shared/notice", data.Notice %}
 <section class="panel panel--wide txt-align-center flex flex-column position-relative" style="view-transition-name: custom-styles">
 	<div class="panel__button">{% render "shared/translate", view.StyleHelp() %}</div>
-	{% render "shared/form", view.Submission(view.StylesPath(), "PATCH") do %}
+	{% PanelForm(view.StylesPath(), method: "patch", scope: "account") do |f| %}
 		<div class="flex flex-column gap">
 			<div class="pad-inline-double margin-inline">
 				<h1 class="margin-none">Custom CSS</h1>
 				<p class="flex flex-wrap align-center justify-center gap margin-none-block-start" style="--column-gap: 0.5ch; --row-gap: 0">
 					<span>Add custom CSS styles.</span>
-					<img src="/assets/alert.svg" class="flex-inline colorize--black" width="16" height="16" alt="">
+					{{ ImageTag("alert.svg", decorative: true, size: 16, class: "flex-inline colorize--black") }}
 					<span>Use caution. You could break things.</span>
 				</p>
 			</div>
 			<label class="flex align-start gap flex-item-grow">
-				<textarea data-edit-keys class="input input--code" aria-label="Custom CSS" name="account[custom_styles]" placeholder="Add CSS styles…" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="16">
-{{ data.CSS }}</textarea>
+				{{ f.TextArea("custom_styles", value: data.CSS, class: "input--code", rows: 16, placeholder: "Add CSS styles…", autocomplete: "off", data: {edit_keys: ""}, aria: {label: "Custom CSS"}, attrs: {spellcheck: "false", autocorrect: "off", autocapitalize: "off"}) }}
 			</label>
-			{% render "shared/save", "Save changes" %}
+			{{ f.Save("Save changes") }}
 		</div>
 	{% end %}
 </section>
-<script type="module" src="/assets/edit-keys.js"></script>
+{{ JavascriptIncludeTag("edit-keys.js") }}

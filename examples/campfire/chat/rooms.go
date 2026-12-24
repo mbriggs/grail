@@ -64,6 +64,14 @@ type Timeline struct {
 
 func (h Timeline) Direct() bool { return h.Type == Direct }
 
+// Kind is what a reader calls this conversation.
+func (h Timeline) Kind() string {
+	if h.Direct() {
+		return "Ping"
+	}
+	return "room"
+}
+
 // Timeline reads the room and its initial message page in one snapshot.
 // Release the reader before signing the stream and rendering the page.
 func (h History) Timeline(ctx context.Context, db record.DB) (Timeline, error) {

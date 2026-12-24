@@ -22,10 +22,11 @@ event handlers such as `onclick`.
 | Need | Helpers |
 | --- | --- |
 | Links and classes | `LinkTo`, `LinkToIf`, `LinkToUnless`, `MailTo`, `PhoneTo`, `SMSTo`, `ClassNames` |
-| Files, on pages | `ImageTag`, `VideoTag`, `AudioTag`, `StylesheetLinkTag`, `FaviconLinkTag`, `PreloadLinkTag`, `AssetPath` |
+| Images | `ImageTag`. Off a page it takes a path or an HTTPS URL, not an asset name |
+| Files, on pages | `VideoTag`, `AudioTag`, `StylesheetLinkTag`, `JavascriptIncludeTag`, `FaviconLinkTag`, `PreloadLinkTag`, `AssetPath` |
 | Numbers | `NumberToCurrency`, `NumberWithPrecision`, `NumberWithDelimiter`, `NumberToPercentage`, `NumberToHuman`, `NumberToHumanSize`, `NumberToPhone` |
 | Text and lists | `SimpleFormat`, `Highlight`, `Truncate`, `Excerpt`, `WordWrap`, `Pluralize`, `SafeJoin`, `ToSentence` |
-| On pages | `FormWith`, `FormTag`, `ButtonTo`, `CurrentPage`, `LinkToUnlessCurrent`, `CSRFMetaTags`, `ImportmapTags` |
+| On pages | `FormWith`, `FormTag`, `FieldsFor`, `Fields`, `HiddenFieldTag`, `ButtonTo`, `CurrentPage`, `LinkToUnlessCurrent`, `CSRFMetaTags`, `ImportmapTags` |
 | Live updates | `TurboStreamFrom`, `TurboButtonTo` |
 | Untrusted HTML | `Sanitize`, `StripTags` |
 | Tags and frames | `ContentTag`, `DomID`, `TurboFrameTag` |
@@ -36,6 +37,56 @@ boolean in `data:` is written as JSON, which Stimulus values expect. Put a rare
 attribute in `attrs:`, as in `attrs: {popovertarget: "menu"}`. Attributes that
 hold a URL or code are rejected there. `LinkTo` accepts local paths and `http`,
 `https`, `mailto`, `tel`, `sms` and `ftp` URLs.
+
+Join text and numbers with `+`, as in `title: "Edit " + data.Name`. The result is
+escaped like any other text. A condition can be a value, as in
+`required: data.ID == 0`. Joining text after `?q=` stops the template from
+loading, because an `&` in it would change the URL. Build that path in Go with
+`url.Values`.
+
+## Style your forms
+
+A [ControlRenderer](../web/form_renderer.go) decides how every control is written.
+Set one for the whole application where the controller declares its helpers.
+
+```go
+func (c *ApplicationController) Helpers() web.PageHelper {
+	page := c.Controller.Helpers()
+	page.RequestHelpers = page.WithRenderer(controls)
+	return page
+}
+
+func controls(c web.Control) (template.HTML, error) {
+	if c.IsInput() {
+		c.Class = []any{"input", c.Class}
+	}
+	return c.HTML()
+}
+```
+
+Change the control and return `c.HTML()`, wrap that HTML, or write your own from
+`c.Field`. Labels, errors, buttons and whole rows go through it too, so check
+`c.Kind`. For one form, pass `renderer: view.LargeControls()`, a method that
+returns a `web.ControlRenderer`. To write a control yourself, read its name, value
+and limits with `c.Attribute("name")`. Write what `c.Unchecked()` returns before a
+check box, and keep the `aria-invalid` and `aria-describedby` in `c.Aria`.
+
+To add controls, embed `web.FormBuilder` in your own type and declare a helper
+that yields it. A helper named for one builder covers one kind of form, so wrap
+`FormWithBlock` as well as `FormTagBlock` if you need both. [Campfire's PanelForm](../examples/campfire/web/helpers/forms.go)
+adds an icon beside an input, a sliding switch and a save button.
+
+```grail
+{% PanelForm(view.ProfilePath(), method: "patch", scope: "user") do |f| %}
+	{% f.Actor("person.svg") do %}{{ f.TextField("name", value: data.Name) }}{% end %}
+	{{ f.Save("Save profile") }}
+{% end %}
+```
+
+`f.Rows()` writes every field the form declares, each with its label and error.
+`f.Row("name")` writes one. A generated app's `shared/_field` partial calls
+`field.Control()`, which has no builder and so ignores a renderer. Edit the
+partial, or replace the call to `shared/fields` with `f.Rows()`.
 
 ## Change a helper
 
@@ -89,12 +140,16 @@ Most other names match after a change of case, so `number_to_phone` is
 | --- | --- |
 | `link_to "x", product` | `LinkTo("x", view.Paths.Show(data.ID))`, since routes are declared in Go |
 | `form_with`, `f.text_field` | `FormWith(data) do \|f\|`, `f.TextField` |
-| `form_with url: "/search", method: :get` | `FormTag("/search", method: "get") do` |
+| `form_with url: "/search", method: :get` | `FormTag("/search", method: "get") do \|f\|` |
+| `form_with url:, scope: :user` | `FormTag(path, scope: "user") do \|f\|`, then `f.TextField("name", value: data.Name)` |
+| `fields_for :author`, `fields :author` | `FieldsFor(data.Author) do \|f\|`, or `Fields(scope: "author") do \|f\|` without a form object |
+| `ActionView::Helpers::FormBuilder`, `default_form_builder` | [Style your forms](#style-your-forms) |
 | `f.phone_field`, `f.datetime_field` | `f.TelephoneField`, `f.DatetimeLocalField` |
 | `f.collection_select` | `f.Select("category_id", data.Categories)`, with choices from `web.Options` |
 | `f.collection_radio_buttons` | `f.RadioButtons("category_id", data.Categories)`, a fieldset named by the field's label |
 | `fields_for` with nested rows | [Nested collections](../web/README.md#nested-collections) |
-| `text_field_tag` and other controls without a form object | Write the `<input>` |
+| `text_field_tag`, `check_box_tag` | `Fields() do \|f\|`, then `f.TextField("q")` |
+| `hidden_field_tag` | `HiddenFieldTag("version", data.Version)` |
 | `content_for`, `provide`, `yield :sidebar` | Embed `web.ViewContent`, then use `view.Append`, `view.Replace` and `view.Section` |
 | `token_list` | `ClassNames` |
 | `tag.div` | `ContentTag("div", "text")` |
@@ -105,7 +160,8 @@ Most other names match after a change of case, so `number_to_phone` is
 | `cache` | [`web.Fragment`](../web/README.md#database-backed-fragments) |
 | `t`, `l` | Fields of a Go struct for each language, as in the [Store example](../examples/store/locale) |
 | `render` | `{% render "shared/row", data %}` |
-| `javascript_importmap_tags`, `javascript_include_tag` | `ImportmapTags` |
+| `javascript_importmap_tags` | `ImportmapTags` |
+| `javascript_include_tag "room"` | `JavascriptIncludeTag("room.js")`, which loads a module |
 | `broadcasts_to`, `turbo_stream_from` | [Package turbo](../turbo/README.md), `TurboStreamFrom` |
 
 These have no equivalent:

@@ -34,12 +34,12 @@ Open the shop in a fresh browser and inspect the first GET. [App.Handler](https:
 
 ## Link the stylesheet {#layout}
 
-The site passes the snapshot to the layout in its `Assets` field. The template can call `Path` on that field directly. An unknown filename returns an error when the template renders.
+The site gives the snapshot to the layout’s template helpers. `StylesheetLinkTag` looks up the file there and writes the link. An unknown filename returns an error when the template renders.
 
 Open `views/layouts/site.html.grail` and find the stylesheet in the head.
 
 ```grail
-<link rel="stylesheet" href="{{ view.Assets.Path("site.css") }}">
+{{ StylesheetLinkTag("site.css") }}
 ```
 
 Grail inserts the SHA-256 digest of the file before the extension. Each URL has a different job.

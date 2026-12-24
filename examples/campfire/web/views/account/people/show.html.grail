@@ -1,14 +1,14 @@
 {% render "shared/back", view.BackPath("/") %}
 {% view.Append("nav") do %}
-	{% if data.Self %}<a class="btn" href="{{ view.ProfilePath() }}" referrerpolicy="same-origin"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">Edit my profile</span></a>{% end %}
+	{% if data.Self %}{% LinkTo(view.ProfilePath(), class: "btn", attrs: {referrerpolicy: "same-origin"}) do %}{{ ImageTag("pencil.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Edit my profile</span>{% end %}{% end %}
 {% end %}
 <section class="panel txt-align-center">
 	<div class="flex flex-column gap{% if data.Banned %} banned{% end %}">
-		<figure class="avatar txt-xx-large center" style="background: white"><img src="{{ data.AvatarPath }}" alt="Profile avatar"></figure>
+		<figure class="avatar txt-xx-large center" style="background: white">{{ ImageTag(data.AvatarPath, alt: "Profile avatar") }}</figure>
 		{% if !data.Bot %}
 			<div class="flex flex-column gap" style="--row-gap: calc(var(--block-space) / 3)">
 				<h1 class="txt-x-large txt-tight-lines margin-none">{{ data.Name }}</h1>
-				{% if data.Email != "" %}<a href="{{ view.MailTo(data.Email) }}">{{ data.Email }}</a>{% end %}
+				{% if data.Email != "" %}{{ LinkTo(data.Email, view.MailTo(data.Email)) }}{% end %}
 				<div>{{ data.Bio }}</div>
 			</div>
 		{% end %}
@@ -17,9 +17,7 @@
 		{% end %}
 		{% if !data.Banned && !data.Departed %}
 			<div class="pad-inline-double margin-inline margin-block-start">
-				{% render "shared/form", view.Submission(view.DirectRoomsPath(), "POST") do %}
-					<button class="btn btn--reversed full-width txt-large" name="user_ids[]" value="{{ data.ID }}"><img src="/assets/messages.svg" alt="Message {{ data.Name }}"></button>
-				{% end %}
+				{% ButtonTo(view.DirectRoomsPath(), class: "btn btn--reversed full-width txt-large", attrs: {name: "user_ids[]", value: data.ID}) do %}{{ ImageTag("messages.svg", alt: "Message " + data.Name) }}{% end %}
 			</div>
 		{% end %}
 		{% if data.Transfer.URL != "" %}
@@ -29,16 +27,12 @@
 		{% if data.CanBan %}
 			<div class="margin-block-start">
 				{% if data.Banned %}
-					{% render "shared/form", view.Submission(view.BanPath(data.ID), "DELETE") do %}
-						<button class="btn btn--negative full-width" data-confirm="Remove this ban?"><img src="/assets/cancel.svg" alt=""><span>Remove ban</span></button>
-					{% end %}
+					{% ButtonTo(view.BanPath(data.ID), method: "delete", class: "btn btn--negative full-width", data: {confirm: "Remove this ban?"}) do %}{{ ImageTag("cancel.svg", decorative: true) }}<span>Remove ban</span>{% end %}
 				{% else %}
-					{% render "shared/form", view.Submission(view.BanPath(data.ID), "POST") do %}
-						<button class="btn full-width" data-confirm="Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses."><img src="/assets/cancel.svg" alt=""><span>Ban {{ data.Name }}</span></button>
-					{% end %}
+					{% ButtonTo(view.BanPath(data.ID), class: "btn full-width", data: {confirm: "Ban this user? This logs them out, deletes their messages and blocks writes from their public IP addresses."}) do %}{{ ImageTag("cancel.svg", decorative: true) }}<span>Ban {{ data.Name }}</span>{% end %}
 				{% end %}
 			</div>
-			<script type="module" src="/assets/confirm.js"></script>
+			{{ JavascriptIncludeTag("confirm.js") }}
 		{% end %}
 	</div>
 </section>

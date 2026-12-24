@@ -1,5 +1,5 @@
 {% render "shared/alert", data %}
 {% render "rooms/navigation" %}
 <section class="message-area--empty" aria-label="Signed in as {{ view.ViewerName }}">
-	<img src="/assets/messages-empty.svg" alt="">
+	{{ ImageTag("messages-empty.svg", decorative: true) }}
 </section>

@@ -2,14 +2,16 @@
 	<span hidden data-room="{{ data.ID }}" data-settings="{{ view.RoomSettings(data.Type, data.ID) }}" data-name="{{ data.Name }}"></span>
 {% else %}
 	<div {% if !data.Shared() %}data-direct{% end %} data-name="{{ data.Name }}" data-room="{{ data.ID }}" data-settings="{{ view.RoomSettings(data.Type, data.ID) }}">
-		<a href="{{ view.RoomPath(data.ID) }}" data-turbo="true" data-turbo-prefetch="false" {% if !data.Shared() %}aria-label="Ping with {{ data.Label() }}"{% end %}>
-			{% if !data.Shared() %}
+		{% if data.Shared() %}
+			{{ LinkTo(data.Name, view.RoomPath(data.ID), data: {turbo: true, turbo_prefetch: false}) }}
+		{% else %}
+			{% LinkTo(view.RoomPath(data.ID), data: {turbo: true, turbo_prefetch: false}, aria: {label: "Ping with " + data.Label()}) do %}
 				<span class="portraits">
-					{% for member in data.Portraits() %}<img src="{{ member.AvatarPath }}" width="48" height="48" alt="">{% end %}
+					{% for member in data.Portraits() %}{{ ImageTag(member.AvatarPath, decorative: true, size: 48) }}{% end %}
 				</span>
 				<span class="ping-label" title="{{ data.Name }}">{{ data.Label() }}</span>
-			{% else %}{{ data.Name }}{% end %}
-		</a>
+			{% end %}
+		{% end %}
 		{% if data.Unread %}<span class="unread" role="img" aria-label="Unread messages">●</span>{% end %}
 	</div>
 {% end %}

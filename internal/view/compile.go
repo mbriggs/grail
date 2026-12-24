@@ -281,7 +281,8 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 	}
 	sig := m.Type.In(in - 1)
 	build, args := s.arguments(call, m, in-1)
-	if len(names) != sig.NumIn() {
+	// FormTag(path) do needs no builder when the body never uses one.
+	if len(names) > 0 && len(names) != sig.NumIn() {
 		reject("%s yields %d values", m.Name, sig.NumIn())
 	}
 	inner, locals := s.capture(depth)
@@ -289,7 +290,7 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 	for i, raw := range names {
 		inner.declare(strings.TrimSpace(raw), argument(depth+i, sig.In(i)))
 	}
-	body, err := c.body(c.location(), inner, depth+len(names), true)
+	body, err := c.body(c.location(), inner, depth+sig.NumIn(), true)
 	if err != nil {
 		return "", err
 	}

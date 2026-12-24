@@ -1,6 +1,6 @@
-<turbo-frame class="involvement" id="{{ view.InvolvementFrame(data.RoomID) }}">
-	{% render "shared/form", view.Submission(view.InvolvementPath(data.RoomID), "PUT") do %}
-		<input type="hidden" name="involvement" value="{{ data.Next() }}">
-		<button class="btn btn--icon {{ data.Mode }}" title="{{ view.InvolvementLabel(data.Mode) }}" aria-label="{{ view.InvolvementLabel(data.Mode) }}"><img alt="" width="20" height="20" src="/assets/notification-bell-{{ data.Mode }}.svg"></button>
+{% TurboFrameTag(view.InvolvementFrame(data.RoomID), class: "involvement") do %}
+	{% FormTag(view.InvolvementPath(data.RoomID), method: "put") do |f| %}
+		{{ f.HiddenField("involvement", value: data.Next()) }}
+		{% f.Submit(class: ["btn btn--icon", data.Mode], title: view.InvolvementLabel(data.Mode), aria: {label: view.InvolvementLabel(data.Mode)}) do %}{{ ImageTag("notification-bell-" + data.Mode + ".svg", decorative: true, size: 20) }}{% end %}
 	{% end %}
-</turbo-frame>
+{% end %}

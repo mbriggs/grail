@@ -1,48 +1,48 @@
 {% if data.Ping %}
-	{% view.Append("head") do %}<link rel="stylesheet" href="/assets/ping.css">{% end %}
-	<turbo-frame id="ping-picker" target="_top">
-		{% render "shared/form", view.FormFor(data) do %}
+	{% view.Append("head") do %}{{ StylesheetLinkTag("ping.css") }}{% end %}
+	{% TurboFrameTag("ping-picker", target: "_top") do %}
+		{% FormTag(data.Action, method: data.Method()) do |f| %}
 			<ping-people hidden data-src="{{ view.UserSuggestionsPath() }}" data-viewer="{{ view.UserID }}">
 				<div data-selections></div>
 				<label>Type names to ping someone… <input autocomplete="off" autocorrect="off" data-1p-ignore="true" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="recipients"></label>
 				<output data-lookup-error="People search unavailable. Try again or choose from all people."></output>
 				<ul role="listbox" id="recipients" aria-label="People"></ul>
-				<button disabled>Start Ping</button>
+				{{ f.Submit("Start Ping", disabled: true) }}
 			</ping-people>
-			<a href="{{ data.Back }}" data-cancel>Cancel changes</a>
-			<a href="{{ view.NewDirectRoomPath() }}?list=1">Choose from all people</a>
-			<script type="module" src="/assets/ping.js"></script>
+			{{ LinkTo("Cancel changes", data.Back, attrs: {"data-cancel": true}) }}
+			{{ LinkTo("Choose from all people", view.NewDirectRoomPath()+"?list=1") }}
+			{{ JavascriptIncludeTag("ping.js") }}
 		{% end %}
-	</turbo-frame>
+	{% end %}
 {% else %}
 	{% view.Append("head") do %}
 		<meta name="turbo-cache-control" content="no-cache">
-		<link rel="stylesheet" href="/assets/separators.css">
-		<link rel="stylesheet" href="/assets/room-access.css">
+		{{ StylesheetLinkTag("separators.css") }}
+		{{ StylesheetLinkTag("room-access.css") }}
 	{% end %}
 	{% render "shared/back", data.Back %}
 	<section class="panel txt-align-center" style="view-transition-name: {% if data.ID == 0 %}new-room{% else %}edit-room-{{ data.ID }}{% end %}">
 		{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
 		{% if data.Editable %}
-			{% render "shared/form", view.FormFor(data) do %}
+			{% PanelForm(data.Action, method: data.Method(), scope: "room") do |f| %}
 				{% if data.Direct %}
 					<h2>Direct conversation</h2>
 				{% else %}
 					<div class="flex align-center gap">
 						{% render "shared/translate", view.RoomNameHelp() %}
 						<label class="flex-item-grow txt-large">
-							<input class="input full-width" id="room_name" data-turbo-permanent name="room[name]" value="{{ data.Name }}" required autofocus placeholder="Name the room">
+							{{ f.TextField("name", value: data.Name, id: "room_name", class: "full-width", placeholder: "Name the room", required: true, autofocus: true, data: {turbo_permanent: true}) }}
 							<span class="for-screen-reader">Room name</span>
 						</label>
 					</div>
-					<script type="module" src="/assets/frames.js"></script>
+					{{ JavascriptIncludeTag("frames.js") }}
 				{% end %}
 				<hr class="margin-block borderless">
 				{% render "rooms/people", data %}
 				{% if data.Direct %}
-					{% render "shared/save", "Start Ping" %}
+					{{ f.Save("Start Ping") }}
 				{% else %}
-					{% render "shared/save", "Save room" %}
+					{{ f.Save("Save room") }}
 				{% end %}
 			{% end %}
 		{% else if data.Direct %}
@@ -54,10 +54,8 @@
 					</div>
 				{% end %}
 			</section>
-			{% render "shared/form", view.Submission(data.Action, "DELETE") do %}
-				<button class="btn btn--negative center" aria-label="Delete Ping" data-confirm="Delete this ping and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20">Ping</button>
-			{% end %}
-			<script type="module" src="/assets/confirm.js"></script>
+			{% ButtonTo(data.Action, method: "delete", class: "btn btn--negative center", data: {confirm: "Delete this ping and all its messages? This cannot be undone."}, aria: {label: "Delete Ping"}) do %}{{ ImageTag("trash.svg", decorative: true, size: 20) }}Ping{% end %}
+			{{ JavascriptIncludeTag("confirm.js") }}
 		{% else %}
 			<h1 class="txt-x-large">{{ data.Name }}</h1>
 			{% render "rooms/people", data %}
@@ -65,10 +63,8 @@
 	</section>
 	{% if data.DeletePath != "" %}
 		<section class="panel txt-align-center">
-			{% render "shared/form", view.Submission(data.DeletePath, "DELETE") do %}
-				<button class="btn btn--negative max-width" aria-label="Delete room" data-confirm="Delete this room and all its messages? This cannot be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><span class="overflow-ellipsis">{{ data.Name }}</span></button>
-			{% end %}
-			<script type="module" src="/assets/confirm.js"></script>
+			{% ButtonTo(data.DeletePath, method: "delete", class: "btn btn--negative max-width", data: {confirm: "Delete this room and all its messages? This cannot be undone."}, aria: {label: "Delete room"}) do %}{{ ImageTag("trash.svg", decorative: true, size: 20) }}<span class="overflow-ellipsis">{{ data.Name }}</span>{% end %}
+			{{ JavascriptIncludeTag("confirm.js") }}
 		</section>
 	{% end %}
 {% end %}

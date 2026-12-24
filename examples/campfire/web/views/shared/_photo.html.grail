@@ -1,16 +1,14 @@
 <div class="align-center center avatar__form gap">
-	{% render "shared/form", view.Submission(data.Action, "PATCH").WithFiles() do %}
-		<label class="btn btn--icon input--file"><img src="/assets/camera.svg" alt="" width="20" height="20">
-			<input id="avatar-file" name="{{ data.Field }}" type="file" data-preview="preview" accept="image/*" aria-label="{{ data.Label }}" data-auto-submit>
+	{% FormTag(data.Action, method: "patch", multipart: true) do |f| %}
+		<label class="btn btn--icon input--file">{{ ImageTag("camera.svg", decorative: true, size: 20) }}
+			{{ f.FileField(data.Field, id: "avatar-file", accept: "image/*", data: {preview: "preview", auto_submit: ""}, aria: {label: data.Label}) }}
 		</label>
-		<noscript><button>Upload {{ data.Label }}</button></noscript>
+		<noscript>{{ f.Submit("Upload " + data.Label) }}</noscript>
 	{% end %}
 	<label for="avatar-file" class="btn btn--icon avatar input--file txt-xx-large{% if data.Logo %} account-logo{% end %}">
-		<img id="preview" src="{{ data.Source }}" alt="{{ data.Alt }}" width="300" height="300">
+		{{ ImageTag(data.Source, alt: data.Alt, size: 300, id: "preview") }}
 	</label>
 	{% if data.Delete != "" %}
-		{% render "shared/form", view.Submission(data.Delete, "DELETE") do %}
-			<button class="btn btn--negative txt-small avatar__delete-btn"><img src="/assets/minus.svg" alt="" width="20" height="20"><span class="for-screen-reader">{{ data.Remove }}</span></button>
-		{% end %}
+		{% ButtonTo(data.Delete, method: "delete", class: "btn btn--negative txt-small avatar__delete-btn") do %}{{ ImageTag("minus.svg", decorative: true, size: 20) }}<span class="for-screen-reader">{{ data.Remove }}</span>{% end %}
 	{% end %}
 </div>

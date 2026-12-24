@@ -67,3 +67,11 @@ func (AccessController) PasswordHelp() helpers.Translations {
 		Japanese:   "パスワードを入力してください",
 	}
 }
+
+// EmailAutocomplete asks for a new address from a guest and a saved login otherwise.
+func (c *AccessController) EmailAutocomplete() string {
+	if c.Joining {
+		return "email"
+	}
+	return "username"
+}

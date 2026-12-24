@@ -1,7 +1,7 @@
 {% if data.Title != "" %}
-	<a href="{{ view.UserPath(data.ID) }}" title="{{ data.Title }}" data-turbo-frame="_top">
-		<img src="{{ data.AvatarPath }}" alt="View profile for {{ data.Name }}" loading="lazy">
-	</a>
+	{% LinkTo(view.UserPath(data.ID), title: data.Title, data: {turbo_frame: "_top"}) do %}
+		{{ ImageTag(data.AvatarPath, alt: "View profile for " + data.Name, loading: "lazy") }}
+	{% end %}
 {% else %}
-	<img src="{{ data.AvatarPath }}" alt="" loading="lazy">
+	{{ ImageTag(data.AvatarPath, decorative: true, loading: "lazy") }}
 {% end %}

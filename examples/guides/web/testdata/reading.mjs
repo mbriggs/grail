@@ -50,7 +50,7 @@ const samples = {
     bash:{built_in:"bin/grail",type:":integer"},
     grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
   },
-  "/guides/assets": {grail:{attr:"href",meta:"}}",title:"Path",string:'"site.css"'}},
+  "/guides/assets": {grail:{meta:"}}",title:"StylesheetLinkTag",string:'"site.css"'}},
   "/guides/templates": {html:{name:"turbo-frame"},javascript:{keyword:"await"}},
   "/guides/review-report": {sql:{
     keyword:"SELECT",built_in:"count",meta:"-- params:",title:"ReviewCandidates",

@@ -1,26 +1,25 @@
 <!doctype html>
 <title>Stock for {{ data.Name }}</title>
 <h1>{{ data.Name }}</h1>
-<form method="post">
-	<input type="hidden" name="authenticity_token" value="{{ view.CSRFToken() }}">
-	<input type="hidden" name="product[lock_version]" value="{{ data.Version }}">
-	{% render "fields", data.Form %}
+{% FormTag(view.Request.URL.Path) do %}
+	{{ HiddenFieldTag("product[lock_version]", data.Version) }}
+	{% FieldsFor(data.Form) do |f| %}{{ f.Rows() }}{% end %}
 	{% for row in data.Rows %}
 		{% if !row.Existing %}<button type="button" hidden data-add>Add {{ row.Region }} / {{ row.Code }}</button>{% end %}
 		<fieldset{% if row.Added %} data-added{% end %}><legend>{{ row.Region }} / {{ row.Code }}</legend>
-			<input type="hidden" name="{{ row.Scope }}[original]" value="{{ row.Original }}">
-			{% if row.Existing %}<input type="hidden" name="{{ row.Scope }}[id]" value="{{ row.ID }}">{% end %}
-			{% render "fields", row.Form %}
+			{{ HiddenFieldTag(row.Scope+"[original]", row.Original) }}
+			{% if row.Existing %}{{ HiddenFieldTag(row.Scope+"[id]", row.ID) }}{% end %}
+			{% FieldsFor(row.Form) do |f| %}{{ f.Rows() }}{% end %}
 			{% if !row.Existing %}<button type="button" hidden data-cancel>Cancel addition</button>{% end %}
 		</fieldset>
 	{% end %}
 	<section id="packs"><h2>Pack sizes</h2>
 		{% for pack in data.Packs %}<fieldset data-scope="{{ pack.Scope }}"><legend>Pack</legend>
-				{% if pack.ID != 0 %}<input type="hidden" name="{{ pack.Scope }}[id]" value="{{ pack.ID }}">{% end %}
-				{% render "fields", pack.Form %}
+				{% if pack.ID != 0 %}{{ HiddenFieldTag(pack.Scope+"[id]", pack.ID) }}{% end %}
+				{% FieldsFor(pack.Form) do |f| %}{{ f.Rows() }}{% end %}
 				{% for code in pack.Barcodes %}<div data-barcode>
-						{% if code.ID != 0 %}<input type="hidden" name="{{ code.Scope }}[id]" value="{{ code.ID }}">{% end %}
-						{% render "fields", code.Form %}
+						{% if code.ID != 0 %}{{ HiddenFieldTag(code.Scope+"[id]", code.ID) }}{% end %}
+						{% FieldsFor(code.Form) do |f| %}{{ f.Rows() }}{% end %}
 						{% if code.ID == 0 %}<button type="button" data-drop-code>Discard barcode</button>{% end %}
 					</div>{% end %}
 				<button type="button" hidden data-add-code>Add barcode</button>
@@ -37,7 +36,7 @@
 				<button type="button" data-drop-code>Discard barcode</button>
 			</div></template>
 		<button type="button" hidden id="add-pack" data-limit="{{ data.PackLimit() }}">Add pack</button></section>
-	<button>Save</button></form>
+	<button>Save</button>{% end %}
 <script>
 const codeLimit = {{ data.BarcodeLimit() }}
 function refreshCodes(row) {

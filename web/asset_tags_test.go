@@ -24,6 +24,8 @@ func TestAssetTags(t *testing.T) {
 	}
 	for source, want := range map[string]string{
 		`{{ ImageTag("tea.png", alt: "A cup", width: 40, height: 30, loading: "lazy", class: "photo") }}`: `<img src="` + path("tea.png") + `" alt="A cup" width="40" height="30" loading="lazy" class="photo">`,
+		`{{ ImageTag("tea.png", alt: "A cup", size: 20) }}`:                                               `alt="A cup" width="20" height="20">`,
+		`{{ JavascriptIncludeTag("tea.png", data: {id: 1}) }}`:                                            `<script type="module" src="/assets/tea.png" data-id="1"></script>`,
 		`{{ ImageTag("/uploads/1", decorative: true) }}`:                                                  `<img src="/uploads/1" alt="">`,
 		`{{ ImageTag("https://cdn.example/a.png", alt: "x") }}`:                                           `<img src="https://cdn.example/a.png" alt="x">`,
 		`{{ ImageTag("tea.png", alt: "x", srcset: {"tea,2x.png": "2x"}, sizes: "50vw") }}`:                `srcset="` + strings.ReplaceAll(path("tea,2x.png"), ",", "%2C") + ` 2x" sizes="50vw"`,
@@ -39,7 +41,7 @@ func TestAssetTags(t *testing.T) {
 		}
 	}
 	for _, source := range []string{
-		`{{ ImageTag("tea.png") }}`, `{{ ImageTag("missing.png", alt: "x") }}`, `{{ ImageTag("javascript:x", alt: "x") }}`,
+		`{{ ImageTag("tea.png") }}`, `{{ ImageTag("tea.png", alt: "x", size: 1, width: 2) }}`, `{{ JavascriptIncludeTag("missing.js") }}`, `{{ ImageTag("missing.png", alt: "x") }}`, `{{ ImageTag("javascript:x", alt: "x") }}`,
 		`{{ ImageTag("//other.example/x", alt: "x") }}`, `{{ ImageTag("tea.png", alt: "x", srcset: {"missing.png": "2x"}) }}`,
 		`{{ ImageTag("/a", alt: "x", srcset: {"/a": "1x, http://other.example/b 2x"}) }}`, `{{ ImageTag("/a", alt: "x", srcset: {"/a": "0w"}) }}`, `{{ ImageTag("/a", alt: "x", srcset: {"/a": "1.2.3x"}) }}`,
 		`{{ StylesheetLinkTag("https://other.example/x.css") }}`, `{{ FaviconLinkTag("x") }}`, `{{ PreloadLinkTag("app.css", id: "x") }}`,

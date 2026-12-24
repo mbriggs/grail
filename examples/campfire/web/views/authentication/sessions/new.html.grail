@@ -1,17 +1,14 @@
 {% render "authentication/panel", data.Error do %}
-	{% render "authentication/form", view.LoginSubmission(view.SessionPath(), "/") do %}
-		{% render "shared/alert", data.Error %}
-		{% render "authentication/email", data.Email %}
-		<div class="flex align-center gap">
-			{% render "shared/translate", view.PasswordHelp() %}
-			<label class="flex align-center gap input input--actor txt-large">
-				<input class="input" type="password" name="password" aria-label="Password" autocomplete="current-password" placeholder="Enter your password" maxlength="72" required>
-				<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-			</label>
-		</div>
-		<button class="btn btn--reversed center txt-large" type="submit" name="log_in">
-			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Go</span>
-		</button>
-	{% end %}
-	{% if view.MailLinks.Enabled() %}<a class="txt-small txt-subtle" href="{{ view.NewPasswordResetPath() }}">Forgot your password?</a>{% end %}
+	{% PanelForm(view.SessionPath(), return_to: "/", class: "flex flex-column gap") do |f| %}{% render "authentication/form" do %}
+			{% render "shared/alert", data.Error %}
+			{% render "authentication/email", data.Email %}
+			<div class="flex align-center gap">
+				{% render "shared/translate", view.PasswordHelp() %}
+				{% f.Actor("password.svg", class: "txt-large") do %}{{ f.PasswordField("password", autocomplete: "current-password", placeholder: "Enter your password", maxlength: 72, required: true, aria: {label: "Password"}) }}{% end %}
+			</div>
+			{% f.Submit(name: "log_in", class: "btn btn--reversed center txt-large") do %}
+				{{ ImageTag("arrow-right.svg", decorative: true) }}<span class="for-screen-reader">Go</span>
+			{% end %}
+		{% end %}{% end %}
+	{% if view.MailLinks.Enabled() %}{{ LinkTo("Forgot your password?", view.NewPasswordResetPath(), class: "txt-small txt-subtle") }}{% end %}
 {% end %}

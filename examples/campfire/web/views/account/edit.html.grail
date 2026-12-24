@@ -1,31 +1,31 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/separators.css">
-	<script type="module" src="/assets/avatar-preview.js"></script>
+	{{ StylesheetLinkTag("separators.css") }}
+	{{ JavascriptIncludeTag("avatar-preview.js") }}
 {% end %}
 {% render "shared/back", data.Back %}
 {% view.Append("nav") do %}
 	<div class="flex align-center gap">
-		<a class="btn" href="{{ view.EmojisPath() }}" style="view-transition-name: custom-emoji"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
+		{% LinkTo(view.EmojisPath(), class: "btn", style: "view-transition-name: custom-emoji") do %}{{ ImageTag("boost.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Custom emoji</span>{% end %}
 		{% if data.Admin %}
-			<a class="btn" href="{{ view.NewImportPath() }}" style="view-transition-name: import"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
-			<a class="btn" href="{{ view.BotsPath() }}" style="view-transition-name: chat-bots"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
-			<a class="btn" href="{{ view.EditStylesPath() }}" style="view-transition-name: custom-styles"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
+			{% LinkTo(view.NewImportPath(), class: "btn", style: "view-transition-name: import") do %}{{ ImageTag("messages-add.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Import from Slack or Discord</span>{% end %}
+			{% LinkTo(view.BotsPath(), class: "btn", style: "view-transition-name: chat-bots") do %}{{ ImageTag("bot.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Chat bots</span>{% end %}
+			{% LinkTo(view.EditStylesPath(), class: "btn", style: "view-transition-name: custom-styles") do %}{{ ImageTag("art.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Custom CSS</span>{% end %}
 		{% end %}
 	</div>
 {% end %}
 <section style="view-transition-name: account-settings" class="panel txt-align-center flex flex-column gap">
 	{% if data.Admin %}
 		{% render "shared/photo", view.LogoControl() %}
-		{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}
+		{% PanelForm(view.AccountPath(), method: "patch", scope: "account") do |f| %}
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.AccountNameHelp() %}
-				<input class="input txt-large" name="account[name]" aria-label="Account name" placeholder="Name this account" autocomplete="off" autofocus required value="{{ data.Name }}">
-				<button class="btn btn--reversed center"><img src="/assets/check.svg" alt="" width="20" height="20"><span class="for-screen-reader">Save name</span></button>
+				{{ f.TextField("name", value: data.Name, class: "txt-large", placeholder: "Name this account", autocomplete: "off", autofocus: true, required: true, aria: {label: "Account name"}) }}
+				{% f.Submit(class: "btn btn--reversed center") do %}{{ ImageTag("check.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Save name</span>{% end %}
 			</div>
 		{% end %}
 		{% render "account/settings", data %}
 	{% else %}
-		<figure class="center account-logo avatar txt-xx-large"><img src="{{ view.LogoControl().Source }}" alt="Account logo" width="96" height="96"></figure>
+		<figure class="center account-logo avatar txt-xx-large">{{ ImageTag(view.LogoControl().Source, alt: "Account logo", size: 96) }}</figure>
 		<h1 class="txt-x-large">{{ data.Name }}</h1>
 	{% end %}
 	<div class="margin-block pad-inline pad-block-start fill-shade border-radius">

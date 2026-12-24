@@ -1,14 +1,14 @@
 {% if view.Joining %}{% render "shared/sign_in" %}{% end %}
 <section class="nametag u-relative center max-width">
-	{% render "shared/form", view.Submission(view.FormPath(), "POST").WithFiles() do %}
+	{% PanelForm(view.FormPath(), scope: "user", multipart: true) do |f| %}
 		<div class="flex justify-center align-center pad-block">
-			<img src="{{ view.Assets.Path("lanyard.svg") }}" class="nametag__lanyard" alt="">
+			{{ ImageTag("lanyard.svg", decorative: true, class: "nametag__lanyard") }}
 		</div>
 		<div class="nametag__inner flex flex-column gap">
 			<fieldset class="flex flex-column center-block">
 				{% if view.Joining %}
 					<legend class="txt-align-center flex gap">
-						<figure class="account-logo avatar"><img src="{{ view.LogoPath() }}" alt="Account logo" width="300" height="300"></figure>
+						<figure class="account-logo avatar">{{ ImageTag(view.LogoPath(), alt: "Account logo", size: 300) }}</figure>
 						<strong class="txt-large">{{ view.Brand.Name }}</strong>
 					</legend>
 				{% else %}
@@ -16,12 +16,12 @@
 				{% end %}
 				<label class="align-center center avatar__form gap">
 					<span class="btn input--file">
-						<img src="/assets/camera.svg" alt="">
-						<input type="file" data-preview="preview" name="user[avatar]" class="input" accept="image/*" aria-label="Add your avatar">
+						{{ ImageTag("camera.svg", decorative: true) }}
+						{{ f.FileField("avatar", class: "input", accept: "image/*", data: {preview: "preview"}, aria: {label: "Add your avatar"}) }}
 						<span class="for-screen-reader">Add your avatar</span>
 					</span>
 					<span class="btn avatar input--file txt-xx-large">
-						<img id="preview" src="/assets/default-avatar.svg" alt="Add your avatar">
+						{{ ImageTag("default-avatar.svg", alt: "Add your avatar", id: "preview") }}
 						<span class="for-screen-reader">Avatar</span>
 					</span>
 				</label>
@@ -29,28 +29,19 @@
 			{% if data != "" %}<p role="alert" class="txt-negative">{{ data }}</p>{% end %}
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" name="user[name]" type="text" autocomplete="name" data-1p-ignore="true" placeholder="Name" aria-label="Name" required autofocus>
-					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("person.svg", class: "flex-item-grow txt-large") do %}{{ f.TextField("name", autocomplete: "name", placeholder: "Name", required: true, autofocus: true, data: {"1p_ignore": true}, aria: {label: "Name"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.EmailHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" name="user[email_address]" type="email" autocomplete="username" placeholder="Email address" aria-label="Email address" required{% if view.VerifiedEmail != "" %} value="{{ view.VerifiedEmail }}" readonly{% end %}>
-					<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("email.svg", class: "flex-item-grow txt-large") do %}{{ f.EmailField("email_address", value: view.VerifiedEmail, readonly: view.VerifiedEmail != "", autocomplete: "username", placeholder: "Email address", required: true, aria: {label: "Email address"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.PasswordHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" name="user[password]" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" required maxlength="72">
-					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("password.svg", class: "flex-item-grow txt-large") do %}{{ f.PasswordField("password", autocomplete: "new-password", placeholder: "Password", required: true, maxlength: 72, aria: {label: "Password"}) }}{% end %}
 			</div>
-			<button class="btn btn--reversed center txt-large" type="submit">
-				{% if view.Joining %}<img src="/assets/check.svg" alt="">{% else %}<img src="/assets/arrow-right.svg" alt="">{% end %}<span class="for-screen-reader">Save</span>
-			</button>
+			{% f.Submit(class: "btn btn--reversed center txt-large") do %}
+				{% if view.Joining %}{{ ImageTag("check.svg", decorative: true) }}{% else %}{{ ImageTag("arrow-right.svg", decorative: true) }}{% end %}<span class="for-screen-reader">Save</span>
+			{% end %}
 		</div>
 	{% end %}
 </section>

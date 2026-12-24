@@ -24,8 +24,8 @@ func (*TransfersController) Filters() web.Filters[*TransfersController] {
 	return web.Filters[*TransfersController]{{Skip: "session"}}
 }
 
-func (c *TransfersController) Show(context.Context) (web.Submission, error) {
-	return c.Submission(c.Request.URL.EscapedPath(), "PUT")
+func (c *TransfersController) Show(context.Context) (string, error) {
+	return c.Request.URL.EscapedPath(), nil
 }
 
 func (c *TransfersController) Update(ctx context.Context) (web.Response, error) {

@@ -14,18 +14,41 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/helper"
+	"github.com/mbriggs/grail/model"
 )
 
 // RequestHelpers are the template helpers that depend on the current request.
 // Controller.Helpers combines them with the helpers that need none. Never use
 // them for HTML that other visitors receive, since a form carries this
 // visitor's token.
-type RequestHelpers struct{ controller *Controller }
+type RequestHelpers struct {
+	controller *Controller
+	renderer   ControlRenderer
+}
+
+// WithRenderer writes every form control on the page through one function, such
+// as to give inputs an application's classes. See ControlRenderer.
+func (h RequestHelpers) WithRenderer(renderer ControlRenderer) RequestHelpers {
+	h.renderer = renderer
+	return h
+}
+
+func (h RequestHelpers) builder(form formFields, renderer ControlRenderer) FormBuilder {
+	if renderer == nil {
+		renderer = h.renderer
+	}
+	return FormBuilder{form: form, renderer: renderer}
+}
 
 // PageHelper is every helper Grail supplies to a page.
 type PageHelper struct {
 	RequestHelpers
 	helper.Base
+}
+
+// ImageTag also accepts the name of a file in web/assets.
+func (h PageHelper) ImageTag(name string, options ...ImageOptions) (template.HTML, error) {
+	return h.RequestHelpers.ImageTag(name, options...)
 }
 
 // RequestHelpers lets an application combine these with its own helpers.
@@ -112,18 +135,34 @@ func (h RequestHelpers) LinkToUnlessCurrent(label helper.Content, path string, o
 
 // BoundForm is a Form that RecordForm has filled in.
 type BoundForm interface {
+	formFields
 	formTarget() FormTarget
+	names() []string
+}
+
+// formFields is what a builder needs from a form, with or without a record.
+type formFields interface {
 	boundSummary() []string
 	isNew() bool
 	Field(name string) (Field, error)
+}
+
+func (f Form[T]) names() []string {
+	names := make([]string, len(f.Fields))
+	for i, field := range f.Fields {
+		names[i] = field.column
+	}
+	return names
 }
 
 func (f Form[T]) boundSummary() []string { return f.Summary }
 func (f Form[T]) isNew() bool            { return f.ID == 0 && f.submitted == nil }
 
 // FormOptions are the attributes of a form. Set multipart to upload files.
+// Renderer replaces the page's ControlRenderer for this form.
 type FormOptions struct {
 	Multipart bool
+	Renderer  ControlRenderer
 	helper.Attrs
 }
 
@@ -134,7 +173,7 @@ func (h RequestHelpers) FormWithBlock(form BoundForm, options FormOptions, body 
 	if err != nil {
 		return "", err
 	}
-	fields, err := body(FormBuilder{form: form})
+	fields, err := body(h.builder(form, options.Renderer))
 	if err != nil {
 		return "", err
 	}
@@ -145,42 +184,135 @@ func (h RequestHelpers) FormWithBlock(form BoundForm, options FormOptions, body 
 	return helper.Element("form", submit.Hidden+fields, options.Attrs, own...)
 }
 
+// FieldsForBlock writes the controls of another form inside this one, such as a
+// row of a nested collection. It adds no form element.
+func (h RequestHelpers) FieldsForBlock(form BoundForm, options FieldsOptions, body func(FormBuilder) (template.HTML, error)) (template.HTML, error) {
+	if options.Scope != "" {
+		return "", errors.New("web: scope: cannot rename the fields of a form")
+	}
+	return body(h.builder(form, options.Renderer))
+}
+
+// FieldsBlock writes controls that no record backs and adds no form element. Use it
+// in a partial that a form surrounds, or for controls that a script reads. A
+// template calls it as Fields(scope: "user") do |f|.
+func (h RequestHelpers) FieldsBlock(options FieldsOptions, body func(FormBuilder) (template.HTML, error)) (template.HTML, error) {
+	return body(h.builder(plainForm{scope: options.Scope}, options.Renderer))
+}
+
+// FieldsOptions choose how a group of controls is named and written.
+type FieldsOptions struct {
+	Scope    string
+	Renderer ControlRenderer
+}
+
 // PlainFormOptions choose a form's method and attributes. The method defaults to
-// POST. Use method: "get" for a search.
+// POST. Use method: "get" for a search. Scope: "user" names a field user[email].
+// ReturnTo carries the page that RedirectToLogin came from, or is itself the
+// destination if that is missing or unsafe.
 type PlainFormOptions struct {
-	Method    string
-	Multipart bool
+	Method, Scope, ReturnTo string
+	Multipart               bool
+	Renderer                ControlRenderer
 	helper.Attrs
 }
 
-// FormTagBlock writes a form that no record backs, such as a search or a delete
-// button with extra fields. It adds the token and method a write needs.
-func (h RequestHelpers) FormTagBlock(action string, options PlainFormOptions, block helper.Block) (template.HTML, error) {
-	body, err := block()
+// FormTagBlock writes a form that no record backs, such as a search or a sign-in.
+// It adds the token and method a write needs. A template calls it as FormTag(path)
+// do |f|. The builder accepts any field name, and value: fills it in.
+func (h RequestHelpers) FormTagBlock(action string, options PlainFormOptions, body func(FormBuilder) (template.HTML, error)) (template.HTML, error) {
+	fields, err := body(h.builder(plainForm{scope: options.Scope}, options.Renderer))
 	if err != nil {
 		return "", err
 	}
-	submit, err := h.controller.Submission(action, methodName(options.Method))
+	submit, err := h.plainSubmission(action, options)
 	if err != nil {
 		return "", err
 	}
 	own := []string{"action", submit.Action, "method", submit.Method}
-	if options.Multipart {
-		if _, err := submit.WithFiles(); err != nil {
-			return "", err
-		}
+	if submit.Multipart {
 		own = append(own, "enctype", "multipart/form-data")
 	}
-	return helper.Element("form", submit.Hidden+body, options.Attrs, own...)
+	return helper.Element("form", submit.Hidden+fields, options.Attrs, own...)
+}
+
+func (h RequestHelpers) plainSubmission(action string, options PlainFormOptions) (submit Submission, err error) {
+	if options.ReturnTo == "" {
+		submit, err = h.controller.Submission(action, methodName(options.Method))
+	} else if methodName(options.Method) == "POST" {
+		submit, err = h.controller.LoginSubmission(action, options.ReturnTo)
+	} else {
+		err = errors.New("web: return_to: needs a POST form")
+	}
+	if err == nil && options.Multipart {
+		return submit.WithFiles()
+	}
+	return submit, err
+}
+
+// HiddenFieldTag writes a hidden value under exactly this name, such as a version
+// that a bound form does not declare. A visitor can still change it.
+func (RequestHelpers) HiddenFieldTag(name string, value helper.Content, options ...helper.TagOptions) (template.HTML, error) {
+	if name == "" {
+		return "", errors.New("web: a hidden field needs a name")
+	}
+	return helper.Element("input", "", option(options).Attrs, "type", "hidden", "name", name, "value", helper.Text(value))
+}
+
+// plainForm names controls that no record backs.
+type plainForm struct{ scope string }
+
+func (plainForm) boundSummary() []string { return nil }
+func (plainForm) isNew() bool            { return true }
+
+var controlID = regexp.MustCompile(`[^a-zA-Z0-9_]+`)
+
+// Field puts the scope before any brackets, so ids[] becomes user[ids][].
+func (f plainForm) Field(name string) (Field, error) {
+	key, rest, nested := strings.Cut(name, "[")
+	if key == "" {
+		return Field{}, errors.New("web: a control needs a name")
+	}
+	if nested {
+		rest = "[" + rest
+	}
+	full := name
+	if f.scope != "" {
+		full = f.scope + "[" + key + "]" + rest
+	}
+	label := strings.TrimSpace(strings.ReplaceAll(strings.TrimSuffix(key, "_id"), "_", " "))
+	if label != "" {
+		label = strings.ToUpper(label[:1]) + label[1:]
+	}
+	return Field{Name: full, ID: strings.Trim(controlID.ReplaceAllString(full, "-"), "-"), Label: label}, nil
 }
 
 // FormBuilder writes the controls of one bound form. It shows a rejected value
 // and its error, and only accepts fields the form declares. A control changes
 // how a field looks, never what the server accepts.
-type FormBuilder struct{ form BoundForm }
+type FormBuilder struct {
+	form     formFields
+	renderer ControlRenderer
+}
 
-// InputOptions are the attributes of an input or text area.
+// field finds a control and fills in a plain form's value. A bound form already
+// has one, which may be a rejected value that value: would hide.
+func (b FormBuilder) field(name string, value helper.Content) (Field, error) {
+	field, err := b.form.Field(name)
+	if err != nil || value == nil {
+		return field, err
+	}
+	if _, plain := b.form.(plainForm); !plain {
+		return Field{}, fmt.Errorf("web: value: cannot replace what the form holds for %q", name)
+	}
+	field.Value = helper.Text(value)
+	return field, nil
+}
+
+// InputOptions are the attributes of an input or text area. Value fills in a
+// FormTag control. FormWith supplies its own.
 type InputOptions struct {
+	Value          helper.Content
 	Min, Max, Step helper.Content
 	MinLength      *int `option:"minlength"`
 	MaxLength      *int `option:"maxlength"`
@@ -248,11 +380,11 @@ func controlAttributes(field Field, a *helper.Attrs) []string {
 }
 
 func (b FormBuilder) input(name, kind string, options []InputOptions, show bool) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	o := option(options)
+	field, err := b.field(name, o.Value)
 	if err != nil {
 		return "", err
 	}
-	o := option(options)
 	own := append(controlAttributes(field, &o.Attrs), "type", kind)
 	if show {
 		own = append(own, "value", field.Value)
@@ -261,7 +393,7 @@ func (b FormBuilder) input(name, kind string, options []InputOptions, show bool)
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("input", "", o.Attrs, append(own, extra...)...)
+	return b.write(Control{Kind: kind, Field: field, Attrs: o.Attrs, element: "input", own: append(own, extra...)})
 }
 
 // TextField writes a single-line text input.
@@ -300,8 +432,15 @@ func (b FormBuilder) ColorField(name string, options ...InputOptions) (template.
 }
 
 // HiddenField writes a hidden input. A visitor can still change its value.
+// It has no ID unless you set one, since a page often repeats the form around it.
+// Nobody sees it, so a ControlRenderer does not receive it.
 func (b FormBuilder) HiddenField(name string, options ...InputOptions) (template.HTML, error) {
-	return b.input(name, "hidden", options, true)
+	o := option(options)
+	field, err := b.field(name, o.Value)
+	if err != nil {
+		return "", err
+	}
+	return helper.Element("input", "", o.Attrs, "type", "hidden", "name", field.Name, "value", field.Value)
 }
 
 // NumberField writes a number input, or a text input when the browser would
@@ -316,7 +455,7 @@ func (b FormBuilder) RangeField(name string, options ...InputOptions) (template.
 }
 
 func (b FormBuilder) numeric(name, kind string, options []InputOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.field(name, option(options).Value)
 	if err != nil {
 		return "", err
 	}
@@ -372,7 +511,7 @@ func (b FormBuilder) DatetimeLocalField(name string, options ...InputOptions) (t
 
 // Browsers erase a date they cannot read. Show it as text for correction.
 func (b FormBuilder) temporal(name, kind string, options []InputOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.field(name, option(options).Value)
 	if err != nil {
 		return "", err
 	}
@@ -393,11 +532,11 @@ func (b FormBuilder) temporal(name, kind string, options []InputOptions) (templa
 
 // TextArea writes a text area and keeps a leading blank line.
 func (b FormBuilder) TextArea(name string, options ...InputOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	o := option(options)
+	field, err := b.field(name, o.Value)
 	if err != nil {
 		return "", err
 	}
-	o := option(options)
 	own := controlAttributes(field, &o.Attrs)
 	extra, err := o.own()
 	if err != nil {
@@ -407,7 +546,7 @@ func (b FormBuilder) TextArea(name string, options ...InputOptions) (template.HT
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("textarea", "\n"+text, o.Attrs, append(own, extra...)...)
+	return b.write(Control{Kind: "textarea", Field: field, Attrs: o.Attrs, Body: "\n" + text, element: "textarea", own: append(own, extra...)})
 }
 
 // MonthField writes a month control for a text field such as 2026-12.
@@ -446,7 +585,7 @@ func (b FormBuilder) TimeField(name string, options ...InputOptions) (template.H
 
 // dated keeps a value the control would drop in a plain text input.
 func (b FormBuilder) dated(name, kind string, options []InputOptions, valid func(string) bool) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.field(name, option(options).Value)
 	if err != nil {
 		return "", err
 	}
@@ -464,35 +603,134 @@ type FileOptions struct {
 	helper.Attrs
 }
 
-// FileField writes a file input. A file is not a bound field, so its name is
-// used as written and Label and Error don't know it. Set multipart: true on
-// FormWith. Read the file with SingleFile, then ReadUpload.
-func (FormBuilder) FileField(name string, options ...FileOptions) (template.HTML, error) {
+// FileField writes a file input. Set multipart: true on the form. Read the file
+// with SingleFile, then ReadUpload. A FormWith form does not declare its files,
+// so there the name is used as written and Label and Error don't know it.
+func (b FormBuilder) FileField(name string, options ...FileOptions) (template.HTML, error) {
+	field := Field{Name: name, ID: name}
+	if plain, ok := b.form.(plainForm); ok || name == "" {
+		var err error
+		if field, err = plain.Field(name); err != nil {
+			return "", err
+		}
+	}
 	o := option(options)
-	if name == "" {
-		return "", errors.New("web: a file field needs a name")
-	}
-	own := []string{"type", "file", "name", name}
 	if o.ID == "" {
-		own = append(own, "id", name)
+		o.ID = field.ID
 	}
+	own := []string{"type", "file", "name", field.Name}
 	if o.Accept != "" {
 		own = append(own, "accept", o.Accept)
 	}
 	if o.Multiple {
 		own = append(own, "multiple", "multiple")
 	}
-	return helper.Element("input", "", o.Attrs, own...)
+	return b.write(Control{Kind: "file", Field: field, Attrs: o.Attrs, element: "input", own: own})
 }
 
-// RadioButton writes one choice of a field, without a label. RadioButtons
-// writes the whole group.
-func (b FormBuilder) RadioButton(name, value string, options ...helper.TagOptions) (template.HTML, error) {
-	field, err := b.radioField(name)
+// Control writes a field with the control that suits its type, such as a date
+// picker, a check box or the choices given to Form.Select.
+func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTML, error) {
+	field, err := b.form.Field(name)
 	if err != nil {
 		return "", err
 	}
 	o := option(options)
+	switch {
+	case len(field.options) > 0:
+		return b.Select(name, field.options, SelectOptions{Value: o.Value, Attrs: o.Attrs})
+	case field.Kind == "checkbox":
+		return b.CheckBox(name, ChoiceOptions{Value: o.Value, Attrs: o.Attrs})
+	case field.Kind == "textarea":
+		return b.TextArea(name, o)
+	case field.Kind == "email":
+		return b.EmailField(name, o)
+	case field.Kind == "date":
+		return b.DateField(name, o)
+	case field.Kind == "timestamp":
+		if field.Error != "" { // A native control may drop what was rejected.
+			return b.TextField(name, o)
+		}
+		if helper.Text(o.Step) == "" {
+			o.Step = "any"
+		}
+		return b.DatetimeLocalField(name, o)
+	case field.Kind == "integer":
+		o.InputMode = cmp.Or(o.InputMode, "numeric")
+	case field.Kind == "decimal":
+		o.InputMode = cmp.Or(o.InputMode, "decimal")
+	case field.Kind == "uuid":
+		o.Pattern = cmp.Or(o.Pattern, model.UUIDPattern)
+		o.Placeholder = cmp.Or(o.Placeholder, "00000000-0000-0000-0000-000000000000")
+	}
+	return b.TextField(name, o)
+}
+
+// Row writes a field's label, control and error in a div with the class field. A
+// ControlRenderer receives each part, then the row.
+func (b FormBuilder) Row(name string, options ...InputOptions) (template.HTML, error) {
+	field, err := b.field(name, option(options).Value)
+	if err != nil {
+		return "", err
+	}
+	label, err := b.Label(name, LabelOptions{For: option(options).ID})
+	if err != nil {
+		return "", err
+	}
+	control, err := b.Control(name, options...)
+	if err != nil {
+		return "", err
+	}
+	message, err := b.Error(name)
+	if err != nil {
+		return "", err
+	}
+	return b.write(Control{Kind: "row", Field: field, Attrs: helper.Attrs{Class: "field"}, Body: label + control + message, element: "div"})
+}
+
+// Rows writes the form's general errors and a row for every field it declares.
+func (b FormBuilder) Rows() (template.HTML, error) {
+	form, ok := b.form.(BoundForm)
+	if !ok {
+		return "", errors.New("web: only a FormWith form declares its fields. Write each one of a FormTag form")
+	}
+	body, err := b.Errors()
+	if err != nil {
+		return "", err
+	}
+	for _, name := range form.names() {
+		row, err := b.Row(name)
+		if err != nil {
+			return "", err
+		}
+		body += row
+	}
+	return body, nil
+}
+
+// ChoiceOptions are the attributes of a check box or radio button. Checked and
+// Value belong to FormTag, since FormWith knows its own fields. A check box with a
+// Value, such as one of several ids[], sends nothing when it is clear.
+type ChoiceOptions struct {
+	Checked bool
+	Value   helper.Content
+	helper.Attrs
+}
+
+// RadioButton writes one choice of a field, without a label. RadioButtons
+// writes the whole group.
+func (b FormBuilder) RadioButton(name string, choice helper.Content, options ...ChoiceOptions) (template.HTML, error) {
+	o, value := option(options), helper.Text(choice)
+	if o.Value != nil {
+		return "", errors.New("web: a radio button's value is its second argument")
+	}
+	field, err := b.radioField(name)
+	if err == nil && o.Checked {
+		field, err = b.field(name, value)
+	}
+	if err != nil {
+		return "", err
+	}
 	if o.ID == "" {
 		o.ID = field.ID + "_" + radioID.ReplaceAllString(value, "_")
 	}
@@ -514,7 +752,7 @@ func (b FormBuilder) radio(field Field, value string, a helper.Attrs, own []stri
 	if field.Value == value && !unset {
 		own = append(own, "checked", "checked")
 	}
-	return helper.Element("input", "", a, own...)
+	return b.write(Control{Kind: "radio", Field: field, Attrs: a, element: "input", own: own})
 }
 
 var radioID = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -535,7 +773,7 @@ func (b FormBuilder) RadioButtons(name string, choices []Option, options ...Radi
 		return "", err
 	}
 	o := option(options)
-	body, err := labeled("legend", cmp.Or(o.Legend, field.Label), "")
+	body, err := helper.Base{}.ContentTag("legend", cmp.Or(o.Legend, field.Label))
 	if err != nil {
 		return "", err
 	}
@@ -558,50 +796,52 @@ func (b FormBuilder) RadioButtons(name string, choices []Option, options ...Radi
 		if err != nil {
 			return "", err
 		}
-		label, err := labeled("label", choice.Label, button+" ", "for", id)
+		text, err := helper.Base{}.SafeJoin([]string{choice.Label}, "")
+		if err != nil {
+			return "", err
+		}
+		label, err := b.write(Control{Kind: "label", Field: field, Body: button + " " + text, element: "label", own: []string{"for", id}})
 		if err != nil {
 			return "", err
 		}
 		body += label
 	}
 	controlAttributes(field, &o.Attrs) // The error describes the group.
-	return helper.Element("fieldset", body, o.Attrs, "role", "radiogroup")
-}
-
-func labeled(tag, text string, before template.HTML, own ...string) (template.HTML, error) {
-	escaped, err := helper.Base{}.SafeJoin([]string{text}, "")
-	if err != nil {
-		return "", err
-	}
-	return helper.Element(tag, before+escaped, helper.Attrs{}, own...)
+	return b.write(Control{Kind: "radio_group", Field: field, Choices: choices, Attrs: o.Attrs, Body: body, element: "fieldset", own: []string{"role", "radiogroup"}})
 }
 
 // CheckBox writes a check box and the hidden value that means no.
-func (b FormBuilder) CheckBox(name string, options ...helper.TagOptions) (template.HTML, error) {
+func (b FormBuilder) CheckBox(name string, options ...ChoiceOptions) (template.HTML, error) {
+	o := option(options)
+	value := helper.Text(o.Value)
 	field, err := b.form.Field(name)
 	if err != nil {
 		return "", err
 	}
-	if field.Kind != "checkbox" {
+	_, plain := b.form.(plainForm)
+	switch {
+	case plain:
+		field.Checked = o.Checked
+	case o.Checked || value != "":
+		return "", fmt.Errorf("web: checked: and value: cannot replace what the form holds for %q", name)
+	case field.Kind != "checkbox":
 		return "", fmt.Errorf("web: %q is not a true or false field", name)
 	}
-	o := option(options)
-	// The hidden value alone would turn a disabled, checked box off.
-	hidden, err := helper.Element("input", "", helper.Attrs{Disabled: o.Disabled}, "type", "hidden", "name", field.Name, "value", "0", "autocomplete", "off")
-	if err != nil {
-		return "", err
+	field.Value = cmp.Or(value, "1")
+	if value != "" && o.ID == "" {
+		o.ID = field.ID + "_" + radioID.ReplaceAllString(value, "_")
 	}
-	own := append(controlAttributes(field, &o.Attrs), "type", "checkbox", "value", "1")
+	own := append(controlAttributes(field, &o.Attrs), "type", "checkbox", "value", field.Value)
 	if field.Checked {
 		own = append(own, "checked", "checked")
 	}
-	box, err := helper.Element("input", "", o.Attrs, own...)
-	return hidden + box, err
+	return b.write(Control{Kind: "checkbox", Field: field, Attrs: o.Attrs, element: "input", own: own, clear: value == ""})
 }
 
 // SelectOptions describe a list. Prompt appears until a choice is made.
-// IncludeBlank always offers an empty choice.
+// IncludeBlank always offers an empty choice. Value picks a FormTag choice.
 type SelectOptions struct {
+	Value        helper.Content
 	Prompt       string
 	IncludeBlank bool
 	helper.Attrs
@@ -610,14 +850,14 @@ type SelectOptions struct {
 // Select writes a list of choices. A rejected or missing choice stays visible.
 // Check the choice again when saving, since a request can send any value.
 func (b FormBuilder) Select(name string, choices []Option, options ...SelectOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	o := option(options)
+	field, err := b.field(name, o.Value)
 	if err != nil {
 		return "", err
 	}
 	if field.Kind == "checkbox" {
 		return "", fmt.Errorf("web: checkbox %q cannot be a select", name)
 	}
-	o := option(options)
 	own := controlAttributes(field, &o.Attrs)
 	list, selected := selectChoices(field, choices, o, b.form.isNew())
 	var body template.HTML
@@ -638,7 +878,8 @@ func (b FormBuilder) Select(name string, choices []Option, options ...SelectOpti
 		}
 		body += item
 	}
-	return helper.Element("select", body, o.Attrs, own...)
+	field.Value = selected
+	return b.write(Control{Kind: "select", Field: field, Choices: list, Attrs: o.Attrs, Body: body, element: "select", own: own})
 }
 
 // selectChoices adds a prompt, a blank or the submitted value to the choices,
@@ -683,7 +924,7 @@ func (b FormBuilder) Label(name string, options ...LabelOptions) (template.HTML,
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("label", text, o.Attrs, "for", cmp.Or(o.For, field.ID))
+	return b.write(Control{Kind: "label", Field: field, Attrs: o.Attrs, Body: text, element: "label", own: []string{"for", cmp.Or(o.For, field.ID)}})
 }
 
 // Error writes a field's message, or nothing when it is valid.
@@ -700,7 +941,7 @@ func (b FormBuilder) Error(name string, options ...helper.TagOptions) (template.
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("p", text, o.Attrs, "id", field.ID+"-error", "role", "alert")
+	return b.write(Control{Kind: "error", Field: field, Attrs: o.Attrs, Body: text, element: "p", own: []string{"id", field.ID + "-error", "role", "alert"}})
 }
 
 // Errors lists the messages that belong to no single field.
@@ -721,11 +962,19 @@ func (b FormBuilder) Errors(options ...helper.TagOptions) (template.HTML, error)
 		}
 		body += item
 	}
-	return helper.Element("ul", body, o.Attrs, "role", "alert")
+	return b.write(Control{Kind: "errors", Attrs: o.Attrs, Body: body, element: "ul", own: []string{"role", "alert"}})
+}
+
+// SubmitOptions are the attributes of a button that sends the form. Name and
+// Value tell the server which button it was.
+type SubmitOptions struct {
+	Name  string
+	Value helper.Content
+	helper.Attrs
 }
 
 // Submit writes the form's button.
-func (b FormBuilder) Submit(label string, options ...helper.TagOptions) (template.HTML, error) {
+func (b FormBuilder) Submit(label string, options ...SubmitOptions) (template.HTML, error) {
 	if label == "" {
 		return "", errors.New("web: a submit button needs a label")
 	}
@@ -733,5 +982,23 @@ func (b FormBuilder) Submit(label string, options ...helper.TagOptions) (templat
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("button", text, option(options).Attrs, "type", "submit")
+	return b.submit(text, option(options))
+}
+
+// SubmitBlock puts the content of a do ... end block inside the button, such as an
+// icon and a label for screen readers.
+func (b FormBuilder) SubmitBlock(options SubmitOptions, block helper.Block) (template.HTML, error) {
+	body, err := block()
+	if err != nil {
+		return "", err
+	}
+	return b.submit(body, options)
+}
+
+func (b FormBuilder) submit(body template.HTML, o SubmitOptions) (template.HTML, error) {
+	own := []string{"type", "submit"}
+	if o.Name != "" {
+		own = append(own, "name", o.Name, "value", helper.Text(o.Value))
+	}
+	return b.write(Control{Kind: "submit", Attrs: o.Attrs, Body: body, element: "button", own: own})
 }

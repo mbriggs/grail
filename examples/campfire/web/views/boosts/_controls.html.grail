@@ -1,5 +1,5 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/boosts.css">
+	{{ StylesheetLinkTag("boosts.css") }}
 {% end %}
 <meta name="csrf-token" content="{{ view.CSRFToken() }}">
 <span hidden id="boost-delete-help">Press Enter to show the delete button.</span>

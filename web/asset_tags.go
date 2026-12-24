@@ -2,14 +2,9 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"html/template"
-	"maps"
 	"net/url"
-	"regexp"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/mbriggs/grail/helper"
 )
@@ -33,45 +28,29 @@ func (h RequestHelpers) source(name string) (string, error) {
 	return h.AssetPath(name)
 }
 
-// ImageOptions describe an image. Alt is required: say what the image shows, or
-// set decorative: true if it adds nothing to the text around it.
-type ImageOptions struct {
-	Alt           string
-	Decorative    bool
-	Width, Height int
-	Loading       string
-	Decoding      string
-	Srcset        map[string]any
-	Sizes         string
-	helper.Attrs
-}
+// ImageOptions describe an image. See helper.ImageOptions.
+type ImageOptions = helper.ImageOptions
 
 // ImageTag shows an image from web/assets, a local path or an HTTPS URL. Srcset
 // maps each source to its width or density, as in srcset: {"tea-2x.png": "2x"}.
 func (h RequestHelpers) ImageTag(name string, options ...ImageOptions) (template.HTML, error) {
 	o := option(options)
-	if o.Alt == "" && !o.Decorative {
-		return "", errors.New("web: ImageTag needs alt: or decorative: true")
-	}
 	src, err := h.source(name)
 	if err != nil {
 		return "", err
 	}
-	own := []string{"src", src, "alt", o.Alt}
-	for _, size := range []struct {
-		name  string
-		value int
-	}{{"width", o.Width}, {"height", o.Height}} {
-		if size.value > 0 {
-			own = append(own, size.name, strconv.Itoa(size.value))
+	if len(o.Srcset) > 0 {
+		set := make(map[string]any, len(o.Srcset))
+		for name, size := range o.Srcset {
+			source, err := h.source(name)
+			if err != nil {
+				return "", err
+			}
+			set[source] = size
 		}
+		o.Srcset = set
 	}
-	set, err := h.srcset(o.Srcset)
-	if err != nil {
-		return "", err
-	}
-	own = appendPresent(own, "srcset", set, "sizes", o.Sizes, "loading", o.Loading, "decoding", o.Decoding)
-	return helper.Element("img", "", o.Attrs, own...)
+	return helper.Base{}.ImageTag(src, o)
 }
 
 func appendPresent(own []string, pairs ...string) []string {
@@ -81,28 +60,6 @@ func appendPresent(own []string, pairs ...string) []string {
 		}
 	}
 	return own
-}
-
-// A space or comma would end the URL, and a size could smuggle in another one.
-var (
-	srcsetSize = regexp.MustCompile(`^(\d+w|(\d+(\.\d+)?|\.\d+)x)$`)
-	srcsetURL  = strings.NewReplacer(",", "%2C", " ", "%20", "\t", "%09", "\n", "%0A", "\f", "%0C", "\r", "%0D")
-)
-
-func (h RequestHelpers) srcset(sources map[string]any) (string, error) {
-	var list []string
-	for _, name := range slices.Sorted(maps.Keys(sources)) {
-		src, err := h.source(name)
-		if err != nil {
-			return "", err
-		}
-		size := helper.Text(sources[name])
-		if !srcsetSize.MatchString(size) || !strings.ContainsAny(size, "123456789") {
-			return "", fmt.Errorf("web: srcset: %q is not a width such as 640w or a density such as 2x", size)
-		}
-		list = append(list, srcsetURL.Replace(src)+" "+size)
-	}
-	return strings.Join(list, ", "), nil
 }
 
 // StylesheetOptions limit when a stylesheet applies.
@@ -119,6 +76,17 @@ func (h RequestHelpers) StylesheetLinkTag(name string, options ...StylesheetOpti
 		return "", err
 	}
 	return helper.Element("link", "", o.Attrs, appendPresent([]string{"rel", "stylesheet", "href", src}, "media", o.Media)...)
+}
+
+// JavascriptIncludeTag loads a script from web/assets as a module. Its URL has no
+// fingerprint, because a browser runs a module once for each URL, and another
+// script may import this one by its plain name. ImportmapTags fingerprints scripts
+// that are imported by the names it lists.
+func (h RequestHelpers) JavascriptIncludeTag(name string, options ...helper.TagOptions) (template.HTML, error) {
+	if _, err := h.AssetPath(name); err != nil {
+		return "", err
+	}
+	return helper.ModuleScript(assetURL(name), option(options).Attrs)
 }
 
 // FaviconLinkTag names the page's icon.

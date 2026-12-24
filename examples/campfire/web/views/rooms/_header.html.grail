@@ -1,15 +1,15 @@
 <header class="room-header">
 	{% if view.LogoVersion != "" %}
-		<img class="account-logo" src="{{ view.SmallLogoPath() }}" alt="Account logo" width="42" height="42">
+		{{ ImageTag(view.SmallLogoPath(), alt: "Account logo", size: 42, class: "account-logo") }}
 	{% end %}
 	<h1>{% if data.Direct() %}<span class="ping-prefix">Ping with </span>{% end %}<span id="room-name">{{ data.Name }}</span></h1>
-	<a class="btn btn--icon" id="room-settings" href="{{ view.RoomSettings(data.Type, data.ID) }}" aria-label="Settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">•••</a>
+	{{ LinkTo("•••", view.RoomSettings(data.Type, data.ID), id: "room-settings", class: "btn btn--icon", aria: {label: "Settings for this " + data.Kind()}) }}
 	{% if view.PushKey != "" %}
-		<turbo-frame class="involvement" id="{{ view.InvolvementFrame(data.ID) }}" data-src="{{ view.InvolvementPath(data.ID) }}">
-			<button class="btn btn--icon" id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">
-				<img alt="" width="20" height="20" src="/assets/notification-bell-loading.svg">
+		{% TurboFrameTag(view.InvolvementFrame(data.ID), class: "involvement", data: {src: view.InvolvementPath(data.ID)}) do %}
+			<button class="btn btn--icon" id="subscribe" data-key="{{ view.PushKey }}" aria-label="Notification settings for this {{ data.Kind() }}">
+				{{ ImageTag("notification-bell-loading.svg", decorative: true, size: 20) }}
 			</button>
-		</turbo-frame>
+		{% end %}
 		<dialog id="notification-help" aria-labelledby="notification-title">
 			<h2 id="notification-title"></h2>
 			<p></p>

@@ -1,1 +1,1 @@
-<turbo-frame id="composer-frame"><span role="status">{{ data }}</span></turbo-frame>
+{% TurboFrameTag("composer-frame") do %}<span role="status">{{ data }}</span>{% end %}

@@ -1,7 +1,7 @@
-<turbo-frame id="boosting_message_{{ data.ID }}" data-turbo="true" data-boosts="{{ view.BoostPaths(data.ID) }}">
+{% TurboFrameTag("boosting_message_" + data.ID, data: {turbo: "true", boosts: view.BoostPaths(data.ID)}) do %}
 	<div class="boosts" id="boosts_message_{{ data.ID }}">
 		{% for boost in data.Boosts %}{% render "boosts/boost", boost %}{% end %}
 	</div>
-	<turbo-frame id="new_boost_message_{{ data.ID }}"></turbo-frame>
-	<a class="boost-add" href="{{ view.BoostPaths(data.ID).New() }}" data-turbo-frame="new_boost_message_{{ data.ID }}" aria-label="Add a boost" title="Add a boost"></a>
-</turbo-frame>
+	{{ TurboFrameTag("new_boost_message_" + data.ID) }}
+	{{ LinkTo("", view.BoostPaths(data.ID).New(), class: "boost-add", title: "Add a boost", data: {turbo_frame: "new_boost_message_" + data.ID}, aria: {label: "Add a boost"}) }}
+{% end %}

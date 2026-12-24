@@ -1,6 +1,6 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/custom-emoji.css">
-	<link rel="stylesheet" href="/assets/separators.css">
+	{{ StylesheetLinkTag("custom-emoji.css") }}
+	{{ StylesheetLinkTag("separators.css") }}
 {% end %}
 {% render "shared/back", view.EditAccountPath() %}
 <section style="view-transition-name: custom-emoji" class="panel flex flex-column gap">
@@ -9,28 +9,24 @@
 		<h1 class="margin-none">Custom emoji</h1>
 	</div>
 	{% if data.CanAdd %}
-		<form class="flex flex-column gap" action="{{ view.EmojisPath() }}" method="post" enctype="multipart/form-data" data-turbo="true" id="add-emoji">
-			{{ view.Submission(view.EmojisPath(), "POST").Hidden }}
+		{% PanelForm(view.EmojisPath(), scope: "custom_emoji", multipart: true, id: "add-emoji", class: "flex flex-column gap", data: {turbo: true}) do |f| %}
 			<label class="custom-emoji__preview center">
-				<img src="/assets/boost.svg" alt="" class="colorize--black">
-				<input type="file" data-max-size="{{ data.MaxSize }}" name="custom_emoji[image]" accept="image/png,image/jpeg,image/gif,image/webp" required>
+				{{ ImageTag("boost.svg", decorative: true, class: "colorize--black") }}
+				{{ f.FileField("image", accept: "image/png,image/jpeg,image/gif,image/webp", required: true, data: {max_size: data.MaxSize}) }}
 				<span class="for-screen-reader">Choose an image</span>
 			</label>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.EmojiNameHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" name="custom_emoji[name]" value="{{ data.Name }}" aria-label="Name the emoji" placeholder="Name the emoji" autocomplete="off" pattern="[a-zA-Z0-9_+:\-]+" maxlength="16" required data-1p-ignore>
-					<img src="/assets/boost.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("boost.svg", class: "flex-item-grow txt-large") do %}{{ f.TextField("name", value: data.Name, placeholder: "Name the emoji", autocomplete: "off", pattern: "[a-zA-Z0-9_+:\\-]+", maxlength: 16, required: true, data: {"1p_ignore": true}, aria: {label: "Name the emoji"}) }}{% end %}
 			</div>
 			{% render "account/custom_emojis/errors", data.Alert %}
-			{% render "shared/save", "Add emoji" %}
-		</form>
+			{{ f.Save("Add emoji") }}
+		{% end %}
 		<hr class="separator full-width" style="--border-style: solid">
 	{% end %}
 	{% if data.Empty %}
 		<div class="custom-emoji__empty txt-align-center">
-			<img src="/assets/boost.svg" alt="" width="48" height="48" class="colorize--black translucent">
+			{{ ImageTag("boost.svg", decorative: true, size: 48, class: "colorize--black translucent") }}
 			<p class="txt-medium margin-none"><strong>No custom emoji yet</strong></p>
 			<p class="txt-subtle margin-none">{% if data.CanAdd %}Add one above, then type its name between colons, like <code>:party:</code>, to use it in a message.{% else %}Only admins can add them.{% end %}</p>
 		</div>
@@ -38,16 +34,14 @@
 		<ul class="custom-emoji__sheet margin-none unpad">
 			{% for emoji in data.Items %}
 				<li class="custom-emoji__sticker">
-					<img class="custom-emoji custom-emoji--sticker" src="{{ view.Paths.Show(emoji.ID) }}" alt="{{ emoji.Shortcode() }}" loading="lazy">
+					{{ ImageTag(view.Paths.Show(emoji.ID), alt: emoji.Shortcode(), class: "custom-emoji custom-emoji--sticker", loading: "lazy") }}
 					<span class="custom-emoji__name overflow-ellipsis">{{ emoji.Shortcode() }}</span>
 					{% if emoji.Removable %}
-						{% render "shared/form", view.Submission(view.Paths.Show(emoji.ID), "DELETE") do %}
-							<button class="btn btn--negative custom-emoji__remove" data-confirm="Remove {{ emoji.Shortcode() }}?"><img src="/assets/minus.svg" alt="" width="14" height="14"><span class="for-screen-reader">Remove {{ emoji.Shortcode() }}</span></button>
-						{% end %}
+						{% ButtonTo(view.Paths.Show(emoji.ID), method: "delete", class: "btn btn--negative custom-emoji__remove", data: {confirm: "Remove " + emoji.Shortcode() + "?"}) do %}{{ ImageTag("minus.svg", decorative: true, size: 14) }}<span class="for-screen-reader">Remove {{ emoji.Shortcode() }}</span>{% end %}
 					{% end %}
 				</li>
 			{% end %}
 		</ul>
 	{% end %}
 </section>
-<script type="module" src="/assets/emoji.js"></script>
+{{ JavascriptIncludeTag("emoji.js") }}

@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
@@ -97,7 +98,7 @@ func TestWelcome(t *testing.T) {
 	backLinks := func(want string) {
 		t.Helper()
 		for _, path := range []string{"/rooms/directs/new?list=1", "/account/edit", "/users/me/push_subscriptions"} {
-			if !strings.Contains(client.Get(path, 200).Body.String(), `href="`+want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
+			if !strings.Contains(controllertest.Unversioned(client.Get(path, 200).Body.String()), `<a href="`+want+`" class="btn btn--icon"><img src="/assets/arrow-left.svg" alt="Back"`) {
 				t.Fatalf("%s should return to %q", path, want)
 			}
 		}
@@ -108,7 +109,7 @@ func TestWelcome(t *testing.T) {
 		if got := client.Get("/", 302).Header().Get("Location"); got != want {
 			t.Fatalf("welcome redirected to %q, want %q", got, want)
 		}
-		if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="`+want+`" aria-label="Exit search"`) {
+		if !controllertest.HasTag(client.Get("/searches", 200).Body.String(), "a", "href", want, "aria-label", "Exit search") {
 			t.Fatalf("search should return to %q", want)
 		}
 	}
@@ -138,7 +139,7 @@ func TestWelcome(t *testing.T) {
 	client.Get("/", 200)
 	client.Get("/rooms", 200)
 	backLinks("/")
-	if !strings.Contains(client.Get("/searches", 200).Body.String(), `href="/" aria-label="Exit search"`) {
+	if !controllertest.HasTag(client.Get("/searches", 200).Body.String(), "a", "href", "/", "aria-label", "Exit search") {
 		t.Fatal("search should return to the empty welcome page")
 	}
 	cookie := webtest.Cookie(t, visit, "last_room")
@@ -284,7 +285,7 @@ func TestStalePingSelection(t *testing.T) {
 		t.Helper()
 		body := admin.Post(path, stale, 422).Body.String()
 		if !strings.Contains(body, "Choose people who still have access") ||
-			!strings.Contains(body, `name="user_ids[]" value="3" checked`) || strings.Contains(body, `name="user_ids[]" value="2"`) {
+			!controllertest.HasTag(body, "input", "name", "user_ids[]", "value", "3", "checked", "checked") || controllertest.HasTag(body, "input", "name", "user_ids[]", "value", "2") {
 			t.Fatal("expected the active selection and an explanation")
 		}
 		admin.Get(group, 200)
@@ -347,7 +348,7 @@ func TestRoomManagement(t *testing.T) {
 	}
 	creator.Get(closed+"/2/edit", 200)
 	post(creator, "PATCH", open+"/2", 302)
-	if !strings.Contains(guest.Get("/rooms/2", 200).Body.String(), `href="/rooms/opens/2/edit" aria-label="Settings for this room`) {
+	if !controllertest.HasTag(guest.Get("/rooms/2", 200).Body.String(), "a", "href", "/rooms/opens/2/edit", "aria-label", "Settings for this room") {
 		t.Fatal("missing guest settings link")
 	}
 	const path = "/users/me/sidebar"
@@ -396,7 +397,7 @@ func TestRoomManagement(t *testing.T) {
 	}
 	for client, other := range map[*webtest.Session]string{admin: "grace", creator: "Ada"} {
 		body := client.Get("/rooms/3", 200).Body.String()
-		if !strings.Contains(body, `href="/rooms/directs/3/edit" aria-label="Settings for this Ping`) {
+		if !controllertest.HasTag(body, "a", "href", "/rooms/directs/3/edit", "aria-label", "Settings for this Ping") {
 			t.Fatal("missing direct settings")
 		}
 		if !strings.Contains(body, `Ping with </span><span id="room-name">`+other+"</span>") {

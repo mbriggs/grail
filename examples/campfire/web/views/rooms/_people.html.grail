@@ -2,37 +2,37 @@
 	<menu class="flex flex-column gap margin-none pad overflow-y constrain-height">
 		{% if !data.Direct && (data.Open || data.Editable) %}
 			<li class="flex align-center gap margin-none">
-				<figure class="avatar flex-item-no-shrink" style="--avatar-border-radius: 0; --avatar-size: 4ch"><img src="/assets/everyone.svg" alt="" class="colorize--black" style="background-color: transparent"></figure>
+				<figure class="avatar flex-item-no-shrink" style="--avatar-border-radius: 0; --avatar-size: 4ch">{{ ImageTag("everyone.svg", decorative: true, class: "colorize--black", style: "background-color: transparent") }}</figure>
 				<strong>Everyone</strong>
 				<hr class="separator" aria-hidden="true">
 				{% if data.Editable %}
-					<a href="{{ data.SwitchPath }}" class="switch{% if data.Open %} open{% end %}" data-turbo="true" data-turbo-action="replace"><span class="switch__btn round">{% if data.Open %}Give only some access to this room{% else %}Give everyone access to this room{% end %}</span></a>
+					{% LinkTo(data.SwitchPath, class: ["switch", {open: data.Open}], data: {turbo: true, turbo_action: "replace"}) do %}<span class="switch__btn round">{% if data.Open %}Give only some access to this room{% else %}Give everyone access to this room{% end %}</span>{% end %}
 				{% end %}
 			</li>
 			<hr class="separator full-width" style="--border-style: solid">
 		{% end %}
 		{% if data.FilterPeople() %}
 			<people-filter hidden><input class="input input--transparent full-width" type="search" aria-label="Filter people" placeholder="Filter…" autocomplete="off" autocorrect="off"></people-filter>
-			<script type="module" src="/assets/room-people.js"></script>
+			{{ JavascriptIncludeTag("room-people.js") }}
 		{% end %}
-		{% for user in data.People %}
-			<li data-person{% if user.Selected && data.Error == "" %} data-member{% end %} class="flex align-center gap margin-none">
-				<figure class="avatar flex-item-no-shrink" style="--avatar-size: 4ch">{% render "rooms/portrait", user %}</figure>
-				<strong class="overflow-ellipsis">{{ user.Name }}</strong>
-				<hr class="separator" aria-hidden="true">
-				{% if data.Editable %}
-					{% if user.Fixed %}<input type="hidden" name="user_ids[]" value="{{ user.ID }}">{% end %}
-					{% if data.Open || user.Fixed %}
-						<img src="/assets/check.svg" alt="Included" class="colorize--black flex-item-no-shrink" width="20" height="20">
-					{% else %}
-						<label class="switch">
-							<input class="switch__input" type="checkbox" name="user_ids[]" value="{{ user.ID }}" {% if user.Selected %}checked{% end %}>
-							<span class="switch__btn round"></span>
-							<span class="for-screen-reader">{{ user.Name }}</span>
-						</label>
+		{% Fields() do |f| %}{% for user in data.People %}
+				<li data-person{% if user.Selected && data.Error == "" %} data-member{% end %} class="flex align-center gap margin-none">
+					<figure class="avatar flex-item-no-shrink" style="--avatar-size: 4ch">{% render "rooms/portrait", user %}</figure>
+					<strong class="overflow-ellipsis">{{ user.Name }}</strong>
+					<hr class="separator" aria-hidden="true">
+					{% if data.Editable %}
+						{% if user.Fixed %}{{ HiddenFieldTag("user_ids[]", user.ID) }}{% end %}
+						{% if data.Open || user.Fixed %}
+							{{ ImageTag("check.svg", alt: "Included", size: 20, class: "colorize--black flex-item-no-shrink") }}
+						{% else %}
+							<label class="switch">
+								{{ f.CheckBox("user_ids[]", value: user.ID, checked: user.Selected, class: "switch__input") }}
+								<span class="switch__btn round"></span>
+								<span class="for-screen-reader">{{ user.Name }}</span>
+							</label>
+						{% end %}
 					{% end %}
-				{% end %}
-			</li>
-		{% end %}
+				</li>
+			{% end %}{% end %}
 	</menu>
 </section>

@@ -1,7 +1,7 @@
 <message-meta>
-	<a class="message__avatar" href="{{ view.UserPath(data.CreatorID) }}" data-turbo-frame="_top" title="{{ view.UserTitle(data.Author, data.AuthorBio) }}" aria-label="Profile of {{ data.Author }}">
-		<img width="36" height="36" loading="lazy" src="{{ data.Avatar }}" alt="">
-	</a>
+	{% LinkTo(view.UserPath(data.CreatorID), class: "message__avatar", title: view.UserTitle(data.Author, data.AuthorBio), data: {turbo_frame: "_top"}, aria: {label: "Profile of " + data.Author}) do %}
+		{{ ImageTag(data.Avatar, decorative: true, size: 36, loading: "lazy") }}
+	{% end %}
 	<strong class="message__author" title="{{ view.UserTitle(data.Author, data.AuthorBio) }}">{{ data.Author }}</strong>
-	<a class="permalink" data-turbo="false" href="{{ view.Permalink(data) }}"><time datetime="{{ data.Timestamp() }}">Permalink</time>{% if data.RoomName != "" %}<span>{{ data.RoomName }}</span>{% end %}</a>
+	{% LinkTo(view.Permalink(data), class: "permalink", data: {turbo: "false"}) do %}<time datetime="{{ data.Timestamp() }}">Permalink</time>{% if data.RoomName != "" %}<span>{{ data.RoomName }}</span>{% end %}{% end %}
 </message-meta>

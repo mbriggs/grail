@@ -1,8 +1,8 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/lexxy-content.css">
-	<link rel="stylesheet" href="/assets/room.css">
-	<link rel="stylesheet" href="/assets/logo.css">
-	<link rel="stylesheet" href="/assets/search.css">
+	{{ StylesheetLinkTag("lexxy-content.css") }}
+	{{ StylesheetLinkTag("room.css") }}
+	{{ StylesheetLinkTag("logo.css") }}
+	{{ StylesheetLinkTag("search.css") }}
 {% end %}
 {% render "boosts/controls" %}
 {% render "messages/viewer" %}
@@ -13,29 +13,27 @@
 	{% end %}
 	<nav id="recent" aria-label="Recent searches">
 		{% for search in data.Recent %}
-			<a title="{{ search.Query }}" href="{{ view.SearchesPath() }}?q={{ search.Query }}">“{{ search.Query }}”</a>
+			{{ LinkTo("“" + search.Query + "”", view.SearchPath(search.Query), title: search.Query) }}
 		{% end %}
 		{% if len(data.Recent) > 0 %}
-			{% render "shared/form", view.Submission(view.ClearSearchesPath(), "DELETE") do %}
-				<button data-confirm="Are you sure you want to clear your recent searches?" aria-label="Clear recent searches" title="Clear recent searches"><img src="/assets/broom.svg" alt="" width="20" height="20"></button>
-			{% end %}
+			{% ButtonTo(view.ClearSearchesPath(), method: "delete", title: "Clear recent searches", data: {confirm: "Are you sure you want to clear your recent searches?"}, aria: {label: "Clear recent searches"}) do %}{{ ImageTag("broom.svg", decorative: true, size: 20) }}{% end %}
 		{% end %}
 	</nav>
 </header>
 <div id="search-results" tabindex="-1" data-viewer="{{ view.UserID }}">
 	{% if len(data.Posts) == 0 %}
-		<img src="/assets/search.svg" alt="{% if data.Query != "" %}No messages found{% else %}Search messages{% end %}">
+		{% if data.Query != "" %}{{ ImageTag("search.svg", alt: "No messages found") }}{% else %}{{ ImageTag("search.svg", alt: "Search messages") }}{% end %}
 	{% end %}
 	{{ view.SearchCards(data.Posts) }}
 </div>
-{% render "shared/form", view.Submission(view.SearchesPath(), "POST") do %}
-	<a href="{{ data.Exit }}" aria-label="Exit search" style="view-transition-name: input-switcher"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
+{% FormTag(view.SearchesPath()) do |f| %}
+	{{ LinkTo(ImageTag("arrow-left.svg", decorative: true, size: 20), data.Exit, style: "view-transition-name: input-switcher", aria: {label: "Exit search"}) }}
 	<div class="search-input">
-		<img src="/assets/search.svg" alt="" style="view-transition-name: input-btn" width="20" height="20">
-		<input type="text" role="searchbox" aria-label="Search" autofocus required name="q" value="{{ data.Input }}">
-		<a href="{{ view.SearchesPath() }}" role="button" aria-label="Clear search field"><img src="/assets/remove.svg" alt="" width="14" height="14"></a>
-		<button type="submit" aria-label="Submit search"><img src="/assets/arrow-up.svg" alt="" width="14" height="14"></button>
+		{{ ImageTag("search.svg", decorative: true, size: 20, style: "view-transition-name: input-btn") }}
+		{{ f.TextField("q", value: data.Input, role: "searchbox", autofocus: true, required: true, aria: {label: "Search"}) }}
+		{{ LinkTo(ImageTag("remove.svg", decorative: true, size: 14), view.SearchesPath(), role: "button", aria: {label: "Clear search field"}) }}
+		<button type="submit" aria-label="Submit search">{{ ImageTag("arrow-up.svg", decorative: true, size: 14) }}</button>
 	</div>
 {% end %}
 {% render "shared/logo" %}
-<script type="module" src="/assets/search.js"></script>
+{{ JavascriptIncludeTag("search.js") }}

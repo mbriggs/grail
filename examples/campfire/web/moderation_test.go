@@ -191,10 +191,10 @@ func TestPeopleVisibility(t *testing.T) {
 		if strings.Contains(body, ">Members</h2>") != (test.page == "") {
 			t.Fatalf("expected a single members heading on the first page, got page %q", test.page)
 		}
-		if strings.Contains(body, `loading="lazy" src="/account/users?page=`) != test.next || strings.Contains(body, "Next page") != test.next {
+		if strings.Contains(body, `src="/account/users?page=`) != test.next || strings.Contains(body, "Next page") != test.next {
 			t.Fatalf("unexpected pagination on %s", test.page)
 		}
-		if strings.Count(body, `loading="lazy" alt=""`) != test.count {
+		if strings.Count(body, `alt="" loading="lazy"`) != test.count {
 			t.Fatalf("expected one lazy portrait per row on %s", test.page)
 		}
 		if strings.Contains(body, "Administrators") != (test.page == "") || strings.Count(body, "<li ") != test.count || strings.Contains(body, "@example.org") || strings.Contains(body, "private") {

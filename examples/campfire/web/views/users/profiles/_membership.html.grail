@@ -1,5 +1,5 @@
 <li class="flex align-center gap margin-none min-width membership-item">
-	<a href="{{ view.RoomPath(data.ID) }}" class="overflow-ellipsis fill-shade txt-primary txt-undecorated"><strong>{{ data.Name }}</strong></a>
+	{% LinkTo(view.RoomPath(data.ID), class: "overflow-ellipsis fill-shade txt-primary txt-undecorated") do %}<strong>{{ data.Name }}</strong>{% end %}
 	<hr class="separator" aria-hidden="true">
 	<span class="txt-small">{% render "involvements/control", data.Involvement() %}</span>
 </li>

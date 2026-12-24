@@ -1,19 +1,15 @@
-<turbo-frame id="settings">
+{% TurboFrameTag("settings") do %}
 	{% render "shared/alert", data.Alert %}
 	{% render "shared/notice", data.Notice %}
 	{% for option in view.Switches(data.AccountDetails) %}
 		<div class="margin-block-start pad-block pad-inline-double fill-shade border-radius">
-			{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}
+			{% PanelForm(view.AccountPath(), method: "patch", scope: "account") do |f| %}
 				<label class="flex align-center gap center">
-					<span class="flex-item-grow flex align-center gap txt-align-start"><img src="/assets/{{ option.Icon }}.svg" alt="" width="18" height="18" class="colorize--black">{{ option.Label }}</span>
-					<input type="hidden" name="account[{{ option.Field }}]" value="0">
-					<span class="switch">
-						<input class="switch__input" type="checkbox" name="account[{{ option.Field }}]" value="1" {% if option.Checked %}checked{% end %} data-auto-submit>
-						<span class="switch__btn round"></span>
-					</span>
+					<span class="flex-item-grow flex align-center gap txt-align-start">{{ ImageTag(option.Icon + ".svg", decorative: true, size: 18, class: "colorize--black") }}{{ option.Label }}</span>
+					{{ f.Switch(option.Field, checked: option.Checked, data: {auto_submit: ""}) }}
 				</label>
-				<noscript><button>Save settings</button></noscript>
+				<noscript>{{ f.Submit("Save settings") }}</noscript>
 			{% end %}
 		</div>
 	{% end %}
-</turbo-frame>
+{% end %}

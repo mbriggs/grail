@@ -1,4 +1,4 @@
 {% render "page" do %}<div class="detail">
-		<a class="back" href="{{ view.Paths }}">← {{ view.Copy.AllProducts }}</a>
+		{{ LinkTo("← " + view.Copy.AllProducts, view.Paths, class: "back") }}
 		{% if view.Alert != "" %}<p class="notice" role="alert">{{ view.Alert }}</p>{% end %}
 		{% yield %}</div>{% end %}

@@ -26,7 +26,7 @@ try {
     await file.setInputFiles("assets/campfire-icon.png")
     assert.match(await page.locator("#preview").getAttribute("src"), /^blob:/)
     await file.setInputFiles([])
-    assert.equal(await page.locator("#preview").evaluate(el => el.src), base + "/assets/default-avatar.svg")
+    assert.match(await page.locator("#preview").evaluate(el => el.src), /\/assets\/default-avatar-[a-f0-9]{64}\.svg$/)
   }
   await old.goto(url)
   await check(old, "old", "old")

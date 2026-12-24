@@ -35,11 +35,11 @@ func Element(name string, body template.HTML, options Attrs, own ...string) (tem
 
 // ModuleScript loads an external module. The page's Content-Security-Policy
 // still decides whether it runs.
-func ModuleScript(src string) (template.HTML, error) {
+func ModuleScript(src string, options ...Attrs) (template.HTML, error) {
 	if err := checkURL(src); err != nil {
 		return "", err
 	}
-	return openTag("script", Attrs{}, "type", "module", "src", src).wrap("script", "")
+	return openTag("script", first(options), "type", "module", "src", src).wrap("script", "")
 }
 
 // TagOptions are the attributes of any element.

@@ -1,4 +1,4 @@
-{% view.Append("head") do %}<link rel="stylesheet" href="/assets/imports.css">{% end %}
+{% view.Append("head") do %}{{ StylesheetLinkTag("imports.css") }}{% end %}
 {{ TurboStreamFrom(view.Progress(), refresh: "import") }}
 {% TurboFrameTag("import", refresh: "morph") do %}
 	<section data-turbo="false" class="panel flex flex-column gap txt-align-center position-relative">
@@ -7,10 +7,8 @@
 			<h1 class="margin-none pad-inline-double">The import stopped</h1>
 			<p class="margin-none" role="status">{{ view.Reason(data.Failure).English }}</p>
 			<div class="flex align-center gap center">
-				{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
-					<button class="btn btn--reversed">Try again</button>
-				{% end %}
-				<a class="btn" href="{{ view.NewImportPath() }}">Try another export</a>
+				{% ButtonTo(view.RetryPath(data.ID), class: "btn btn--reversed") do %}Try again{% end %}
+				{{ LinkTo("Try another export", view.NewImportPath(), class: "btn") }}
 			</div>
 		{% else %}
 			<meta http-equiv="refresh" content="60">
@@ -29,4 +27,4 @@
 		{% end %}
 	</section>
 {% end %}
-<script type="module" src="/assets/live.js"></script>
+{{ JavascriptIncludeTag("live.js") }}

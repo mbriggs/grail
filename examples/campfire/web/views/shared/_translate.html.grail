@@ -1,5 +1,5 @@
 <details class="position-relative">
-	<summary class="btn" aria-label="Translate"><img class="color-icon" src="/assets/globe.svg" alt="" width="20" height="20"><span class="for-screen-reader">Translate</span></summary>
+	<summary class="btn" aria-label="Translate">{{ ImageTag("/assets/globe.svg", decorative: true, size: 20, class: "color-icon") }}<span class="for-screen-reader">Translate</span></summary>
 	<div class="language-list-menu shadow">
 		<dl class="language-list">
 			<dt>🇺🇸</dt><dd class="margin-none" lang="en">{{ data.English }}</dd>

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
@@ -84,18 +86,23 @@ func TestProfileBackPath(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 		req.Header.Set("Referer", tc.from)
 		body := client.Do(req, 200).Body.String()
-		if !strings.Contains(body, `href="`+tc.want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
+		if !strings.Contains(controllertest.Unversioned(body), `<a href="`+tc.want+`" class="btn btn--icon"><img src="/assets/arrow-left.svg" alt="Back"`) {
 			t.Errorf("profile from %q should return to %q", tc.from, tc.want)
 		}
 	}
 }
 
+var portrait = regexp.MustCompile(`<img src="([^"]+)"[^>]* id="preview"`)
+
 func profileAvatar(t *testing.T, client *webtest.Session) string {
 	t.Helper()
 	page := client.Get("/users/me/profile", 200).Body.String()
-	_, rest, ok := strings.Cut(page, `id="preview" src="`)
-	src, _, end := strings.Cut(rest, `"`)
-	if !ok || !end || !strings.HasPrefix(src, "/users/") || !strings.Contains(src, "/avatar?v=") {
+	image := portrait.FindStringSubmatch(page)
+	if image == nil {
+		t.Fatal("missing profile portrait")
+	}
+	src := image[1]
+	if !strings.HasPrefix(src, "/users/") || !strings.Contains(src, "/avatar?v=") {
 		t.Fatal("missing versioned profile portrait")
 	}
 	return html.UnescapeString(src)

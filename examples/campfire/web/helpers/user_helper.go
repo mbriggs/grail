@@ -95,3 +95,7 @@ func (UserHelper) UserSuggestionsPath() string  { return "/" + paths.UserSuggest
 func (UserHelper) EmojiSuggestionsPath() string { return "/" + paths.EmojiSuggestions }
 
 func (UserHelper) SearchesPath() string { return "/" + paths.Searches }
+
+func (h UserHelper) SearchPath(query string) string {
+	return h.SearchesPath() + "?" + url.Values{"q": {query}}.Encode()
+}

@@ -4,14 +4,14 @@
 		<section class="ping-suggestions" aria-label="Start a ping">
 			{% for person in data.Pings %}
 				<button name="user_ids[]" value="{{ person.ID }}" title="{{ person.Name }}" aria-label="Start a ping with {{ person.Name }}">
-					<img src="{{ person.AvatarPath }}" width="48" height="48" alt="">
+					{{ ImageTag(person.AvatarPath, decorative: true, size: 48) }}
 					<span>{{ person.FirstName() }}</span>
 				</button>
 			{% end %}
 		</section>
 	{% end %}
 </div>
-<img id="sidebar-avatar" src="{{ data.AvatarPath }}" alt="" width="48" height="48">
+{{ ImageTag(data.AvatarPath, decorative: true, size: 48, id: "sidebar-avatar") }}
 <div id="shared-rooms">
 	{% for room in data.Shared %}{% render "rooms/room", room %}{% end %}
 </div>

@@ -2,11 +2,11 @@
 {% if data.Notice != "" %}{% render "shared/flash", "check" %}{% end %}
 {% if data.Alert != "" %}{% render "shared/flash", "alert" %}{% end %}
 {% render "authentication/panel", data.Alert do %}
-	{% render "authentication/form", view.Submission(data.Action, "POST") do %}
-		<p class="margin-none" role="status">{{ data.Prompt() }}</p>
-		{% render "authentication/email", "" %}
-		<button class="btn btn--reversed center txt-large" type="submit">
-			<img src="/assets/arrow-right.svg" alt=""><span class="for-screen-reader">Email me a link</span>
-		</button>
-	{% end %}
+	{% PanelForm(data.Action, class: "flex flex-column gap") do |f| %}{% render "authentication/form" do %}
+			<p class="margin-none" role="status">{{ data.Prompt() }}</p>
+			{% render "authentication/email", "" %}
+			{% f.Submit(class: "btn btn--reversed center txt-large") do %}
+				{{ ImageTag("arrow-right.svg", decorative: true) }}<span class="for-screen-reader">Email me a link</span>
+			{% end %}
+		{% end %}{% end %}
 {% end %}

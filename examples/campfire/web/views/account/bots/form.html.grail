@@ -1,50 +1,40 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/separators.css">
-	<script type="module" src="/assets/avatar-preview.js"></script>
+	{{ StylesheetLinkTag("separators.css") }}
+	{{ JavascriptIncludeTag("avatar-preview.js") }}
 {% end %}
 {% render "shared/back", view.BotsPath() %}
 <section class="panel"{% if data.ID != 0 %} style="view-transition-name: chat-bot-{{ data.ID }}"{% end %}>
 	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
-	{% render "shared/form", view.FormFor(data).WithFiles() do %}
+	{% PanelForm(data.Action, method: data.Method(), scope: "user", multipart: true) do |f| %}
 		<div class="flex flex-column gap">
 			<h1 class="for-screen-reader">Chat Bot Setup</h1>
 			<label class="align-center center avatar__form gap">
 				<span class="btn input--file">
-					<img src="/assets/camera.svg" alt="" width="20" height="20">
-					<input type="file" data-preview="preview" class="input" accept="image/*" name="user[avatar]" aria-label="Upload bot avatar">
+					{{ ImageTag("camera.svg", decorative: true, size: 20) }}
+					{{ f.FileField("avatar", class: "input", accept: "image/*", data: {preview: "preview"}, aria: {label: "Upload bot avatar"}) }}
 					<span class="for-screen-reader">Upload bot avatar</span>
 				</span>
 				<span class="avatar input--file txt-xx-large" style="--avatar-size: var(--btn-size)">
-					<img width="48" height="48" id="preview" alt="Bot avatar" src="{{ data.AvatarPath }}">
+					{{ ImageTag(data.AvatarPath, alt: "Bot avatar", size: 48, id: "preview") }}
 				</span>
 			</label>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.BotNameHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" aria-label="Name the bot" name="user[name]" value="{{ data.Name }}" autocomplete="name" placeholder="Name the bot" required autofocus data-1p-ignore>
-					<img src="/assets/bot.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("bot.svg", class: "flex-item-grow txt-large") do %}{{ f.TextField("name", value: data.Name, autocomplete: "name", placeholder: "Name the bot", required: true, autofocus: true, data: {"1p_ignore": true}, aria: {label: "Name the bot"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.WebhookHelp() %}
-				<label class="flex align-center gap flex-item-grow txt-large input input--actor">
-					<input class="input" type="url" aria-label="Webhook URL" name="user[webhook_url]" value="{{ data.WebhookURL }}" placeholder="Webhook URL">
-					<img src="/assets/web.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("web.svg", class: "flex-item-grow txt-large") do %}{{ f.URLField("webhook_url", value: data.WebhookURL, placeholder: "Webhook URL", aria: {label: "Webhook URL"}) }}{% end %}
 			</div>
-			{% render "shared/save", "Save bot" %}
+			{{ f.Save("Save bot") }}
 		</div>
 	{% end %}
 	{% if data.KeyPath != "" %}
 		<hr class="separator full-width margin-block-double">
 		<div class="flex align-center gap justify-space-between">
-			{% render "shared/form", view.Submission(data.Action, "DELETE") do %}
-				<button class="btn btn--negative" aria-label="Delete this chat bot" data-confirm="Permanently remove this bot from the account? This can’t be undone."><img src="/assets/trash.svg" alt="" width="20" height="20"><img src="/assets/bot.svg" alt="" width="20" height="20"></button>
-			{% end %}
-			{% render "shared/form", view.Submission(data.KeyPath, "PUT") do %}
-				<button class="btn btn--negative" aria-label="Generate a new key" data-confirm="Change the bot key? All usage of this bot must be updated."><img src="/assets/refresh.svg" alt="" width="20" height="20"><img src="/assets/key.svg" alt="" width="20" height="20"></button>
-			{% end %}
+			{% ButtonTo(data.Action, method: "delete", class: "btn btn--negative", data: {confirm: "Permanently remove this bot from the account? This can’t be undone."}, aria: {label: "Delete this chat bot"}) do %}{{ ImageTag("trash.svg", decorative: true, size: 20) }}{{ ImageTag("bot.svg", decorative: true, size: 20) }}{% end %}
+			{% ButtonTo(data.KeyPath, method: "put", class: "btn btn--negative", data: {confirm: "Change the bot key? All usage of this bot must be updated."}, aria: {label: "Generate a new key"}) do %}{{ ImageTag("refresh.svg", decorative: true, size: 20) }}{{ ImageTag("key.svg", decorative: true, size: 20) }}{% end %}
 		</div>
-		<script type="module" src="/assets/confirm.js"></script>
+		{{ JavascriptIncludeTag("confirm.js") }}
 	{% end %}
 </section>

@@ -1,61 +1,45 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/separators.css">
-	<script type="module" src="/assets/frames.js"></script>
-	<script type="module" src="/assets/avatar-preview.js"></script>
-	<script type="module" src="/assets/logout.js"></script>
+	{{ StylesheetLinkTag("separators.css") }}
+	{{ JavascriptIncludeTag("frames.js") }}
+	{{ JavascriptIncludeTag("avatar-preview.js") }}
+	{{ JavascriptIncludeTag("logout.js") }}
 {% end %}
 {% render "shared/back", view.BackPath("/") %}
 {% view.Append("nav") do %}
-	{% render "shared/form", view.Submission(view.SessionPath(), "DELETE") do %}
-		<input type="hidden" name="push_subscription_endpoint" id="push-endpoint">
-		<button class="btn">
-			<img src="/assets/logout.svg" width="20" height="20" alt="">
+	{% FormTag(view.SessionPath(), method: "delete") do |f| %}
+		{{ f.HiddenField("push_subscription_endpoint", id: "push-endpoint") }}
+		{% f.Submit(class: "btn") do %}
+			{{ ImageTag("logout.svg", decorative: true, size: 20) }}
 			<span class="for-screen-reader">Log out</span>
-		</button>
+		{% end %}
 	{% end %}
 {% end %}
 <section class="panel flex flex-column gap" style="view-transition-name: avatar-{{ view.UserID }}">
 	{% render "shared/install", view.Platform() %}
 	{% render "avatar", data %}
-	{% render "shared/form", view.Submission(view.ProfilePath(), "PATCH") do %}
+	{% PanelForm(view.ProfilePath(), method: "patch", scope: "user") do |f| %}
 		<div class="flex flex-column gap">
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}
-				<label class="flex align-center gap flex-item-grow input input--actor">
-					<input class="input txt-large" aria-label="Name" name="user[name]" value="{{ data.Name }}" autocomplete="name" data-1p-ignore="true" placeholder="Enter your name" autofocus required>
-					<img src="/assets/person.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("person.svg", class: "flex-item-grow") do %}{{ f.TextField("name", value: data.Name, class: "txt-large", autocomplete: "name", placeholder: "Enter your name", autofocus: true, required: true, data: {"1p_ignore": true}, aria: {label: "Name"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.EmailHelp() %}
-				<label class="flex align-center gap flex-item-grow input input--actor">
-					<input class="input txt-large" aria-label="Email address" name="user[email_address]" value="{{ data.Email }}" type="email" autocomplete="username" placeholder="Enter your email address">
-					<img src="/assets/email.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("email.svg", class: "flex-item-grow") do %}{{ f.EmailField("email_address", value: data.Email, class: "txt-large", autocomplete: "username", placeholder: "Enter your email address", aria: {label: "Email address"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.CurrentPasswordHelp() %}
-				<label class="flex align-center gap flex-item-grow input input--actor">
-					<input class="input txt-large" aria-label="Current password" name="user[password_challenge]" type="password" autocomplete="current-password" placeholder="Current password" maxlength="72">
-					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("password.svg", class: "flex-item-grow") do %}{{ f.PasswordField("password_challenge", class: "txt-large", autocomplete: "current-password", placeholder: "Current password", maxlength: 72, aria: {label: "Current password"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.ChangePasswordHelp() %}
-				<label class="flex align-center gap flex-item-grow input input--actor">
-					<input class="input txt-large" aria-label="New password" name="user[password]" type="password" autocomplete="new-password" placeholder="Change password" maxlength="72">
-					<img src="/assets/password.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("password.svg", class: "flex-item-grow") do %}{{ f.PasswordField("password", class: "txt-large", autocomplete: "new-password", placeholder: "Change password", maxlength: 72, aria: {label: "New password"}) }}{% end %}
 			</div>
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.BioHelp() %}
-				<label class="flex align-center gap flex-item-grow input input--actor">
-					<textarea class="input txt-large" aria-label="Bio" name="user[bio]" maxlength="200" rows="3" placeholder="A few words about yourself…">
-{{ data.Bio }}</textarea>
-					<img src="/assets/bio.svg" alt="" width="24" height="24" class="colorize--black">
-				</label>
+				{% f.Actor("bio.svg", class: "flex-item-grow") do %}{{ f.TextArea("bio", value: data.Bio, class: "txt-large", rows: 3, placeholder: "A few words about yourself…", maxlength: 200, aria: {label: "Bio"}) }}{% end %}
 			</div>
-			{% render "shared/save", "Save profile" %}
+			{{ f.Save("Save profile") }}
 		</div>
 	{% end %}
 	<div class="margin-block pad-inline pad-block fill-shade border-radius">
@@ -72,9 +56,9 @@
 	{% if view.Development %}
 		<fieldset>
 			<legend>
-				<img src="/assets/key.svg" alt="" width="36" height="36" class="colorize--black">
+				{{ ImageTag("key.svg", decorative: true, size: 36, class: "colorize--black") }}
 			</legend>
-			<a href="{{ view.PushPath() }}" class="btn txt-small center">Push Notifications Dev Mode</a>
+			{{ LinkTo("Push Notifications Dev Mode", view.PushPath(), class: "btn txt-small center") }}
 		</fieldset>
 	{% end %}
 </section>

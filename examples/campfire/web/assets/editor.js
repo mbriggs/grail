@@ -50,7 +50,7 @@ export function editorFor(field) {
 export function edit(frame) {
   const field = frame.querySelector(".message__body-content--editing textarea")
   // Rejected source is plain text and must never become editor HTML.
-  if (!field || field.hasAttribute("aria-invalid") || field.value !== field.defaultValue) return
+  if (!field || field.getAttribute("aria-invalid") === "true" || field.value !== field.defaultValue) return
   const editor = editorFor(field)
   editor.addEventListener("lexxy:initialize", () => {
     const input = editor.querySelector("[contenteditable=true]")

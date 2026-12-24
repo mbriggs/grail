@@ -194,7 +194,7 @@ func TestFormBuilderControls(t *testing.T) {
 	}
 	good := post("2026-02-03", "2026-02-03T04:05", "4", "2")
 	contains(t, good, `type="date" value="2026-02-03"`, `type="datetime-local" value="2026-02-03T04:05"`, `type="range" value="4" step="0.5"`,
-		`type="email" value="2026-02-03T04:05" inputmode="email" id="e"`, `type="url"`, `pattern="h.*"`, `type="tel"`, `type="search"`, `type="color"`, `type="hidden" value="2026-02-03T04:05"`,
+		`type="email" value="2026-02-03T04:05" inputmode="email" id="e"`, `type="url"`, `pattern="h.*"`, `type="tel"`, `type="search"`, `type="color"`, `type="hidden" name="review[body]" value="2026-02-03T04:05"`,
 		`<input name="review[body]" type="password" id="p">`, `<option value="2" selected="selected">Plates</option>`)
 	// The browser can show this date, so keep its date picker.
 	contains(t, post("2026-01-02", "2026-02-30T01:00", "4", "2"), `type="date" value="2026-01-02"`, `name="review[body]" type="text" value="2026-02-30T01:00"`)
@@ -262,7 +262,7 @@ func TestMoreFormControls(t *testing.T) {
 	for _, want := range []string{
 		`type="month"`, `type="week"`, `type="time"`, `enctype="multipart/form-data"`,
 		`<fieldset role="radiogroup" id="review-category_id" class="pick"><legend>Category</legend><label for="review-category_id_1"><input type="radio" value="1" name="review[category_id]" id="review-category_id_1">`, `Mugs &amp; cups</label>`,
-		`<input type="file" name="photo" id="photo" accept="image/*" multiple="multiple">`,
+		`<input type="file" name="photo" accept="image/*" multiple="multiple" id="photo">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s in %s", want, body)

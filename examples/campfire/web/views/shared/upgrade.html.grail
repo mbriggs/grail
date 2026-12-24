@@ -1,4 +1,4 @@
-{% view.Append("head") do %}<link rel="stylesheet" href="/assets/signup.css">{% end %}
+{% view.Append("head") do %}{{ StylesheetLinkTag("signup.css") }}{% end %}
 <div class="panel center">
 	<header>
 		<h1 class="txt-x-large txt-tight-lines txt-align-center margin-none-block-start margin-block-end">Upgrade to a supported web browser</h1>
@@ -10,7 +10,7 @@
 	<div class="browser-list flex align-center flex-wrap gap justify-center margin-block">
 		{% for browser in data %}
 			<div class="browser flex flex-column">
-				<img src="/assets/{{ browser.Icon }}" alt="" class="center">
+				{{ ImageTag(browser.Icon, decorative: true, class: "center") }}
 				<div class="flex flex-column align-center margin-block-start-half">
 					<strong>{{ browser.Name }}</strong>
 					<span>{{ browser.Minimum }}+</span>

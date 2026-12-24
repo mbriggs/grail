@@ -1,9 +1,9 @@
 <fieldset>
 	<legend class="gap">
 		<span class="for-screen-reader">Sign in on another device</span>
-		<img src="/assets/laptop.svg" alt="" width="36" height="36" class="colorize--black">
-		<img src="/assets/transfer.svg" alt="" width="36" height="36" class="colorize--black">
-		<img src="/assets/mobile-phone.svg" alt="" width="36" height="36" class="colorize--black">
+		{{ ImageTag("laptop.svg", decorative: true, size: 36, class: "colorize--black") }}
+		{{ ImageTag("transfer.svg", decorative: true, size: 36, class: "colorize--black") }}
+		{{ ImageTag("mobile-phone.svg", decorative: true, size: 36, class: "colorize--black") }}
 	</legend>
 	{% render "shared/share", data %}
 	{% if !data.Recovery %}<p>This link grants access for four hours. Keep it private.</p>{% end %}

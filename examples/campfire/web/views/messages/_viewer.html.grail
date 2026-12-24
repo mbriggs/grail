@@ -1,5 +1,5 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/viewer.css">
+	{{ StylesheetLinkTag("viewer.css") }}
 {% end %}
 <template id="image-viewer">
 	<dialog aria-label="Image Viewer (Press escape to close)" class="lightbox" data-turbo="false">

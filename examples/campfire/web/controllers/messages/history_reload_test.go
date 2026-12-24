@@ -21,6 +21,7 @@ import (
 	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -41,7 +42,7 @@ func TestDocumentHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := strings.Replace(string(styles), "colors.css", "next.css", 1)
+	next := strings.Replace(string(styles), "colors.css", "panels.css", 1)
 	if writeFileErr := os.WriteFile(filepath.Join(root, string(room)), []byte(next), 0600); writeFileErr != nil {
 		t.Fatal(writeFileErr)
 	}
@@ -56,7 +57,9 @@ func TestDocumentHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, snapshot := range []*web.ViewSnapshot{first, views.Snapshot()} {
-		metadata, err := room.Render(snapshot, new(rooms.RoomsController), title)
+		page := new(rooms.RoomsController)
+		page.Assets = controller.Assets
+		metadata, err := room.Render(snapshot, page, title)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,10 +67,10 @@ func TestDocumentHead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"colors.css", "next.css"}[i]
-		if !strings.Contains(string(head), string(metadata)) || strings.Count(string(head), "/assets/panels.css") != 1 ||
+		want := []string{"colors.css", "panels.css"}[i]
+		if !strings.Contains(string(head), string(metadata)) || strings.Count(controllertest.Unversioned(string(head)), "/assets/panels.css") != 1+i ||
 			!strings.Contains(string(metadata), "<title>R&amp;D &lt;/title&gt;&lt;em&gt;Planning&lt;/em&gt;</title>") ||
-			!strings.Contains(string(metadata), "/assets/"+want) {
+			!strings.Contains(controllertest.Unversioned(string(metadata)), "/assets/"+want) {
 			t.Fatalf("expected shared title and %s in %s", want, head)
 		}
 	}

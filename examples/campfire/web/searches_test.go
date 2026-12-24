@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
@@ -388,7 +389,7 @@ func TestSearches(t *testing.T) {
 		{"!?", ""},
 	} {
 		body := reader.Get("/searches?q="+url.QueryEscape(test.raw), 200).Body.String()
-		if !strings.Contains(body, `name="q" value="`+test.raw+`"`) ||
+		if !controllertest.HasTag(body, "input", "name", "q", "value", test.raw) ||
 			strings.Contains(body, "<h2>") != (test.heading != "") || !strings.Contains(body, test.heading) {
 			t.Errorf("wrong search field or heading for %q", test.raw)
 		}
@@ -460,7 +461,7 @@ func TestSearchDocuments(t *testing.T) {
 		}
 	}
 	path := "/searches?q=" + url.QueryEscape(term)
-	const escaped = `a ?&amp;&#43;#&#34;&lt;/h2&gt;`
+	const escaped = `a ?&amp;+#&quot;&lt;/h2&gt;`
 	streams := web.LoadMessageStreams()
 	published := 0
 	for _, hits := range []int{0, 1, 40} {
@@ -475,14 +476,15 @@ func TestSearchDocuments(t *testing.T) {
 		}
 		for _, want := range []string{
 			fmt.Sprintf("<h2><span>“a        h2 ”</span> %d</h2>", hits),
-			`name="q" value="` + escaped + `"`,
-			`title="` + escaped + `" href="/searches?q=`,
-			`href="/searches?q=a%20%3f%26%2b%23%22%3c%2fh2%3e">“` + escaped + `”`,
+			`>“` + escaped + `”</a>`,
 			`href="/searches?q=tea"`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("%d hits, missing %s", hits, want)
 			}
+		}
+		if !controllertest.HasTag(body, "input", "name", "q", "value", term) || !controllertest.HasTag(body, "a", "href", path, "title", term) {
+			t.Fatalf("%d hits, search field or recent link lost the query", hits)
 		}
 	}
 }
@@ -538,7 +540,7 @@ func TestSearchLength(t *testing.T) {
 	// Once preserves the submitted term through the redirect and history.
 	query := strings.Repeat("é", 512) + "x"
 	path := "/searches?q=" + url.QueryEscape(query)
-	if !strings.Contains(reader.Get(path, 200).Body.String(), `name="q" value="`+query+`"`) {
+	if !controllertest.HasTag(reader.Get(path, 200).Body.String(), "input", "name", "q", "value", query) {
 		t.Fatal("shared search lost the query")
 	}
 	save := reader.Post("/searches", url.Values{"q": {query}, "authenticity_token": {csrf}}, 302)
@@ -573,7 +575,7 @@ func TestBlankSearchHistory(t *testing.T) {
 			t.Fatalf("search %q redirected to %q", raw, path)
 		}
 		body := reader.Get(path, 200).Body.String()
-		if !strings.Contains(body, `name="q" value="`+query+`"`) || strings.Contains(body, "<h2>") || strings.Contains(body, "<article") {
+		if !controllertest.HasTag(body, "input", "name", "q", "value", query) || strings.Contains(body, "<h2>") || strings.Contains(body, "<article") {
 			t.Fatalf("wrong input, heading or hits for %q", raw)
 		}
 	}

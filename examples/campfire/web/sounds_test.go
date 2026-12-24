@@ -26,7 +26,7 @@ func TestMessageSounds(t *testing.T) {
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".mp3")
 		names = append(names, name)
-		var post chat.Post
+		post := chat.Post{Avatar: "/users/1/avatar"}
 		post.Body.Text = "/play " + name
 		sound := view.Sound(post)
 		if sound.Name != name {

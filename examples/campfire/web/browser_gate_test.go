@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -107,7 +108,7 @@ func TestInstallHelp(t *testing.T) {
 	} {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 		req.Header.Set("User-Agent", tc.agent)
-		body := client.Do(req, 200).Body.String()
+		body := controllertest.Unversioned(client.Do(req, 200).Body.String())
 		if !strings.Contains(body, tc.want) || strings.Contains(body, "pwa__instructions") != (tc.want != "") {
 			t.Errorf("%s: expected install help %q", tc.agent, tc.want)
 		}

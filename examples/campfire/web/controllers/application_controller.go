@@ -71,6 +71,11 @@ func NewApplicationController(store events.Store, files fs.FS, devDir string, as
 	}, nil
 }
 
+// Helpers supplies the bare calls in Campfire's templates.
+func (c *ApplicationController) Helpers() helpers.PageHelper {
+	return helpers.PageHelper{PageHelper: c.Controller.Helpers()}
+}
+
 func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
 	c.Views = web.MustLoadApplicationViews(c.Files, c.ViewDir, entries...)
 }

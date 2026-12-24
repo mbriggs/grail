@@ -1,4 +1,4 @@
-{% view.Append("head") do %}<link rel="stylesheet" href="/assets/separators.css">{% end %}
+{% view.Append("head") do %}{{ StylesheetLinkTag("separators.css") }}{% end %}
 {% render "shared/back", "/" %}
 <section class="panel">
 	<h1>People</h1>

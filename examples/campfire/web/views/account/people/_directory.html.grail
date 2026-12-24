@@ -1,4 +1,4 @@
-<turbo-frame id="{{ view.PeopleFrame(data.Page) }}" target="_top">
+{% TurboFrameTag(view.PeopleFrame(data.Page), target: "_top") do %}
 	{% if len(data.Admins) > 0 %}
 		<h2 class="for-screen-reader">Administrators</h2>
 		<ul class="flex flex-column gap margin-none pad" role="list">
@@ -15,10 +15,10 @@
 		</ul>
 	{% end %}
 	{% if data.Next != 0 %}
-		<turbo-frame id="{{ view.PeopleFrame(data.Next) }}" target="_top" class="flex flex-column" loading="lazy" src="{{ view.PeoplePath() }}?page={{ data.Next }}">
-			<a href="{{ view.PeoplePath() }}?page={{ data.Next }}">Next page</a>
-		</turbo-frame>
+		{% TurboFrameTag(view.PeopleFrame(data.Next), target: "_top", class: "flex flex-column", loading: "lazy", src: view.PeoplePath() + "?page=" + data.Next) do %}
+			{{ LinkTo("Next page", view.PeoplePath()+"?page="+data.Next) }}
+		{% end %}
 	{% end %}
-</turbo-frame>
-<script type="module" src="/assets/frames.js"></script>
-<script type="module" src="/assets/confirm.js"></script>
+{% end %}
+{{ JavascriptIncludeTag("frames.js") }}
+{{ JavascriptIncludeTag("confirm.js") }}

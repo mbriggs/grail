@@ -1,8 +1,8 @@
 {% if data != "" %}
 	<div class="txt-align-center margin-block-double full-width">
-		<a class="btn center" href="{{ view.MailTo(data) }}" title="Email support">
-			<img src="/assets/lifebuoy.svg" alt=""><span>{{ data }}</span>
-		</a>
+		{% LinkTo(view.MailTo(data), class: "btn center", title: "Email support") do %}
+			{{ ImageTag("lifebuoy.svg", decorative: true) }}<span>{{ data }}</span>
+		{% end %}
 		<div class="txt-align-center center margin-block txt-subtle">{% render "shared/version" %}</div>
 	</div>
 {% end %}

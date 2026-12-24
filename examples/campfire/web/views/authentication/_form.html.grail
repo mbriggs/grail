@@ -1,7 +1,4 @@
-<form method="{{ data.Method }}" action="{{ data.Action }}" class="flex flex-column gap">
-	{{ data.Hidden }}
-	<fieldset class="flex flex-column gap center-block upad">
-		<legend class="txt-large txt-align-center"><strong>{{ view.Brand.Name }}</strong></legend>
-		{% yield %}
-	</fieldset>
-</form>
+<fieldset class="flex flex-column gap center-block upad">
+	<legend class="txt-large txt-align-center"><strong>{{ view.Brand.Name }}</strong></legend>
+	{% yield %}
+</fieldset>

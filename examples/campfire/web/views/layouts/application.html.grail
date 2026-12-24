@@ -2,7 +2,7 @@
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<head>
 		{% render "shared/head" do %}
-			<link rel="stylesheet" href="/assets/panels.css">
+			{{ StylesheetLinkTag("panels.css") }}
 			{{ view.Section("head") }}
 		{% end %}
 	</head>

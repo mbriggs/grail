@@ -2,9 +2,9 @@
 <html lang="en" {% if view.Scheme != "" %}data-color-scheme="{{ view.Scheme }}"{% end %}>
 	<head>
 		{% render "shared/head" do %}
-			<link rel="stylesheet" href="/assets/signup.css">
+			{{ StylesheetLinkTag("signup.css") }}
 		{% end %}
-		<script type="module" src="/assets/avatar-preview.js"></script>
+		{{ JavascriptIncludeTag("avatar-preview.js") }}
 	</head>
 	<body class="signup">
 		{% render "shared/main", data %}

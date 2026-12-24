@@ -1,8 +1,8 @@
 {% view.Append("head") do %}
-	<link rel="stylesheet" href="/assets/lexxy-content.css">
-	<link rel="stylesheet" href="/assets/message.css">
-	<script type="module" src="/assets/message.js"></script>
-	<script type="module" src="/assets/confirm.js"></script>
+	{{ StylesheetLinkTag("lexxy-content.css") }}
+	{{ StylesheetLinkTag("message.css") }}
+	{{ JavascriptIncludeTag("message.js") }}
+	{{ JavascriptIncludeTag("confirm.js") }}
 {% end %}
 {% render "boosts/controls" %}
 {% render "messages/viewer" %}
@@ -12,9 +12,9 @@
 		{% render "messages/message", data.Post %}
 	</div>
 	<nav class="flex align-center gap">
-		<a class="btn" href="{{ view.Permalink(data.Post) }}">Back to room</a>
+		{{ LinkTo("Back to room", view.Permalink(data.Post), class: "btn") }}
 		{% if data.CanAdminister %}
-			<a class="btn btn--icon flex-item-justify-end" aria-label="Edit message" href="{{ view.EditMessagePath(data.Post) }}"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
+			{{ LinkTo(ImageTag("pencil.svg", decorative: true, size: 20), view.EditMessagePath(data.Post), class: "btn btn--icon flex-item-justify-end", aria: {label: "Edit message"}) }}
 			{% render "messages/delete", data.Post %}
 		{% end %}
 	</nav>

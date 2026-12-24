@@ -1,21 +1,20 @@
 <li class="flex align-center gap margin-none{% if data.Banned %} banned{% end %}">
-	<figure class="avatar flex-item-no-shrink" style="--avatar-size: 3.75ch"><img src="{{ data.AvatarPath }}" loading="lazy" alt=""></figure>
-	<a class="min-width overflow-ellipsis fill-shade txt-primary txt-undecorated" href="{{ view.UserPath(data.ID) }}"><strong>{{ data.Name }}</strong></a>
+	<figure class="avatar flex-item-no-shrink" style="--avatar-size: 3.75ch">{{ ImageTag(data.AvatarPath, decorative: true, loading: "lazy") }}</figure>
+	{% LinkTo(view.UserPath(data.ID), class: "min-width overflow-ellipsis fill-shade txt-primary txt-undecorated") do %}<strong>{{ data.Name }}</strong>{% end %}
 	{% if data.Banned %}<span class="for-screen-reader">Banned</span>{% end %}
 	<hr class="separator" aria-hidden="true">
 	{% if data.Manage %}
-		{% render "shared/form", view.Submission(view.AccountUserPath(data.ID), "PATCH") do %}
-			<button class="btn txt-small{% if data.Admin %} btn--reversed{% end %}" name="user[role]" value="{% if data.Admin %}member{% else %}administrator{% end %}">
-				<img src="/assets/crown.svg" width="20" height="20" alt="">
-				<span class="for-screen-reader">Make {{ data.Name }} {% if data.Admin %}a member{% else %}an administrator{% end %}</span>
-			</button>
+		{% FormTag(view.AccountUserPath(data.ID), method: "patch") do |f| %}
+			{% if data.Admin %}
+				{% f.Submit(name: "user[role]", value: "member", class: "btn txt-small btn--reversed") do %}{{ ImageTag("crown.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Make {{ data.Name }} a member</span>{% end %}
+			{% else %}
+				{% f.Submit(name: "user[role]", value: "administrator", class: "btn txt-small") do %}{{ ImageTag("crown.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Make {{ data.Name }} an administrator</span>{% end %}
+			{% end %}
 		{% end %}
-		{% render "shared/form", view.Submission(view.AccountUserPath(data.ID), "DELETE") do %}
-			<button class="btn btn--negative txt-small" data-confirm="Permanently remove this person from the account? This can’t be undone."><img src="/assets/minus.svg" width="20" height="20" alt=""><span class="for-screen-reader">Remove {{ data.Name }}</span></button>
-		{% end %}
+		{% ButtonTo(view.AccountUserPath(data.ID), method: "delete", class: "btn btn--negative txt-small", data: {confirm: "Permanently remove this person from the account? This can’t be undone."}) do %}{{ ImageTag("minus.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Remove {{ data.Name }}</span>{% end %}
 	{% end %}
 	{% if data.Self %}
-		{% if data.Admin %}<button class="btn btn--reversed txt-small" disabled><img src="/assets/crown.svg" width="20" height="20" alt=""><span class="for-screen-reader">Role: Administrator</span></button>{% end %}
-		<a class="btn txt-small" href="{{ view.ProfilePath() }}" target="_top"><img src="/assets/pencil.svg" width="20" height="20" alt=""><span class="for-screen-reader">My settings</span></a>
+		{% if data.Admin %}<button class="btn btn--reversed txt-small" disabled>{{ ImageTag("crown.svg", decorative: true, size: 20) }}<span class="for-screen-reader">Role: Administrator</span></button>{% end %}
+		{% LinkTo(view.ProfilePath(), class: "btn txt-small", target: "_top") do %}{{ ImageTag("pencil.svg", decorative: true, size: 20) }}<span class="for-screen-reader">My settings</span>{% end %}
 	{% end %}
 </li>
