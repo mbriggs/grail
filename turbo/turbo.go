@@ -315,6 +315,14 @@ func (a Audience) Remove(ctx context.Context, tx record.Tx, target string) error
 	return a.send(ctx, tx, "remove", target, nil)
 }
 
+// Reload makes open pages fetch the frame again, each with its reader's own
+// session. Use it when readers see different things, such as a form or a
+// redirect once the work is done. Every reload costs one page request per open
+// page. Name the same frame in refresh: on TurboStreamFrom.
+func (a Audience) Reload(ctx context.Context, tx record.Tx, frame string) error {
+	return a.send(ctx, tx, "reload", frame, nil)
+}
+
 func (a Audience) valid() error {
 	if a.names == nil {
 		return errors.New("turbo: declare the stream with Public or Private")

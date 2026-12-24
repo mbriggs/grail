@@ -80,6 +80,9 @@ func (Base) TurboFrameTag(id string, options ...FrameOptions) (template.HTML, er
 // FrameOptions control when and where a frame loads.
 type FrameOptions struct {
 	Src, Loading string
+	// Refresh: "morph" changes only what differs when the frame reloads, which
+	// keeps focus and scroll.
+	Refresh string
 	Attrs
 }
 
@@ -102,6 +105,9 @@ func frame(id string, body template.HTML, o FrameOptions) (template.HTML, error)
 	}
 	if o.Loading != "" {
 		own = append(own, "loading", o.Loading)
+	}
+	if o.Refresh != "" {
+		own = append(own, "refresh", o.Refresh)
 	}
 	return Element("turbo-frame", body, o.Attrs, own...)
 }

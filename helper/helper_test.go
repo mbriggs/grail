@@ -111,8 +111,8 @@ func TestContentTag(t *testing.T) {
 		}, `<p id="a">&lt;i&gt;</p>`},
 		{func() (template.HTML, error) { return h.ContentTagBlock("turbo-stream", helper.TagOptions{}, block) }, `<turbo-stream><b>x</b></turbo-stream>`},
 		{func() (template.HTML, error) {
-			return h.TurboFrameTag("cart", helper.FrameOptions{Src: "/cart?a=1&b=2", Loading: "lazy"})
-		}, `<turbo-frame id="cart" src="/cart?a=1&amp;b=2" loading="lazy"></turbo-frame>`},
+			return h.TurboFrameTag("cart", helper.FrameOptions{Src: "/cart?a=1&b=2", Loading: "lazy", Refresh: "morph"})
+		}, `<turbo-frame id="cart" src="/cart?a=1&amp;b=2" loading="lazy" refresh="morph"></turbo-frame>`},
 		{func() (template.HTML, error) { return h.TurboFrameTagBlock("cart", helper.FrameOptions{}, block) }, `<turbo-frame id="cart"><b>x</b></turbo-frame>`},
 		{func() (template.HTML, error) { return h.LinkToUnless(true, "<Home>", "/") }, `&lt;Home&gt;`},
 		{func() (template.HTML, error) { return h.LinkToUnless(false, "Home", "/") }, `<a href="/">Home</a>`},

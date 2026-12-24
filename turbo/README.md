@@ -67,8 +67,9 @@ Expect two queries per open page for each private change. The signed name in the
 page grants no access by itself. The rule guards the stream alone, so the page's
 own action and its buttons must check permission too.
 
-When someone loses access, what they already have stays on the page. Listen for
-`live:rejected` on the stream element to hide it or reload.
+When someone loses access, a page with `refresh:` fetches its frame again and
+follows a redirect or shows the refusal. Without it, what they already have stays
+on the page. Listen for `live:rejected` on the stream element to hide it.
 
 ## Buttons in shared rows
 
@@ -88,6 +89,30 @@ replaces it with an error.
 	{{ TurboButtonTo("Delete", data.Path(), method: "delete") }}
 </li>
 ```
+
+## When each reader sees something different
+
+Send `Reload` instead of HTML when the result depends on the reader, such as a
+form with their own token or a redirect once a job finishes.
+
+```go
+err = c.Streams.Imports.For(run.ID).Reload(ctx, tx, "progress")
+```
+
+```grail
+{{ TurboStreamFrom(view.Streams.Imports.For(data.ID), refresh: "progress") }}
+{% TurboFrameTag("progress", refresh: "morph") do %}…{% end %}
+```
+
+Each page fetches the frame through its own action, so filters and permissions
+apply as usual. That costs one page request per open page, and changes close
+together share one. `refresh: "morph"` keeps focus, scroll and any open
+`<details>`. If the
+action redirects to a page without the frame, or answers with a 4xx, the browser
+goes there. That loads the destination twice, so a one-time flash can be lost.
+
+Turbo loads links and forms inside a frame into that frame, even with Turbo Drive
+off. Put `data-turbo="false"` on a wrapper inside it to keep them ordinary.
 
 ## Missed changes
 

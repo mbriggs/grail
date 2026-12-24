@@ -2,11 +2,13 @@ package turbo_test
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -32,12 +34,14 @@ type livePage struct {
 
 type liveController struct {
 	web.Controller
-	shop *shop
+	shop  *shop
+	state *atomic.Value
 }
 
 const (
-	reviewRow  web.View[helper.Base, review]       = "reviews/_row"
-	reviewPage web.View[*liveController, livePage] = "reviews/index"
+	progressPage web.View[*liveController, livePage] = "progress/index"
+	reviewRow    web.View[helper.Base, review]       = "reviews/_row"
+	reviewPage   web.View[*liveController, livePage] = "reviews/index"
 )
 
 // The stream's rule guards the socket only. Pages and buttons need the same one.
@@ -87,6 +91,31 @@ func (c *liveController) Destroy(ctx context.Context) (web.Response, error) {
 	return web.Head(204), err
 }
 
+// Progress answers like a job's page: each reader's own form, and a redirect at the end.
+func (c *liveController) Progress(context.Context) (web.Response, error) {
+	switch state := c.state.Load().(string); state {
+	case "done":
+		return c.Redirect("/done", 302), nil
+	case "down":
+		return func(w http.ResponseWriter) error {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(503)
+			_, err := io.WriteString(w, "<!doctype html><title>Restarting</title>")
+			return err
+		}, nil
+	default:
+		return web.Render(c, progressPage, livePage{Stream: c.shop.reviews.For(7), Reviews: []review{{Text: state}}}, 200), nil
+	}
+}
+
+const progressSource = `<!doctype html><title>Progress</title>{{ CSRFMetaTags() }}{{ ImportmapTags() }}
+{{ TurboStreamFrom(data.Stream, refresh: "progress") }}
+{% TurboFrameTag("progress", refresh: "morph") do %}
+<details><summary>Help</summary>Wait</details>
+{% for row in data.Reviews %}<p role="status">{{ row.Text }}</p>{% end %}
+{{ ButtonTo("Retry", "/reviews") }}
+{% end %}`
+
 // addReview stands in for another visitor's write.
 func (s *shop) addReview(ctx context.Context, views web.PinnedViews, text string) error {
 	return s.write(ctx, func(tx record.Tx) error {
@@ -96,6 +125,11 @@ func (s *shop) addReview(ctx context.Context, views web.PinnedViews, text string
 		}
 		return s.reviews.For(7).Append(ctx, tx, views, "list", reviewRow, r)
 	})
+}
+
+// reloadProgress stands in for a job reporting its progress.
+func (s *shop) reloadProgress(ctx context.Context) error {
+	return s.write(ctx, func(tx record.Tx) error { return s.reviews.For(7).Reload(ctx, tx, "progress") })
 }
 
 const layout = `<!doctype html><title>Reviews</title>{{ CSRFMetaTags() }}{{ ImportmapTags() }}
@@ -125,15 +159,28 @@ func liveSite(t *testing.T) *httptest.Server {
 	})
 	check(t, err)
 	views, err := web.LoadViews(fstest.MapFS{
-		"reviews/index.html.grail": {Data: []byte(layout)},
-		"reviews/_row.html.grail":  {Data: []byte(rowSource)},
-	}, reviewRow, reviewPage)
+		"reviews/index.html.grail":  {Data: []byte(layout)},
+		"reviews/_row.html.grail":   {Data: []byte(rowSource)},
+		"progress/index.html.grail": {Data: []byte(progressSource)},
+	}, reviewRow, reviewPage, progressPage)
 	check(t, err)
+	state := new(atomic.Value)
+	state.Store("0 done")
 	public := http.NewServeMux()
 	public.Handle("GET /assets/{name...}", assets)
 	public.Handle("GET /cable", s.streams)
 	public.HandleFunc("POST /test/add", func(w http.ResponseWriter, r *http.Request) {
 		if failed := s.addReview(r.Context(), views.Snapshot(), r.FormValue("text")); failed != nil {
+			http.Error(w, failed.Error(), 500)
+		}
+	})
+	public.HandleFunc("GET /done", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		testcases.WriteString(t, w, "<!doctype html><title>Done</title>")
+	})
+	public.HandleFunc("POST /test/state", func(w http.ResponseWriter, r *http.Request) {
+		state.Store(r.FormValue("state"))
+		if failed := s.reloadProgress(r.Context()); failed != nil {
 			http.Error(w, failed.Error(), 500)
 		}
 	})
@@ -148,9 +195,11 @@ func liveSite(t *testing.T) *httptest.Server {
 		}
 	})
 	mux := http.NewServeMux()
-	web.NewRoutes(mux).Resources("reviews", "id", web.BindActions(
-		liveController{Controller: web.Controller{Views: views, Importmap: imports}, shop: s},
+	controller := liveController{Controller: web.Controller{Views: views, Importmap: imports}, shop: s, state: state}
+	routes := web.NewRoutes(mux)
+	routes.Resources("reviews", "id", web.BindActions(controller,
 		web.Methods[*liveController]{Index: (*liveController).Index, Create: (*liveController).Create, Destroy: (*liveController).Destroy}))
+	routes.Resources("progress", "id", web.BindActions(controller, web.Methods[*liveController]{Index: (*liveController).Progress}))
 	handler, err := web.App{Public: public, Scripts: &web.ScriptPolicy{Scripts: []string{"/assets/"}, Importmap: imports}}.Handler(mux)
 	check(t, err)
 	server := httptest.NewTLSServer(handler)
@@ -162,10 +211,22 @@ func liveSite(t *testing.T) *httptest.Server {
 func TestBrowserLiveUpdates(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Parallel()
+	runLive(t, "live")
+}
+
+// grail:cross checks frames that each reader loads again, in all three engines.
+func TestBrowserReload(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Parallel()
+	runLive(t, "reload")
+}
+
+func runLive(t *testing.T, script string) {
+	t.Helper()
 	server := liveSite(t)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	if out, err := testcases.Node(ctx, "testdata/live.mjs", server.URL).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, "testdata/"+script+".mjs", server.URL).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

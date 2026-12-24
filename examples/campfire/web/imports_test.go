@@ -28,6 +28,9 @@ import (
 
 const importsPath = "/account/imports"
 
+// A running import checks again by itself, in case the worker has stopped.
+const refresh = `<meta http-equiv="refresh" content="60">`
+
 func TestImportAdministration(t *testing.T) {
 	t.Parallel()
 	db, admin, member := twoReaders(t)
@@ -64,7 +67,7 @@ func TestImportAdministration(t *testing.T) {
 		t.Fatal(loc)
 	}
 	client.Get(invalid+"?id=1", 404)
-	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
+	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || !strings.Contains(p.Body.String(), refresh) {
 		t.Fatal(p.Body.String())
 	}
 	poll, registerErr := chat.ImportJobs(records, 1024)
@@ -75,7 +78,7 @@ func TestImportAdministration(t *testing.T) {
 		t.Fatal(worked, pollErr)
 	}
 	p := client.Get(show, 200)
-	if !strings.Contains(html.UnescapeString(p.Body.String()), "This isn't a Slack or Discord export") || p.Header().Get("Refresh") != "" {
+	if !strings.Contains(html.UnescapeString(p.Body.String()), "This isn't a Slack or Discord export") || strings.Contains(p.Body.String(), refresh) {
 		t.Fatal(p.Body.String())
 	}
 	for range 2 {
@@ -137,7 +140,7 @@ func TestImportProgress(t *testing.T) {
 			t.Fatal(err)
 		}
 		page := client.Get(importsPath+"/1", 200)
-		if !strings.Contains(page.Body.String(), step.text) || page.Header().Get("Refresh") != "60" {
+		if !strings.Contains(page.Body.String(), step.text) || !strings.Contains(page.Body.String(), refresh) {
 			t.Fatalf("expected %q with automatic refresh", step.text)
 		}
 	}

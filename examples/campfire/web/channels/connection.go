@@ -43,7 +43,6 @@ func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 	remote := accounts.RemoteUser(user)
 	check := c.check
 	sidebar := actioncable.SubscribeTo[string](s.listener, chat.DirectoryTopic(user), check)
-	imports := actioncable.SubscribeTo[string](s.listener, chat.ImportTopic, c.adminAccess)
 	return actioncable.Connection{
 		Remote:        remote,
 		Check:         check,
@@ -53,7 +52,7 @@ func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 			"TypingNotificationsChannel": inRoom(c.typingNotificationsChannel),
 			"PresenceChannel":            inRoom(c.presenceChannel),
 			"SidebarChannel":             sidebar,
-			"ImportsChannel":             imports,
+			"ImportsChannel":             c.importsChannel,
 		},
 	}, nil
 }

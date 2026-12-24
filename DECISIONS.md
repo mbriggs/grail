@@ -49,6 +49,11 @@ with no cached answer. Rails checks only the signed name, so a removed member
 keeps receiving. We accept a query per page per change. Broadcasts are explicit
 calls that take the caller's transaction. Models never broadcast on their own.
 
+`Audience.Reload` makes each page fetch a frame again. Turbo's own page refresh
+drops a change that arrives during a refresh, and would run a room's scripts in
+the wrong page after a redirect. Campfire sends the same message through its
+existing channel, so `turbo` has no way to join another Action Cable server yet.
+
 Stream names have no deadline and are not tied to a session, because the check
 decides access. A page refetches one frame on each connection to cover changes it
 missed. Replaying messages from a position would save that request, but the page

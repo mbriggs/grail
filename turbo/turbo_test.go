@@ -223,12 +223,14 @@ func TestBroadcastFollowsTransaction(t *testing.T) {
 			seven.After(ctx, tx, s.views, "list", row, "a"),
 			seven.Replace(ctx, tx, s.views, "list", row, "a"),
 			seven.Update(ctx, tx, s.views, "list", row, "a"),
-			seven.Remove(ctx, tx, `a"b`))
+			seven.Remove(ctx, tx, `a"b`),
+			seven.Reload(ctx, tx, "panel"))
 	}))
 	for _, action := range []string{"prepend", "before", "after", "replace", "update"} {
 		received(t, ann, strings.Replace(appended("a"), "append", action, 1))
 	}
 	received(t, ann, `<turbo-stream action="remove" target="a&#34;b"></turbo-stream>`)
+	received(t, ann, `<turbo-stream action="reload" target="panel"></turbo-stream>`)
 }
 
 func TestAccess(t *testing.T) {

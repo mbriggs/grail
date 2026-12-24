@@ -19,7 +19,7 @@ async function open(viewer) {
   page.sockets = 0
   page.on("websocket", () => page.sockets++)
   page.on("pageerror", error => errors.push(error.message))
-  page.on("console", message => { if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico") && !message.text().includes("422")) errors.push(message.text()) })
+  page.on("console", message => { if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico") && !/422|403/.test(message.text())) errors.push(message.text()) })
   return page
 }
 async function post(path, form) {
@@ -247,15 +247,17 @@ try {
   await row(bob, "after 422").waitFor()
   await row(bob, "gap").waitFor()
 
-  // Losing access to one stream clears its state and tells the page.
+  // Losing access to one stream tells the page, then shows the refusal.
   const dee = await open("dee")
   await dee.goto(base + "/reviews")
   await connected(dee)
-  await dee.evaluate(() => addEventListener("live:rejected", () => { window.rejected = true }))
+  let rejected = false
+  await dee.exposeFunction("rejected", () => { rejected = true })
+  await dee.evaluate(() => addEventListener("live:rejected", () => { window.rejected() }))
   await post("/test/remove", {viewer: "dee"})
   await post("/test/add", {text: "members only"})
-  await dee.waitForFunction(() => window.rejected)
-  await dee.locator("turbo-cable-stream-source:not([connected])").waitFor({state: "attached"})
+  await dee.locator("turbo-frame#reviews").waitFor({state: "detached"})
+  assert.equal(rejected, true)
   assert.equal(await row(dee, "members only").count(), 0)
 
   // After sign-out, nothing arrives and the page doesn't reconnect.

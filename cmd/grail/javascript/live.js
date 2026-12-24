@@ -1,5 +1,5 @@
 // Support for TurboStreamFrom. The Turbo client subscribes and applies changes.
-import {cable} from "@hotwired/turbo-rails"
+import {Turbo, cable} from "@hotwired/turbo-rails"
 
 const source = "turbo-cable-stream-source"
 const refreshing = source + "[data-refresh]"
@@ -26,8 +26,45 @@ function load(frame, path) {
     frame.reload()
   } else {
     frame.src = path
+    // Turbo morphs only when a frame reloads, not when it first loads.
+    if (frame.refresh === "morph") frame.reload()
   }
 }
+
+// The server doesn't know what a reader opened.
+addEventListener("turbo:before-morph-attribute", event => {
+  if (event.detail.attributeName === "open" && event.target.matches("details, dialog")) event.preventDefault()
+})
+
+// Audience.Reload. Wait for a fetch in progress, since starting again for each
+// change could keep a busy page from ever finishing one.
+const stale = new Set()
+Turbo.StreamActions.reload = function() {
+  const frame = document.getElementById(this.getAttribute("target"))
+  if (frame?.localName !== "turbo-frame" || stale.has(frame)) return
+  stale.add(frame)
+  setTimeout(function run() {
+    if (frame.isConnected && (frame.hasAttribute("busy") || drawing.has(frame))) return setTimeout(run, 100)
+    stale.delete(frame)
+    load(frame, location.href)
+  }, 100)
+}
+
+// The page may no longer be this reader's to see. Go where it now leads instead
+// of showing an old copy. A server that is restarting leaves the page alone.
+addEventListener("turbo:before-fetch-response", event => {
+  const {target, detail: {fetchResponse}} = event
+  if (target.localName !== "turbo-frame" || !refreshes(target)) return
+  if (fetchResponse.clientError) location.assign(fetchResponse.response.url)
+  if (fetchResponse.clientError || fetchResponse.serverError) event.preventDefault()
+})
+addEventListener("turbo:frame-missing", event => {
+  const {target, detail: {response}} = event
+  if (!response.redirected || !refreshes(target)) return
+  event.preventDefault()
+  location.assign(response.url)
+})
+const refreshes = frame => document.querySelector(`${source}[data-refresh="${CSS.escape(frame.id)}"]`)
 
 // A response may predate changes that arrived while it loaded, from any stream.
 // Keep recent changes, and apply those since its request again on top of it.
@@ -59,7 +96,7 @@ addEventListener("turbo:before-frame-render", ({target}) => {
 addEventListener("turbo:frame-render", ({target: frame, detail}) => {
   const next = drawing.get(frame)
   drawing.delete(frame)
-  if (document.querySelector(`${source}[data-refresh="${CSS.escape(frame.id)}"]`)) {
+  if (refreshes(frame)) {
     const missed = received - started.get(detail.fetchResponse)
     if (missed > 0 && missed <= limit) recent.slice(-missed).forEach(change => replay(frame, change))
     else if (missed !== 0) setTimeout(load, 1000, frame, location.href)
@@ -106,8 +143,8 @@ cable.getConsumer().then(({connection, subscriptions}) => {
   const reopen = connection.reopen
   connection.reopen = () => { if (connection.monitor.isRunning()) return reopen.call(connection) }
 
-  // It also ignores a refused subscription. Clear "connected" and tell the page,
-  // which can listen for "live:rejected" to hide what it shows.
+  // It also ignores a refused subscription. Clear "connected", tell the page
+  // with "live:rejected" and fetch its frame, which may now lead elsewhere.
   const reject = subscriptions.reject
   subscriptions.reject = identifier => {
     const rejected = reject.call(subscriptions, identifier)
@@ -115,6 +152,7 @@ cable.getConsumer().then(({connection, subscriptions}) => {
       if (!rejected.includes(element.subscription)) continue
       element.removeAttribute("connected")
       element.dispatchEvent(new CustomEvent("live:rejected", {bubbles: true}))
+      if (element.matches(refreshing)) refetch(element)
     }
     return rejected
   }

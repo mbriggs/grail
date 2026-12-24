@@ -1,28 +1,32 @@
 {% view.Append("head") do %}<link rel="stylesheet" href="/assets/imports.css">{% end %}
-<section class="panel flex flex-column gap txt-align-center position-relative">
-	{% if data.Failure != "" %}
-		<div class="panel__button">{% render "shared/translate", view.Reason(data.Failure) %}</div>
-		<h1 class="margin-none pad-inline-double">The import stopped</h1>
-		<p class="margin-none" role="status" data-import-status="{{ data.Failure }}">{{ view.Reason(data.Failure).English }}</p>
-		<div class="flex align-center gap center">
-			{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
-				<button class="btn btn--reversed">Try again</button>
-			{% end %}
-			<a class="btn" href="{{ view.NewImportPath() }}">Try another export</a>
-		</div>
-	{% else %}
-		<div class="panel__button">{% render "shared/translate", view.ProgressHelp() %}</div>
-		<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
-		<div class="hearth--burning">{% render "account/imports/hearth" %}</div>
-		<p class="margin-none txt-subtle" role="status" data-import-status="running">
-			{% if data.RoomsTotal == 0 %}
-				Reading the export…
-			{% else if data.RoomsTotal == 1 %}
-				{{ data.RoomsImported }} of 1 room done
-			{% else %}
-				{{ data.RoomsImported }} of {{ data.RoomsTotal }} rooms done
-			{% end %}
-		</p>
-	{% end %}
-</section>
-<script type="module" src="/assets/import-progress.js"></script>
+{{ TurboStreamFrom(view.Progress(), refresh: "import") }}
+{% TurboFrameTag("import", refresh: "morph") do %}
+	<section data-turbo="false" class="panel flex flex-column gap txt-align-center position-relative">
+		{% if data.Failure != "" %}
+			<div class="panel__button">{% render "shared/translate", view.Reason(data.Failure) %}</div>
+			<h1 class="margin-none pad-inline-double">The import stopped</h1>
+			<p class="margin-none" role="status">{{ view.Reason(data.Failure).English }}</p>
+			<div class="flex align-center gap center">
+				{% render "shared/form", view.Submission(view.RetryPath(data.ID), "POST") do %}
+					<button class="btn btn--reversed">Try again</button>
+				{% end %}
+				<a class="btn" href="{{ view.NewImportPath() }}">Try another export</a>
+			</div>
+		{% else %}
+			<meta http-equiv="refresh" content="60">
+			<div class="panel__button">{% render "shared/translate", view.ProgressHelp() %}</div>
+			<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
+			<div class="hearth--burning">{% render "account/imports/hearth" %}</div>
+			<p class="margin-none txt-subtle" role="status">
+				{% if data.RoomsTotal == 0 %}
+					Reading the export…
+				{% else if data.RoomsTotal == 1 %}
+					{{ data.RoomsImported }} of 1 room done
+				{% else %}
+					{{ data.RoomsImported }} of {{ data.RoomsTotal }} rooms done
+				{% end %}
+			</p>
+		{% end %}
+	</section>
+{% end %}
+<script type="module" src="/assets/live.js"></script>

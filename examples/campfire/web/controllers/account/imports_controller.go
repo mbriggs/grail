@@ -5,6 +5,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
@@ -90,13 +91,12 @@ func (c *ImportsController) Show(ctx context.Context, id int64) (web.Response, e
 		return c.Redirect(path, 302), nil
 	}
 	c.Heading = "Importing"
-	if run.Failure == "" {
-		c.Header().Set("Refresh", "60")
-	}
 	return web.Render(c, importProgress, run, 200), nil
 }
 
 func (c *ImportsController) RetryPath(id int64) string { return importPaths.Show(id) + "/retry" }
+
+func (*ImportsController) Progress() channels.ImportStream { return channels.ImportStream{} }
 
 func (*ImportsController) ImportsPath() string { return paths.ImportsPath }
 

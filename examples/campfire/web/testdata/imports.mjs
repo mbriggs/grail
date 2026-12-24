@@ -41,6 +41,7 @@ try {
     await page.keyboard.press("Escape")
     await menu.waitFor({state:"hidden"})
   }
+  const connected = tab => tab.locator("turbo-cable-stream-source[connected]").waitFor({state:"attached"})
   const choose = async data => {
     await page.locator("#import button[hidden]").waitFor({state:"attached"})
     await page.locator("#import input[type=file]").setInputFiles({
@@ -59,7 +60,7 @@ try {
   await choose("bad")
   await page.waitForURL(path + "/1")
   await page.getByText(/Reading the export/).waitFor()
-  await page.locator("[role=status][data-connected]").waitFor()
+  await connected(page)
   await panel("reading","Bringing your conversations over",/All Talk/)
   await poll()
   await page.locator("p").filter({hasText:/isn't a Slack or Discord export/}).waitFor()
@@ -69,14 +70,14 @@ try {
   observer.on("pageerror", error => errors.push(error))
   await observer.goto(path + "/1")
   await observer.getByRole("button",{name:"Try again"}).waitFor()
-  const stopped = observer.locator('[data-import-status="unreadable"][data-connected]')
-  await stopped.waitFor()
+  await connected(observer)
   // A stopped import has no refresh timer. Restoring it from browser
   // history must pick up retries from another administrator.
-  await observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})))
-  await stopped.waitFor({state:"detached"})
-  await observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})))
-  await stopped.waitFor()
+  await Promise.all([
+    observer.waitForEvent("load"),
+    observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}))),
+  ])
+  await connected(observer)
   // Deliver the broadcast to both tabs before releasing the retry's
   // redirect. The submitting tab must not reload over its form response.
   const retry = path + "/1/retry"
@@ -87,14 +88,13 @@ try {
   const click = page.getByRole("button",{name:"Try again"}).click()
   const {requestId,responseStatusCode} = await paused
   assert.equal(responseStatusCode,302)
-  await observer.locator('[data-import-status="running"][data-connected]').waitFor()
+  await observer.getByText(/Reading the export/).waitFor()
   await network.send("Fetch.continueRequest",{requestId})
   await click
   await network.detach()
   assert.equal((await navigation).redirectedFrom()?.url(),retry)
   await page.getByText(/Reading the export/).waitFor()
-  await page.locator("[role=status][data-connected]").waitFor()
-  await observer.locator('[data-import-status="running"][data-connected]').waitFor()
+  await connected(page)
   await observer.getByText(/Reading the export/).waitFor()
   await poll()
   await observer.getByRole("button",{name:"Try again"}).waitFor()
@@ -106,7 +106,7 @@ try {
     {id:"28",author:{id:"8",name:"Lee"},timestamp:"2024-03-01T09:02:00Z",content:"Follow up",reference:{messageId:"27"}}
   ]}))
   await page.waitForURL(path + "/2")
-  await page.locator("[role=status][data-connected]").waitFor()
+  await connected(page)
   await poll()
   await page.waitForURL(url + "/rooms/1")
   await page.goto(url + "/rooms/3")
@@ -138,7 +138,7 @@ try {
   await page.locator("#import button[hidden]").waitFor({state:"attached"})
   await page.locator("#import input[type=file]").setInputFiles(archive)
   await page.waitForURL(path + "/3")
-  await page.locator("[role=status][data-connected]").waitFor()
+  await connected(page)
   await poll()
   await page.waitForURL(url + "/rooms/1")
   await page.getByRole("button",{name:"Room menu"}).click()

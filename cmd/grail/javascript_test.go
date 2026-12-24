@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -349,15 +350,22 @@ func TestJavascriptPartialWiring(t *testing.T) {
 	}
 }
 
-// Campfire is where this bundle gets its browser coverage.
-func TestJavascriptBundleMatchesCampfire(t *testing.T) {
+// Campfire is where these files get their large application. It has no import map.
+func TestJavascriptMatchesCampfire(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile("../../examples/campfire/web/assets/turbo.min.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := javascriptFiles.ReadFile("javascript/turbo.min.js")
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatal("generated applications and Campfire need the same Turbo bundle", err)
+	campfire := os.DirFS("../../examples/campfire/web/assets")
+	for _, name := range []string{"turbo.min.js", "live.js"} {
+		want, err := fs.ReadFile(campfire, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := javascriptFiles.ReadFile("javascript/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = bytes.Replace(got, []byte(`from "@hotwired/turbo-rails"`), []byte(`from "./frames.js"`), 1)
+		if !bytes.Equal(got, want) {
+			t.Errorf("generated applications and Campfire need the same %s", name)
+		}
 	}
 }
