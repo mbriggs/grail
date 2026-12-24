@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -86,12 +87,12 @@ func TestRenderContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("typed entry with layout", func(t *testing.T) {
+	t.Run("typed entry", func(t *testing.T) {
 		const form web.View[*catalogController, string] = "catalog/new"
 		if _, err := web.LoadViews(catalogFiles("a"), form, web.View[*catalogController, string]("catalog/new.html.grail")); err == nil || !strings.Contains(err.Error(), "duplicate binding") {
 			t.Fatalf("logical and full names should share a binding, got %v", err)
 		}
-		views, err := web.LoadViews(catalogFiles("a"), form.WithLayout("application"))
+		views, err := web.LoadViews(catalogFiles("a"), form)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,6 +239,62 @@ func TestSharedViewContracts(t *testing.T) {
 		}
 		files[path].Data = original
 		check()
+	}
+}
+
+func TestViewFindsLayout(t *testing.T) {
+	const form web.View[*catalogController, string] = "catalog/new"
+	partial := web.View[*catalogController, string](itemCard)
+	files := catalogFiles("a")
+	files["layouts/guest.html.grail"] = &fstest.MapFile{Data: []byte("guest:{{ data }}")}
+	own := catalogFiles("a")
+	own["layouts/catalog.html.grail"] = &fstest.MapFile{Data: []byte("catalog:{{ data }}")}
+	for _, tc := range []struct {
+		files   fstest.MapFS
+		binding web.ViewBinding
+		entry   web.View[*catalogController, string]
+		want    string
+	}{
+		{files, form, form, "a<main><form>x</form></main>"},
+		{own, form, form, "catalog:<form>x</form>"},
+		{files, form.WithLayout("guest"), form, "guest:<form>x</form>"},
+		{files, form.WithoutLayout(), form, "<form>x</form>"},
+		{files, partial, partial, "a<main>a<b>x</b></main>"},
+		{files, partial.WithoutLayout(), partial, "a<b>x</b>"},
+	} {
+		root := t.TempDir()
+		if err := os.CopyFS(root, tc.files); err != nil {
+			t.Fatal(err)
+		}
+		embedded := fstest.MapFS{}
+		for name, file := range tc.files {
+			embedded["views/"+name] = file
+		}
+		for _, dir := range []string{"", root} {
+			c := catalogController{Controller: web.Controller{Views: web.MustLoadApplicationViews(embedded, dir, tc.binding)}}
+			w := httptest.NewRecorder()
+			if err := web.Dispatch(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
+				return web.Render(c, tc.entry, "x", 200), nil
+			}); err != nil || w.Body.String() != tc.want {
+				t.Errorf("got %q and %v, want %q", w.Body.String(), err, tc.want)
+			}
+		}
+	}
+	views, err := web.LoadViews(files, itemCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := itemCard.Render(views.Snapshot(), catalogHelper{}, "x"); err != nil || got != "a<b>x</b>" {
+		t.Errorf("a helper view found a layout: %q, %v", got, err)
+	}
+	// Finding a layout must not hide these mistakes.
+	for _, binding := range []web.ViewBinding{
+		web.Fragment[*catalogController, string]{Entry: form, Revision: "controller"},
+		(*web.View[*catalogController, string])(nil),
+	} {
+		if _, err := web.LoadViews(files, binding); err == nil {
+			t.Errorf("loaded %T", binding)
+		}
 	}
 }
 
@@ -396,7 +453,7 @@ func TestPrivateView(t *testing.T) {
 	entry := web.View[*catalogController, string]("catalog/price.html.grail")
 	views, err := web.LoadViews(fstest.MapFS{
 		string(entry): {Data: []byte("Price {{ data }}")},
-	}, entry)
+	}, entry.WithoutLayout())
 	if err != nil {
 		t.Fatal(err)
 	}

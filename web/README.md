@@ -338,10 +338,16 @@ The compiler, formatter and linter share tag syntax.
 Pass data explicitly to partials. A wrapper renders its block at yield.
 
 When an action might redirect or return different templates, declare each
-entry with its controller and data type. Register `edit.WithLayout("application")`
-in the view set. Render with the same entry after validation. An entry registered
-without `WithLayout` renders alone, with no styles or scripts, which suits a
-fragment. `web.Page` finds its layout by itself.
+entry with its controller and data type, and load it with `c.LoadViews(edit)`.
+Render with the same entry after validation. A controller's `web.View` finds its
+layout as `web.Page` does: the one named after the controller, then its parents,
+then `layouts/application`, or none if no file exists. Choose another with
+`edit.WithLayout("print")`.
+
+Load a frame or other fragment with `edit.WithoutLayout()`, or it arrives inside
+the whole layout. Turbo hides that mistake by taking only the matching frame, so
+check the response in a test. Views that take a helper, such as a card or a Turbo
+Stream, have no layout unless you name one.
 
 ```go
 const edit web.View[*ProductsController, ProductForm] = "products/edit"

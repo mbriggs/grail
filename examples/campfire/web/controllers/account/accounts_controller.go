@@ -30,7 +30,7 @@ const (
 
 func (c AccountsController) actions() web.Actions {
 	c.Heading = "Account settings"
-	c.LoadViews(accountEdit.WithLayout("application"), accountSettings)
+	c.LoadViews(accountEdit, accountSettings.WithoutLayout())
 	return web.BindActions(c, web.Methods[*AccountsController]{Edit: (*AccountsController).Edit, Update: (*AccountsController).Update}, web.HTMLOnly)
 }
 

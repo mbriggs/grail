@@ -67,7 +67,7 @@ func NewApplicationController(store events.Store, files fs.FS, devDir string, as
 		Store:      store, Files: files, ViewDir: devDir,
 		Alerts: alerts, Destination: destination,
 		Limits:  memory.NewCounters(1 << 20),
-		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage.WithLayout("application")),
+		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage),
 	}, nil
 }
 

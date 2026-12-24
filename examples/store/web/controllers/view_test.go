@@ -36,7 +36,7 @@ const editorBody web.View[*ProductsController, *productEditor] = "products/_edit
 const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"
 
 func TestEditorBlock(t *testing.T) {
-	tpl := testViews(t, editorBody)
+	tpl := testViews(t, editorBody.WithoutLayout())
 	run := testcases.Expect(t, 32)
 	for _, id := range []int64{0, 7} {
 		for _, invalid := range []bool{false, true} {
@@ -119,7 +119,7 @@ func editFixture(t testing.TB, id int64, invalid, stale bool, name string) edito
 
 func BenchmarkEditorBlock(b *testing.B) {
 	p := editFixture(b, 7, true, true, "<tea>")
-	tpl := testViews(b, editorBody)
+	tpl := testViews(b, editorBody.WithoutLayout())
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := editorBody.Render(tpl, p.controller(), &p.productEditor); err != nil {
@@ -130,7 +130,7 @@ func BenchmarkEditorBlock(b *testing.B) {
 
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
-	snapshot := testViews(t, index, showProduct)
+	snapshot := testViews(t, index.WithoutLayout(), showProduct.WithoutLayout())
 	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products", Assets: testAssets(t)}}
 	web.FormProtection{}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r

@@ -32,7 +32,7 @@ func TestDocumentHead(t *testing.T) {
 	const room web.View[*rooms.RoomsController, string] = "shared/_appearance.html.grail"
 	const settingsView web.View[*accountweb.AccountsController, string] = "layouts/application.html.grail"
 	source, root := editableTemplates(t)
-	views, err := web.LoadViews(source, room, settingsView)
+	views, err := web.LoadViews(source, room.WithoutLayout(), settingsView.WithoutLayout())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestSharedMessageViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	edited := os.DirFS(root)
-	if _, err := web.LoadViews(edited, web.View[*MessagesController, chat.Post](path)); err != nil {
+	if _, err := web.LoadViews(edited, web.View[*MessagesController, chat.Post](path).WithoutLayout()); err != nil {
 		t.Fatal("expected the controller to expose its user ID", err)
 	}
 	for _, entry := range []web.ViewBinding{helpers.MessageCard, helpers.AppendPost, helpers.ReplacePost} {
@@ -226,7 +226,7 @@ func TestLateMessageCard(t *testing.T) {
 func TestTimelineDuringReload(t *testing.T) {
 	db := timelineDB(t)
 	source, root := editableTemplates(t)
-	views, err := web.LoadViews(source, messageList, helpers.MessageCard)
+	views, err := web.LoadViews(source, messageList.WithoutLayout(), helpers.MessageCard)
 	if err != nil {
 		t.Fatal(err)
 	}

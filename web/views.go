@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"reflect"
 
 	"github.com/mbriggs/grail/internal/view"
 )
@@ -24,6 +25,23 @@ type PinnedViews = view.Pinned
 
 type ViewBinding = view.Binding
 
+// discoverLayouts gives each controller view the layout that Page would find.
+// Entries registered with WithLayout or WithoutLayout keep their choice.
+func discoverLayouts(entries []ViewBinding) []ViewBinding {
+	bindings := make([]ViewBinding, len(entries))
+	for i, entry := range entries {
+		bindings[i] = view.DefaultLayout(entry, func(receiver reflect.Type) view.SelectLayout {
+			if receiver.Kind() != reflect.Pointer || !receiver.Implements(reflect.TypeFor[controller]()) {
+				return nil
+			}
+			return func(lookup func(string) error) (string, error) {
+				return layoutFor(receiver.Elem(), lookup)
+			}
+		})
+	}
+	return bindings
+}
+
 // MustLoadApplicationViews loads the embedded views directory and panics on
 // startup errors. A nonempty devDir selects live templates from that directory.
 // Rejected edits are logged. Controllers return 503 until compilation succeeds.
@@ -33,7 +51,7 @@ func MustLoadApplicationViews(files fs.FS, devDir string, entries ...ViewBinding
 	if devDir != "" {
 		views, err = view.WatchApplication(os.DirFS(devDir), func(err error) {
 			slog.Error("view reload: template rejected", "error", err)
-		}, entries...)
+		}, discoverLayouts(entries)...)
 	} else {
 		files, err = fs.Sub(files, "views")
 		if err == nil {
@@ -47,9 +65,12 @@ func MustLoadApplicationViews(files fs.FS, devDir string, entries ...ViewBinding
 }
 
 // LoadViews validates every entry, its literal partials and its layout.
+// A View with a controller receiver finds its layout as Page does. Register a
+// frame or other fragment with WithoutLayout. A helper view has no layout
+// unless WithLayout names one.
 // Set Controller.Views on the prototype before registering handlers.
 func LoadViews(files fs.FS, entries ...ViewBinding) (*ViewSet, error) {
-	return view.Load(files, entries...)
+	return view.Load(files, discoverLayouts(entries)...)
 }
 
 // ViewSnapshot returns the revision pinned before the action started.
@@ -84,7 +105,7 @@ func (p PageAction[P, D]) WithLayout(name string) PageAction[P, D] {
 // WithoutLayout returns a copy that renders just the action template.
 // Register the copy with LoadViews to skip layout discovery on every reload.
 func (p PageAction[P, D]) WithoutLayout() PageAction[P, D] {
-	p.pageBinding = view.WithLayout(p.entry, ".", func(func(string) error) (string, error) { return "", nil })
+	p.pageBinding = view.NoLayout(p.entry)
 	return p
 }
 
@@ -160,8 +181,8 @@ func turboHeader(w http.ResponseWriter, status int) {
 
 // Render responds with a registered HTML entry. The entry fixes the
 // controller and data types even when the action can also redirect.
-// It adds a layout only if the entry was registered with one, as in
-// LoadViews(files, entry.WithLayout("application")). Page finds its own.
+// It adds the controller's layout unless the entry was registered with
+// another, or with WithoutLayout.
 func Render[C controller, D any](c C, entry View[C, D], data D, status int) Response {
 	return renderHTML(c, entry, data, status, nil)
 }

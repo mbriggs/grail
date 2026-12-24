@@ -249,10 +249,11 @@ func (c *inbox) Open(_ context.Context) (web.Response, error) {
 
 func TestPartialFromPageHelperAndAction(t *testing.T) {
 	files := fstest.MapFS{
-		"messages.html.grail": {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
-		"_badge.html.grail":   {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
+		"messages.html.grail":            {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
+		"_badge.html.grail":              {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
+		"layouts/application.html.grail": {Data: []byte(`<main>{{ data }}</main>`)},
 	}
-	set, loadErr := web.LoadViews(files, web.View[*inbox, string]("messages.html.grail"), badge)
+	set, loadErr := web.LoadViews(files, web.View[*inbox, string]("messages.html.grail"), badge.WithoutLayout())
 	if loadErr != nil {
 		t.Fatal(loadErr)
 	}
@@ -262,7 +263,7 @@ func TestPartialFromPageHelperAndAction(t *testing.T) {
 		err := web.Dispatch(w, r, inbox{views: set.Snapshot()}, (*inbox).Open)
 		want := "<b>shop.test &lt;new&gt;</b>"
 		if path == "/messages" {
-			want += want
+			want = "<main>" + want + want + "</main>"
 		}
 		if err != nil || w.Body.String() != want {
 			t.Fatal(path, w.Body, err)

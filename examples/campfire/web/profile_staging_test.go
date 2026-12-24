@@ -49,7 +49,7 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := users.ProfileView.WithLayout("application")
+	show := users.ProfileView
 	var staged int
 	probe := profileProbe{staged: &staged}
 	probe.Assets, err = staticAssets()

@@ -10,15 +10,19 @@ import (
 	"github.com/mbriggs/grail/internal/naming"
 )
 
-// controllerLayout finds the closest conventional layout in the controller
-// chain. Only a missing file allows a search on the next controller.
 func controllerLayout[C any](lookup func(string) error) (string, error) {
-	chain, err := controllerChain(reflect.TypeFor[C]())
+	return layoutFor(reflect.TypeFor[C](), lookup)
+}
+
+// layoutFor finds the closest conventional layout in the controller
+// chain. Only a missing file allows a search on the next controller.
+func layoutFor(controller reflect.Type, lookup func(string) error) (string, error) {
+	chain, err := controllerChain(controller)
 	if err != nil {
 		return "", err
 	}
 	if chain == nil {
-		return "", fmt.Errorf("%v must embed the controller by value", reflect.TypeFor[C]())
+		return "", fmt.Errorf("%v must embed the controller by value", controller)
 	}
 	for _, t := range chain {
 		name := naming.Snake(strings.TrimSuffix(t.Name(), "Controller"))

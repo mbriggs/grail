@@ -80,10 +80,10 @@ If you gave this page [a frame](/guides/templates#frames), `InFrame` now receive
 The scaffold sends a rejected question to its New page. In `web/controllers/questions/questions_controller.go`, add the product page to the views the controller loads.
 
 ```go
-c.LoadViews(index, show, questionForms.New, questionForms.Edit, productPage.WithLayout("application"))
+c.LoadViews(index, show, questionForms.New, questionForms.Edit, productPage)
 ```
 
-A page made with `web.Page` finds its layout by itself. A `web.View` renders alone unless you name one, which suits a fragment. Leave `WithLayout` out here and the rejected page arrives with no styles or scripts.
+The rejected page needs the same layout as the ordinary one. Grail finds the application layout, as it does for `web.Page`. If you made [a layout for products](/guides/templates#layouts), name it here with `productPage.WithLayout("products")`, because this controller is not `ProductsController`. For a fragment that should render alone, add `.WithoutLayout()` here.
 
 Then replace `Create`.
 

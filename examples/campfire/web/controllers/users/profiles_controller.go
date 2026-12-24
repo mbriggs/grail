@@ -33,7 +33,7 @@ const (
 
 func (c ProfilesController) actions() web.Actions {
 	c.Paths = "/"
-	c.LoadViews(ProfileView.WithLayout("application"), avatarFrame)
+	c.LoadViews(ProfileView, avatarFrame.WithoutLayout())
 	return web.BindActions(c, web.Methods[*ProfilesController]{Show: (*ProfilesController).Show, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }
 

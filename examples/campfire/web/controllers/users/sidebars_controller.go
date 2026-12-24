@@ -17,7 +17,7 @@ type SidebarsController struct {
 var sidebar = web.View[*SidebarsController, chat.Sidebar]("users/sidebars/show")
 
 func (c SidebarsController) actions() web.Actions {
-	c.LoadViews(sidebar)
+	c.LoadViews(sidebar.WithoutLayout())
 	return web.BindActions(c, web.Methods[*SidebarsController]{Show: (*SidebarsController).Show}, web.HTMLOnly)
 }
 

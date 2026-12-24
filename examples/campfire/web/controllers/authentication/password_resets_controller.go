@@ -30,7 +30,7 @@ var requestResetPage = web.Page("authentication/link", (*PasswordResetsControlle
 
 func (c PasswordResetsController) actions() web.Actions {
 	c.Heading = "Reset your password"
-	c.LoadViews(requestResetPage, resetPage.WithLayout("application"))
+	c.LoadViews(requestResetPage, resetPage)
 	return web.BindActions(c, web.Methods[*PasswordResetsController]{
 		New:    requestResetPage.Run,
 		Create: (*PasswordResetsController).Create,

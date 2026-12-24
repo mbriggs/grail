@@ -21,7 +21,7 @@ const mentionPrompt web.View[*UsersController, []chat.Suggestion] = "autocomplet
 
 func (c UsersController) actions() web.Actions {
 	if c.format != web.JSON {
-		c.LoadViews(mentionPrompt)
+		c.LoadViews(mentionPrompt.WithoutLayout())
 	}
 	return web.BindActions(c, web.Methods[*UsersController]{Index: (*UsersController).Index})
 }

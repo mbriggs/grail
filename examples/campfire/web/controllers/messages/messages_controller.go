@@ -63,7 +63,7 @@ func Posts(scope controllers.RoomScopedController, limit chat.AttachmentLimit) w
 	c := MessagesController{RoomScopedController: scope, FileLimit: limit}
 	c.Heading = "Message"
 	show := web.Page("messages/show", (*MessagesController).Show)
-	c.LoadViews(show, editMessage, messageList, helpers.MessageCard, missingRoom, missingRoomStream, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)
+	c.LoadViews(show, editMessage, messageList.WithoutLayout(), helpers.MessageCard, missingRoom.WithoutLayout(), missingRoomStream, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)
 	return web.BindActions(c, web.Methods[*MessagesController]{
 		Index:   (*MessagesController).Index,
 		Show:    show.Run,
