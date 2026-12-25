@@ -135,7 +135,7 @@ try {
   // that first microtask, before the deferred frame-load notification.
   await tab.evaluate(() => {
     const observer = new MutationObserver(() => {
-      const input = document.querySelector(".boost-form input")
+      const input = document.querySelector(".boost-form input[role=combobox]")
       if (!input) return
       observer.disconnect()
       input.focus()
@@ -190,7 +190,8 @@ try {
   assert.equal(await submission.headerValue("x-csrf-token"),token)
   const payload = new URLSearchParams(submission.postData())
   assert.equal(payload.get("boost[content]"),":campfire:")
-  assert.equal(payload.has("authenticity_token"),false)
+  // The token belongs to this visitor's form. A row sent to others must not carry one.
+  assert.ok(payload.get("authenticity_token"))
   await post.locator(".boost " + image).waitFor()
   await observed.locator(".boost " + image).waitFor()
   assert.equal(await observed.locator('.boost [name="authenticity_token"], .boost meta').count(),0)

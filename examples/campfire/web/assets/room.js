@@ -58,7 +58,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   }, {signal})
   timeline.addEventListener("turbo:submit-end", ({target, detail}) => {
     if (!detail.success || !target.matches(".boost-form")) return
-    const input = target.querySelector("input")
+    const input = target.querySelector("input[role=combobox]")
     if (input.value === detail.formSubmission.body.get(input.name)) target.remove()
   }, {signal})
   // A redirect started offline can arrive after the room catches up.

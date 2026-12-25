@@ -3,7 +3,9 @@ package web_test
 import (
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -133,8 +135,23 @@ func TestBrowserAssetDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	current, err := web.LoadAssets(os.DirFS("."), "assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A stylesheet's address changes with its contents. A script keeps its name and
+	// the browser asks again.
+	oldStyle, err := current.Path("signup.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newStyle, err := revised.Path("signup.css")
+	if err != nil || newStyle == oldStyle {
+		t.Fatal(newStyle, err)
+	}
+
 	var stage, validated, images atomic.Uint32
-	versions := map[string]uint32{"/assets/avatar-preview.js": 1, "/assets/signup.css": 2}
+	versions := map[string]uint32{"/assets/avatar-preview.js": 1, newStyle: 2}
 	handler := next.Handler
 	next.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -155,12 +172,22 @@ func TestBrowserAssetDeployment(t *testing.T) {
 				validated.Or(bit)
 			}
 			revised.ServeHTTP(w, r)
+		case stage.Load()&2 != 0 && path == "/first_run" && r.Method == http.MethodGet:
+			page := httptest.NewRecorder()
+			handler.ServeHTTP(page, r)
+			maps.Copy(w.Header(), page.Header())
+			w.Header().Del("Content-Length")
+			w.WriteHeader(page.Code)
+			body := strings.ReplaceAll(page.Body.String(), oldStyle, newStyle)
+			if _, err := io.WriteString(w, body); err != nil {
+				t.Error(err)
+			}
 		default:
 			handler.ServeHTTP(w, r)
 		}
 	})
 	runBrowser(t, next, "assets")
-	if images.Load() != 1 || validated.Load() != 3 {
+	if images.Load() != 1 || validated.Load() != 1 {
 		t.Fatalf("lanyard requests %d, revalidated script/style %02b", images.Load(), validated.Load())
 	}
 	if user, err := accounts.Users.Sole(t.Context(), records); err != nil || user.Name != "Ada" {

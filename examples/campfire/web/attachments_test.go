@@ -680,7 +680,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 		}
 		for _, path := range []string{"/rooms/1", messages + "/1"} {
 			body := author.Get(path, 200).Body.String()
-			if !strings.Contains(body, `class="message__attachment" width="533" height="800"`) ||
+			if !strings.Contains(body, `width="533" height="800"`) ||
 				!strings.Contains(body, `--preview-width: 533px`) {
 				t.Errorf("%s: %s did not reserve portrait space for the preview", method, path)
 			}

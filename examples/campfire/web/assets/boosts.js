@@ -48,7 +48,7 @@ document.addEventListener("turbo:fetch-request-error", event => {
 document.addEventListener("turbo:before-frame-render", event => {
   const draft = event.target.querySelector(":scope > .boost-draft")
   if (!draft) return
-  const input = event.detail.newFrame.querySelector(".boost-form input")
+  const input = event.detail.newFrame.querySelector(".boost-form input[role=combobox]")
   if (!input) return
   // Replacing the field commits the unfinished syllable. Wait for the
   // keyboard to supply the chosen text or the reader to leave the field.
