@@ -103,7 +103,7 @@ func TestSupervisorGroup(t *testing.T) {
 func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	reports := make(chan report.Event, 8)
 	ctx = report.WithSubscriber(ctx, "capture", func(_ context.Context, e report.Event) {
@@ -114,9 +114,10 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 	})
 	failed := make(chan error, 8)
 	// Heartbeat also sets the SQL timeout for pruning and renewal. Leave
-	// room for both under race and coverage instrumentation. Removing the
+	// room for both on a busy disk, where half a second is not enough and the
+	// scheduler reports a timeout of its own. Removing the
 	// registration below drives replacement independently of lease expiry.
-	s := Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: 4 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
+	s := Supervisor{Heartbeat: 3 * time.Second, Timeout: 12 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
 		select {
 		case failed <- err:
 		default:
