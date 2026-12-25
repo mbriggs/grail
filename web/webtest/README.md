@@ -87,6 +87,33 @@ The helper reads Grail's token markup and sends exactly your form values.
 Use a [browser](../browsertest/README.md) to check native form submission,
 JavaScript, SameSite behavior and cross-origin policies.
 
+## Submit a page's form
+
+`Submit` opens a page and sends one of its forms as a browser would. It fills in
+the token, hidden fields and values already shown, so a test names only what a
+visitor changes.
+
+```go
+customer.Submit("/items/3/edit", "/items/3", url.Values{
+    "item[name]":   {"Mug"},
+    "item[active]": {"0"},
+}, 303)
+customer.Submit("/items/3", "DELETE /items/3", nil, 303)
+```
+
+Put the method first when several forms go to the same path. The test fails if the
+form is missing, has no such control or doesn't offer the choice, which catches a
+field that a page forgot. For a check box, `"1"` checks it and `"0"` clears it.
+`Submit` keeps the hidden `"0"` in place. An empty list clears a text field or a
+group of check boxes. To press a button other than the first, give its name and
+value.
+
+It ignores rules such as `required`, so a test can send a value the server should
+reject. It runs no scripts. Use `Post` for a request that no page would make, and
+`Multipart` to send a file.
+
+## Check the response
+
 To check a saved value without depending on the tag around it, use
 `webtest.AssertText(t, customer.Get(path, 200), "Spring")`. The helper
 matches one complete text node in the HTML body after trimming spaces.
