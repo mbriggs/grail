@@ -265,7 +265,12 @@ func blockCall(tag string) (string, *ast.CallExpr, []string) {
 	if !ok {
 		reject("expected block call ending in do")
 	}
-	call, ok := expression(src).(*ast.CallExpr)
+	x := expression(src)
+	switch x.(type) {
+	case *ast.Ident, *ast.SelectorExpr: // Row do |row|, or row.Title do
+		x = &ast.CallExpr{Fun: x}
+	}
+	call, ok := x.(*ast.CallExpr)
 	if !ok {
 		reject("expected block method")
 	}
@@ -280,6 +285,7 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 		reject("invalid block signature for %s", m.Name)
 	}
 	sig := m.Type.In(in - 1)
+	component := yieldedComponent(m, sig)
 	build, args := s.arguments(call, m, in-1)
 	// FormTag(path) do needs no builder when the body never uses one.
 	if len(names) > 0 && len(names) != sig.NumIn() {
@@ -294,7 +300,11 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 	if err != nil {
 		return "", err
 	}
-	funcs[id] = bind(body, m, len(locals), build)
+	run := bind(body, m, len(locals), build, component)
+	if r.typ == reflect.PointerTo(slotType) {
+		run = nameSlot(m.Name, run)
+	}
+	funcs[id] = run
 	return "{{" + strings.Join(slices.Concat([]string{id, "$", r.code}, locals, args), " ") + "}}", nil
 }
 
@@ -306,6 +316,12 @@ func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) 
 	switch tag.kind {
 	case "output":
 		v := s.expr(tag.expr)
+		if v.typ == slotType {
+			if c.plain {
+				reject("a slot holds HTML, which a text template cannot use")
+			}
+			v.code = "(" + v.code + ").Body"
+		}
 		out.writeString("{{" + v.code + "}}")
 	case "render":
 		if err := c.partial(out, s, depth, tag); err != nil {

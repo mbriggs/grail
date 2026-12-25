@@ -56,6 +56,10 @@ func (t syntaxTag) formatted() string {
 			body += " do"
 		}
 	case "helper":
+		// Keep row.Title do without parentheses, as it was written.
+		if call, ok := t.expr.(*ast.CallExpr); ok && !call.Lparen.IsValid() {
+			value = printExpression(t.source, call.Fun)
+		}
 		body = value + " do"
 		if len(t.names) > 0 {
 			body += " |" + strings.Join(t.names, ", ") + "|"

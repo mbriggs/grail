@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"text/template/parse"
+
+	helpers "github.com/mbriggs/grail/helper"
 )
 
 // Template retains no request state and may be reused concurrently.
@@ -67,8 +69,10 @@ type callback struct {
 	drained chan struct{}
 	locals  []any
 	outer   frame
-	mu      sync.Mutex
-	running bool
+	// component names the yielded type when it has slots.
+	component string
+	mu        sync.Mutex
+	running   bool
 }
 
 func (b *callback) call(values []reflect.Value) (html template.HTML, err error) {
@@ -82,7 +86,7 @@ func (b *callback) call(values []reflect.Value) (html template.HTML, err error) 
 		return "", err
 	}
 	b.running = true
-	body, f, locals := b.body, b.outer, b.locals
+	body, f, locals, component := b.body, b.outer, b.locals, b.component
 	b.mu.Unlock()
 
 	defer func() {
@@ -106,7 +110,11 @@ func (b *callback) call(values []reflect.Value) (html template.HTML, err error) 
 		args[n+i] = v.Interface()
 	}
 	f.Args = args
-	return capture(body, f)
+	html, err = capture(body, f)
+	if err == nil && component != "" && !helpers.Blank(html) {
+		return "", fmt.Errorf("%s: %s has content outside its slots: %q", body.Name(), component, strings.Trim(string(html), " \t\r\n\f"))
+	}
+	return html, err
 }
 
 // Detach the request even when a helper panics. If it returned during
@@ -127,10 +135,10 @@ func (b *callback) finish() error {
 	return failure
 }
 
-func bind(body *template.Template, method reflect.Method, captures int, build builder) any {
+func bind(body *template.Template, method reflect.Method, captures int, build builder, component string) blockFunc {
 	sig := method.Type.In(method.Type.NumIn() - 1)
 	return func(outer frame, receiver any, args ...any) (html template.HTML, err error) {
-		b := callback{body: body, outer: outer, locals: args[:captures]}
+		b := callback{component: component, body: body, outer: outer, locals: args[:captures]}
 		args = args[captures:]
 		defer func() {
 			if failure := b.finish(); failure != nil {

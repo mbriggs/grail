@@ -96,6 +96,63 @@ An app generated earlier has a `shared/_fields` partial that ignores a renderer.
 Replace each `render "shared/fields"` with `{{ f.Rows() }}`, then delete
 `shared/_fields`, `_field` and `_errors` once nothing renders them.
 
+## Write a component
+
+A component is a helper that takes a block. When its parts belong in several
+places, declare each one as a `helper.Slot` and yield a pointer to the struct.
+
+```go
+type Toolbar struct{ Title, Actions helper.Slot }
+
+type ToolbarOptions struct{ helper.Attrs }
+
+func (Components) ToolbarBlock(o ToolbarOptions, block func(*Toolbar) (template.HTML, error)) (template.HTML, error) {
+	bar := &Toolbar{}
+	if _, err := block(bar); err != nil {
+		return "", err
+	}
+	title, err := bar.Title.Element("h2", helper.Attrs{Class: "title"})
+	if err != nil {
+		return "", err
+	}
+	actions, err := bar.Actions.Element("div", helper.Attrs{Class: "actions"})
+	if err != nil {
+		return "", err
+	}
+	return helper.Element("div", title+actions, o.WithDefaults(helper.Attrs{Class: "row"}))
+}
+```
+
+```grail
+{% Toolbar(class: "tools") do |bar| %}
+	{% bar.Title do %}All products{% end %}
+	{% bar.Actions(id: "actions") do %}{{ LinkTo("New", view.Paths.New()) }}{% end %}
+{% end %}
+```
+
+A misspelled slot stops the template from loading. Filling a slot twice, or
+writing anything outside the slots, fails when the page renders. Slots are
+optional. `Filled` is true even for an empty block, so a page can remove a
+fallback. `Element` writes the slot with the attributes the page gave it, or
+nothing for an absent or blank slot. `Body` is the HTML
+alone, and fails if the page gave attributes, since it would lose them. `Content`
+returns both, for a component that writes its own link. Use a method that
+adds to a list for a part that repeats, and a plain block if there is one part.
+
+- `o.WithDefaults(own)` joins classes and adds each attribute the caller left out.
+  A caller removes a default with `attrs: {disabled: false}` or `attrs: {"aria-label": false}`.
+- `helper.Escape(v)` escapes text and keeps another helper's HTML.
+- A field whose type ends in `Options`, or is `helper.Attrs`, takes a group:
+  `Menu("Account", panel: {class: "wide"})`. Its names and types are checked too.
+
+To write the markup in a template, embed it beside the Go code and load it with
+`web.LoadViews`. Its receiver has the helpers the template can call, and
+`{{ data.Title.Element("h2", class: "title") }}` prints a slot. `{{ data.Title }}`
+prints its body. [Stockroom's ui package](../examples/store/ui/ui.go)
+does this, and any application can import such a package. These templates hold no
+request, so pass in what they need. The development server rebuilds after an edit
+inside the application. Restart it after editing a module elsewhere on disk.
+
 ## Change a helper
 
 Embed `helper.Base` and declare a method with the same name. A page finds its

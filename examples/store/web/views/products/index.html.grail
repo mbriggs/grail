@@ -1,16 +1,21 @@
 {% render "page" do %}
-	<div class="row"><h1>Inventory</h1>{{ LinkTo("＋ New product", view.Paths.New(), class: "button") }}</div>
+	{% Toolbar do |bar| %}
+		{% bar.Title do %}<h1>Inventory</h1>{% end %}
+		{% bar.Actions do %}{{ LinkTo("＋ New product", view.Paths.New(), class: "button") }}{% end %}
+	{% end %}
 	<dl class="stats">
 		<div><dt>{% if data.Search != "" %}Matches{% else %}Products{% end %}</dt><dd>{{ len(data.Products) }}</dd></div>
 		<div><dt>Total units</dt><dd>{{ data.Units }}</dd></div>
 		<div><dt>Out of stock</dt><dd>{{ data.Empty }}</dd></div>
 	</dl>
 	<section class="panel">
-		<div class="row tools"><h2>{% if data.Search != "" %}Search results{% else %}All products{% end %}</h2>
-			{% FormTag(view.Paths, method: "get", class: "search", role: "search") do |f| %}
-				{{ f.SearchField("q", value: data.Search, placeholder: "Find a product", aria: {label: "Product name"}) }}
-				{{ f.Submit("Search", class: "secondary") }}{% if data.Search != "" %}{{ LinkTo("Clear", view.Paths) }}{% end %}
-			{% end %}</div>
+		{% Toolbar(class: "tools") do |bar| %}
+			{% bar.Title do %}<h2>{% if data.Search != "" %}Search results{% else %}All products{% end %}</h2>{% end %}
+			{% bar.Actions do %}{% FormTag(view.Paths, method: "get", class: "search", role: "search") do |f| %}
+					{{ f.SearchField("q", value: data.Search, placeholder: "Find a product", aria: {label: "Product name"}) }}
+					{{ f.Submit("Search", class: "secondary") }}{% if data.Search != "" %}{{ LinkTo("Clear", view.Paths) }}{% end %}
+				{% end %}{% end %}
+		{% end %}
 		{% if len(data.Products) > 0 %}
 			<table><thead><tr><th>Product</th><th>Units</th><th>Status</th><th></th></tr></thead><tbody>
 					{% for item in data.Products %}<tr>

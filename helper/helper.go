@@ -74,6 +74,13 @@ func Text(v Content) string {
 	return fmt.Sprint(v)
 }
 
+// Escape returns a value for a helper written in Go to put in a page. It escapes
+// text and keeps HTML that another helper returned.
+func Escape(v Content) (template.HTML, error) {
+	text, err := content(v)
+	return trusted(text), err
+}
+
 func content(v Content) (string, error) {
 	v = present(v)
 	switch v := v.(type) {

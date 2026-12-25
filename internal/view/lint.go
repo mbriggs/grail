@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -239,7 +240,25 @@ func (s lintScope) method(call *ast.CallExpr) {
 func (s lintScope) options(lit *ast.CompositeLit) {
 	pairs(lit, func(key string, x ast.Expr) {
 		checkNames(key, x)
+		checkNested(key, x)
 		s.value(x)
+	})
+}
+
+// checkNested finds the attributes inside an option's own group, as in
+// panel: {attrs: {...}}. Only the compiler knows whether the option takes one.
+func checkNested(key string, x ast.Expr) {
+	kind, group := literalNode(x)
+	if kind != dictNode || slices.Contains([]string{"class", "data", "aria", "attrs"}, key) {
+		return
+	}
+	pairs(group, func(key string, x ast.Expr) {
+		switch key {
+		case "attrs", "data", "aria":
+			checkNames(key, x)
+		default: // This may be a map, where any name is fine.
+			checkNested(key, x)
+		}
 	})
 }
 

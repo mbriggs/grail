@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/locale"
+	"github.com/mbriggs/grail/examples/store/ui"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
@@ -23,6 +24,17 @@ type ApplicationController struct {
 func New(db record.DB, notices *web.FlashStore[string], paths web.Paths, files fs.FS, devDir string) ApplicationController {
 	views := web.MustLoadApplicationViews(files, devDir, indexPage, productForms.New, productForms.Edit, productPage, unsubscribe)
 	return ApplicationController{Controller: web.Controller{Views: views}, DB: db, notices: notices, Paths: paths, Copy: locale.For("en")}
+}
+
+// PageHelper adds Stockroom's components to Grail's helpers.
+type PageHelper struct {
+	web.PageHelper
+	ui.Components
+}
+
+// Helpers supplies every page's helpers.
+func (c *ApplicationController) Helpers() PageHelper {
+	return PageHelper{PageHelper: c.Controller.Helpers()}
 }
 
 func (c *ApplicationController) takeNotice() {

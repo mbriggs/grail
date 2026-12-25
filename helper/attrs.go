@@ -42,6 +42,99 @@ type Attrs struct {
 	Autofocus    bool
 }
 
+// WithDefaults adds a component's own attributes to the ones its caller gave.
+// Classes join, with the component's first. For any other attribute the caller's
+// value wins, whichever option set it. A zero field counts as missing, so a caller
+// turns off a default with attrs: {disabled: false}. Neither value is modified.
+func (a Attrs) WithDefaults(defaults Attrs) Attrs {
+	given := a.names()
+	out, own := reflect.ValueOf(&a).Elem(), reflect.ValueOf(defaults)
+	for i := range own.NumField() {
+		if name := simpleAttribute(own.Type().Field(i)); name != "" && !given[name] {
+			out.Field(i).Set(own.Field(i))
+		}
+	}
+	if a.TabIndex != nil {
+		index := *a.TabIndex
+		a.TabIndex = &index
+	}
+	a.Class, a.Other = a.classes()
+	defaults.Class, defaults.Other = defaults.classes()
+	a.Class = []any{defaults.Class, a.Class}
+	a.Data = missing(given, "data-", a.Data, defaults.Data)
+	a.Aria = missing(given, "aria-", a.Aria, defaults.Aria)
+	a.Other = missing(given, "", a.Other, defaults.Other)
+	return a
+}
+
+// classes moves a class given in attrs: to its own option, so that it can join.
+// Giving both is still a duplicate, which the element reports.
+func (a Attrs) classes() (Tokens, map[string]any) {
+	if a.Class != nil {
+		return a.Class, a.Other
+	}
+	rest := maps.Clone(a.Other)
+	maps.DeleteFunc(rest, func(key string, _ any) bool { return strings.EqualFold(key, "class") })
+	if len(a.Other)-len(rest) != 1 {
+		return nil, a.Other
+	}
+	for key, value := range a.Other {
+		if _, kept := rest[key]; kept {
+			continue
+		}
+		if _, isBool := present(value).(bool); !isBool { // As elsewhere in attrs:, false writes nothing.
+			return value, rest
+		}
+	}
+	return nil, rest
+}
+
+// simpleAttribute names the attribute a field sets, or returns nothing for the
+// fields that hold classes or a group of attributes.
+func simpleAttribute(field reflect.StructField) string {
+	switch field.Name {
+	case "Class", "Data", "Aria", "Other":
+		return ""
+	}
+	return strings.ToLower(field.Name)
+}
+
+// names lists the attributes that a sets, spelled as they are written.
+func (a Attrs) names() map[string]bool {
+	names := map[string]bool{}
+	fields := reflect.ValueOf(a)
+	for i := range fields.NumField() {
+		if name := simpleAttribute(fields.Type().Field(i)); name != "" && !fields.Field(i).IsZero() {
+			names[name] = true
+		}
+	}
+	for prefix, group := range map[string]map[string]any{"data-": a.Data, "aria-": a.Aria, "": a.Other} {
+		for key := range group {
+			names[written(prefix, key)] = true
+		}
+	}
+	return names
+}
+
+func written(prefix, key string) string {
+	if prefix != "" {
+		key = prefix + strings.ReplaceAll(key, "_", "-")
+	}
+	return strings.ToLower(key)
+}
+
+// missing returns a new group, so neither input is shared with the result.
+func missing(given map[string]bool, prefix string, group, defaults map[string]any) map[string]any {
+	out := make(map[string]any, len(group)+len(defaults))
+	maps.Copy(out, group)
+	for key, value := range defaults {
+		if !given[written(prefix, key)] {
+			out[key] = value
+		}
+	}
+	return out
+}
+
 var attributeName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.:-]*$`)
 
 // These accept a URL or code. A helper that needs one checks its value.

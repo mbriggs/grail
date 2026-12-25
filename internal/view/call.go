@@ -69,8 +69,14 @@ func (s scope) resolve(call *ast.CallExpr, block bool) (reflect.Method, value) {
 		reject("expected method call")
 	}
 	r := s.expr(sel.X)
+	if field, found := slotField(r.typ, sel.Sel.Name); found {
+		return s.slot(r, field, block)
+	}
 	m, ok := findMethod(r.typ, sel.Sel.Name, block)
 	if !ok {
+		if slots := slotNames(r.typ); len(slots) > 0 {
+			reject("%v has no slot or method %s. Its slots are %s", r.typ, sel.Sel.Name, strings.Join(slots, ", "))
+		}
 		reject("unsupported method %v.%s", r.typ, sel.Sel.Name)
 	}
 	return m, r
@@ -152,7 +158,7 @@ func signatureOf(m reflect.Method, end int, given []ast.Expr, options *ast.Compo
 		if isOptions(sig.rest) {
 			sig.rest, sig.optional = nil, sig.rest
 		}
-	} else if last >= 0 && isOptions(params[last]) && (options != nil || len(given) == last) {
+	} else if last >= 0 && isOptions(params[last]) && (options != nil || len(given) <= last || isWritten(given[last])) {
 		sig.params, sig.optional = params[:last], params[last]
 	}
 	if options != nil && sig.optional == nil {
@@ -228,7 +234,15 @@ func engineArgument(x ast.Expr, want reflect.Type) bool {
 }
 
 func isOptions(t reflect.Type) bool {
-	return t.Kind() == reflect.Struct && strings.HasSuffix(t.Name(), "Options")
+	return t == reflect.TypeFor[helpers.Attrs]() || t.Kind() == reflect.Struct && strings.HasSuffix(t.Name(), "Options")
+}
+
+// isWritten reports a literal or group. Only a Go value can be a whole options
+// struct, so one of these in its place is an argument too many.
+func isWritten(x ast.Expr) bool {
+	x = ast.Unparen(x)
+	kind, _ := literalNode(x)
+	return kind != "" || literal(x) != nil
 }
 
 // options resolves each name to a field, including promoted fields.
@@ -244,6 +258,9 @@ func (s scope) options(lit *ast.CompositeLit, t reflect.Type, dynamic *[]string,
 			field, ok := optionField(t, key)
 			if !ok {
 				reject("%s has no option %q", method, key)
+			}
+			if _, err := base.FieldByIndexErr(field.Index); err != nil {
+				reject("%s option %q: embed the options by value, not as a pointer", method, key)
 			}
 			checkNames(key, x)
 			before := len(*dynamic)
@@ -265,10 +282,10 @@ func (s scope) options(lit *ast.CompositeLit, t reflect.Type, dynamic *[]string,
 	}
 }
 
-// A helper may modify a map, slice or pointer it receives. Build a new one for
-// each render instead of sharing it between requests.
+// A helper may modify a map, slice or pointer it receives, or one inside nested
+// options. Build a new one for each render instead of sharing it between requests.
 func shared(t reflect.Type) bool {
-	return slices.Contains([]reflect.Kind{reflect.Map, reflect.Slice, reflect.Pointer, reflect.Interface}, t.Kind())
+	return slices.Contains([]reflect.Kind{reflect.Map, reflect.Slice, reflect.Pointer, reflect.Interface, reflect.Struct}, t.Kind())
 }
 
 func optionField(t reflect.Type, key string) (reflect.StructField, bool) {
@@ -345,6 +362,12 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 }
 
 func (s scope) dict(lit *ast.CompositeLit, want reflect.Type, dynamic *[]string, what string) operand {
+	if isOptions(want) {
+		return s.options(lit, want, dynamic, what)
+	}
+	if want.Kind() == reflect.Struct {
+		reject("%s expects %v. A {name: value} group fills helper.Attrs or a type whose name ends in Options", what, want)
+	}
 	want = groupType(want, reflect.TypeFor[map[string]any]())
 	if want.Kind() != reflect.Map || want.Key().Kind() != reflect.String {
 		reject("%s expects %v, got a {name: value} group", what, want)
