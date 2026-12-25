@@ -1,5 +1,6 @@
 import {readSite} from "./reading.mjs"
 import assert from "node:assert/strict"
+import {privateClipboard} from "../../../../internal/testcases/clipboard.mjs"
 import {launchBrowser} from "../../../../internal/testcases/browser.mjs"
 import {spawn, spawnSync, execFileSync} from "node:child_process"
 import {setTimeout as delay} from "node:timers/promises"
@@ -652,8 +653,9 @@ try {
     origin=address
     examples=await readSite(browser,origin)
     const context=await browser.newContext({
-      colorScheme:"light",timezoneId:"America/Toronto",permissions:["clipboard-write","clipboard-read"]
+      colorScheme:"light",timezoneId:"America/Toronto"
     })
+    await privateClipboard(context)
     const page=await context.newPage()
     page.setDefaultTimeout(6000)
     process.env.SHOP=shop

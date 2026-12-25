@@ -2,12 +2,13 @@ import {delayedFrame} from "./actions.mjs"
 import {cableConnection} from "./connection.mjs"
 import {execFileSync} from "node:child_process"
 import assert from "node:assert/strict"
-import {launch} from "../../testdata/browser.mjs"
+import {launch, privateClipboard} from "../../testdata/browser.mjs"
 
 const [url,admin,worker] = process.argv.slice(2)
 const browser = await launch()
 try {
-  const context = await browser.newContext({permissions:["clipboard-write","clipboard-read"]})
+  const context = await browser.newContext()
+  await privateClipboard(context)
   await context.addCookies([{url,name:"session_token",value:admin}])
   const page = await context.newPage()
   page.setDefaultTimeout(5000)

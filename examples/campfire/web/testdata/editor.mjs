@@ -1,8 +1,10 @@
+import {privateClipboard} from "../../testdata/browser.mjs"
 import assert from "node:assert/strict"
 
 export async function openEditor(browser, url, ada) {
   const context = await browser.newContext({viewport:{width:1280,height:844}})
   context.setDefaultTimeout(5000)
+  await privateClipboard(context)
   const login = value => context.addCookies([{url, name:"session_token", value}])
   await login(ada)
   const tab = await context.newPage()

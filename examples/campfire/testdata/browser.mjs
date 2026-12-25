@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 const {engine, launchBrowser} = await import(process.env.GRAIL_BROWSER_MODULE)
 const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 export {request}
+export {privateClipboard} from "../../../internal/testcases/clipboard.mjs"
 
 export function launch(options = {}) {
   if (Object.keys(options).length === 0) return launchBrowser("chromium")

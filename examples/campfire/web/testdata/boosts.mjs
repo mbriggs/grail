@@ -240,7 +240,6 @@ try {
   await actions.waitFor({state:"hidden"})
   await options.click()
   assert.equal(await actions.count(),1)
-  await context.grantPermissions(["clipboard-read","clipboard-write"])
   const copy = actions.getByRole("button",{name:"Copy link"})
   // A clipboard response belongs to the opening that requested it.
   for (const denied of [false,true]) {

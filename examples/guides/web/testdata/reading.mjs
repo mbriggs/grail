@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {privateClipboard} from "../../../../internal/testcases/clipboard.mjs"
 
 // The first paint must have the right theme even before the site module loads.
 async function checkInitialTheme(browser, origin) {
@@ -134,8 +135,8 @@ export async function readSite(browser, origin) {
   await checkInitialTheme(browser, origin)
   await checkWithoutScripts(browser, origin)
   if (process.env.GRAIL_VERIFY_ALL_EXTERNAL==="1") assert.ok(process.env.GRAIL_AXE,"Set GRAIL_AXE to axe.min.js")
-  const permissions = browser.browserType().name()==="chromium" ? ["clipboard-read","clipboard-write"] : []
-  const page = await browser.newPage({colorScheme:"dark", permissions})
+  const page = await browser.newPage({colorScheme:"dark"})
+  await privateClipboard(page.context())
   page.setDefaultTimeout(6000)
   const examples = new Map()
   const errors = []
