@@ -54,6 +54,7 @@ func RoutesWithKeys(db record.DB, edge web.App, keys ...[]byte) (http.Handler, e
 
 	products := controllers.ProductsController{ApplicationController: app}
 	product := web.NewRoutes(mux).Resources(collection, "id", products.Actions())
+	web.NewRoutes(mux).Resource("stock-count", controllers.StockCountController{ApplicationController: app}.Actions())
 	subscribers := controllers.SubscribersController{ApplicationController: app}.Actions()
 	product.Resources("subscribers", "subscriber", web.Actions{Create: subscribers.Create})
 	mux.HandleFunc("GET /unsubscribe/{token}", subscribers.Show)

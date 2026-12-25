@@ -49,7 +49,7 @@ func (c *checker) recordForm(sel *ast.SelectorExpr) {
 }
 
 func formProblem(row, input *types.Struct, child bool) string {
-	fields := recordFields(row)
+	fields := recordFields(row, input)
 	if child && !childID(fields["id"]) {
 		return "child record needs an integer ID tagged db:\"id\""
 	}
@@ -73,6 +73,21 @@ func formProblem(row, input *types.Struct, child bool) string {
 		return "no record fields"
 	}
 	return ""
+}
+
+// ownFields finds the fields of a struct that is its own record. Those need no db tag.
+func ownFields(row *types.Struct, fields map[string]*types.Var) {
+	for i := range row.NumFields() {
+		tag := reflect.StructTag(row.Tag(i))
+		if tag.Get("db") != "" {
+			continue
+		}
+		if name := tag.Get("form"); name != "" && name != "-" {
+			fields[name] = row.Field(i)
+		} else if row.Field(i).Name() == "ID" {
+			fields["id"] = row.Field(i)
+		}
+	}
 }
 
 // Keep this wording in step with web.RecordForm, which panics at startup.
@@ -236,7 +251,7 @@ func (c *checker) cleanComparison(x, y ast.Expr) {
 	}
 }
 
-func recordFields(row *types.Struct) map[string]*types.Var {
+func recordFields(row, input *types.Struct) map[string]*types.Var {
 	fields := map[string]*types.Var{}
 	for i := range row.NumFields() {
 		name := reflect.StructTag(row.Tag(i)).Get("db")
@@ -245,6 +260,9 @@ func recordFields(row *types.Struct) map[string]*types.Var {
 			continue
 		}
 		fields[name] = row.Field(i)
+	}
+	if types.Identical(row, input) {
+		ownFields(row, fields)
 	}
 	return fields
 }

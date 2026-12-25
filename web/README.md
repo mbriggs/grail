@@ -184,9 +184,9 @@ Database and cleanup failures still reach the error handler.
 
 Use `ChildRecordForm` for a collection of records with integer IDs. As in
 `RecordForm`, tags on a separate input type choose the editable columns.
-Give the input a `Validate() model.Errors[Item]` method. A pointer receiver
-can normalize the bound values before the binder compares them with the
-loaded row. Omit the Remove label to disallow deletion.
+The input can have a `Validate() model.Errors[Item]` method. With a pointer
+receiver it can normalize the bound values before the binder compares them
+with the loaded row. Omit the Remove label to disallow deletion.
 
 ```go
 var items = web.ChildRecordForm[Item, ItemInput](web.ChildOptions{
@@ -220,7 +220,15 @@ The application validates domain values and saves changes in the same
 transaction. Return parsing errors to `web.Failure`. Malformed fields,
 duplicates and excess rows return 400 (`params.ErrIndexed`). An ID missing
 from the authorized collection returns 409 (`params.ErrRowConflict`),
-whether the record was removed or belongs to another parent.
+whether the record was removed or belongs to another parent. With that error
+you also get the remaining rows as typed, so you can show the page again.
+
+In the template, `FieldsFor(row)` adds the row's hidden ID. `FieldsFor(row.Form)`
+doesn't, for a page that writes its own.
+
+For a table whose rows aren't records, use one struct of your own for both types. It
+needs an integer `ID` and no `db` tags. `EditOnly` refuses rows without an ID. See
+Stockroom's [stock count](../examples/store/web/controllers/stock_count_controller.go).
 
 ## Scalar form fields
 

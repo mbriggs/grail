@@ -1,0 +1,13 @@
+{% render "products/page" do %}
+	{% Toolbar do |bar| %}{% bar.Title do %}<h1>Count stock</h1>{% end %}{% end %}
+	{% if view.Alert != "" %}<p class="error" role="alert">{{ view.Alert }}</p>{% end %}
+	{% FormTag("/stock-count", method: "patch", attrs: {novalidate: true}) do |form| %}
+		<section class="panel count"><table><thead><tr><th>Product</th><th>Units</th></tr></thead><tbody>
+					{% for row in data.Rows %}<tr>
+							<td>{{ row.Original.Name }}</td>
+							<td>{% FieldsFor(row) do |f| %}{{ HiddenFieldTag(row.Scope+"[shown]", row.Input.Shown) }}{{ f.TextField("units", inputmode: "numeric", aria: {label: row.Original.Name}) }}{{ f.Error("units") }}{% end %}</td>
+						</tr>{% end %}
+				</tbody></table></section>
+		<div class="actions">{{ form.Submit("Save count") }}{{ LinkTo("Cancel", view.Paths, class: "button secondary") }}</div>
+	{% end %}
+{% end %}

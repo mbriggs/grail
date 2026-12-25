@@ -42,6 +42,10 @@ Wait for the one-minute notice lifetime to pass after the last writer switches b
 3. Supply a name and a count of 3. The server redirects to the saved product. The inventory marks it as low stock.
 4. Edit the count to 0. The status changes to out of stock. Search the name on the inventory page, then open the product and expand Delete product to remove it.
 
+To edit every product at once, choose **Count stock** on the inventory page. One bad count
+saves nothing and keeps the rest as typed. If stock changed since the page opened, only
+the rows you typed in ask you to check them. The page lists up to 200 products.
+
 Choose **Français** on a new or existing product form to try the Canadian
 French editor. The form keeps `?locale=fr-CA` through validation and
 conflict recovery. The rest of the shop stays in English. If a restock

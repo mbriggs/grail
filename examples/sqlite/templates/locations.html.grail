@@ -15,11 +15,9 @@
 	{% end %}
 	<section id="packs"><h2>Pack sizes</h2>
 		{% for pack in data.Packs %}<fieldset data-scope="{{ pack.Scope }}"><legend>Pack</legend>
-				{% if pack.ID != 0 %}{{ HiddenFieldTag(pack.Scope+"[id]", pack.ID) }}{% end %}
-				{% FieldsFor(pack.Form) do |f| %}{{ f.Rows() }}{% end %}
+				{% FieldsFor(pack) do |f| %}{{ f.Rows() }}{% end %}
 				{% for code in pack.Barcodes %}<div data-barcode>
-						{% if code.ID != 0 %}{{ HiddenFieldTag(code.Scope+"[id]", code.ID) }}{% end %}
-						{% FieldsFor(code.Form) do |f| %}{{ f.Rows() }}{% end %}
+						{% FieldsFor(code) do |f| %}{{ f.Rows() }}{% end %}
 						{% if code.ID == 0 %}<button type="button" data-drop-code>Discard barcode</button>{% end %}
 					</div>{% end %}
 				<button type="button" hidden data-add-code>Add barcode</button>

@@ -14,7 +14,8 @@ import (
 // RecordForm binds complete forms for a record T and its separate input I.
 // Scope can be a simple name or a matched slot such as shop[items][3].
 // Only directly declared input fields with form and label tags participate.
-// Each must match a db tag and type on T. Invalid declarations panic at setup.
+// Each must match a db tag and type on T. A struct of your own can be both T and I. It
+// needs no db tags. Invalid declarations panic at setup.
 // A generated LockVersion supplies Form.Version for initial display.
 // Pointer fields clear on a single blank value. Nullable booleans use text
 // (true, false or blank). Omitted nullable controls are invalid on submission.
@@ -74,6 +75,9 @@ func recordControls(row, input reflect.Type) recordFields {
 			panic("web: missing label for " + name)
 		}
 		source, ok := formvalue.DatabaseField(row, columns, name)
+		if row == input && field.Tag.Get("db") == "" {
+			source, ok = field, true
+		}
 		if !ok || len(source.Index) != 1 {
 			panic("web: record field mismatch for " + name + ": the record needs exactly one exported field tagged db:\"" + name + "\"")
 		}

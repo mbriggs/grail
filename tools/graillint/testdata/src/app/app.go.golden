@@ -19,11 +19,25 @@ type Bad struct {
 	Name int `form:"name" label:"Name"`
 }
 
+// Own is a page's row. It is its own record, so it needs no db tags.
+type Own struct {
+	ID   int32
+	Name string `form:"name" label:"Name"`
+}
+type Drifted struct {
+	ID   int
+	Name string `db:"title" form:"name" label:"Name"`
+}
+
 func check(db record.DB, client *http.Client, req *http.Request) {
 	web.RecordForm[Row, Input]("row")
 	web.ChildRecordForm[Row, Input]("row")
 	web.RecordForm[Row, Bad]("row")        // want "record-form-tags"
 	web.ChildRecordForm[Input, Bad]("row") // want "record-form-tags"
+	web.RecordForm[Own, Own]("row")
+	web.ChildRecordForm[Own, Own]("row")
+	web.ChildRecordForm[Drifted, Drifted]("row") // want "record-form-tags"
+	web.ChildRecordForm[Input, Input]("row")     // want "record-form-tags"
 	record.TransactionFunc(nil, db, func(tx record.DB) {
 		func() { db.Read() }() // want "transaction-escape"
 		client.Do(req)         // want "network-in-transaction"

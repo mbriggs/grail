@@ -18,6 +18,7 @@ type childForms[T any] struct {
 	// Checkboxes names controls whose unchecked fallback is blank on a new row.
 	Checkboxes []string
 	Rows       params.Indexed
+	EditOnly   bool
 }
 
 type childMatch struct {
@@ -34,6 +35,7 @@ func (c childForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bo
 	if loadErr != nil {
 		return nil, loadErr
 	}
+	var conflict error
 	for i := range rows {
 		row := &rows[i]
 		id, remove, blank, err := childControls(row, c.Checkboxes)
@@ -41,21 +43,15 @@ func (c childForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bo
 			return nil, err
 		}
 		if id == 0 {
-			if parentRemoved || blank || remove {
-				if err := discardedChildren(row); err != nil {
-					return nil, err
-				}
-				continue
+			if out, err = c.addition(out, row, parentRemoved || blank || remove); err != nil {
+				return nil, err
 			}
-			if len(out) >= c.Rows.Limit {
-				return nil, params.ErrIndexed
-			}
-			out = append(out, childMatch{submitted: row})
 			continue
 		}
 		j, ok := owned[id]
 		if !ok {
-			return nil, params.ErrRowConflict
+			conflict = params.ErrRowConflict
+			continue
 		}
 		if out[j].submitted != nil {
 			return nil, params.ErrIndexed
@@ -63,7 +59,20 @@ func (c childForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bo
 		out[j].submitted = row
 		out[j].remove = remove
 	}
-	return out, nil
+	return out, conflict
+}
+
+func (c childForms[T]) addition(out []childMatch, row *params.IndexedRow, discard bool) ([]childMatch, error) {
+	if c.EditOnly {
+		return nil, params.ErrIndexed
+	}
+	if discard {
+		return out, discardedChildren(row)
+	}
+	if len(out) >= c.Rows.Limit {
+		return nil, params.ErrIndexed
+	}
+	return append(out, childMatch{submitted: row}), nil
 }
 
 // A discarded addition has no owner under which an existing descendant

@@ -141,6 +141,23 @@ Follow the [inventory editor](https://github.com/mbriggs/grail/blob/main/example
 
 In the [browser test](https://github.com/mbriggs/grail/blob/main/examples/sqlite/testdata/locations.mjs), the seller enters `12x` for the first pack size and `02x` for the tray’s barcode. The form keeps both entries and marks both errors. Correcting them to `12` and `0022` saves both packs. The leading zeroes matter, so the [barcode input](https://github.com/mbriggs/grail/blob/main/examples/sqlite/barcodes.go) uses a string.
 
+## Edit many rows in one table {#table}
+
+Someone walks the shelves and counts every product. They type the counts into one table and save it once. If somebody sells a mug meanwhile, what happens to the mug's row?
+
+Follow Stockroom's [stock count](https://github.com/mbriggs/grail/blob/main/examples/store/web/controllers/stock_count_controller.go). Each row is a struct that the page owns.
+
+1. Give `ChildRecordForm` that struct twice, as in `ChildRecordForm[stockRow, stockRow]`. It needs an integer `ID`. Only fields with a `form` tag can be sent, so the product's name is safe to show. Set `EditOnly` so that a row without an ID gets a 400 and can't add a product.
+2. Load the rows and call `Parse`. When saving, do both inside the transaction, with `ForUpdate`, so the stock can't change between the check and the save.
+3. In the [template](https://github.com/mbriggs/grail/blob/main/examples/store/web/views/stock_count/edit.html.grail), write each row with `FieldsFor(row)`. That adds the hidden ID, which says which product the row is.
+4. Put a message on the row it's about with `row.Form.AddErrors`. If any row has one, save nothing and show the page again with status 422. Every row keeps what was typed.
+
+The page sends back the stock it showed beside each count. A row where the two match wasn't touched, so the sale stands. If someone did type a count, the row asks them to check it against the new stock.
+
+If a product was deleted, `Parse` returns `params.ErrRowConflict` along with the remaining rows. Show them again so nobody has to retype the counts. Most other errors mean the form was tampered with, and come with no rows.
+
+A check box needs the hidden `0` that `f.CheckBox` writes. Without it, unticking the box sends nothing, which leaves the row as it was.
+
 ## Translate one error {#translate}
 
 A seller asks for French instructions. Start with the negative count. Leave the rule in the domain and translate its code where the controller prepares the response.

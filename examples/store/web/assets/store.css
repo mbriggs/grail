@@ -151,6 +151,12 @@ p,.meta,th,dt,.muted,summary {
   box-shadow: 0 3px 6px #163d3404;
   overflow: hidden;
 }
+.count {
+  margin-block: 28px 20px;
+}
+.count input {
+  width: 140px;
+}
 .tools {
   padding: 20px 24px;
 }

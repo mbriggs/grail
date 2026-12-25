@@ -1,7 +1,7 @@
 {% render "page" do %}
 	{% Toolbar do |bar| %}
 		{% bar.Title do %}<h1>Inventory</h1>{% end %}
-		{% bar.Actions do %}{{ LinkTo("＋ New product", view.Paths.New(), class: "button") }}{% end %}
+		{% bar.Actions do %}<div class="actions">{{ LinkTo("Count stock", "/stock-count/edit", class: "button secondary") }} {{ LinkTo("＋ New product", view.Paths.New(), class: "button") }}</div>{% end %}
 	{% end %}
 	<dl class="stats">
 		<div><dt>{% if data.Search != "" %}Matches{% else %}Products{% end %}</dt><dd>{{ len(data.Products) }}</dd></div>

@@ -141,7 +141,7 @@ type BoundForm interface {
 	hasFile() bool
 }
 
-// formFields is what a builder needs from a form, with or without a record.
+// formFields is what a builder needs from a Form, a ChildRecord or a plain form.
 type formFields interface {
 	boundSummary() []string
 	Field(name string) (Field, error)
@@ -186,12 +186,23 @@ func (h RequestHelpers) FormWithBlock(form BoundForm, options FormOptions, body 
 }
 
 // FieldsForBlock writes the controls of another form inside this one, such as a
-// row of a nested collection. It adds no form element.
-func (h RequestHelpers) FieldsForBlock(form BoundForm, options FieldsOptions, body func(FormBuilder) (template.HTML, error)) (template.HTML, error) {
+// row of a nested collection. It adds no form element. Form is a Form or a ChildRecord.
+// Pass the ChildRecord to include the hidden ID that says which record the row is.
+func (h RequestHelpers) FieldsForBlock(form formFields, options FieldsOptions, body func(FormBuilder) (template.HTML, error)) (template.HTML, error) {
 	if options.Scope != "" {
 		return "", errors.New("web: scope: cannot rename the fields of a form")
 	}
-	return body(h.builder(form, options.Renderer))
+	fields, err := body(h.builder(form, options.Renderer))
+	if err != nil {
+		return "", err
+	}
+	if row, ok := form.(interface{ identity() (name, id string) }); ok {
+		if name, id := row.identity(); id != "" {
+			hidden, err := helper.Element("input", "", helper.Attrs{}, "type", "hidden", "name", name, "value", id)
+			return hidden + fields, err
+		}
+	}
+	return fields, nil
 }
 
 // FieldsBlock writes controls that no record backs and adds no form element. Use it
@@ -759,7 +770,7 @@ func (b FormBuilder) hint(field Field) (template.HTML, error) {
 
 // Rows writes the form's general errors and a row for every field it declares.
 func (b FormBuilder) Rows() (template.HTML, error) {
-	form, ok := b.form.(BoundForm)
+	form, ok := b.form.(interface{ names() []string })
 	if !ok {
 		return "", errors.New("web: only a FormWith form declares its fields. Write each one of a FormTag form")
 	}
