@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 )
 
-// Filter declares one Before, After or Around callback, or a Skip of a
+// Filter declares one Before, After, Around or Rescue callback, or a Skip of a
 // previously named callback. Use method expressions on the request controller.
 // Only and Except select action names at registration. Omit both for all.
 //
@@ -17,10 +17,20 @@ import (
 // After runs on successful action and render, before HTTP publication.
 // Around calls next exactly once, synchronously, and can return an error.
 // Ordinary Go defers unwind on halts, errors and panics.
+//
+// Rescue answers an error from the action or a filter before it, in place of the
+// usual error page. Return a response, or the same error to pass it on. Wherever it
+// is listed, it runs after every Around has finished, so a transaction there has
+// rolled back. The last one declared runs first, so a child controller answers
+// before its parent. Headers and cookies set so far are gone. It never sees a
+// panic, a canceled request, a failed rollback, another failure with several
+// causes, or anything that fails once the action has succeeded or a Before has
+// answered, such as the page.
 type Filter[P any] struct {
 	Before       func(P, context.Context) (Response, error)
 	After        func(P, context.Context) error
 	Around       func(P, context.Context, func() error) error
+	Rescue       func(P, context.Context, error) (Response, error)
 	Name         string
 	Skip         string
 	Only, Except []string
@@ -63,7 +73,7 @@ func compileFilters[P any](actions []string, groups ...[]Filter[P]) (map[string]
 
 func (f Filter[P]) validate(actions []string, seen map[string]bool) error {
 	n := 0
-	for _, set := range []bool{f.Before != nil, f.After != nil, f.Around != nil, f.Skip != ""} {
+	for _, set := range []bool{f.Before != nil, f.After != nil, f.Around != nil, f.Rescue != nil, f.Skip != ""} {
 		if set {
 			n++
 		}

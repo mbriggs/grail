@@ -45,13 +45,20 @@ func (c *noticeController) Index(context.Context) (web.Response, error) {
 		return nil, errors.New("offline")
 	}
 	return c.Revalidate("text/plain", []byte("v1"), time.Time{}, func(w io.Writer) error {
-		_, err := io.WriteString(w, "["+c.Notice+"]")
+		text := c.Notice
+		if c.Alert != "" {
+			text += "!" + c.Alert
+		}
+		_, err := io.WriteString(w, "["+text+"]")
 		return err
 	}), nil
 }
 
 func (c *noticeController) Create(context.Context) (web.Response, error) {
 	saved := c.RedirectWithNotice("/items?page=2#top", c.Request.URL.Query().Get("text"))
+	if c.Request.URL.Query().Has("alert") {
+		return c.RedirectWithAlert("/items?page=2", c.Request.URL.Query().Get("text")), nil
+	}
 	if c.Request.URL.Query().Has("reject") {
 		return web.RenderText("rejected", 422), nil
 	}
@@ -129,6 +136,14 @@ func TestNotice(t *testing.T) {
 	c := web.Controller{Request: r}
 	if err := c.RedirectWithNotice("/"+strings.Repeat("a", 4000), "Saved")(httptest.NewRecorder()); !errors.Is(err, web.ErrCookieOverflow) {
 		t.Fatal("sent a cookie that browsers drop", err)
+	}
+	// An alert travels the same way, and never as a notice.
+	warned := do("POST", "https://shop.example/items?alert&text=Expired")
+	if warned.StatusCode != 303 || len(warned.Cookies()) != 1 {
+		t.Fatal(warned)
+	}
+	if got := do("GET", "https://shop.example/items?page=2", warned.Cookies()[0]); got.body != "[!Expired]" || got.Header.Get("ETag") != "" || len(got.Cookies()) != 1 {
+		t.Fatal(got.body, got.Header)
 	}
 	for _, value := range []string{"%%", "bm90IGpzb24", ""} {
 		if r := do("GET", "https://shop.example/items", &http.Cookie{Name: cookie.Name, Value: value}); r.body != "[]" { //nolint:gosec // A browser sends only the pair.

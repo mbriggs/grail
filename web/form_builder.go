@@ -37,7 +37,7 @@ func (h RequestHelpers) builder(form formFields, renderer ControlRenderer) FormB
 	if renderer == nil {
 		renderer = h.renderer
 	}
-	return FormBuilder{form: form, renderer: renderer}
+	return FormBuilder{form: form, renderer: renderer, hints: map[string]template.HTML{}}
 }
 
 // PageHelper is every helper Grail supplies to a page.
@@ -143,7 +143,6 @@ type BoundForm interface {
 // formFields is what a builder needs from a form, with or without a record.
 type formFields interface {
 	boundSummary() []string
-	isNew() bool
 	Field(name string) (Field, error)
 }
 
@@ -263,7 +262,6 @@ func (RequestHelpers) HiddenFieldTag(name string, value helper.Content, options 
 type plainForm struct{ scope string }
 
 func (plainForm) boundSummary() []string { return nil }
-func (plainForm) isNew() bool            { return true }
 
 var controlID = regexp.MustCompile(`[^a-zA-Z0-9_]+`)
 
@@ -293,12 +291,27 @@ func (f plainForm) Field(name string) (Field, error) {
 type FormBuilder struct {
 	form     formFields
 	renderer ControlRenderer
+	hints    map[string]template.HTML // Of the rows being written, by field.
+}
+
+// Field returns a field's name, ID, label, value, error and choices, for a control
+// of your own. Inside a row it has the row's hint too. The form still decides
+// which fields exist, so an unknown name fails.
+//
+//	{% f.Row("size", hint: "Pick one") do %}{{ Combobox(f.Field("size")) }}{% end %}
+func (b FormBuilder) Field(name string) (Field, error) {
+	field, err := b.form.Field(name)
+	if err != nil {
+		return Field{}, err
+	}
+	field.Hint = b.hints[name]
+	return field, nil
 }
 
 // field finds a control and fills in a plain form's value. A bound form already
 // has one, which may be a rejected value that value: would hide.
 func (b FormBuilder) field(name string, value helper.Content) (Field, error) {
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err != nil || value == nil {
 		return field, err
 	}
@@ -361,22 +374,11 @@ func option[T any](options []T) T {
 	return o
 }
 
-// controlAttributes names the control and points assistive technology at its error.
+// controlAttributes names the control and points assistive technology at its hint
+// and error.
 func controlAttributes(field Field, a *helper.Attrs) []string {
-	if a.ID == "" {
-		a.ID = field.ID
-	}
-	own := []string{"name", field.Name}
-	if field.Error != "" {
-		aria := maps.Clone(a.Aria)
-		if aria == nil {
-			aria = map[string]any{}
-		}
-		aria["invalid"] = true
-		aria["describedby"] = []any{a.Aria["describedby"], field.ID + "-error"}
-		a.Aria = aria
-	}
-	return own
+	*a = field.Attrs(*a)
+	return []string{"name", field.Name}
 }
 
 func (b FormBuilder) input(name, kind string, options []InputOptions, show bool) (template.HTML, error) {
@@ -608,17 +610,14 @@ type FileOptions struct {
 // so there the name is used as written and Label and Error don't know it.
 func (b FormBuilder) FileField(name string, options ...FileOptions) (template.HTML, error) {
 	field := Field{Name: name, ID: name}
-	if plain, ok := b.form.(plainForm); ok || name == "" {
+	if _, plain := b.form.(plainForm); plain || name == "" {
 		var err error
-		if field, err = plain.Field(name); err != nil {
+		if field, err = b.Field(name); err != nil {
 			return "", err
 		}
 	}
 	o := option(options)
-	if o.ID == "" {
-		o.ID = field.ID
-	}
-	own := []string{"type", "file", "name", field.Name}
+	own := append([]string{"type", "file"}, controlAttributes(field, &o.Attrs)...)
 	if o.Accept != "" {
 		own = append(own, "accept", o.Accept)
 	}
@@ -631,7 +630,7 @@ func (b FormBuilder) FileField(name string, options ...FileOptions) (template.HT
 // Control writes a field with the control that suits its type, such as a date
 // picker, a check box or the choices given to Form.Select.
 func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err != nil {
 		return "", err
 	}
@@ -671,43 +670,71 @@ func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTM
 	return b.TextField(name, o)
 }
 
-// Row writes a field's label, control and error in a div with the class field. A
-// ControlRenderer receives each part, then the row.
-func (b FormBuilder) Row(name string, options ...InputOptions) (template.HTML, error) {
-	field, err := b.field(name, option(options).Value)
-	if err != nil {
-		return "", err
-	}
-	return b.row(field, name, LabelOptions{For: option(options).ID}, func() (template.HTML, error) {
-		return b.Control(name, options...)
+// RowOptions are the attributes of a row's control. Hint is help shown under it.
+type RowOptions struct {
+	Hint helper.Content
+	InputOptions
+}
+
+// RowBlockOptions are the attributes of a row's label. Hint is help shown under
+// the control.
+type RowBlockOptions struct {
+	Hint helper.Content
+	LabelOptions
+}
+
+// Row writes a field's label, control, hint and error in a div with the class
+// field. A ControlRenderer receives each part, then the row.
+func (b FormBuilder) Row(name string, options ...RowOptions) (template.HTML, error) {
+	o := option(options)
+	return b.row(name, o.Value, RowBlockOptions{Hint: o.Hint, LabelOptions: LabelOptions{For: o.ID}}, func() (template.HTML, error) {
+		return b.Control(name, o.InputOptions)
 	})
 }
 
 // RowBlock writes the same row around a control of your choice, such as an email
 // field on a form with no record. Its options belong to the label. A template
-// calls it as f.Row("email") do.
-func (b FormBuilder) RowBlock(name string, options LabelOptions, control helper.Block) (template.HTML, error) {
-	field, err := b.form.Field(name)
-	if err != nil {
-		return "", err
-	}
-	return b.row(field, name, options, control)
+// calls it as f.Row("email") do. The hint describes the field's controls inside.
+func (b FormBuilder) RowBlock(name string, options RowBlockOptions, control helper.Block) (template.HTML, error) {
+	return b.row(name, nil, options, control)
 }
 
-func (b FormBuilder) row(field Field, name string, options LabelOptions, control helper.Block) (template.HTML, error) {
-	label, err := b.Label(name, options)
+func (b FormBuilder) row(name string, value helper.Content, options RowBlockOptions, control helper.Block) (out template.HTML, err error) {
+	hint, err := helper.Base{}.SafeJoin([]any{options.Hint}, "")
 	if err != nil {
 		return "", err
 	}
-	body, err := control()
+	if helper.Blank(hint) {
+		hint = "" // Not the hint of a row around this one.
+	}
+	defer func(outer template.HTML) { b.hints[name] = outer }(b.hints[name])
+	b.hints[name] = hint
+	field, err := b.field(name, value)
 	if err != nil {
 		return "", err
 	}
-	message, err := b.Error(name)
-	if err != nil {
+	var parts RowParts
+	if parts.Label, err = b.Label(name, options.LabelOptions); err != nil {
 		return "", err
 	}
-	return b.write(Control{Kind: "row", Field: field, Attrs: helper.Attrs{Class: "field"}, Body: label + body + message, element: "div"})
+	if parts.Control, err = control(); err != nil {
+		return "", err
+	}
+	if parts.Hint, err = b.hint(field); err != nil {
+		return "", err
+	}
+	if parts.Error, err = b.Error(name); err != nil {
+		return "", err
+	}
+	body := parts.Label + parts.Control + parts.Hint + parts.Error
+	return b.write(Control{Kind: "row", Field: field, Attrs: helper.Attrs{Class: "field"}, Body: body, Parts: parts, element: "div"})
+}
+
+func (b FormBuilder) hint(field Field) (template.HTML, error) {
+	if field.Hint == "" {
+		return "", nil
+	}
+	return b.write(Control{Kind: "hint", Field: field, Attrs: helper.Attrs{Class: "hint"}, Body: field.Hint, element: "p", own: []string{"id", field.ID + "-hint"}})
 }
 
 // Rows writes the form's general errors and a row for every field it declares.
@@ -760,7 +787,7 @@ func (b FormBuilder) RadioButton(name string, choice helper.Content, options ...
 }
 
 func (b FormBuilder) radioField(name string) (Field, error) {
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err == nil && field.Kind == "checkbox" {
 		err = fmt.Errorf("web: checkbox %q cannot be a radio button", name)
 	}
@@ -769,9 +796,7 @@ func (b FormBuilder) radioField(name string) (Field, error) {
 
 func (b FormBuilder) radio(field Field, value string, a helper.Attrs, own []string) (template.HTML, error) {
 	own = append([]string{"type", "radio", "value", value}, own...)
-	// A new integer field starts at zero, which is no choice at all.
-	unset := b.form.isNew() && field.Kind == "integer" && value == "0"
-	if field.Value == value && !unset {
+	if field.Value == value && !field.unset {
 		own = append(own, "checked", "checked")
 	}
 	return b.write(Control{Kind: "radio", Field: field, Attrs: a, element: "input", own: own})
@@ -800,8 +825,7 @@ func (b FormBuilder) RadioButtons(name string, choices []Option, options ...Radi
 		return "", err
 	}
 	known := func(choice Option) bool { return choice.Value == field.Value }
-	unset := field.Value == "" || field.Value == "0" && field.Kind == "integer" && b.form.isNew()
-	if !unset && !slices.ContainsFunc(choices, known) {
+	if !field.Unset() && !slices.ContainsFunc(choices, known) {
 		choices = append(slices.Clone(choices), Option{Value: field.Value, Label: field.Value})
 	}
 	if o.ID == "" {
@@ -836,7 +860,7 @@ func (b FormBuilder) RadioButtons(name string, choices []Option, options ...Radi
 func (b FormBuilder) CheckBox(name string, options ...ChoiceOptions) (template.HTML, error) {
 	o := option(options)
 	value := helper.Text(o.Value)
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err != nil {
 		return "", err
 	}
@@ -881,7 +905,7 @@ func (b FormBuilder) Select(name string, choices []Option, options ...SelectOpti
 		return "", fmt.Errorf("web: checkbox %q cannot be a select", name)
 	}
 	own := controlAttributes(field, &o.Attrs)
-	list, selected := selectChoices(field, choices, o, b.form.isNew())
+	list, selected := selectChoices(field, choices, o)
 	var body template.HTML
 	marked := false
 	for _, choice := range list {
@@ -906,11 +930,10 @@ func (b FormBuilder) Select(name string, choices []Option, options ...SelectOpti
 
 // selectChoices adds a prompt, a blank or the submitted value to the choices,
 // so the browser never appears to pick one the visitor did not.
-func selectChoices(field Field, choices []Option, o SelectOptions, isNew bool) (list []Option, selected string) {
+func selectChoices(field Field, choices []Option, o SelectOptions) (list []Option, selected string) {
 	known := slices.ContainsFunc(choices, func(choice Option) bool { return choice.Value == field.Value })
 	selected = field.Value
-	// A new integer field starts at zero, which is no choice at all.
-	if isNew && selected == "0" && field.Kind == "integer" && !known {
+	if field.Unset() && !known {
 		selected = ""
 	}
 	switch {
@@ -934,7 +957,7 @@ type LabelOptions struct {
 
 // Label writes a field's label.
 func (b FormBuilder) Label(name string, options ...LabelOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err != nil {
 		return "", err
 	}
@@ -951,7 +974,7 @@ func (b FormBuilder) Label(name string, options ...LabelOptions) (template.HTML,
 
 // Error writes a field's message, or nothing when it is valid.
 func (b FormBuilder) Error(name string, options ...helper.TagOptions) (template.HTML, error) {
-	field, err := b.form.Field(name)
+	field, err := b.Field(name)
 	if err != nil || field.Error == "" {
 		return "", err
 	}

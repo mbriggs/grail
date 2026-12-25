@@ -303,6 +303,9 @@ malformed field, `web.InvalidInput(err)` returns a bare 400. For an alert,
 known error, even if the wrapper includes private details. These helpers
 leave failed rollbacks and errors with multiple causes unhandled.
 
+When every action answers an error the same way, declare it once with
+[a Rescue filter](#answer-an-error-in-one-place).
+
 ### Controller filters
 
 Use `BindActions` to apply shared preparation. A redirect or rejection
@@ -322,6 +325,37 @@ Both adapters also work in a filter’s `Before` slot. Campfire
 after authentication, then [binds the message](../examples/campfire/web/controllers/messages/messages_controller.go)
 only for actions that need one. An invalid ID stops the filter chain.
 The domain still checks membership.
+
+### Answer an error in one place
+
+A `Rescue` filter turns an error into a response for every action on a controller
+and on the controllers that embed it. Actions return the error as usual.
+
+```go
+func (*UsersController) Filters() web.Filters[*UsersController] {
+    return web.Filters[*UsersController]{{Rescue: (*UsersController).refuse}}
+}
+
+func (c *UsersController) refuse(_ context.Context, err error) (web.Response, error) {
+    if errors.Is(err, accounts.ErrNotAdmin) {
+        return c.RedirectWithAlert("/", "You're no longer an administrator."), nil
+    }
+    return nil, err
+}
+```
+
+Return the same error to pass it on. The next `Rescue` sees it, then `web.Failure`.
+The last one declared runs first, so a child controller answers before its parent.
+`Only`, `Except` and `Skip` work as they do for other filters.
+
+It runs after every `Around` has finished, wherever you list it, so a transaction
+there has rolled back. Headers and cookies that the action or its filters set are
+gone. Set a header that every response needs, such as one for CORS, in middleware.
+
+A `Rescue` never sees a panic, a canceled request, a failed rollback or a failure
+with several causes. Nor does it see anything that fails once the action has
+succeeded or a `Before` has answered, such as the page or a commit, because
+something may already be saved. A request that form protection refuses never reaches the controller.
 
 ### Browser compatibility
 
@@ -463,13 +497,22 @@ the next page a message. That page's controller finds it in `Notice` and a
 layout prints it with `{{ view.Notice }}`. New applications include that line in
 their layout, and generated controllers send a notice after a save or delete.
 
+Use `c.RedirectWithAlert(path, "That link has expired.")` when something went
+wrong. The next page finds it in `Alert`, and a layout prints it with
+`role="alert"` so a screen reader interrupts. An older layout needs this line, or
+the message is never seen.
+
+```grail
+{% if view.Alert != "" %}<p role="alert" data-turbo-temporary>{{ view.Alert }}</p>{% end %}
+```
+
 The message lives for a minute in a cookie that names its destination, so another
 tab opening a different page leaves it alone. The first page to load there uses it up. A visitor can edit
 the cookie, so use it for words and never for a decision. A page
 that receives a notice is never cached, even if it uses `PublicCache` or
 `RevalidatePublic`. A redirect or an error keeps the notice for the next page at
 that path. A `Stream` does too, and sets its own headers, so don't print
-`c.Notice` in one.
+`c.Notice` or `c.Alert` in one.
 
 Use a `FlashStore` for a typed or private value. Exclude either kind from shared
 output.

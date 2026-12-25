@@ -22,7 +22,7 @@ func ServePrivate(w http.ResponseWriter, r *http.Request, mediaType string, body
 // only when the browser needs the bytes. Supply a version identifying every
 // input, a last modification time with HTTP second precision, or both.
 func (c *Controller) Revalidate(mediaType string, version []byte, modified time.Time, render func(io.Writer) error) Response {
-	if c.Notice != "" && render != nil {
+	if c.Notice+c.Alert != "" && render != nil {
 		return always(mediaType, render)
 	}
 	return revalidate(c.Request, mediaType, version, modified, false, render)

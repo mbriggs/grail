@@ -38,6 +38,9 @@ func (set Filters[P]) bind(path []int) []Filter[any] {
 		if f.Around != nil {
 			b.Around = func(c any, ctx context.Context, next func() error) error { return f.Around(receiver(c), ctx, next) }
 		}
+		if f.Rescue != nil {
+			b.Rescue = func(c any, ctx context.Context, err error) (Response, error) { return f.Rescue(receiver(c), ctx, err) }
+		}
 		out[i] = b
 	}
 	return out
@@ -111,6 +114,11 @@ func bindFiltered[P any](chains map[string][]Filter[any], name string, action co
 	if len(chain) == 0 {
 		return action
 	}
-	run := filtered(chain, func(c any, ctx context.Context) (Response, error) { return action(c.(P), ctx) })
+	rescues, rest := splitRescues(chain)
+	inner := func(c any, ctx context.Context) (Response, error) { return action(c.(P), ctx) }
+	run := filtered(rest, inner)
+	if len(rescues) != 0 {
+		run = rescued(rescues, rest, inner)
+	}
 	return func(c P, ctx context.Context) (Response, error) { return run(c, ctx) }
 }

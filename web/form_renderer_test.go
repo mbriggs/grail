@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -238,7 +239,7 @@ func TestRowKeepsLabelAndError(t *testing.T) {
 	form, _ := bind(web.Paths("/kinds").Form(1), kindRecord{}, &http.Request{PostForm: url.Values{"kind[count]": {"five"}}})
 	c := &web.Controller{Request: webtest.Form(t, "GET", "/kinds", nil)}
 	body, err := c.Helpers().FieldsForBlock(form, web.FieldsOptions{}, func(f web.FormBuilder) (template.HTML, error) {
-		return f.RowBlock("count", web.LabelOptions{For: "units"}, func() (template.HTML, error) {
+		return f.RowBlock("count", web.RowBlockOptions{LabelOptions: web.LabelOptions{For: "units"}}, func() (template.HTML, error) {
 			return f.NumberField("count", web.InputOptions{Attrs: helper.Attrs{ID: "units"}})
 		})
 	})
@@ -255,10 +256,141 @@ func TestRowKeepsLabelAndError(t *testing.T) {
 		return c.HTML()
 	}}
 	if _, err := c.Helpers().FieldsBlock(rows, func(f web.FormBuilder) (template.HTML, error) {
-		return f.Row("name", web.InputOptions{Value: "Ada"})
+		return f.Row("name", web.RowOptions{InputOptions: web.InputOptions{Value: "Ada"}})
 	}); err != nil || value != "Ada" {
 		t.Fatalf("row renderer saw %q, %v", value, err)
 	}
+}
+
+func rowForm(t *testing.T, form web.BoundForm, renderer web.ControlRenderer, body func(web.FormBuilder) (template.HTML, error)) string {
+	t.Helper()
+	c := &web.Controller{Request: webtest.Form(t, "GET", "/kinds", nil)}
+	html, err := c.Helpers().FieldsForBlock(form, web.FieldsOptions{Renderer: renderer}, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(html)
+}
+
+func rejectedKind() web.Form[kindRecord] {
+	bind := web.RecordForm[kindRecord, kindInput]("kind")
+	form, _ := bind(web.Paths("/kinds").Form(1), kindRecord{}, &http.Request{PostForm: url.Values{"kind[count]": {"five"}}})
+	return form
+}
+
+func TestRowHint(t *testing.T) {
+	t.Parallel()
+	form := rejectedKind()
+	given := map[string]any{"describedby": "extra"}
+	got := rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
+		return f.Row("count", web.RowOptions{Hint: "Whole <numbers>", InputOptions: web.InputOptions{Attrs: helper.Attrs{ID: "units", Aria: given}}})
+	})
+	contains(t, got, `<label for="units">`, `aria-describedby="extra kind-count-hint kind-count-error"`, `aria-invalid="true"`,
+		`<p id="kind-count-hint" class="hint">Whole &lt;numbers&gt;</p><p id="kind-count-error"`)
+	if len(given) != 1 {
+		t.Error("changed the caller's attributes", given)
+	}
+
+	page, err := styledPage(t, `{% FormTag("/session") do |f| %}{% f.Row("email", text: "Login", hint: LinkTo("Help", "/help")) do %}{{ f.EmailField("email") }}{{ f.TextField("name") }}{% end %}{{ f.TextField("email") }}{{ f.Row("name", hint: " ") }}{% end %}`, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, page, `>Login</label>`, `aria-describedby="email-hint"`, `<p id="email-hint" class="hint"><a href="/help">Help</a></p>`)
+	if strings.Count(page, "aria-describedby") != 1 || strings.Contains(page, "name-hint") {
+		t.Error("a hint reached another control, or outlived its row", page)
+	}
+}
+
+func TestHintReach(t *testing.T) {
+	t.Parallel()
+	page, err := styledPage(t, `{% FormTag("/x", multipart: true) do |f| %}{% f.Row("logo", hint: "PNG only") do %}{{ f.FileField("logo") }}{% end %}`+
+		`{% f.Row("size", hint: "Outer") do %}{{ f.Row("size") }}{% end %}{% end %}`, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, page, `aria-describedby="logo-hint"`)
+	if strings.Count(page, "Outer") != 1 || strings.Contains(page, `"size-hint size-hint"`) {
+		t.Error("an inner row repeated the outer hint", page)
+	}
+}
+
+func TestCustomControl(t *testing.T) {
+	t.Parallel()
+	form := rejectedKind()
+	if err := form.Select(model.Field[kindRecord, string]("shelf"), []web.Option{{Value: "a", Label: "A"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
+		return f.RowBlock("count", web.RowBlockOptions{Hint: "Pick one"}, func() (template.HTML, error) {
+			field, err := f.Field("count")
+			if err != nil {
+				return "", err
+			}
+			return helper.Element("input", "", field.Attrs(helper.Attrs{Class: "combobox"}), "name", field.Name, "value", field.Value)
+		})
+	})
+	contains(t, got, `<input name="kind[count]" value="five" id="kind-count" class="combobox"`, `aria-describedby="kind-count-hint kind-count-error"`)
+
+	fresh, _ := web.RecordForm[kindRecord, kindInput]("kind")(web.Paths("/kinds").Form(0), kindRecord{}, nil)
+	rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
+		shelf, err := f.Field("shelf")
+		if err != nil || len(shelf.Choices()) != 2 || shelf.Choices()[1].Value != "a" || shelf.Label != "Shelf" || !shelf.Unset() {
+			t.Error(shelf, err)
+		}
+		shelf.Choices()[1].Value = "changed"
+		if again, _ := f.Field("shelf"); again.Choices()[1].Value != "a" {
+			t.Error("a component changed the form's choices")
+		}
+		if _, err := f.Field("missing"); err == nil {
+			t.Error("found a field the form does not declare")
+		}
+		return "", nil
+	})
+	rowForm(t, fresh, nil, func(f web.FormBuilder) (template.HTML, error) {
+		if count, err := f.Field("count"); err != nil || count.Value != "0" || !count.Unset() {
+			t.Error("a new number should count as unset", count, err)
+		}
+		return "", nil
+	})
+	if !slices.ContainsFunc(fresh.Fields, func(f web.Field) bool { return f.Label == "Count" && f.Unset() }) {
+		t.Error("the form's own list disagrees")
+	}
+	if count, _ := fresh.Field("count"); !count.Unset() {
+		t.Error("the form and its builder disagree")
+	}
+	if err := fresh.Select(model.Field[kindRecord, int64]("count"), []web.Option{{Value: "0", Label: "None"}}); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := fresh.Field("count"); count.Unset() {
+		t.Error("zero is one of the choices")
+	}
+	saved, _ := web.RecordForm[kindRecord, kindInput]("kind")(web.Paths("/kinds").Form(1), kindRecord{}, nil)
+	rowForm(t, saved, nil, func(f web.FormBuilder) (template.HTML, error) {
+		if count, _ := f.Field("count"); count.Unset() {
+			t.Error("a saved zero is a value")
+		}
+		return "", nil
+	})
+}
+
+func TestRowParts(t *testing.T) {
+	t.Parallel()
+	split := func(c web.Control) (template.HTML, error) {
+		if c.Kind == "hint" && c.IsInput() {
+			t.Error("a hint is no input")
+		}
+		if c.Kind == "row" {
+			if c.Parts.Label+c.Parts.Control+c.Parts.Hint+c.Parts.Error != c.Body {
+				t.Error("the parts are not the row", c.Parts, c.Body)
+			}
+			c.Body = c.Parts.Label + "<div>" + c.Parts.Control + c.Parts.Error + "</div>" + c.Parts.Hint
+		}
+		return c.HTML()
+	}
+	got := rowForm(t, rejectedKind(), split, func(f web.FormBuilder) (template.HTML, error) {
+		return f.Row("count", web.RowOptions{Hint: "Units"})
+	})
+	contains(t, got, `</label><div><input `, `</p></div><p id="kind-count-hint" class="hint">Units</p></div>`)
 }
 
 func TestFormMistakes(t *testing.T) {
@@ -268,6 +400,8 @@ func TestFormMistakes(t *testing.T) {
 		`{% FormWith(data) do |f| %}{{ f.CheckBox("public", checked: true) }}{% end %}`:    "checked: and value: cannot replace",
 		`{% FormWith(data) do |f| %}{{ f.Row("public", value: "x") }}{% end %}`:            "cannot replace",
 		`{% FormTag("/x") do |f| %}{{ f.Errors() }}{{ f.Rows() }}{% end %}`:                "declares its fields",
+		`{% FormWith(data) do |f| %}{{ f.Row("nope", hint: "x") }}{% end %}`:               `unknown field "nope"`,
+		`{% FormWith(data) do |f| %}{{ f.TextField("author", hint: "x") }}{% end %}`:       `has no option "hint"`,
 		`{% FormTag("/x") do |f| %}{{ f.TextField("") }}{% end %}`:                         "needs a name",
 		`{% FormTag("/x") do |f| %}{{ f.Submit("") }}{% end %}`:                            "needs a label",
 		`{% FormTag("/x", method: "patch", return_to: "/") do |f| %}{% end %}`:             "needs a POST",

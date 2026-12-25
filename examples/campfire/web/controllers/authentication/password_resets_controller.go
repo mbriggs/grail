@@ -21,6 +21,7 @@ func (*PasswordResetsController) Filters() web.Filters[*PasswordResetsController
 		{Skip: "session"},
 		{Before: (*PasswordResetsController).loginPage, Only: []string{"New"}},
 		{Before: (*PasswordResetsController).throttle, Only: []string{"Create", "Update"}},
+		{Rescue: (*PasswordResetsController).expiredLink},
 	}
 }
 
@@ -85,14 +86,14 @@ func (c *PasswordResetsController) Show(ctx context.Context) (web.Response, erro
 func (c *PasswordResetsController) edit(ctx context.Context, message string, status int) (web.Response, error) {
 	email, err := c.MailLinks.ResetEmail(ctx, c.DB, c.Request.PathValue(tokenParam))
 	if err != nil {
-		return c.linkFailure(err)
+		return nil, err
 	}
 	c.Heading = "Choose a new password"
 	form := resetForm{Action: c.Request.URL.EscapedPath(), Email: email, Error: message}
 	return web.Render(c, resetPage, form, status), c.loadBrand(ctx)
 }
 
-func (c *PasswordResetsController) linkFailure(err error) (web.Response, error) {
+func (c *PasswordResetsController) expiredLink(_ context.Context, err error) (web.Response, error) {
 	if errors.Is(err, signed.ErrInvalid) {
 		return c.reject("That link has expired. Ask for a new one.")
 	}
@@ -109,7 +110,7 @@ func (c *PasswordResetsController) Update(ctx context.Context) (web.Response, er
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}
 	if err != nil {
-		return c.linkFailure(err)
+		return nil, err
 	}
 	return c.Transition(session, "")
 }

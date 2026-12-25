@@ -88,6 +88,52 @@ adds an icon beside an input, a sliding switch and a save button.
 {% f.Row("email") do %}{{ f.EmailField("email") }}{% end %}
 ```
 
+Give a row a `hint:` to show help under its control. The control names the hint
+and any error in `aria-describedby`, in both forms of `Row`. A blank hint writes
+nothing. Text is escaped, and HTML from another helper is kept.
+
+```grail
+{{ f.Row("slug", hint: "Left blank, it follows the name.") }}
+{% f.Row("password", hint: "At least 12 characters.") do %}{{ f.PasswordField("password") }}{% end %}
+```
+
+A renderer that lays out rows itself reads `c.Parts`, which has the finished
+`Label`, `Control`, `Hint` and `Error`, and puts them in `c.Body`.
+
+```go
+case "row":
+	rest, err := helper.Element("div", c.Parts.Control+c.Parts.Hint+c.Parts.Error, helper.Attrs{Class: "field-control"})
+	if err != nil {
+		return "", err
+	}
+	c.Body = c.Parts.Label + rest
+```
+
+To write a control that Grail doesn't have, pass your helper the field. It has the
+name, value, error and choices, and `Attrs` adds the ID and descriptions to the
+attributes a page gave.
+
+```go
+func (Components) Combobox(field web.Field, options ...ComboboxOptions) (template.HTML, error) {
+	var o ComboboxOptions
+	if len(options) > 0 {
+		o = options[0]
+	}
+	value := field.Value
+	if field.Unset() {
+		value = "" // A new record's number starts at 0, which is no choice.
+	}
+	return helper.Element("input", "", field.Attrs(o.Attrs), "role", "combobox", "name", field.Name, "value", value)
+}
+```
+
+```grail
+{% f.Row("size", hint: "Pick one") do %}{{ Combobox(f.Field("size")) }}{% end %}
+```
+
+An unknown field name stops the page. A `FormWith` form doesn't declare its files,
+so use `f.FileField` for those.
+
 Generated pages write all their controls this way, so one renderer restyles them.
 A message about the whole page, such as a failed sign-in, is plain markup in its
 template.

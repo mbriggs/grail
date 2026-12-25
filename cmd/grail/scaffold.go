@@ -289,7 +289,7 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		return err
 	}
 	if r.SilentLayout {
-		fmt.Println("to show messages such as \"Product saved.\", add this above {{ data }} in " + applicationLayout + "\n  " + `{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}`)
+		fmt.Println("to show messages such as \"Product saved.\", add these lines above {{ data }} in " + applicationLayout + "\n  " + `{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}` + "\n  " + `{% if view.Alert != "" %}<p role="alert" data-turbo-temporary>{{ view.Alert }}</p>{% end %}`)
 	}
 	return nil
 }

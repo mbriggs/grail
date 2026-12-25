@@ -29,7 +29,9 @@ type Controller struct {
 	// Importmap supplies ImportmapTags. Set it when the app serves scripts.
 	Importmap *Importmap
 	// Notice is the message from RedirectWithNotice, on the page it was sent to.
-	Notice   string
+	Notice string
+	// Alert is the same for RedirectWithAlert, for something that went wrong.
+	Alert    string
 	snapshot *ViewSnapshot
 	out      *buffer
 }
@@ -82,6 +84,7 @@ type requestSetter interface {
 type controller interface {
 	requestSetter
 	currentRequest() *http.Request
+	checkpoint(*buffer) func()
 	PinnedViews
 }
 type controllerPointer[C any] interface {

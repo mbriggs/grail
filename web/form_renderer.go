@@ -22,7 +22,7 @@ type ControlRenderer func(c Control) (template.HTML, error)
 // Control is one part of a form that is about to be written.
 type Control struct {
 	// Kind is the type of an input, such as text or checkbox, or one of textarea,
-	// select, radio_group, label, error, errors, row and submit.
+	// select, radio_group, label, hint, error, errors, row and submit.
 	Kind string
 	// Field has the name, label, stored value and error. It is empty for errors and
 	// submit. Change Attrs or Body to alter the result. Kind and Field only describe it.
@@ -34,11 +34,17 @@ type Control struct {
 	// Body is the content of an element that has some, such as a button. It is
 	// already escaped.
 	Body template.HTML
+	// Parts are what a row holds, already written. Body has them in this order, so
+	// set Body to arrange them another way.
+	Parts RowParts
 
 	element string
 	own     []string
 	clear   bool
 }
+
+// RowParts are the pieces of a row. Hint and Error are empty when there is none.
+type RowParts struct{ Label, Control, Hint, Error template.HTML }
 
 // Attribute returns an attribute that HTML writes itself, such as name, type,
 // value, checked, min or for. Use it to write a control of your own. A radio
@@ -67,7 +73,7 @@ func (c Control) Unchecked() (template.HTML, error) {
 // check boxes, radio buttons, files, labels, messages, rows and buttons.
 func (c Control) IsInput() bool {
 	switch c.Kind {
-	case "checkbox", "radio", "radio_group", "file", "range", "color", "label", "error", "errors", "row", "submit":
+	case "checkbox", "radio", "radio_group", "file", "range", "color", "label", "hint", "error", "errors", "row", "submit":
 		return false
 	}
 	return true

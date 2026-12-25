@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"html/template"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -20,7 +22,44 @@ type Field struct {
 	options                             []Option
 	ID, Name, Label, Value, Error, Kind string
 	column, parseCode, parseError       string
+	Hint                                template.HTML // From the row being written.
 	Checked                             bool
+	unset                               bool
+}
+
+// Choices returns the options given to Form.Select, or nothing for other fields.
+func (f Field) Choices() []Option { return slices.Clone(f.options) }
+
+// Unset reports a field of a new record that has no value yet. An integer starts
+// at zero, so a control that offers choices should show none instead of "0", unless
+// Form.Select offered a "0".
+func (f Field) Unset() bool { return f.Value == "" || f.unset }
+
+// Attrs adds the attributes that a control needs to those its caller gave: the ID
+// that the label points at, and the hint and error that describe it. Write name
+// and value yourself.
+func (f Field) Attrs(a helper.Attrs) helper.Attrs {
+	if a.ID == "" {
+		a.ID = f.ID
+	}
+	if f.Hint == "" && f.Error == "" {
+		return a
+	}
+	aria := maps.Clone(a.Aria)
+	if aria == nil {
+		aria = map[string]any{}
+	}
+	described := []any{a.Aria["describedby"]}
+	if f.Hint != "" {
+		described = append(described, f.ID+"-hint")
+	}
+	if f.Error != "" {
+		aria["invalid"] = true
+		described = append(described, f.ID+"-error")
+	}
+	aria["describedby"] = described
+	a.Aria = aria
+	return a
 }
 
 func (f *Field) reject(code, message string) {
@@ -134,7 +173,7 @@ func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
 			choices = append([]Option{{Value: selected, Label: selected}}, choices...)
 		}
 		field.Value = selected
-		field.options = choices
+		field.options, field.unset = choices, false // Now blank, or one of the choices.
 		return nil
 	}
 	return fmt.Errorf("web: unknown field %q on form %q", name, f.scope)
@@ -186,7 +225,8 @@ func formValues(r *http.Request) url.Values {
 func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Field {
 	name := col.FieldName(nil)
 	key := f.scope + "[" + name + "]"
-	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display})
+	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display,
+		unset: f.isNew() && kind == "integer" && display == "0"})
 	field := &f.Fields[len(f.Fields)-1]
 	if formvalue.Alternates(f.scope, f.submitted, nil, name)[name] {
 		field.reject("invalid", "Submit a single flat value.")

@@ -22,6 +22,8 @@ const noticeBytes = 1000
 type notice struct {
 	Path string `json:"path"`
 	Text string `json:"text"`
+	// Alert is missing from a cookie written before alerts existed.
+	Alert bool `json:"alert,omitzero"`
 }
 
 // RedirectWithNotice redirects like Redirect and gives the destination a short
@@ -31,17 +33,27 @@ type notice struct {
 // The visitor can read and change this cookie. Use FlashStore for a private or typed
 // value.
 func (c *Controller) RedirectWithNotice(target, text string) Response {
+	return c.redirectWith(target, notice{Text: text})
+}
+
+// RedirectWithAlert is RedirectWithNotice for something that went wrong, such as
+// "That link has expired." The controller finds it in Alert instead of Notice.
+func (c *Controller) RedirectWithAlert(target, text string) Response {
+	return c.redirectWith(target, notice{Text: text, Alert: true})
+}
+
+func (c *Controller) redirectWith(target string, message notice) Response {
 	redirect := c.Redirect(target)
 	return func(w http.ResponseWriter) error {
 		if c.Request == nil {
 			return errors.New("web: a notice needs a request")
 		}
-		if text == "" || len(text) > noticeBytes || !utf8.ValidString(text) {
+		if text := message.Text; text == "" || len(text) > noticeBytes || !utf8.ValidString(text) {
 			return errors.New("web: a notice needs between 1 and 1000 bytes of text")
 		}
 		path, _, _ := strings.Cut(target, "#")
-		path, _, _ = strings.Cut(path, "?")
-		data, err := json.Marshal(notice{Path: path, Text: text})
+		message.Path, _, _ = strings.Cut(path, "?")
+		data, err := json.Marshal(message)
 		if err != nil {
 			return err
 		}
@@ -57,7 +69,7 @@ func (c *Controller) RedirectWithNotice(target, text string) Response {
 // takeNotice reads a message meant for this page. The buffer removes the cookie once
 // a page is on its way, so a redirect or a failure leaves the message for later.
 func (c *Controller) takeNotice() {
-	c.Notice = ""
+	c.Notice, c.Alert = "", ""
 	r := c.Request
 	if r.Method != http.MethodGet || c.out == nil {
 		return
@@ -74,7 +86,11 @@ func (c *Controller) takeNotice() {
 	if json.Unmarshal(data, &message) != nil || message.Path != r.URL.EscapedPath() || len(message.Text) > noticeBytes {
 		return
 	}
-	c.Notice = message.Text
+	if message.Alert {
+		c.Alert = message.Text
+	} else {
+		c.Notice = message.Text
+	}
 	expired := hostCookie(r, noticeCookie) //nolint:gosec // hostCookie sets every attribute.
 	expired.MaxAge = -1
 	c.out.notice = expired.String()

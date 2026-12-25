@@ -95,7 +95,7 @@ func recordControls(row, input reflect.Type) recordFields {
 // Only the fields are shared across record types. Keep errors, version,
 // and file parts on the typed form.
 func bindRecord[T any](fields recordFields, form *Form[T], src, dst reflect.Value) {
-	controls := Form[any]{Fields: form.Fields, scope: form.scope, partial: form.partial, submitted: form.submitted}
+	controls := Form[any]{FormTarget: form.FormTarget, Fields: form.Fields, scope: form.scope, partial: form.partial, submitted: form.submitted}
 	if controls.Fields == nil {
 		controls.Fields = make([]Field, 0, len(fields))
 	}
