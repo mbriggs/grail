@@ -105,7 +105,7 @@ func exerciseShopLoop(t *testing.T, engine string) {
 		t.Fatalf("extended resource: %v\n%s", err, out)
 	}
 	t.Logf("extended and tested in %s", time.Since(start))
-	if err := files.WriteFile("web/views/layouts/products.html.grail", []byte("<main>Product layout {{ data }}</main>"), 0600); err != nil {
+	if err := files.WriteFile("web/views/layouts/products.html.grail", []byte("<main>Product layout <p>{{ view.Notice }}</p>{{ data }}</main>"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	exerciseLiveShop(t, ctx, app, files, controller)

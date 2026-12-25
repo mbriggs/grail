@@ -468,7 +468,8 @@ tab opening a different page leaves it alone. The first page to load there uses 
 the cookie, so use it for words and never for a decision. A page
 that receives a notice is never cached, even if it uses `PublicCache` or
 `RevalidatePublic`. A redirect or an error keeps the notice for the next page at
-that path.
+that path. A `Stream` does too, and sets its own headers, so don't print
+`c.Notice` in one.
 
 Use a `FlashStore` for a typed or private value. Exclude either kind from shared
 output.

@@ -5,8 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"os"
+	"path"
 	"slices"
 	"strings"
 )
@@ -91,20 +95,66 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	return nil
 }
 
+var errQueues = errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery), and cmd/worker/main.go to match a new application")
+
 // acceptMail lets an earlier queues.go receive the mail delivery that main.go now
 // passes to it, and leaves the application's polls alone.
 func acceptMail(polls []byte) ([]byte, error) {
-	const before, after = "func queues(db record.DB) (", "func queues(db record.DB, mail *mailer.Delivery) ("
-	const queue, delivery = `"github.com/mbriggs/grail/job"`, `"github.com/mbriggs/grail/mailer"`
-	src := string(polls)
-	if !strings.Contains(src, before) || !strings.Contains(src, queue) {
-		return nil, errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery), and cmd/worker/main.go to match a new application")
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, workerQueues, polls, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
 	}
-	src = strings.Replace(src, before, after, 1)
-	if !strings.Contains(src, delivery) {
-		src = strings.Replace(src, queue, queue+"\n\t"+delivery, 1)
+	at := func(pos token.Pos) int { return files.PositionFor(pos, false).Offset }
+	addition, imported, ok := mailImport(file)
+	params := queueParams(file)
+	if !ok || params == nil || string(polls[at(params.Pos()):at(params.End())]) != "(db record.DB)" {
+		return nil, errQueues
 	}
-	return format.Source([]byte(src))
+	name := "mail"
+	ast.Inspect(file, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			name = "_" // The application already uses that name.
+		}
+		return true
+	})
+	// The function comes after the imports, so edit it first.
+	src := slices.Insert(bytes.Clone(polls), at(params.Closing), []byte(", "+name+" *mailer.Delivery")...)
+	if !imported {
+		src = slices.Insert(src, at(addition), []byte("\n\t"+mailerImport)...)
+	}
+	return format.Source(src)
+}
+
+const mailerImport = `"github.com/mbriggs/grail/mailer"`
+
+// mailImport finds where the mailer import goes, or reports that it is there. It
+// fails if the file gives that package or name another meaning.
+func mailImport(file *ast.File) (after token.Pos, imported, ok bool) {
+	for _, spec := range file.Imports {
+		name := strings.Trim(path.Base(spec.Path.Value), `"`)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		switch {
+		case spec.Path.Value == mailerImport && name == "mailer":
+			imported = true
+		case spec.Path.Value == mailerImport || name == "mailer":
+			return 0, false, false
+		case spec.Path.Value == `"github.com/mbriggs/grail/job"`:
+			after = spec.End()
+		}
+	}
+	return after, imported, imported || after.IsValid()
+}
+
+func queueParams(file *ast.File) *ast.FieldList {
+	for _, decl := range file.Decls {
+		if f, ok := decl.(*ast.FuncDecl); ok && f.Recv == nil && f.Name.Name == "queues" {
+			return f.Type.Params
+		}
+	}
+	return nil
 }
 
 func withJobMigrations(dir string, lite bool, publish func() error) error {

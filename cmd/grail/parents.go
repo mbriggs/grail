@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,23 +60,20 @@ func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
 // nameParent decides how a visitor recognizes the parent. Without a name, the form
 // asks for its ID.
 func (c cli) nameParent(r *resource, ref *resourceField, table, migrations string, cfg packages) error {
-	columns, err := c.textColumns(table, migrations)
-	if err != nil {
-		return err
-	}
 	i, err := cfg.owner(table)
 	if err != nil {
 		return err
 	}
-	// Generated records know what every migration left behind.
-	fields, ok, err := c.textFields(cfg.Records[i].Output, ref.ParentModel())
+	columns, err := tableColumns(table, migrations)
 	if err != nil {
 		return err
 	}
-	if ok {
-		columns = append(slices.DeleteFunc(columns, func(name string) bool { return !secretColumn.MatchString(name) }), fields...)
+	// Migrations can hide a column from us, so look for credentials in both places.
+	fields, err := c.recordColumns(cfg.Records[i].Output, ref.ParentModel())
+	if err != nil {
+		return err
 	}
-	ref.Choice = labelColumn(columns)
+	ref.Choice = labelColumn(append(columns, fields...))
 	if ref.Choice == "" {
 		return nil
 	}
@@ -99,30 +97,36 @@ const secretName = `(?:\w*(?:password|secret|token|digest)\w*|\w+_key)` //nolint
 
 var secretColumn = regexp.MustCompile(`^` + secretName + `$`)
 
+type column struct {
+	name  string
+	label bool // Required text, so every row has something to show.
+}
+
 // labelColumn picks the column that names a row. Rows with credentials belong to
 // people, and a scaffold must not list every account to whoever opens the form.
-func labelColumn(columns []string) string {
-	if slices.ContainsFunc(columns, secretColumn.MatchString) {
+func labelColumn(columns []column) string {
+	if slices.ContainsFunc(columns, func(c column) bool { return secretColumn.MatchString(c.name) }) {
 		return ""
 	}
 	for _, name := range []string{"name", "title"} {
-		if slices.Contains(columns, name) {
+		if slices.Contains(columns, column{name, true}) {
 			return name
 		}
 	}
 	return "" // Any other column may be long or private.
 }
 
-// textFields reads the string fields of a generated record, in lower case. It
-// reports false if the record has not been generated.
-func (c cli) textFields(output, model string) (names []string, found bool, err error) {
+// recordColumns reads the column names of a generated record from its tags. A record
+// that has not been generated has none.
+func (c cli) recordColumns(output, model string) ([]column, error) {
 	file, err := parser.ParseFile(token.NewFileSet(), c.path(output), nil, parser.SkipObjectResolution)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
+	var columns []column
 	ast.Inspect(file, func(n ast.Node) bool {
 		spec, ok := n.(*ast.TypeSpec)
 		if !ok || spec.Name.Name != model {
@@ -132,71 +136,109 @@ func (c cli) textFields(output, model string) (names []string, found bool, err e
 		if !ok {
 			return true
 		}
-		found = true
 		for _, field := range record.Fields.List {
-			if kind, ok := field.Type.(*ast.Ident); !ok || kind.Name != "string" {
+			if field.Tag == nil {
 				continue
 			}
-			for _, name := range field.Names {
-				names = append(names, strings.ToLower(name.Name))
-			}
+			tag := reflect.StructTag(strings.Trim(field.Tag.Value, "`"))
+			columns = append(columns, column{name: strings.ToLower(tag.Get("db"))})
 		}
 		return false
 	})
-	return names, found, nil
+	return columns, nil
 }
 
+const tableName = `(?:"?\w+"?\.)?"?(\w+)"?`
+
 var (
-	quotedText  = regexp.MustCompile(`'[^']*'|--[^\n]*`)
-	textColumn  = regexp.MustCompile(`(?im)(?:^|,)\s*"?(\w+)"?\s+(?:text|varchar|character varying)\b[^,\n]*\bnot null\b`)
-	secretLine  = regexp.MustCompile(`(?im)(?:^|,)\s*"?(` + secretName + `)"?\s`)
-	addedColumn = regexp.MustCompile(`(?i)\badd\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?(` + secretName + `)\b`)
-	reshaped    = regexp.MustCompile(`(?i)\b(?:rename|drop|alter)\b`)
+	quotedText   = regexp.MustCompile(`(?s)'[^']*'|--[^\n]*|/\*.*?\*/`)
+	createTable  = regexp.MustCompile(`(?is)\bcreate\s+table\s+(if\s+not\s+exists\s+)?` + tableName + `\s*\((.*)`)
+	dropTable    = regexp.MustCompile(`(?i)\bdrop\s+table\s+(?:if\s+exists\s+)?` + tableName)
+	alterTable   = regexp.MustCompile(`(?is)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?` + tableName + `\s(.*)`)
+	tableColumn  = regexp.MustCompile(`(?m)(?:^|,)[ \t]*"?(\w+)"?[ \t]+([^,\n]*)`)
+	requiredText = regexp.MustCompile(`(?i)^(?:text|varchar|character varying)\b.*\bnot null\b`)
+	renameTable  = regexp.MustCompile(`(?i)\brename\s+to\s+` + tableName)
+	addColumn    = regexp.MustCompile(`(?i)\badd\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?(\w+)"?\s+([^,]*)`)
+	renameColumn = regexp.MustCompile(`(?i)\brename\s+(?:column\s+)?"?(\w+)"?\s+to\s+"?(\w+)`)
+	dropColumn   = regexp.MustCompile(`(?i)\bdrop\s+(?:column\s+)?(?:if\s+exists\s+)?"?(\w+)`)
+	alterColumn  = regexp.MustCompile(`(?i)\balter\s+(?:column\s+)?"?(\w+)`)
 )
 
-// textColumns reads the required text columns of a table from its migration, for a
-// parent that has not been generated yet. It adds any column that holds a
-// credential, whether or not it is required or was there from the start. A later
-// migration that reshapes the table leaves only those.
-func (c cli) textColumns(table, migrations string) ([]string, error) {
+// tables follows the columns of each table through the migrations.
+type tables map[string][]column
+
+// tableColumns replays the migrations, including any that have not run. It reads
+// only the statements it needs and drops a label whenever it is unsure.
+func tableColumns(table, migrations string) ([]column, error) {
 	files, err := filepath.Glob(filepath.Join(migrations, "*.sql"))
 	if err != nil {
 		return nil, err
 	}
-	name := `(?:"?\w+"?\.)?"?` + regexp.QuoteMeta(table) + `"?`
-	created := regexp.MustCompile(`(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?` + name + `\s*\(([^;]*)`)
-	altered := regexp.MustCompile(`(?i)\balter\s+table\s+(?:only\s+)?` + name + `\s([^;]*)`)
-	renamed := regexp.MustCompile(`(?i)\brename\s+to\s+` + name + `\s*;`)
-	var columns []string
+	schema := tables{}
 	for _, file := range files {
 		src, err := os.ReadFile(file) //nolint:gosec // The application owns its migration directory.
 		if err != nil {
 			return nil, err
 		}
 		up, _, _ := strings.Cut(string(src), "---- create above / drop below ----")
-		up = quotedText.ReplaceAllString(up, "''")
-		for _, body := range created.FindAllStringSubmatch(up, -1) {
-			columns = append(columns, matches(textColumn, body[1])...)
-			columns = append(columns, matches(secretLine, body[1])...)
-		}
-		stale := renamed.MatchString(up)
-		for _, change := range altered.FindAllStringSubmatch(up, -1) {
-			columns = append(columns, matches(addedColumn, change[1])...)
-			stale = stale || reshaped.MatchString(change[1])
-		}
-		if stale {
-			columns = slices.DeleteFunc(columns, func(name string) bool { return !secretColumn.MatchString(name) })
+		for statement := range strings.SplitSeq(quotedText.ReplaceAllString(up, "''"), ";") {
+			schema.apply(statement)
 		}
 	}
-	return columns, nil
+	return schema[table], nil
 }
 
-func matches(pattern *regexp.Regexp, src string) []string {
-	var names []string
-	for _, match := range pattern.FindAllStringSubmatch(src, -1) {
-		names = append(names, strings.ToLower(match[1]))
+func (t tables) apply(statement string) {
+	if m := createTable.FindStringSubmatch(statement); m != nil {
+		t.create(strings.ToLower(m[2]), m[3], m[1] != "")
+	} else if m := dropTable.FindStringSubmatch(statement); m != nil {
+		delete(t, strings.ToLower(m[1]))
+	} else if m := alterTable.FindStringSubmatch(statement); m != nil {
+		t.alter(strings.ToLower(m[1]), m[2])
 	}
-	return names
+}
+
+// create adds a table. A second one with IF NOT EXISTS changes nothing, and one in
+// another schema leaves us unsure which is meant. Both still count for credentials.
+func (t tables) create(name, body string, optional bool) {
+	existing := t[name]
+	if len(existing) > 0 && !optional {
+		for i := range existing {
+			existing[i].label = false
+		}
+	}
+	for _, m := range tableColumn.FindAllStringSubmatch(body, -1) {
+		label := len(existing) == 0 && requiredText.MatchString(m[2])
+		t[name] = append(t[name], column{strings.ToLower(m[1]), label})
+	}
+}
+
+func (t tables) alter(name, change string) {
+	if to := renameTable.FindStringSubmatch(change); to != nil {
+		t[strings.ToLower(to[1])] = t[name]
+		delete(t, name)
+		return
+	}
+	for _, m := range renameColumn.FindAllStringSubmatch(change, -1) {
+		for i, c := range t[name] {
+			if c.name == strings.ToLower(m[1]) {
+				t[name][i].name = strings.ToLower(m[2])
+			}
+		}
+	}
+	for _, m := range dropColumn.FindAllStringSubmatch(change, -1) {
+		t[name] = slices.DeleteFunc(t[name], func(c column) bool { return c.name == strings.ToLower(m[1]) })
+	}
+	for _, m := range alterColumn.FindAllStringSubmatch(change, -1) {
+		for i, c := range t[name] {
+			if c.name == strings.ToLower(m[1]) {
+				t[name][i].label = false
+			}
+		}
+	}
+	for _, m := range addColumn.FindAllStringSubmatch(change, -1) {
+		t[name] = append(t[name], column{strings.ToLower(m[1]), requiredText.MatchString(m[2])})
+	}
 }
 
 func (f resourceField) parentScope() string { return strings.TrimSuffix(f.Column, "_id") }

@@ -80,25 +80,26 @@ func (c *Controller) takeNotice() {
 	c.out.notice = expired.String()
 }
 
-// spendNotice removes the cookie with the page that could show it. That page may hold
-// text the visitor chose, so a shared cache must not keep it.
-func (b *buffer) spendNotice() {
-	if b.notice == "" || b.status >= 300 {
+// settleNotice keeps a response to a request with a notice out of every cache, since
+// any part of it may hold text the visitor chose. It removes the cookie with a page
+// that could show the message. A redirect, an error or a stream leaves it for later.
+func (b *buffer) settleNotice() {
+	if b.notice == "" {
 		return
 	}
-	if b.public {
-		b.frozen.Set("Cache-Control", "private, no-store")
-		b.frozen.Del("ETag")
-		b.frozen.Del("Last-Modified")
+	for _, name := range []string{"ETag", "Last-Modified", "Expires", "CDN-Cache-Control", "Cloudflare-CDN-Cache-Control", "Surrogate-Control"} {
+		b.frozen.Del(name)
 	}
-	b.frozen.Add("Set-Cookie", b.notice)
+	b.frozen.Set("Cache-Control", "private, no-store")
+	if b.stream == nil && b.status < 300 {
+		b.frozen.Add("Set-Cookie", b.notice)
+	}
 }
 
-// onceOnly keeps a page with a notice out of the browser's cache.
-func onceOnly(mediaType string, render func(io.Writer) error) Response {
+// always writes a page in full, where a 304 would hide its notice.
+func always(mediaType string, render func(io.Writer) error) Response {
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", mediaType)
-		w.Header().Set("Cache-Control", "no-store")
 		return render(w)
 	}
 }

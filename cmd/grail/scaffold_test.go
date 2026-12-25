@@ -197,7 +197,7 @@ func TestScaffoldParents(t *testing.T) {
 	run("already declares exampleProduct", "scaffold", "Product", "name:string")
 }
 
-func TestTextColumns(t *testing.T) {
+func TestTableColumns(t *testing.T) {
 	t.Parallel()
 	app := cli{dir: t.TempDir()}
 	for name, src := range map[string]string{
@@ -239,38 +239,68 @@ CREATE TABLE people (
 ALTER TABLE people ADD COLUMN api_token TEXT;
 ALTER TABLE moved RENAME COLUMN name TO title;
 DROP TABLE rebuilt;
-ALTER TABLE new_rebuilt RENAME TO rebuilt;`,
+ALTER TABLE new_rebuilt RENAME TO rebuilt;
+CREATE TABLE accounts (
+  name TEXT NOT NULL,
+  password_digest TEXT
+);
+ALTER TABLE accounts RENAME TO members;
+CREATE TABLE loose (
+  name TEXT NOT NULL
+);
+ALTER TABLE loose ALTER COLUMN name DROP NOT NULL;
+CREATE TABLE kept (
+  title TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kept (
+  name TEXT NOT NULL
+);
+CREATE TABLE remark (
+  name TEXT /* NOT NULL
+  later */
+);
+CREATE TABLE a.shared (
+  name TEXT NOT NULL
+);
+CREATE TABLE b.shared (
+  title TEXT NOT NULL
+);
+CREATE TABLE gone (
+  name TEXT NOT NULL
+);
+ALTER TABLE gone DROP COLUMN name;`,
 	} {
 		if err := os.WriteFile(app.path(name), []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for table, want := range map[string][]string{"people": {"name", "title", "api_token"}, "teams": {"title"}, "keys": {"name", "reset_token"},
-		"tags": {"name", "api_token"}, "posts": {"title", "password_digest"}, "moved": nil, "rebuilt": nil, "missing": nil} {
-		got, err := app.textColumns(table, app.dir)
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("%s: got %v %v, want %v", table, got, err, want)
+	for table, want := range map[string]string{
+		"people": "", "teams": "title", "keys": "", "tags": "", "posts": "", "missing": "",
+		"moved": "title", "rebuilt": "title", "members": "", "loose": "", "gone": "", "kept": "title", "remark": "", "shared": "",
+	} {
+		columns, err := tableColumns(table, app.dir)
+		if got := labelColumn(columns); err != nil || got != want {
+			t.Errorf("%s: got %q from %v %v, want %q", table, got, columns, err, want)
 		}
 	}
-	for want, columns := range map[string][]string{"name": {"title", "name"}, "title": {"body", "title"}, "": {"name", "api_token"}} {
-		if got := labelColumn(columns); got != want {
-			t.Errorf("%v: got %q, want %q", columns, got, want)
-		}
-	}
-	if err := os.WriteFile(app.path("records.go"), []byte("package domain\ntype Tag struct { ID int64; Title string; Note *string }"), 0600); err != nil {
+	const record = "package domain\ntype Tag struct {\n ID int64 `db:\"id\"`\n APIKey *string `db:\"api_key\"`\n Other any\n}"
+	if err := os.WriteFile(app.path("records.go"), []byte(record), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok, err := app.textFields("records.go", "Tag"); err != nil || !ok || !slices.Equal(got, []string{"title"}) {
-		t.Error(got, ok, err)
+	if got, err := app.recordColumns("records.go", "Tag"); err != nil || !slices.Equal(got, []column{{name: "id"}, {name: "api_key"}}) {
+		t.Error(got, err)
 	}
-	if got, ok, err := app.textFields("records.go", "Other"); err != nil || ok || got != nil {
-		t.Error(got, ok, err)
+	for output, model := range map[string]string{"records.go": "Other", "missing.go": "Tag"} {
+		if got, err := app.recordColumns(output, model); err != nil || got != nil {
+			t.Error(output, got, err)
+		}
 	}
-	if _, ok, err := app.textFields("missing.go", "Tag"); err != nil || ok {
-		t.Error(ok, err)
+	label, secret := column{"name", true}, column{name: "api_key"}
+	if got := labelColumn([]column{label, secret}); got != "" {
+		t.Error("listed a table with credentials", got)
 	}
-	if got := labelColumn([]string{"body"}); got != "" {
-		t.Error("listed a body", got)
+	if got := labelColumn([]column{{"body", true}, {name: "title"}}); got != "" {
+		t.Error("listed an unsuitable column", got)
 	}
 }
 

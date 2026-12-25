@@ -174,12 +174,19 @@ try {
 
   const productID = product.split("/").at(-1)
   await page.goto(process.argv[2] + "/reviews/new")
-  const parent = page.getByLabel("Product ID")
+  const parent = page.getByLabel("Product", {exact: true})
+  // Someone can send an ID that the list never offered.
+  const choose = id => parent.evaluate((select, id) => {
+    if (![...select.options].some(option => option.value === id)) select.add(new Option(id, id))
+    select.value = id
+  }, id)
+  assert.equal(await parent.inputValue(), "")
+  assert.ok((await parent.locator("option").allTextContents()).includes(proposed))
   const draft = page.getByLabel("Review file")
   const key = page.getByLabel("Import key")
   const file = {name: "private-notes.txt", mimeType: "text/plain", buffer: Buffer.from("Excellent")}
   // No submit button participates in requestSubmit(). The form itself must carry the file.
-  await parent.fill(productID)
+  await choose(productID)
   await draft.setInputFiles(file)
   await key.fill("demo-import-key")
   const [scripted] = await Promise.all([
@@ -189,10 +196,10 @@ try {
   assert.equal(scripted.status(), 303)
   assert.match(scripted.request().headers()["content-type"], /^multipart\/form-data;/)
   await page.getByRole("link", {name: "Edit Review"}).waitFor()
-  assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Excellent"])
+  assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Excellent"])
   await page.goto(base + "/reviews/new")
   for (const [id, credential] of [[productID, "wrong-import-key"], ["9223372036854775807", "demo-import-key"]]) {
-    await parent.fill(id)
+    await choose(id)
     await draft.setInputFiles(file)
     await key.fill(credential)
     const rejection = await submit("Save Review", 422)
@@ -204,23 +211,23 @@ try {
       assert.equal(await control.inputValue(), "")
     }
   }
-  await parent.fill(productID)
+  await choose(productID)
   await draft.setInputFiles(file)
   await key.fill("demo-import-key")
   await submit("Save Review", 303)
   const review = page.url()
-  assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Excellent"])
+  assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Excellent"])
   await page.getByRole("link", {name: "Edit Review"}).click()
   assert.equal(await parent.inputValue(), productID)
-  await parent.fill("9223372036854775807")
+  await choose("9223372036854775807")
   await submit("Save Review", 422, "PATCH")
   assert.equal(await parent.getAttribute("aria-invalid"), "true")
   await reader.goto(review)
-  assert.deepEqual(await reader.locator("dd").allTextContents(), [productID, "Excellent"])
-  await parent.fill(productID)
+  assert.deepEqual(await reader.locator("dd").allTextContents(), [proposed, "Excellent"])
+  await choose(productID)
   await page.getByLabel("Body").fill("Updated")
   await submit("Save Review", 303, "PATCH")
-  assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Updated"])
+  assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Updated"])
   await submit("Delete Review", 303, "DELETE")
   assert.equal((await page.goto(review)).status(), 404)
 

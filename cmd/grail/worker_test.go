@@ -50,7 +50,7 @@ func TestWorkerGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const polls = "package main\n\nimport (\n\t\"github.com/mbriggs/grail/job\"\n\t\"github.com/mbriggs/grail/record\"\n)\n\nfunc queues(db record.DB) (job.Worker, error) {\n\treturn mine(db)\n}\n"
+	const polls = "package main\n\nimport (\n\t\"github.com/mbriggs/grail/job\"\n\t\"github.com/mbriggs/grail/record\"\n)\n\n// The generated func queues(db record.DB) (job.Worker, error) calls ours.\nfunc queues(db record.DB) (job.Worker, error) {\n\treturn mine(db)\n}\n"
 	current, err := root.ReadFile(workerQueues)
 	if err != nil {
 		t.Fatal(err)
@@ -65,11 +65,22 @@ func TestWorkerGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	upgraded := string(update.edits[0].after)
-	if len(update.edits) != 2 || !strings.Contains(upgraded, "mail *mailer.Delivery") || !strings.Contains(upgraded, `"github.com/mbriggs/grail/mailer"`) || !strings.Contains(upgraded, "return mine(db)") {
+	if len(update.edits) != 2 || !strings.Contains(upgraded, "\nfunc queues(db record.DB, mail *mailer.Delivery) (") || !strings.Contains(upgraded, `"github.com/mbriggs/grail/mailer"`) || !strings.Contains(upgraded, "return mine(db)") {
 		t.Fatal(upgraded)
 	}
-	if _, err = acceptMail([]byte("package main")); err == nil {
-		t.Fatal("accepted a queues.go without the generated function")
+	for name, src := range map[string]string{
+		"no queues":      "package main",
+		"an alias":       strings.Replace(polls, "\t\"github.com/mbriggs/grail/record\"", "\tdelivery \"github.com/mbriggs/grail/mailer\"\n\t\"github.com/mbriggs/grail/record\"", 1),
+		"another mailer": strings.Replace(polls, "\t\"github.com/mbriggs/grail/record\"", "\t\"example.org/mailer\"\n\t\"github.com/mbriggs/grail/record\"", 1),
+		"a syntax error": "package main\nfunc",
+	} {
+		if got, mailErr := acceptMail([]byte(src)); mailErr == nil {
+			t.Fatalf("accepted %s: %s", name, got)
+		}
+	}
+	taken, err := acceptMail([]byte(strings.Replace(polls, "return mine(db)", "mail := 1\n\treturn mine(db, mail)", 1)))
+	if err != nil || !strings.Contains(string(taken), "db record.DB, _ *mailer.Delivery") {
+		t.Fatal(string(taken), err)
 	}
 	if err = root.WriteFile(workerQueues, current, 0600); err != nil {
 		t.Fatal(err)

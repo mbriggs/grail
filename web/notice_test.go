@@ -16,16 +16,32 @@ import (
 type noticeController struct{ web.Controller }
 
 func (c *noticeController) Index(context.Context) (web.Response, error) {
-	if c.Request.URL.Query().Has("moved") {
+	query := c.Request.URL.Query()
+	if query.Has("filtered") {
+		c.Header().Set("Cache-Control", "public, max-age=60")
+		c.Header().Set("CDN-Cache-Control", "max-age=60")
+		return web.RenderText(c.Notice, 200), nil
+	}
+	if query.Has("absent") {
+		data := []byte(c.Notice)
+		return web.PublicCache{MaxAge: time.Minute}.Serve(c.Request, data, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(404)
+			_, _ = w.Write(data)
+		}), nil
+	}
+	if query.Has("stream") {
+		return web.Stream(func(w http.ResponseWriter) { w.WriteHeader(503) }), nil
+	}
+	if query.Has("moved") {
 		return c.Redirect("/items"), nil
 	}
-	if c.Request.URL.Query().Has("public") {
+	if query.Has("public") {
 		return c.RevalidatePublic("text/plain", []byte("v1"), time.Time{}, func(w io.Writer) error {
 			_, err := io.WriteString(w, "["+c.Notice+"]")
 			return err
 		}), nil
 	}
-	if c.Request.URL.Query().Has("fail") {
+	if query.Has("fail") {
 		return nil, errors.New("offline")
 	}
 	return c.Revalidate("text/plain", []byte("v1"), time.Time{}, func(w io.Writer) error {
@@ -71,7 +87,7 @@ func TestNotice(t *testing.T) {
 		t.Fatal(cookie)
 	}
 	shown := do("GET", "https://shop.example/items?page=2", cookie)
-	if got := shown.body; got != "[Café saved.]" || shown.Header.Get("ETag") != "" || shown.Header.Get("Cache-Control") != "no-store" {
+	if got := shown.body; got != "[Café saved.]" || shown.Header.Get("ETag") != "" || shown.Header.Get("Cache-Control") != "private, no-store" {
 		t.Fatal(got, shown.Header)
 	}
 	if gone := shown.Cookies(); len(gone) != 1 || gone[0].Name != cookie.Name || gone[0].MaxAge >= 0 {
@@ -102,6 +118,12 @@ func TestNotice(t *testing.T) {
 	}
 	if plain := do("GET", "https://shop.example/items?public"); plain.Header.Get("Cache-Control") != "public, no-cache" || len(plain.Cookies()) != 0 {
 		t.Fatal(plain.Header)
+	}
+	for target, left := range map[string]int{"filtered": 1, "absent": 0, "stream": 0} {
+		r := do("GET", "https://shop.example/items?"+target, cookie)
+		if r.Header.Get("Cache-Control") != "private, no-store" || r.Header.Get("ETag")+r.Header.Get("CDN-Cache-Control") != "" || len(r.Cookies()) != left {
+			t.Error(target, r.StatusCode, r.Header)
+		}
 	}
 	r := httptest.NewRequestWithContext(t.Context(), "POST", "https://shop.example/items", nil)
 	c := web.Controller{Request: r}

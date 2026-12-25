@@ -239,7 +239,7 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 	if b.public && setsCookie(b.frozen) {
 		return errPublicCookie
 	}
-	b.spendNotice()
+	b.settleNotice()
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, b.frozen)
