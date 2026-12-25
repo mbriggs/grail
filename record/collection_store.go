@@ -14,6 +14,7 @@ type Definition[T any] struct {
 	Columns, Keys, Writable       []string
 	Timestamps, UpdateOnly, Dates []string
 	Counters, Touchable           []string
+	Zoneless                      []string // PostgreSQL timestamp columns without a time zone.
 
 	Dest            func(*T) []any
 	Snapshot        func(*T)
@@ -59,7 +60,7 @@ func eraseDefinition[T any](d Definition[T]) Definition[any] {
 	out := Definition[any]{
 		Dialect: d.Dialect, Schema: d.Schema, Name: d.Name, Columns: d.Columns, Keys: d.Keys,
 		Writable: d.Writable, Timestamps: d.Timestamps, UpdateOnly: d.UpdateOnly,
-		Dates: d.Dates, Versioned: d.Versioned, View: d.View,
+		Dates: d.Dates, Zoneless: d.Zoneless, Versioned: d.Versioned, View: d.View,
 		Counters: d.Counters, Touchable: d.Touchable,
 		Dest: d.destinations, Snapshot: d.capture,
 		Indexes: d.Indexes, BinaryEquality: d.BinaryEquality,
@@ -102,7 +103,7 @@ type Table[T any] struct {
 
 // configureStore applies the same policy to erased collections and typed association writes.
 func configureStore[T any](def Definition[T], store StoreFor[T]) *StoreFor[T] {
-	store = store.WithUpdateTimestamps(def.UpdateOnly...).WithDateColumns(def.Dates...)
+	store = store.WithUpdateTimestamps(def.UpdateOnly...).WithDateColumns(def.Dates...).WithZonelessColumns(def.Zoneless...)
 	store = store.WithCounterColumns(def.Counters...).WithTouchColumns(def.Touchable...)
 	store = store.WithUniqueIndexes(def.Indexes...).WithPostgresBinaryEquality(def.BinaryEquality)
 	if def.Versioned {

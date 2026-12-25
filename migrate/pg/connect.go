@@ -7,13 +7,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/pgzone"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
 // Connect parses a pool URL but borrows no connections from the application.
-// Each migration runner holds its session until it releases the advisory lock.
+// The session uses UTC unless the URL names a zone. Each migration runner holds its session until it releases the advisory lock.
 func Connect(ctx context.Context, url string) (migrate.Session, error) {
 	if url == "" {
 		return nil, errors.New("missing database URL")
@@ -22,6 +23,7 @@ func Connect(ctx context.Context, url string) (migrate.Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	pgzone.UTC(cfg.ConnConfig.RuntimeParams)
 	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
 	if err != nil {
 		return nil, err

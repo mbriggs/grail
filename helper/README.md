@@ -44,6 +44,15 @@ escaped like any other text. A condition can be a value, as in
 loading, because an `&` in it would change the URL. Build that path in Go with
 `url.Values`.
 
+Templates have no loop index. To put something between the items of a list, build the
+items in Go and join them. `SafeJoin` escapes text and keeps HTML from other helpers.
+
+```grail
+Sources: {{ SafeJoin(data.SourceLinks(), ", ") }}
+```
+
+`SourceLinks` calls `helper.Base{}.LinkTo` for each one and returns `[]template.HTML`.
+
 ## Style your forms
 
 A [ControlRenderer](../web/form_renderer.go) decides how every control is written.

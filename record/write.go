@@ -23,7 +23,7 @@ type StoreFor[T any] struct {
 	touch                                  arel.Expr[*T, time.Time]
 	collect                                func(context.Context, DB, arel.Mutation[*T]) ([]T, error)
 	schema, table                          string
-	counters, touchable, dates             []string
+	counters, touchable, dates, zoneless   []string
 	indexes                                []UniqueIndex
 	keys, writable, timestamps, updateOnly []string
 

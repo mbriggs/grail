@@ -73,6 +73,11 @@ func CalendarDate[T any](v arel.Expr[T, time.Time]) arel.Expr[T, time.Time] {
 	return ast.Wrap[arel.Expr[T, time.Time]](ast.Expression[time.Time]{Literal: ast.DateLiteral, Write: ast.CalendarDateNode(ast.Read(v).Write)})
 }
 
+// UTCTimestamp reads a clock as UTC, for a PostgreSQL column that keeps no zone.
+func UTCTimestamp[T any](v arel.Expr[T, time.Time]) arel.Expr[T, time.Time] {
+	return ast.Wrap[arel.Expr[T, time.Time]](ast.Expression[time.Time]{Write: ast.UTCTimestampNode(ast.Read(v).Write)})
+}
+
 // TimestampValue leaves the destination column to determine the SQL type.
 func TimestampValue[T any](at time.Time) arel.Expr[T, time.Time] {
 	return ast.Wrap[arel.Expr[T, time.Time]](ast.Expression[time.Time]{Write: ast.Value(at), Local: true})

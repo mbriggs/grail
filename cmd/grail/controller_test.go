@@ -317,6 +317,14 @@ func TestControllerRefusals(t *testing.T) {
 			t.Errorf("%v: %v", test[1:], err)
 		}
 	}
+	for _, src := range []string{"type Input struct{ Title string }", "func venueResult() {}"} {
+		write("domain/venue/edit.go", "package venue\n\n"+src+"\n")
+		if err := app.run(t.Context(), []string{"g", "controller", "Venues", "--from", "venues", "title", "external_id", "rows_id"}); err == nil || !strings.Contains(err.Error(), "domain/venue/edit.go already declares") {
+			t.Error(src, err)
+		}
+	}
+	// Methods and other names can stay.
+	write("domain/venue/edit.go", "package venue\n\ntype edit struct{}\n\nfunc (edit) Input() {}\n")
 	if _, err := os.Stat(app.path("web")); !os.IsNotExist(err) {
 		t.Error("a refusal wrote files", err)
 	}

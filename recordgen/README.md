@@ -139,6 +139,8 @@ is an error. To scaffold that table, move it to a records package first.
 
 One package may omit `tables` to receive everything unassigned. Explicit lists may include tables awaiting migration. Each output needs its own directory and a local path ending in `.gen.go`. The CLI renders and checks all destinations before replacing files. Each file is replaced atomically.
 
+### Give a package queries of its own
+
 Use `"tables": []` for a package that owns queries alone. For example,
 [Campfire’s demo command](../examples/campfire/cmd/demo/queries.sql) seeds
 data in tables owned by two other packages.
@@ -147,7 +149,7 @@ data in tables owned by two other packages.
 {"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []}
 ```
 
-This entry requires a sibling `queries.sql` and takes no associations.
+This entry requires a sibling `queries.sql` or `NAME.queries.sql` and takes no associations.
 The other packages still own every table. Omit `tables` only for the
 package that should receive all unassigned tables.
 

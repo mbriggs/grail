@@ -259,3 +259,68 @@ func checkWrappers(ctx context.Context, t *testing.T, db record.DB, at time.Time
 		t.Error("Equal compares the clock")
 	}
 }
+
+type visit struct {
+	ID        int64     `db:"id"`
+	Visits    int64     `db:"visits"`
+	CreatedAt time.Time `db:"created_at"`
+	UpdatedAt time.Time `db:"updated_at"`
+	SeenAt    time.Time `db:"seen_at"`
+}
+
+// PostgreSQL's clock must store the same instant in both column types, although the
+// session's zone is far from UTC.
+func TestAutomaticTimeZone(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	config := testdb.Postgres(t).Config()
+	config.ConnConfig.RuntimeParams["timezone"] = "Asia/Kathmandu"
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err = pool.Exec(ctx, "CREATE TABLE visits (id bigint PRIMARY KEY, visits bigint NOT NULL DEFAULT 0, created_at timestamp NOT NULL, updated_at timestamp NOT NULL, seen_at timestamptz NOT NULL DEFAULT now())"); err != nil {
+		t.Fatal(err)
+	}
+	db := pgdb.Wrap(pool)
+	id, visits := arel.Column[*visit, int64]("id"), arel.Column[*visit, int64]("visits")
+	s := pgStore[visit]("", "visits", []string{"id"}, []string{"id", "visits", "created_at", "updated_at"}, []string{"created_at", "updated_at"}).WithZonelessColumns("created_at", "updated_at")
+	recent := func(step string, times ...time.Time) {
+		t.Helper()
+		for _, at := range times {
+			if age := time.Since(at).Abs(); age > 5*time.Minute {
+				t.Errorf("%s: %v is off by %v", step, at, age)
+			}
+		}
+	}
+	age := func() {
+		t.Helper()
+		if _, ageErr := pool.Exec(ctx, "UPDATE visits SET updated_at='2001-01-01'"); ageErr != nil {
+			t.Fatal(ageErr)
+		}
+	}
+	row, err := s.Create(ctx, db, id.Set(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent("create", row.CreatedAt, row.UpdatedAt, row.SeenAt)
+	age()
+	if row, err = s.Update(ctx, db, []any{1}, visits.Set(1)); err != nil {
+		t.Fatal(err)
+	}
+	recent("update", row.UpdatedAt)
+	age()
+	if row, err = s.Touch(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	recent("touch", row.UpdatedAt)
+	age()
+	rows, err := s.UpsertAll(ctx, db, []record.Row[visit]{{id.Set(1), visits.Set(5)}, {id.Set(2), visits.Set(5)}}, record.UpsertOptions[visit]{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		recent("upsert", row.CreatedAt, row.UpdatedAt)
+	}
+}

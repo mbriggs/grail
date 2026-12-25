@@ -43,7 +43,8 @@ type Rows interface {
 // ErrDialectMismatch means a generated model was used with the wrong database.
 var ErrDialectMismatch = errors.New("record: database dialect mismatch")
 
-// Transaction returns the callback result only after a successful commit or
+// Transaction is for work with a result. For work that returns only an error, call
+// db.Transaction. This one returns the callback result only after a successful commit or
 // savepoint release. A nested success remains subject to the outer transaction.
 func Transaction[T any](ctx context.Context, db DB, run func(Tx) (T, error)) (T, error) {
 	var result T

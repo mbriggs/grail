@@ -66,6 +66,9 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 		if len(policy.counters) > 0 {
 			fmt.Fprintf(&g.body, "Counters:%#v,\n", policy.counters)
 		}
+		if len(policy.zoneless) > 0 {
+			fmt.Fprintf(&g.body, "Zoneless:%#v,\n", policy.zoneless)
+		}
 		if len(policy.touchable) > 0 {
 			fmt.Fprintf(&g.body, "Touchable:%#v,\n", policy.touchable)
 		}

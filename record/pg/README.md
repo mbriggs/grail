@@ -33,6 +33,18 @@ holds UTC. A `date` keeps the day shown in the value's own zone, except in pgx's
 This covers slices, `tsrange` values, `sql.NullTime`, `pgx.NamedArgs` and arguments to
 your own SQL, as long as the query goes through a `record.DB` or this package. pgx drops
 the zone from a query sent straight to it, from its batches and `CopyFrom`, and from
-times inside `pgtype.Array` or `pgtype.Range[time.Time]`. Call `.UTC()` there. PostgreSQL's own clock writes the session's local
-time to a `timestamp` column, so keep the session's `TimeZone` at UTC if a table has
-one. New Grail tables use `timestamptz`.
+times inside `pgtype.Array` or `pgtype.Range[time.Time]`. Call `.UTC()` there.
+
+Grail fills `created_at` and `updated_at` from PostgreSQL's clock and stores UTC in
+either column type. After upgrading, run `db:generate` so that the records say which
+columns have no zone. `now()` in a column default or your own SQL still stores the
+session's local time there. New applications set the session to UTC in
+`internal/boot/database.go`. In an older one, add this before opening the pool:
+
+```go
+config.ConnConfig.RuntimeParams["timezone"] = "UTC"
+```
+
+It also changes what `date_trunc` and `CURRENT_DATE` return, so check your reports.
+Migrations and `pgtest` databases use UTC unless their URL names a zone. Rows already
+stored in local time need converting. New Grail tables use `timestamptz`.

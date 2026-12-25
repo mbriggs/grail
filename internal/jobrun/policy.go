@@ -33,8 +33,8 @@ func ValidateRules[R any](rules []R, policy func(R) Rule) error {
 			return fmt.Errorf("job: rule %d requires Match", i)
 		}
 		if r.Discard {
-			if r.hasRetryOptions() {
-				return fmt.Errorf("job: discard rule %d has retry options", i)
+			if set := r.retryOptions(); len(set) > 0 {
+				return fmt.Errorf("job: rule %d discards the job, so it can't set %s", i, strings.Join(set, ", "))
 			}
 			continue
 		}
@@ -122,6 +122,16 @@ func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause 
 	return d, false
 }
 
-func (r Rule) hasRetryOptions() bool {
-	return r.Name != "" || r.Attempts != 0 || r.Wait != nil || r.Queue != "" || r.Priority != nil
+// retryOptions names the fields that only a retry uses.
+func (r Rule) retryOptions() []string {
+	var set []string
+	for _, option := range []struct {
+		name string
+		set  bool
+	}{{"Name", r.Name != ""}, {"Attempts", r.Attempts != 0}, {"Wait", r.Wait != nil}, {"Queue", r.Queue != ""}, {"Priority", r.Priority != nil}} {
+		if option.set {
+			set = append(set, option.name)
+		}
+	}
+	return set
 }

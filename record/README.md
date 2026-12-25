@@ -16,6 +16,9 @@ func publish(ctx context.Context, db record.DB, id int64) (Post, error) {
 }
 ```
 
+If the work returns only an error, call `db.Transaction` with a
+`func(tx record.Tx) error`.
+
 The transaction callback runs on a savepoint when the caller already has a
 managed transaction. Use `pg.Unwrap(tx)` or `sqlite.Unwrap(tx)` only for
 driver-specific operations inside the callback. Let Grail commit or roll back.

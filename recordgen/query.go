@@ -18,10 +18,10 @@ type backend interface {
 }
 
 type columnType struct {
-	scalar                   string
-	sum, average, textColumn string
-	ordered, timestamp, date bool
-	cursor, identity         bool
+	scalar                             string
+	sum, average, textColumn           string
+	ordered, timestamp, date, zoneless bool
+	cursor, identity                   bool
 }
 
 type postgresBackend struct{}
@@ -35,7 +35,8 @@ func (postgresBackend) column(c schema.Column) columnType {
 	typ.identity = true // Native keys can support equality without cursor ordering.
 	typ.cursor = typ.ordered || c.Type == "bool" || c.Type == "bytea" || c.Type == "oid"
 	if c.TypeSchema == "pg_catalog" && !c.Array {
-		typ.timestamp = c.Type == "timestamp" || c.Type == "timestamptz"
+		typ.zoneless = c.Type == "timestamp"
+		typ.timestamp = typ.zoneless || c.Type == "timestamptz"
 		a := sums[c.Type]
 		typ.sum, typ.average = a[0], a[1]
 	}
@@ -199,9 +200,9 @@ func (g *generator) function(t schema.Table, model string, f schema.Function, ov
 }
 
 type writePolicy struct {
-	columns                                                  map[string]schema.Column
-	versionType                                              string
-	writable, stamps, updateOnly, touchable, dates, counters []string
+	columns                                                            map[string]schema.Column
+	versionType                                                        string
+	writable, stamps, updateOnly, touchable, dates, zoneless, counters []string
 }
 
 // CheckLockVersion reports a lock_version column that will not protect
@@ -476,6 +477,9 @@ func (policy *writePolicy) addTimestamp(t schema.Table, c schema.Column, native 
 	}
 	if native.date {
 		policy.dates = append(policy.dates, c.Name)
+	}
+	if native.zoneless {
+		policy.zoneless = append(policy.zoneless, c.Name)
 	}
 	if !slices.Contains(t.PrimaryKey, c.Name) {
 		policy.touchable = append(policy.touchable, c.Name)

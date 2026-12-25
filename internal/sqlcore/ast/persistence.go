@@ -155,6 +155,15 @@ func StatementTimestampNode(c *Compiler, _ string) {
 }
 
 //go:noinline
+func UTCTimestampNode(v Node) Node {
+	return func(c *Compiler, s string) {
+		c.postgresOnly("AT TIME ZONE")
+		c.writeByte('(')
+		v.render(c, s)
+		c.writeString(" AT TIME ZONE 'UTC')")
+	}
+}
+
 func CalendarDateNode(v Node) Node {
 	return func(c *Compiler, s string) {
 		if c.dialect == SQLite {

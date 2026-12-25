@@ -319,7 +319,7 @@ func (c cli) tableController(r resource, migrations, table, parent string, colum
 	if err != nil {
 		return err
 	}
-	input, controller, err := r.sources(cfg)
+	input, controller, err := c.newSources(r, cfg)
 	if err != nil {
 		return err
 	}

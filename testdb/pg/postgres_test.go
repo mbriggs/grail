@@ -159,3 +159,34 @@ func TestPostgresFixture(t *testing.T) {
 		t.Fatal(seeds)
 	}
 }
+
+func TestSessionZone(t *testing.T) {
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("set GRAIL_TEST_URL for PostgreSQL integration tests")
+	}
+	const setting = "SELECT current_setting('TimeZone')"
+	zone := func(row pgx.Row, want string) {
+		t.Helper()
+		var got string
+		if err := row.Scan(&got); err != nil || got != want {
+			t.Errorf("session uses %q, want %q: %v", got, want, err)
+		}
+	}
+	db := pgtest.Fresh(t, raw)
+	zone(db.QueryRow(t.Context(), setting), "UTC")
+	// pg_dump and psql refuse a URL that sets a zone, and applications pass them this one.
+	if conn := db.Config().ConnString(); strings.Contains(strings.ToLower(conn), "timezone") {
+		t.Error("changed the database's URL", conn)
+	}
+	zone(pgtest.Template(t, raw)(t).QueryRow(t.Context(), setting), "UTC")
+	zone(pgtest.Tx(t, raw).QueryRow(t.Context(), setting), "UTC")
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := u.Query()
+	query.Set("timezone", "Asia/Tokyo")
+	u.RawQuery = query.Encode()
+	zone(pgtest.Fresh(t, u.String()).QueryRow(t.Context(), setting), "Asia/Tokyo")
+}

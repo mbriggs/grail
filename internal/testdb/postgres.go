@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/pgzone"
 	"github.com/mbriggs/grail/migrate"
 	migratepg "github.com/mbriggs/grail/migrate/pg"
 )
@@ -323,7 +324,7 @@ func unmarshalMeta(raw []byte, meta *dbMeta) error {
 	return nil
 }
 
-func openPool(t testing.TB, connURL, name string) *pgxpool.Pool {
+func openPool(t testing.TB, connURL, name string, session ...func(map[string]string)) *pgxpool.Pool {
 	t.Helper()
 	config, err := pgxpool.ParseConfig(connURL)
 	if err != nil {
@@ -331,6 +332,9 @@ func openPool(t testing.TB, connURL, name string) *pgxpool.Pool {
 	}
 	if config.ConnConfig.Database != name {
 		t.Fatalf("unexpected target database %q", config.ConnConfig.Database)
+	}
+	for _, set := range session {
+		set(config.ConnConfig.RuntimeParams)
 	}
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
@@ -342,13 +346,14 @@ func openPool(t testing.TB, connURL, name string) *pgxpool.Pool {
 
 // Fresh always creates a database. Application tests never participate
 // in the verification harness's shared template or idle database pools.
+// Their sessions use UTC. Grail's own tests keep the server's zone.
 func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
 	t.Helper()
 	base, err := parseBaseURL(raw)
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, sources, "")
+	return fresh(t, raw, base, sources, "", pgzone.UTC)
 }
 
 // Clone copies an offline private fixture. The owner is responsible for
@@ -359,7 +364,7 @@ func Clone(t testing.TB, raw, template string) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, nil, template)
+	return fresh(t, raw, base, nil, template, pgzone.UTC)
 }
 
 func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
@@ -379,7 +384,7 @@ func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
 	}
 }
 
-func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string) *pgxpool.Pool {
+func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string, session ...func(map[string]string)) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
 	name := "grail_test_" + rand.Text()
@@ -437,7 +442,7 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 			t.Fatal(err)
 		}
 	}
-	return openPool(t, dbURL, name)
+	return openPool(t, dbURL, name, session...)
 }
 
 func leaseEmpty(t testing.TB, raw string, base *url.URL) *pgxpool.Pool {

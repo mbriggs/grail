@@ -34,6 +34,13 @@ func (s StoreFor[T]) WithDateColumns(names ...string) StoreFor[T] {
 	return s
 }
 
+// WithZonelessColumns identifies PostgreSQL timestamp columns without a time zone.
+// Automatic times there are UTC, whatever zone the session uses.
+func (s StoreFor[T]) WithZonelessColumns(names ...string) StoreFor[T] {
+	s.zoneless = slices.Clone(names)
+	return s
+}
+
 func creationStamp(name string) bool { return name == "created_at" || name == "created_on" }
 
 func (s StoreFor[T]) updateStamps() []string {
@@ -51,6 +58,9 @@ func (s StoreFor[T]) updateStamps() []string {
 func (s StoreFor[T]) clock(name string, now arel.Expr[*T, time.Time]) arel.Expr[*T, time.Time] {
 	if slices.Contains(s.dates, name) {
 		return sqlcore.CalendarDate(now)
+	}
+	if slices.Contains(s.zoneless, name) {
+		return sqlcore.UTCTimestamp(now)
 	}
 	return now
 }

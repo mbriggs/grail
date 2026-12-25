@@ -138,6 +138,39 @@ func (r resource) sources(cfg packages) (string, string, error) {
 	return filepath.Join(input, "input.go"), filepath.Join(controller, filename), nil
 }
 
+// newSources returns the input and controller files once their packages can take them.
+func (c cli) newSources(r resource, cfg packages) (input, controller string, err error) {
+	if input, controller, err = r.sources(cfg); err == nil {
+		err = c.checkInputNames(r, input)
+	}
+	return input, controller, err
+}
+
+// checkInputNames refuses a package that already uses a name from the new input file.
+func (c cli) checkInputNames(r resource, input string) error {
+	dir := filepath.Dir(input)
+	files, err := os.ReadDir(c.path(dir))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, file := range files {
+		name := filepath.Join(dir, file.Name())
+		if file.IsDir() || name == input || filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := parser.ParseFile(token.NewFileSet(), c.path(name), nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, declared := range []string{"Input", r.Scope + "Result"} {
+			if src.Scope.Lookup(declared) != nil {
+				return fmt.Errorf("%s already declares %s, which %s would declare too. Rename yours first", name, declared, input)
+			}
+		}
+	}
+	return nil
+}
+
 func (r resource) Example() string { return exampleHelper(r.Scope) }
 
 func exampleHelper(scope string) string { return "example" + recordgen.GoName(scope) }
@@ -202,7 +235,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 	if bindErr := r.bind(parent, args, cfg); bindErr != nil {
 		return bindErr
 	}
-	input, controller, err := r.sources(cfg)
+	input, controller, err := c.newSources(r, cfg)
 	if err != nil {
 		return err
 	}

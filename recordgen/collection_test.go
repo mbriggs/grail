@@ -1,6 +1,7 @@
 package recordgen
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -83,5 +84,25 @@ func TestComparisonImports(t *testing.T) {
 		if !strings.Contains(src, part) {
 			t.Errorf("missing %q", part)
 		}
+	}
+}
+
+func TestZonelessTimes(t *testing.T) {
+	column := func(name, typ string) schema.Column {
+		return schema.Column{Name: name, Type: typ, TypeSchema: "pg_catalog", SQLType: typ}
+	}
+	table := schema.Table{Name: "visits", PrimaryKey: []string{"id"}, Columns: []schema.Column{
+		column("id", "int8"), column("created_at", "timestamp"), column("updated_at", "timestamptz"), column("seen_at", "timestamp"),
+	}}
+	src, err := PostgreSQL.Generate("logs", []schema.Table{table}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`Zoneless:\s*\[\]string\{"created_at", "seen_at"\}`).Match(src) {
+		t.Fatalf("%s", src)
+	}
+	table.Columns = []schema.Column{column("id", "int8"), column("created_at", "timestamptz")}
+	if src, err = PostgreSQL.Generate("logs", []schema.Table{table}, Options{}); err != nil || strings.Contains(string(src), "Zoneless") {
+		t.Fatalf("%v %s", err, src)
 	}
 }

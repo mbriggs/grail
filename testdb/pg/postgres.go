@@ -1,4 +1,5 @@
 // Package pgtest provisions PostgreSQL databases and rollback transactions for tests.
+// Their sessions use UTC unless the URL names a time zone.
 package pgtest
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/pgzone"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/testdb/internal/querylog"
@@ -41,6 +43,7 @@ func Tx(t testing.TB, testURL string) pgx.Tx {
 	if err != nil {
 		t.Fatal("testdb: invalid PostgreSQL test database URL")
 	}
+	pgzone.UTC(config.RuntimeParams)
 	conn, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
