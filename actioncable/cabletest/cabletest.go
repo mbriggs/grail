@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"testing"
@@ -83,7 +85,7 @@ func (c *Client) Read() Frame {
 	ctx, cancel := context.WithTimeout(c.t.Context(), patience)
 	defer cancel()
 	for {
-		_, data, err := c.socket.Read(ctx)
+		data, err := c.receive(ctx)
 		if err != nil {
 			c.t.Fatalf("cabletest: read: %v", err)
 		}
@@ -97,6 +99,16 @@ func (c *Client) Read() Frame {
 	}
 }
 
+// receive reports a passed deadline as one. The socket closes when time runs out, and a
+// read that starts after that only says so.
+func (c *Client) receive(ctx context.Context) ([]byte, error) {
+	_, data, err := c.socket.Read(ctx)
+	if errors.Is(err, net.ErrClosed) && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return data, err
+}
+
 // AssertClosed checks that the server ends the connection normally without
 // sending anything else. Read a "disconnect" frame first.
 func (c *Client) AssertClosed() {
@@ -104,7 +116,7 @@ func (c *Client) AssertClosed() {
 	ctx, cancel := context.WithTimeout(c.t.Context(), patience)
 	defer cancel()
 	for {
-		_, data, err := c.socket.Read(ctx)
+		data, err := c.receive(ctx)
 		if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
 			return
 		}

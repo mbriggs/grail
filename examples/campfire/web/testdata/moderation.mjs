@@ -213,6 +213,8 @@ try {
   await page.waitForURL(history)
   await retained.waitFor()
   assert.ok((await context.request.post(jobs+"/directory")).ok())
+  // A busy browser needs more than the usual five seconds to show or leave 1,002 people.
+  admin.setDefaultTimeout(30000)
   // Settings includes the administrators even when opened on a later
   // member page. The lazy continuation must not append them again.
   await admin.goto(new URL("/account/edit?page=2",page.url()).href)

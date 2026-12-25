@@ -320,6 +320,9 @@ try {
   await observed.getByRole("button",{name:"Submit"}).tap()
   await post.locator(".boost").getByText("Hey!").waitFor()
   const inlineBoost = observed.getByRole("link",{name:"Add a boost"})
+  // Turbo loads a link early once the pointer rests on it. The next tap would then use that
+  // response, and the request that the steps below hold back would never be sent.
+  await reader.evaluate(() => document.head.insertAdjacentHTML("beforeend",'<meta name="turbo-prefetch" content="false">'))
   await reader.route("**/boosts/new", route => route.abort(), {times:1})
   const failedBoost = reader.waitForEvent("requestfailed", req => req.url().endsWith("/boosts/new"))
   await inlineBoost.tap()
