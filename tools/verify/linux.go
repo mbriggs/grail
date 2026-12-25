@@ -29,7 +29,7 @@ func buildLinux(r runner) error {
 	return r.parallel(1, []task{{"linux-setup", prepareLinux}})
 }
 
-const durablePackages = "./internal/testdb ./record ./record/pg ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./examples/campfire/chat ./examples/store/..."
+const durablePackages = "./internal/testdb ./record ./record/pg ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./oauth ./examples/campfire/chat ./examples/store/..."
 
 // Compile the race binaries once before containers compete to fill
 // the same build cache. This does not run any tests or warm the release

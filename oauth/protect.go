@@ -1,0 +1,192 @@
+package oauth
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/v2"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
+)
+
+// Access is who a request acts for, and what it may do.
+type Access struct {
+	UserID, ConnectionID int64
+	ClientID, ClientName string
+	Scopes               []string
+
+	resource Resource
+	metadata string
+}
+
+// Allows reports whether the user allowed a scope.
+func (a Access) Allows(scope string) bool { return slices.Contains(a.Scopes, scope) }
+
+// ErrToken means that an access token doesn't work. It doesn't say why.
+var ErrToken = errors.New("oauth: the access token is wrong, expired or revoked")
+
+// Authenticate checks an access token for the resource at a path. Protect does this
+// for each request.
+func (s *Server) Authenticate(ctx context.Context, path, token string) (Access, error) {
+	resource, found := s.resource(s.settings.Issuer + path)
+	if !found {
+		return Access{}, errors.New("oauth: no resource is at " + path)
+	}
+	a := Access{resource: resource, metadata: s.metadataURL(resource)}
+	db, now := s.settings.DB, s.now()
+	var scopes string
+	var used int64
+	err := row(ctx, db, `SELECT n.id,n.user_id,k.public_id,k.name,t.scopes,coalesce(n.used_at,0)
+ FROM oauth.tokens t JOIN oauth.connections n ON n.id=t.connection_id JOIN oauth.clients k ON k.id=n.client_id
+ WHERE t.access_digest=$1 AND t.access_expires_at>$2 AND t.resource=$3 AND n.ended_at IS NULL`, []any{digest(token), now, s.resourceURL(resource)},
+		&a.ConnectionID, &a.UserID, &a.ClientID, &a.ClientName, &scopes, &used)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Access{}, ErrToken
+	}
+	if err != nil {
+		return Access{}, err
+	}
+	if a.Scopes = resource.offered(strings.Fields(scopes)); len(a.Scopes) == 0 {
+		return Access{}, ErrToken
+	}
+	if active, err := s.settings.Active(ctx, db, a.UserID); err != nil {
+		return Access{}, err
+	} else if !active {
+		return Access{}, ErrToken
+	}
+	if used < now-60 {
+		if _, err := exec(ctx, db, `UPDATE oauth.connections SET used_at=$1 WHERE id=$2`, now, a.ConnectionID); err != nil {
+			return Access{}, err
+		}
+	}
+	return a, nil
+}
+
+type accessKey struct{}
+
+// Current is the access of a request that Protect let through.
+func Current(ctx context.Context) (Access, bool) {
+	a, ok := ctx.Value(accessKey{}).(Access)
+	return a, ok
+}
+
+// Protect lets only requests with a token for the resource at a path reach next. Wrap
+// the whole API in it, so that a new route can't be left open. It panics if there is
+// no such resource.
+//
+//	app.API.Handle("/api/", server.Protect("/api", api))
+func (s *Server) Protect(path string, next http.Handler) http.Handler {
+	resource, found := s.resource(s.settings.Issuer + path)
+	if !found {
+		panic("oauth: no resource is at " + path)
+	}
+	metadata := s.metadataURL(resource)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		token, err := bearer(r)
+		if err != nil {
+			challenge(w, metadata, err.Code, nil)
+			writeJSON(w, http.StatusBadRequest, err)
+			return
+		}
+		if token == "" {
+			challenge(w, metadata, "", resource.defaults())
+			writeJSON(w, http.StatusUnauthorized, &Error{"invalid_token", "Send an access token."})
+			return
+		}
+		a, failure := s.Authenticate(r.Context(), path, token)
+		if errors.Is(failure, ErrToken) {
+			challenge(w, metadata, "invalid_token", resource.defaults())
+			writeJSON(w, http.StatusUnauthorized, &Error{"invalid_token", "The access token is wrong, expired or revoked."})
+			return
+		}
+		if failure != nil {
+			fail(w, r, failure)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessKey{}, a)))
+	})
+}
+
+// bearer reads a token from the header alone. Addresses are logged, so one there is
+// refused.
+func bearer(r *http.Request) (string, *Error) {
+	headers := r.Header.Values("Authorization")
+	if len(headers) > 1 || r.URL.Query().Has("access_token") {
+		return "", &Error{"invalid_request", "Send one access token, in the Authorization header."}
+	}
+	if len(headers) == 0 {
+		return "", nil
+	}
+	scheme, token, _ := strings.Cut(headers[0], " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return "", nil
+	}
+	return strings.TrimSpace(token), nil
+}
+
+// challenge tells a client what went wrong, and where to get a better token. Every
+// value here came from the application's own settings.
+func challenge(w http.ResponseWriter, metadata, code string, scopes []string) {
+	parts := []string{`resource_metadata="` + metadata + `"`}
+	if code != "" {
+		parts = append(parts, `error="`+code+`"`)
+	}
+	if len(scopes) > 0 {
+		parts = append(parts, `scope="`+strings.Join(scopes, " ")+`"`)
+	}
+	w.Header().Set("WWW-Authenticate", "Bearer "+strings.Join(parts, ", "))
+}
+
+// Require is a Before filter for controllers behind Protect. It answers 403 unless the
+// token has every scope, and names them all, so that a client asks its user once.
+//
+//	{Before: oauth.Require[*OrdersController]("orders.read")},
+func Require[P any](scopes ...string) func(P, context.Context) (web.Response, error) {
+	if len(scopes) == 0 {
+		panic("oauth: Require needs a scope")
+	}
+	return func(_ P, ctx context.Context) (web.Response, error) {
+		a, ok := Current(ctx)
+		if !ok {
+			return nil, errors.New("oauth: Require needs Protect around its routes")
+		}
+		if len(a.resource.offered(scopes)) != len(scopes) {
+			return nil, errors.New("oauth: " + a.resource.Path + " doesn't declare each of " + strings.Join(scopes, ", "))
+		}
+		if !slices.ContainsFunc(scopes, func(scope string) bool { return !a.Allows(scope) }) {
+			return nil, nil
+		}
+		wanted := a.resource.offered(append(slices.Clone(a.Scopes), scopes...))
+		return func(w http.ResponseWriter) error {
+			challenge(w, a.metadata, "insufficient_scope", wanted)
+			return web.RenderJSON(&Error{"insufficient_scope", "The user has to allow " + strings.Join(scopes, ", ") + "."}, http.StatusForbidden)(w)
+		}, nil
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.MarshalWrite(w, body) //nolint:errcheck // The client may have gone, and every body here can be written.
+}
+
+// fail answers a request that didn't work. A failure of the application's own stays in
+// its reports.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if refusal, ok := errors.AsType[*Error](err); ok {
+		status := http.StatusBadRequest
+		// A client that tried to sign in with the header learns that it can't.
+		if w.Header().Get("WWW-Authenticate") != "" {
+			status = http.StatusUnauthorized
+		}
+		writeJSON(w, status, refusal)
+		return
+	}
+	report.Send(r.Context(), err, report.Options{Unhandled: true, Source: "oauth"})
+	writeJSON(w, http.StatusInternalServerError, &Error{"server_error", "Something went wrong. Try again."})
+}

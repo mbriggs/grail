@@ -40,7 +40,7 @@ func TestStarterLint(t *testing.T) {
 				}
 			}
 			lintApp()
-			for _, args := range [][]string{{"g", "scaffold", "Product", "name:string"}, {"g", "authentication"}, {"db:prepare"}} {
+			for _, args := range [][]string{{"g", "scaffold", "Product", "name:string"}, {"g", "authentication"}, {"g", "oauth"}, {"db:prepare"}} {
 				if err := app.run(t.Context(), args); err != nil {
 					t.Fatal(err)
 				}

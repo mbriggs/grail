@@ -1,0 +1,101 @@
+package web_test
+
+import (
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/json"
+ "net/http/httptest"
+ "net/url"
+ "strings"
+ "testing"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "<%.Module%>/web"
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/oauth/oauthtest"
+ "github.com/mbriggs/grail/web/webtest"
+)
+
+func TestConnectApp(t *testing.T){
+ db:=requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test connected apps")}
+ <%end%>const origin,redirect="https://shop.example","https://app.example/callback"
+ t.Setenv("OAUTH_ISSUER",origin)
+ ctx:=t.Context()
+ server,err:=controllers.NewOAuth(db,origin,memory.NewCounters(1))
+ if err!=nil{t.Fatal(err)}
+ app,err:=server.AddClient(ctx,oauth.NewClient{Name:"Calendar",Redirects:[]string{redirect}})
+ if err!=nil{t.Fatal(err)}
+ trusted,err:=server.AddClient(ctx,oauth.NewClient{Name:"Our own app",Redirects:[]string{redirect},Trusted:true})
+ if err!=nil{t.Fatal(err)}
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,origin)
+ if _,err=domain.CreateUser(ctx,db,"ada@example.org","secret phrase");err!=nil{t.Fatal(err)}
+
+ verifier:=strings.Repeat("v",43)
+ sum:=sha256.Sum256([]byte(verifier))
+ ask:=func(id string)string{
+ return controllers.OAuthPath+"?"+url.Values{"client_id":{id},"redirect_uri":{redirect},"response_type":{"code"},"state":{"xyz"},
+ "code_challenge":{base64.RawURLEncoding.EncodeToString(sum[:])},"code_challenge_method":{"S256"}}.Encode()
+ }
+ // Signing in comes back to the request.
+ page:=ask(app.ID)
+ login:=client.Get(page,302).Header().Get("Location")
+ webtest.AssertRedirect(t,client.Submit(login,"/session",url.Values{"email_address":{"ada@example.org"},"password":{"secret phrase"}},303),page)
+ if body:=client.Get(page,200).Body.String();!strings.Contains(body,"Calendar")||!strings.Contains(body,"See your email address")||!strings.Contains(body,"app.example"){t.Fatal(body)}
+ client.Get(ask("unknown"),400)
+
+ // answer fills in the page and returns what the app would receive.
+ answer:=func(fields url.Values)url.Values{
+ t.Helper()
+ to,err:=url.Parse(client.Submit(page,page,fields,303).Header().Get("Location"))
+ if err!=nil||to.Host!="app.example"||to.Query().Get("state")!="xyz"{t.Fatal(to,err)}
+ return to.Query()
+ }
+ if got:=answer(url.Values{"answer":{"deny"}}).Get("error");got!="access_denied"{t.Fatal(got)}
+ client.Submit(page,page,url.Values{"answer":{"allow"},"password":{"wrong"}},422)
+ code:=answer(url.Values{"answer":{"allow"},"password":{"secret phrase"}}).Get("code")
+
+ form:=url.Values{"grant_type":{"authorization_code"},"client_id":{app.ID},"redirect_uri":{redirect},"code":{code},"code_verifier":{verifier}}
+ r:=httptest.NewRequestWithContext(ctx,"POST","/oauth/token",strings.NewReader(form.Encode()))
+ r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ var tokens oauth.Tokens
+ if err:=json.Unmarshal(client.Do(r,200).Body.Bytes(),&tokens);err!=nil{t.Fatal(err)}
+ account:=func(token string,status int)string{
+ t.Helper()
+ r:=httptest.NewRequestWithContext(ctx,"GET","/api/account",nil)
+ r.Header.Set("Authorization","Bearer "+token)
+ return client.Do(r,status).Body.String()
+ }
+ if body:=account(tokens.Access,200);!strings.Contains(body,"ada@example.org"){t.Fatal(body)}
+ account("wrong",401)
+
+ // A trusted app skips the page. Turbo is told to load the address as a page first,
+ // since its own requests can't go on to another site.
+ if to:=client.Get(ask(trusted.ID),303).Header().Get("Location");!strings.HasPrefix(to,redirect+"?code="){t.Fatal(to)}
+ r=httptest.NewRequestWithContext(ctx,"GET",ask(trusted.ID),nil)
+ r.Header.Set("Sec-Fetch-Dest","empty")
+ if body:=client.Do(r,200).Body.String();!strings.Contains(body,"turbo-visit-control"){t.Fatal(body)}
+}
+
+// oauthtest.Token saves a test of your own API the steps above.
+func TestAPIToken(t *testing.T){
+ db:=requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test connected apps")}
+ <%end%>const origin="https://shop.example"
+ t.Setenv("OAUTH_ISSUER",origin)
+ user,err:=domain.CreateUser(t.Context(),db,"ada@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ server,err:=controllers.NewOAuth(db,origin,memory.NewCounters(1))
+ if err!=nil{t.Fatal(err)}
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,origin)
+ r:=httptest.NewRequestWithContext(t.Context(),"GET","/api/account",nil)
+ r.Header.Set("Authorization","Bearer "+oauthtest.Token(t,server,db,controllers.APIPath,user.ID,"account.read"))
+ client.Do(r,200)
+ client.Get("/api/unknown",401)
+}

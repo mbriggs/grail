@@ -495,6 +495,32 @@ authentication later, follow the step it prints. As with JavaScript,
 a customized app keeps its files and gets the missing steps. See
 [live updates](../../turbo/README.md).
 
+### Let other apps in
+
+`bin/grail generate oauth` lets other apps act for your users with access tokens. It
+needs session authentication. It adds
+
+- a page at `/oauth/authorize` where a signed-in user confirms their password and
+  allows an app, in `web/controllers/oauth_controller.go`
+- an API under `/api/` that takes nothing but those tokens, in `web/oauth.go` and
+  `web/controllers/api`, with `GET /api/account` as an example
+- `domain/oauth.go`, which decides whether apps may act for a user, and a call in
+  `domain/passwords.go` that disconnects them when a password is reset
+- a job in `cmd/worker/queues.go` that deletes expired tokens
+
+Each file you have customized stays as it is, and the command prints the lines to add.
+
+```sh
+bin/grail db:prepare
+export OAUTH_ISSUER=http://127.0.0.1:3000
+go run ./cmd/create-oauth-client "Calendar" https://calendar.example/callback
+```
+
+The last command prints the app's `client_id`. Without `OAUTH_ISSUER` the page and the
+API answer 404. With it, `/api/` takes precedence over any page of yours at the same
+address. Run `cmd/worker` even if you have no other jobs, or expired rows pile up. See
+the [oauth package](../../oauth/README.md) for scopes, disconnecting and tests.
+
 ## Run jobs before authentication
 
 Run `bin/grail generate worker` in a generated app, then `bin/grail db:prepare`.

@@ -1,0 +1,15 @@
+{% if data.Refused != "" %}
+<h2>This app can't connect</h2>
+<p class="error" role="alert">{{ data.Refused }}</p>
+{% else %}
+<h2>Let {{ data.Client.Name }} use your account?</h2>
+{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
+<p>You're signed in as {{ data.Email }}. If you allow it, this app can</p>
+<ul>{% for scope in data.Scopes %}<li>{{ scope.Label }}</li>{% end %}</ul>
+<p>{% if data.Local() %}It runs on this computer.{% else %}It will send you to <strong>{{ data.Host() }}</strong>.{% end %}{% if data.Client.Registered %} It chose its own name, so allow it only if you just started this yourself.{% end %}</p>
+{% FormTag(data.Action, data: {turbo: "false"}) do |f| %}
+  {% f.Row("password", text: "Your password") do %}{{ f.PasswordField("password", autocomplete: "current-password", required: true) }}{% end %}
+  {{ f.Submit("Allow", name: "answer", value: "allow") }}
+  {{ f.Submit("Cancel", name: "answer", value: "deny", attrs: {formnovalidate: true}) }}
+{% end %}
+{% end %}

@@ -1,0 +1,33 @@
+package main
+
+import (
+ "context"
+ "errors"
+ "fmt"
+ "log/slog"
+ "os"
+
+ "<%.Module%>/internal/boot"
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/oauth"
+)
+
+func main(){
+ if err:=run();err!=nil{slog.Error("Could not create the client","error",err);os.Exit(1)}
+}
+
+// run prints the ID that the other app sends as client_id.
+func run()(result error){
+ if len(os.Args)<3{return errors.New("usage: create-oauth-client NAME REDIRECT_URI [REDIRECT_URI ...]")}
+ ctx:=context.Background()
+ pool,err:=boot.Database(ctx)
+ if err!=nil{return err}
+ <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ server,err:=controllers.NewOAuth(boot.Wrap(pool),os.Getenv("OAUTH_ISSUER"),memory.NewCounters(1))
+ if err!=nil{return err}
+ client,err:=server.AddClient(ctx,oauth.NewClient{Name:os.Args[1],Redirects:os.Args[2:]})
+ if err!=nil{return err}
+ _,err=fmt.Println(client.ID)
+ return err
+}

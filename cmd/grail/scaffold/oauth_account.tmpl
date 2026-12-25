@@ -1,0 +1,35 @@
+package api
+
+import (
+ "context"
+ "net/http"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web"
+)
+
+// AccountController tells an app whose account it has.
+type AccountController struct{Controller}
+
+func Account(db record.DB)web.Actions{
+ return web.BindActions(AccountController{Controller:Controller{DB:db}},web.Methods[*AccountController]{
+ Show:(*AccountController).Show,
+ })
+}
+
+func(*AccountController) Filters()web.Filters[*AccountController]{
+ return web.Filters[*AccountController]{{Before:oauth.Require[*AccountController]("account.read")}}
+}
+
+type account struct{
+ ID int64 `json:"id"`
+ EmailAddress string `json:"email_address"`
+}
+
+func(c *AccountController) Show(ctx context.Context)(web.Response,error){
+ user,err:=domain.Users.Find(ctx,c.DB,c.Access.UserID)
+ if err!=nil{return nil,err}
+ return web.RenderJSON(account{user.ID,user.EmailAddress},http.StatusOK),nil
+}

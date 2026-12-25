@@ -1,0 +1,34 @@
+package <%.Package%>
+
+import (
+ "context"
+ "database/sql"
+ "errors"
+
+ "golang.org/x/crypto/bcrypt"
+ "github.com/mbriggs/grail/record"
+)
+
+// ConfirmPassword checks that whoever is signed in knows the password, before they
+// do something that outlasts their session.
+func ConfirmPassword(ctx context.Context,db record.DB,userID int64,password string)error{
+ user,err:=Users.Find(ctx,db,userID)
+ if err!=nil{return err}
+ if password==""||len(password)>72||bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest),[]byte(password))!=nil{return ErrUnauthorized}
+ return nil
+}
+
+// UserActive reports whether connected apps may act for a user. If you add a way to
+// disable users, check it here.
+func UserActive(ctx context.Context,db record.DB,userID int64)(bool,error){
+ return Users.Where(Users.ID.Eq(userID)).Exists(ctx,db)
+}
+
+// LockUser holds a user's row until tx ends. A password change writes the same row, so
+// the two take turns.
+func LockUser(ctx context.Context,tx record.Tx,userID int64)error{
+ <%if .SQLite%>// A SQLite transaction already has the only write lock.
+ <%end%>_,err:=Users.Where(Users.ID.Eq(userID))<%if not .SQLite%>.ForUpdate()<%end%>.Take(ctx,tx)
+ if errors.Is(err,sql.ErrNoRows){return ErrUnauthorized}
+ return err
+}

@@ -1,0 +1,153 @@
+package controllers
+
+import (
+ "context"
+ "errors"
+ "net/http"
+ "strconv"
+ "time"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web"
+)
+
+// OAuthPath is where other apps send people to be approved.
+const OAuthPath="/oauth/authorize"
+
+// APIPath is what their tokens are for.
+const APIPath="/api"
+
+// Scopes are what other apps can ask for. People read each Label before they agree.
+var Scopes=[]oauth.Scope{
+ {Name:"account.read",Label:"See your email address",Default:true},
+}
+
+// NewOAuth sets up the server that gives tokens to other apps. Issuer is this
+// application's public origin.
+func NewOAuth(db record.DB,issuer string,limits web.Counter)(*oauth.Server,error){
+ return oauth.New(oauth.Settings{
+ DB:db,
+ Issuer:issuer,
+ AuthorizePath:OAuthPath,
+ Resources:[]oauth.Resource{{Path:APIPath,Scopes:Scopes}},
+ Active:domain.UserActive,
+ Lock:domain.LockUser,
+ Limits:limits,
+ // Set Registration to true to let any app add itself, as MCP clients do. Otherwise
+ // add each one with cmd/create-oauth-client.
+ })
+}
+
+// OAuthController asks a user whether another app can act for them.
+type OAuthController struct{
+ ApplicationController
+ Server *oauth.Server
+}
+
+type approval struct{
+ oauth.Request
+ // Action is this page's address, which holds the app's request.
+ Action,Email,Error string
+ // Refused is why the app can't be approved at all.
+ Refused string
+}
+
+var approvalPage=web.Page("oauth/new",(*OAuthController).approval)
+
+// OAuth binds the page. App needs Limits.
+func OAuth(app ApplicationController,server *oauth.Server)web.Actions{
+ c:=OAuthController{ApplicationController:app,Server:server}
+ c.Heading="Connect an app"
+ c.Paths=web.Paths("/")
+ c.LoadViews(approvalPage)
+ return web.BindActions(c,web.Methods[*OAuthController]{
+ Show:(*OAuthController).Show,
+ Create:(*OAuthController).Create,
+ },web.SensitiveHTML)
+}
+
+func(*OAuthController) Filters()web.Filters[*OAuthController]{
+ return web.Filters[*OAuthController]{
+ {Rescue:(*OAuthController).refused},
+ {Before:wholePage,Only:[]string{"Show"}},
+ {Before:web.LimitBy(web.RateLimit{Scope:"oauth-approve",Max:10,Within:3*time.Minute},(*OAuthController).userKey,(*OAuthController).tooMany),Only:[]string{"Create"}},
+ }
+}
+
+// wholePage makes Turbo load this address again as a page of its own, such as after
+// signing in. Its own requests can't follow the answer to another site.
+func wholePage(c *OAuthController,_ context.Context)(web.Response,error){
+ if dest:=c.Request.Header.Get("Sec-Fetch-Dest");dest==""||dest=="document"{return nil,nil}
+ return func(w http.ResponseWriter)error{
+ w.Header().Set("Content-Type","text/html; charset=utf-8")
+ _,err:=w.Write([]byte(`<!doctype html><meta name="turbo-visit-control" content="reload"><title>Connect an app</title>`))
+ return err
+ },nil
+}
+
+func(c *OAuthController) userKey(context.Context)(string,error){return strconv.FormatInt(c.UserID,10),nil}
+
+func(c *OAuthController) tooMany(ctx context.Context)(web.Response,error){
+ return c.again(ctx,"Try again later.",http.StatusTooManyRequests)
+}
+
+// refused answers a request that the server turned down. It goes back to the app only
+// if the app is known well enough to send anyone there.
+func(c *OAuthController) refused(_ context.Context,err error)(web.Response,error){
+ refusal,ok:=errors.AsType[*oauth.Refusal](err)
+ if !ok{return nil,err}
+ if refusal.Redirect!=""{return refusal.Redirect.Respond,nil}
+ return approvalPage.Render(c,approval{Refused:refusal.Reason},http.StatusBadRequest),nil
+}
+
+func(c *OAuthController) approval(ctx context.Context)(approval,error){
+ request,err:=c.Server.Authorization(ctx,c.Request.URL.Query())
+ if err!=nil{return approval{},err}
+ user,err:=domain.Users.Find(ctx,c.DB,c.UserID)
+ return approval{Request:request,Action:c.Request.URL.RequestURI(),Email:user.EmailAddress},err
+}
+
+func(c *OAuthController) again(ctx context.Context,message string,status int)(web.Response,error){
+ page,err:=c.approval(ctx)
+ if err!=nil{return nil,err}
+ page.Error=message
+ return approvalPage.Render(c,page,status),nil
+}
+
+// Show asks the user, unless this application trusts the app.
+func(c *OAuthController) Show(ctx context.Context)(web.Response,error){
+ page,err:=c.approval(ctx)
+ if err!=nil{return nil,err}
+ if page.Client.Trusted{return c.approve(ctx,page.Request)}
+ return approvalPage.Render(c,page,http.StatusOK),nil
+}
+
+// Create takes the user's answer.
+func(c *OAuthController) Create(ctx context.Context)(web.Response,error){
+ answer,answerErr:=web.ParamText(c.Request,"answer")
+ page,err:=c.approval(ctx)
+ if err!=nil{return nil,err}
+ if answerErr!=nil||answer!="allow"{
+ return c.Server.Deny(ctx,page.Request,c.UserID).Respond,nil //nolint:nilerr // An unclear answer is a no.
+ }
+ password,err:=web.ParamText(c.Request,"password")
+ if err==nil{err=domain.ConfirmPassword(ctx,c.DB,c.UserID,password)}else{err=domain.ErrUnauthorized}
+ if errors.Is(err,domain.ErrUnauthorized){return c.again(ctx,"Check your password.",http.StatusUnprocessableEntity)}
+ if err!=nil{return nil,err}
+ return c.approve(ctx,page.Request)
+}
+
+func(c *OAuthController) approve(ctx context.Context,request oauth.Request)(web.Response,error){
+ answer,err:=record.Transaction(ctx,c.DB,func(tx record.Tx)(oauth.Answer,error){
+ // A password change can end this session while the user decides. Check it again
+ // once nothing else can change the user.
+ if err:=domain.LockUser(ctx,tx,c.UserID);err!=nil{return "",err}
+ if _,err:=domain.Resume(ctx,tx,SessionCookie.Token(c.Request));err!=nil{return "",err}
+ return c.Server.Approve(ctx,tx,request,oauth.Approval{UserID:c.UserID,Scopes:request.ScopeNames()})
+ })
+ if errors.Is(err,domain.ErrUnauthorized)||errors.Is(err,oauth.ErrInactive){return c.Redirect("/session/new"),nil}
+ if err!=nil{return nil,err}
+ return answer.Respond,nil
+}

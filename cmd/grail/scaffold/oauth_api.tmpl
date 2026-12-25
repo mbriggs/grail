@@ -1,0 +1,34 @@
+// Package api answers other apps, which act for a user with an access token.
+package api
+
+import (
+ "context"
+ "errors"
+
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web"
+)
+
+// Controller is the base of every API controller. Register each one in registerAPI in
+// web/oauth.go, and name the scopes it needs with oauth.Require.
+type Controller struct{
+ web.Controller
+ DB record.DB
+ // Access is the user that the app acts for, and what they allowed.
+ Access oauth.Access
+}
+
+func(*Controller) Filters()web.Filters[*Controller]{
+ return web.Filters[*Controller]{
+ {Rescue:web.JSONErrors[*Controller]},
+ {Name:"access",Before:loadAccess},
+ }
+}
+
+func loadAccess(c *Controller,ctx context.Context)(web.Response,error){
+ access,ok:=oauth.Current(ctx)
+ if !ok{return nil,errors.New("register API controllers in registerAPI")}
+ c.Access=access
+ return nil,nil
+}

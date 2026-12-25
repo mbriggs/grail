@@ -1,0 +1,33 @@
+package <%.Package%>
+
+import (
+ <%if not .SQLite%>"os"
+ <%end%>"testing"
+ "time"
+
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/oauth/oauthtest"
+ "<%.Module%>/internal/testapp"
+)
+
+// A new password has to end connected apps too. Test any other way that your app
+// takes access from a user like this.
+func TestPasswordResetDisconnectsApps(t *testing.T){
+ <%if not .SQLite%>if os.Getenv("GRAIL_APP_TEST_URL")==""{t.Skip("set GRAIL_APP_TEST_URL to test connected apps")}
+ <%end%>ctx,db:=t.Context(),testapp.Records(t)
+ user,err:=CreateUser(ctx,db,"ada@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ server,err:=oauth.New(oauth.Settings{DB:db,Issuer:"https://shop.example",Active:UserActive,Lock:LockUser,Limits:memory.NewCounters(1),
+ Resources:[]oauth.Resource{{Path:"/api",Scopes:[]oauth.Scope{{Name:"read",Label:"Read"}}}}})
+ if err!=nil{t.Fatal(err)}
+ token:=oauthtest.Token(t,server,db,"/api",user.ID,"read")
+ if _,err=server.Authenticate(ctx,"/api",token);err!=nil{t.Fatal(err)}
+
+ passwords,err:=newPasswords("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",time.Hour)
+ if err!=nil{t.Fatal(err)}
+ link,err:=passwords.links.EncryptURL(resetFor(user),time.Now().Add(time.Hour))
+ if err!=nil{t.Fatal(err)}
+ if err=passwords.Reset(ctx,db,link,"another secret phrase");err!=nil{t.Fatal(err)}
+ if _,err=server.Authenticate(ctx,"/api",token);err==nil{t.Fatal("a connected app outlived the password")}
+}

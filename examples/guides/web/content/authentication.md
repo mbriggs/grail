@@ -79,3 +79,13 @@ Now open the mug again. You should still see **8**. Choose **Edit Product** and 
 The generated shop lets every signed-in user edit every product. If sellers should edit only their own products, scope each lookup and write to the current seller. Hiding an edit link alone leaves the route accessible.
 
 Registration belongs to the application. Decide who may invite more sellers before sharing this shop. The generated session pages do not provide a registration form.
+
+## Let another app act for a seller {#other-apps}
+
+A seller may want a calendar or an assistant to read the shop for them. Don’t give it their password. Run `bin/grail generate oauth`, then `bin/grail db:prepare`. The app sends the seller to `/oauth/authorize`, where they confirm their password and choose what to allow. The app then gets an access token that lasts an hour, and a refresh token for getting the next one.
+
+The page stays off until you set `OAUTH_ISSUER` to the shop’s own address, such as `http://127.0.0.1:3000`. Add an app with `go run ./cmd/create-oauth-client`, followed by its name and the address that sellers return to.
+
+Pages never accept these tokens, and the API under `/api/` accepts nothing else. A session cookie alone can’t call the API. `web/controllers/api/account_controller.go` shows an action that requires a scope. In `web/oauth_test.go`, `oauthtest.Token` gets a token for a test as a real app would.
+
+Run `cmd/worker` with the server so that expired tokens are deleted. The [oauth package](https://pkg.go.dev/github.com/mbriggs/grail/oauth) covers scopes, disconnecting an app and what happens when a token is stolen.

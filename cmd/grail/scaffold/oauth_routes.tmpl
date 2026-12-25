@@ -1,0 +1,41 @@
+package web
+
+import (
+ "net/http"
+ "os"
+
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/web"
+ "<%.Module%>/web/controllers"
+ "<%.Module%>/web/controllers/api"
+)
+
+// registerAPI adds the routes that other apps call. Everything here is under /api and
+// needs a token.
+func registerAPI(mux *http.ServeMux,app controllers.ApplicationController){
+ routes:=web.NewRoutes(mux)
+ routes.Resource("api/account",api.Account(app.DB))
+}
+
+// oauthRoutes lets other apps act for users, once OAUTH_ISSUER names this
+// application's public origin. Without it there is no API.
+func oauthRoutes(mux,public *http.ServeMux,app controllers.ApplicationController)error{
+ issuer:=os.Getenv("OAUTH_ISSUER")
+ if issuer==""{return nil}
+ if app.Limits==nil{
+ app.Limits=memory.NewCounters(1<<20) // For this process. Share a cache's counters to count across several.
+ }
+ server,err:=controllers.NewOAuth(app.DB,issuer,app.Limits)
+ if err!=nil{return err}
+ return mountOAuth(mux,public,app,server)
+}
+
+func mountOAuth(mux,public *http.ServeMux,app controllers.ApplicationController,server *oauth.Server)error{
+ web.NewRoutes(mux).Resource("oauth/authorize",controllers.OAuth(app,server))
+ server.Mount(public)
+ calls:=http.NewServeMux()
+ registerAPI(calls,app)
+ public.Handle(controllers.APIPath+"/",server.Protect(controllers.APIPath,calls))
+ return nil
+}

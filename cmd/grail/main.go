@@ -33,6 +33,7 @@ grail generate worker [--sqlite]
 grail generate javascript
 grail generate stimulus NAME
 grail generate live [--sqlite]
+grail generate oauth [--sqlite]
 grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq]] ...
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate controller NAME ACTION ...
@@ -40,8 +41,8 @@ grail generate controller NAME --json ACTION ...
 grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
-grail generate install [job] [cache] [cable] [mailbox]
-grail generate install --sqlite job cache cable mailbox
+grail generate install [job] [cache] [cable] [mailbox] [oauth]
+grail generate install --sqlite job cache cable mailbox oauth
 grail generate revert VERSION [VERSION ...]
 grail db:migrate [--version VERSION] [--scope SCOPE]
 grail db:migrate:up|db:migrate:down --version VERSION
@@ -186,24 +187,24 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
-		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live":
+		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live", "oauth":
 			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
 	}
+	inApp := map[string]func(context.Context, string, []string) error{
+		"authentication": c.authentication, "worker": c.worker, "live": c.live, "oauth": c.oauth,
+	}
 	if len(args) > 0 {
+		if generate := inApp[args[0]]; generate != nil {
+			return generate(ctx, dir, args[1:])
+		}
 		switch args[0] {
-		case "authentication":
-			return c.authentication(ctx, dir, args[1:])
-		case "worker":
-			return c.worker(ctx, dir, args[1:])
 		case "controller":
 			return c.controller(dir, args[1:])
 		case "javascript":
 			return c.javascript(args[1:])
 		case "stimulus":
 			return c.stimulus(args[1:])
-		case "live":
-			return c.live(ctx, dir, args[1:])
 		}
 	}
 	return c.generate(dir, args)

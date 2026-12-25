@@ -266,6 +266,8 @@ var packageGuides = map[string]string{
 	"migrate/pg":            "migrations#postgresql",
 	"model":                 "forms",
 	"helper":                "templates",
+	"oauth":                 "authentication#other-apps",
+	"oauth/oauthtest":       "authentication#other-apps",
 	"params":                "partial-updates",
 	"publichttp":            "supplier",
 	"record":                "records",
