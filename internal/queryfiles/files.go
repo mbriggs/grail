@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -41,6 +42,16 @@ func Read(dir string) ([]File, error) {
 // Digest identifies what the files hold. It is empty if they hold nothing. A package
 // with only queries.sql keeps the digest it had before other files were read.
 func Digest(files []File) string {
+	// The generator lists queries.sql first and a directory lists it by name.
+	files = slices.SortedFunc(slices.Values(files), func(a, b File) int {
+		if (a.Name == Default) != (b.Name == Default) {
+			if a.Name == Default {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 	hash := sha256.New()
 	empty := true
 	for _, file := range files {

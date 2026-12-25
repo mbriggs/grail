@@ -38,6 +38,11 @@ func TestDigest(t *testing.T) {
 	if Digest(nil) != "" || Digest([]File{{Default, ""}, {"a.queries.sql", ""}}) != "" {
 		t.Fatal("stamped empty files")
 	}
+	listed := []File{{"a.queries.sql", "SELECT 1"}, {Default, "SELECT 2"}, {"z.queries.sql", "SELECT 3"}}
+	generated := []File{listed[1], listed[0], listed[2]}
+	if Digest(listed) != Digest(generated) || listed[0].Name != "a.queries.sql" {
+		t.Fatal("the linter and the generator disagree")
+	}
 	seen := map[string]bool{Digest(alone): true}
 	for _, files := range [][]File{
 		{{"a.queries.sql", "SELECT 1"}},
