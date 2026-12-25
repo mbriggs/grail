@@ -20,7 +20,7 @@ func (*PasswordResetsController) Filters() web.Filters[*PasswordResetsController
 	return web.Filters[*PasswordResetsController]{
 		{Skip: "session"},
 		{Before: (*PasswordResetsController).loginPage, Only: []string{"New"}},
-		{Before: (*PasswordResetsController).throttle, Only: []string{"Create", "Update"}},
+		{Before: web.Limit(controllers.Attempts("passwords"), (*PasswordResetsController).tooMany), Only: []string{"Create", "Update"}},
 		{Rescue: (*PasswordResetsController).expiredLink},
 	}
 }
@@ -48,12 +48,8 @@ func (c *PasswordResetsController) reject(message string) (web.Response, error) 
 	return c.RedirectAlert(paths.NewReset, message)
 }
 
-func (c *PasswordResetsController) throttle(ctx context.Context) (web.Response, error) {
-	allowed, err := c.AllowAttempt(ctx, "passwords")
-	if err == nil && !allowed {
-		return c.reject(tooManyRequests)
-	}
-	return nil, err
+func (c *PasswordResetsController) tooMany(context.Context) (web.Response, error) {
+	return c.reject(tooManyRequests)
 }
 
 func (c *PasswordResetsController) Create(ctx context.Context) (web.Response, error) {

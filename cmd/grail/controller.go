@@ -1,0 +1,480 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jinzhu/inflection"
+	"github.com/mbriggs/grail/internal/naming"
+	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/web"
+)
+
+const controllerUsage = `usage: grail generate controller NAME ACTION ...
+       grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]`
+
+// controller writes pages that need no new table, for named actions or for the rows
+// of a table that already has generated records.
+func (c cli) controller(migrations string, args []string) error {
+	sqlite := len(args) > 0 && args[0] == "--sqlite"
+	if sqlite {
+		args = args[1:]
+	}
+	table, args, err := cutFlag(args, "--from")
+	if err != nil {
+		return err
+	}
+	parent, args, err := cutFlag(args, "--under")
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 || !identifier.MatchString(naming.Snake(args[0])) || strings.HasPrefix(args[0], "_") || table == "" && (len(args) == 1 || parent != "") {
+		return errors.New(controllerUsage)
+	}
+	name := naming.Snake(args[0])
+	r := resource{SQLite: sqlite, Scope: name, Pages: name, Controller: recordgen.GoName(name)}
+	if err = c.inspectApplication(&r); err != nil {
+		return err
+	}
+	if table == "" {
+		return c.pageController(r, migrations, args[1:])
+	}
+	return c.tableController(r, migrations, table, parent, args[1:])
+}
+
+// inspectApplication notes how this application differs from a generated one.
+func (c cli) inspectApplication(r *resource) (err error) {
+	if r.Module, err = c.applicationModule(); err != nil {
+		return err
+	}
+	if r.OwnRoutes, err = c.ownRoutes(); err != nil {
+		return err
+	}
+	return c.checkBase(r)
+}
+
+// cutFlag takes "--name value" or "--name=value" out of the arguments.
+func cutFlag(args []string, name string) (string, []string, error) {
+	for i, arg := range args {
+		value, joined := strings.CutPrefix(arg, name+"=")
+		width := 1
+		if !joined {
+			if arg != name {
+				continue
+			}
+			if width = 2; i+1 < len(args) {
+				value = args[i+1]
+			}
+		}
+		if value == "" || strings.HasPrefix(value, "-") {
+			return "", nil, fmt.Errorf("%s needs a value", name)
+		}
+		return value, slices.Delete(slices.Clone(args), i, i+width), nil
+	}
+	return "", args, nil
+}
+
+// pageAction is one GET page of a controller without a table.
+type pageAction struct {
+	Name, Page, Path string
+	Standard         bool // Bound by its own web.Methods field.
+}
+
+// Variable names the page inside Actions.
+func (a pageAction) Variable() string {
+	return strings.ToLower(a.Name[:1]) + a.Name[1:] + "Page"
+}
+
+// CustomActions are the actions without a web.Methods field.
+func (r resource) CustomActions() []pageAction {
+	return slices.DeleteFunc(slices.Clone(r.Actions), func(a pageAction) bool { return a.Standard })
+}
+
+// Title is the controller's heading, such as Stock reports.
+func (r resource) Title() string { return sentence(naming.Snake(r.Controller)) }
+
+func sentence(name string) string {
+	return strings.ToUpper(name[:1]) + strings.ReplaceAll(name[1:], "_", " ")
+}
+
+// takenAction says why a page can't use a name. A method on the controller would hide
+// one that the application or its layout calls.
+func (r resource) takenAction(name string) string {
+	switch name {
+	case "Create", "Update", "Destroy":
+		return "it changes data, so it isn't a page"
+	case "Filters", "Helpers", "LoadViews", "Controller", "ApplicationController", "ApplicationHelper", "Heading", "Paths", "Files", "DB", "UserID", "RedirectToLogin", "ReturnTo":
+		return "controllers already use that name"
+	}
+	base := reflect.TypeFor[*web.Controller]()
+	_, method := base.MethodByName(name)
+	_, field := base.Elem().FieldByName(name)
+	if method || field || r.BaseNames[name] {
+		return "controllers already use that name"
+	}
+	return ""
+}
+
+func (r *resource) bindActions(names []string) error {
+	seen := map[string]bool{}
+	for _, arg := range names {
+		page := naming.Snake(arg)
+		if !identifier.MatchString(page) || page[0] == '_' {
+			return fmt.Errorf("%q isn't an action name\n%s", arg, controllerUsage)
+		}
+		action := pageAction{Name: recordgen.GoName(page), Page: page, Path: r.Pages + "/" + strings.ReplaceAll(page, "_", "-")}
+		if why := r.takenAction(action.Name); why != "" {
+			return fmt.Errorf("can't generate %s: %s", action.Name, why)
+		}
+		if seen[action.Name] {
+			return fmt.Errorf("%s is listed twice", action.Name)
+		}
+		seen[action.Name] = true
+		switch action.Name {
+		case "Index", "Show":
+			action.Standard, action.Path = true, r.Pages
+		case "New", "Edit":
+			action.Standard = true
+		}
+		r.Actions = append(r.Actions, action)
+	}
+	if seen["Index"] && seen["Show"] {
+		return errors.New("a page for each record needs its table. Use --from TABLE, or grail generate scaffold for a new one")
+	}
+	return nil
+}
+
+func (c cli) pageController(r resource, migrations string, names []string) error {
+	if err := r.bindActions(names); err != nil {
+		return err
+	}
+	dir := "web/controllers/" + r.ControllerPackage()
+	plans := map[string]string{
+		dir + "/" + naming.Snake(r.Controller+"Controller") + ".go": "page_controller",
+		"web/" + r.Pages + "_test.go":                               "page_test",
+	}
+	pages := map[string][]byte{}
+	for _, action := range r.Actions {
+		heading := sentence(action.Page)
+		if action.Path == r.Pages {
+			heading = r.Title()
+		}
+		pages["web/views/"+r.Pages+"/"+action.Page+".html.grail"] = []byte("<h2>" + heading + "</h2>\n")
+	}
+	variable := strings.ToLower(r.Controller[:1]) + r.Controller[1:] + "Pages"
+	registration := variable + ":=controllers.Actions(application(db))"
+	for _, action := range r.Actions {
+		handler := "Custom(" + strconv.Quote(action.Name) + ")"
+		if action.Standard {
+			handler = action.Name
+		}
+		registration += fmt.Sprintf("\n\tweb.NewRoutes(mux).Collection(\"GET\",%q,%s.%s)", action.Path, variable, handler)
+	}
+	return c.publishController(r, migrations, plans, pages, registration)
+}
+
+// publishController adds the routes at the marker in web/resources.go. An application
+// that arranges its routes another way gets them printed, and none of the files a
+// scaffold shares.
+func (c cli) publishController(r resource, migrations string, plans map[string]string, pages map[string][]byte, registration string) error {
+	const path = "web/resources.go"
+	update := scaffoldUpdate{path: path}
+	src, err := readSource(c.path("."), path)
+	if errors.Is(err, fs.ErrNotExist) && !r.OwnRoutes {
+		plans["web/routes.go"], plans["main.go"] = "routes", "main"
+		src, err = r.render("resources")
+	}
+	if !r.OwnRoutes {
+		if err == nil {
+			update.routes, err = r.insertRoutes(src, r.ControllerPackage(), registration)
+		}
+		if err != nil {
+			return err
+		}
+		return c.publishResource(r, plans, pages, migrations, "", "", "", update)
+	}
+	delete(plans, "web/"+r.Pages+"_test.go")
+	if err := c.publishResource(r, plans, pages, migrations, "", "", "", scaffoldUpdate{}); err != nil {
+		return err
+	}
+	registration = strings.ReplaceAll(registration, "controllers.Actions(application(db)", r.ControllerPackage()+".Actions(app")
+	fmt.Printf("This application arranges its own routes. Add these where it registers them, and test the pages the way its other tests do:\n\n\t%s\n", registration)
+	return nil
+}
+
+// ownRoutes reports an application without the marker that generated routes go under.
+func (c cli) ownRoutes() (bool, error) {
+	src, err := readSource(c.path("."), "web/resources.go")
+	if err == nil {
+		return !strings.Contains(string(src), "// grail:resources"), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	_, err = os.Stat(c.path("web/routes.go"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (c cli) tableController(r resource, migrations, table, parent string, columns []string) error {
+	name := r.Controller
+	cfg, err := c.readPackages()
+	if err != nil {
+		return err
+	}
+	i, err := cfg.owner(table)
+	if err != nil {
+		return err
+	}
+	target := cfg.Records[i]
+	r.Table, r.Package, r.Domain = table, target.Package, filepath.ToSlash(filepath.Dir(target.Output))
+	r.Scope = inflection.Singular(table)
+	r.Model, r.Relation = recordgen.GoName(r.Scope), recordgen.RelationName(table)
+	record, err := c.readRecord(target.Output, r.Model)
+	if err != nil {
+		return err
+	}
+	if err = c.findParents(&record, cfg); err != nil {
+		return err
+	}
+	if len(columns) == 0 {
+		return record.suggest(name, table, parent)
+	}
+	if parent != "" {
+		parent = parentColumn(parent)
+	}
+	missing, err := r.bindRecord(record, parent, columns, cfg)
+	if err != nil {
+		return err
+	}
+	input, controller, err := r.sources(cfg)
+	if err != nil {
+		return err
+	}
+	if err := c.checkParents(&r, migrations, cfg); err != nil {
+		return err
+	}
+	plans := map[string]string{input: "model", controller: "controller", "web/" + r.Pages + "_test.go": "test"}
+	for _, page := range []string{"index", "show", "new", "edit"} {
+		plans["web/views/"+r.Pages+"/"+page+".html.grail"] = page + ".html"
+	}
+	if r.EditOnly {
+		plans["web/"+r.Pages+"_test.go"] = "edit_test"
+		delete(plans, "web/views/"+r.Pages+"/new.html.grail")
+	}
+	if err := c.publishController(r, migrations, plans, nil, r.registration()); err != nil {
+		return err
+	}
+	r.report(missing)
+	return nil
+}
+
+// IDType is the type of the record's ID. URLs hold an int64 either way.
+func (r resource) IDType() string {
+	if r.Narrow {
+		return "int32"
+	}
+	return "int64"
+}
+
+// Key names the ID that a query takes.
+func (r resource) Key() string {
+	if r.Narrow {
+		return "key"
+	}
+	return "id"
+}
+
+// Narrows reports whether the controller converts an ID from the URL.
+func (r resource) Narrows() bool { return r.Narrow || r.Under != nil && r.Under.Type == "int32" }
+
+// Repeatable reports whether the same form can be saved twice.
+func (r resource) Repeatable() bool {
+	return !slices.ContainsFunc(r.Unique, func(f resourceField) bool { return !f.Partial })
+}
+
+func (r resource) Widen(id string) string {
+	if r.Narrow {
+		return "int64(" + id + ")"
+	}
+	return id
+}
+
+func (r resource) WidenParent() string {
+	id := "row." + r.Under.Name
+	if r.Under.Type == "int32" {
+		return "int64(" + id + ")"
+	}
+	return id
+}
+
+// checkBase finds what an application controller of its own leaves for this one to add.
+func (c cli) checkBase(r *resource) error {
+	src, err := readSource(c.path("."), applicationController)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // The scaffold writes it.
+	}
+	if err != nil {
+		return err
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), applicationController, src, parser.SkipObjectResolution)
+	if err != nil {
+		return err
+	}
+	r.OwnPaths, r.NoHeading, r.BaseNames = true, true, map[string]bool{}
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Recv != nil && isNamed(starless(d.Recv.List[0].Type), "ApplicationController") {
+				r.BaseNames[d.Name.Name] = true
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				if typ, ok := spec.(*ast.TypeSpec); ok && typ.Name.Name == "ApplicationController" {
+					r.readBase(typ)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func starless(expr ast.Expr) ast.Expr {
+	if star, ok := expr.(*ast.StarExpr); ok {
+		return star.X
+	}
+	return expr
+}
+
+func (r *resource) readBase(typ *ast.TypeSpec) {
+	record, ok := typ.Type.(*ast.StructType)
+	if !ok {
+		return
+	}
+	for _, field := range record.Fields.List {
+		if sel, ok := field.Type.(*ast.SelectorExpr); ok && len(field.Names) == 0 && sel.Sel.Name == "Paths" {
+			r.OwnPaths = false
+		}
+		for _, name := range field.Names {
+			r.BaseNames[name.Name] = true
+			if name.Name == "Heading" {
+				r.NoHeading = false
+			}
+		}
+	}
+}
+
+// bindRecord picks the columns that the form edits. A new row needs a value in every
+// required column, so leaving one out leaves out New and Create too.
+func (r *resource) bindRecord(record existingRecord, parent string, names []string, cfg packages) ([]string, error) {
+	if err := r.bindKey(record); err != nil {
+		return nil, err
+	}
+	if parent != "" {
+		names = append(slices.Clone(names), parent)
+	}
+	if err := r.checkNames(record, names); err != nil {
+		return nil, err
+	}
+	var missing []string
+	for _, column := range record.columns {
+		if !slices.Contains(names, column.name) {
+			if column.required && (column.name != "lock_version" || !record.versioned) {
+				missing = append(missing, column.name)
+			}
+			continue
+		}
+		kind, why := record.control(column)
+		if why != "" {
+			return nil, fmt.Errorf("can't edit %s: %s", column.name, why)
+		}
+		if err := r.addColumn(column, kind, cfg); err != nil {
+			return nil, err
+		}
+	}
+	r.EditOnly = len(missing) > 0
+	return missing, r.nestUnder(parent)
+}
+
+// bindKey takes over the columns that every generated page handles itself.
+func (r *resource) bindKey(record existingRecord) error {
+	id := record.idType()
+	if id == "" {
+		return fmt.Errorf("%s needs an integer id column as its primary key", r.Table)
+	}
+	r.Narrow, r.Associations = id == "int32", record.associations
+	if record.versioned {
+		r.LockType = record.column("lock_version").typ
+	}
+	return nil
+}
+
+func (r *resource) checkNames(record existingRecord, names []string) error {
+	for i, name := range names {
+		column := record.column(name)
+		if column == nil {
+			return fmt.Errorf("%s has no %s column to edit", r.Table, name)
+		}
+		if name == "id" || name == "lock_version" && record.versioned || slices.Contains(names[:i], name) {
+			return fmt.Errorf("%s is already taken care of, so leave it out", name)
+		}
+	}
+	return nil
+}
+
+func (r *resource) nestUnder(column string) error {
+	i := slices.IndexFunc(r.Fields, func(f resourceField) bool { return f.Column == column })
+	if i >= 0 {
+		under := r.Fields[i]
+		if under.Parent == "" {
+			return fmt.Errorf("%s isn't a required reference to another table", column)
+		}
+		r.Under, r.Fields = &under, slices.Delete(slices.Clone(r.Fields), i, i+1)
+		// FormReferences expects the parent in the URL first.
+		j := slices.IndexFunc(r.References, func(f resourceField) bool { return f.Column == column })
+		r.References = slices.Insert(slices.Delete(r.References, j, j+1), 0, under)
+	}
+	if len(r.Fields) == 0 {
+		return fmt.Errorf("%s needs a column to edit, besides its ID, version and parent", r.Table)
+	}
+	return nil
+}
+
+func (r *resource) addColumn(column recordColumn, kind string, cfg packages) error {
+	f := resourceField{Column: column.name, Name: column.field, Query: recordgen.QueryField(column.name),
+		Label: sentence(column.name), Nullable: column.nullable(), Optional: !column.required, Partial: column.partial}
+	references := len(r.References)
+	if err := r.addField(f, kind, column.name, cfg); err != nil {
+		return err
+	}
+	added := &r.Fields[len(r.Fields)-1]
+	added.Type = column.typ
+	if len(r.References) > references {
+		r.References[references] = *added
+	}
+	if column.unique {
+		r.Unique = append(r.Unique, *added)
+	}
+	return nil
+}
+
+func (r resource) report(missing []string) {
+	if r.EditOnly {
+		fmt.Printf("\nThe form leaves out %s, which a new row needs, so there are no New and Create actions.\n", strings.Join(missing, ", "))
+	}
+	if r.Under == nil {
+		fmt.Printf("\nEvery visitor who can open these pages can reach every row of %s. If each row belongs to someone, start the queries in the controller from their rows.\n", r.Table)
+	}
+}

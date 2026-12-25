@@ -1,5 +1,5 @@
-{{ LinkTo("New <%.Model%>", view.Paths.New()) }}
-<ul>
+<%if not .EditOnly%>{{ LinkTo("New <%.Model%>", view.Paths.New()) }}
+<%end%><ul>
 {% for row in data %}<li>{{ LinkTo(row.<%with .Heading%><%.Name%><%.Display%><%end%>, view.Paths.Show(row.ID)) }}</li>
 {% else %}<li>No records yet.</li>{% end %}
 </ul>

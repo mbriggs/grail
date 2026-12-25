@@ -138,6 +138,7 @@ type BoundForm interface {
 	formFields
 	formTarget() FormTarget
 	names() []string
+	hasFile() bool
 }
 
 // formFields is what a builder needs from a form, with or without a record.
@@ -158,7 +159,8 @@ func (f Form[T]) boundSummary() []string { return f.Summary }
 func (f Form[T]) isNew() bool            { return f.ID == 0 && f.submitted == nil }
 
 // FormOptions are the attributes of a form. Set multipart to upload files.
-// Renderer replaces the page's ControlRenderer for this form.
+// A form with a Form.File is multipart already. Renderer replaces the page's
+// ControlRenderer for this form.
 type FormOptions struct {
 	Multipart bool
 	Renderer  ControlRenderer
@@ -177,7 +179,7 @@ func (h RequestHelpers) FormWithBlock(form BoundForm, options FormOptions, body 
 		return "", err
 	}
 	own := []string{"action", submit.Action, "method", submit.Method}
-	if options.Multipart {
+	if options.Multipart || form.hasFile() {
 		own = append(own, "enctype", "multipart/form-data")
 	}
 	return helper.Element("form", submit.Hidden+fields, options.Attrs, own...)
@@ -606,17 +608,17 @@ type FileOptions struct {
 }
 
 // FileField writes a file input. Set multipart: true on the form. Read the file
-// with SingleFile, then ReadUpload. A FormWith form does not declare its files,
-// so there the name is used as written and Label and Error don't know it.
+// with SingleFile, then ReadUpload. On a FormWith form, declare the file with
+// Form.File, which limits its size and shows what is wrong with it.
 func (b FormBuilder) FileField(name string, options ...FileOptions) (template.HTML, error) {
-	field := Field{Name: name, ID: name}
-	if _, plain := b.form.(plainForm); plain || name == "" {
-		var err error
-		if field, err = b.Field(name); err != nil {
-			return "", err
-		}
+	field, err := b.Field(name)
+	if err != nil {
+		return "", fmt.Errorf("%w. Declare a file with Form.File", err)
 	}
 	o := option(options)
+	if _, plain := b.form.(plainForm); !plain && (field.Kind != "file" || o.Multiple) {
+		return "", fmt.Errorf("web: %q is not a file field that takes this. Form.File declares one file", name)
+	}
 	own := append([]string{"type", "file"}, controlAttributes(field, &o.Attrs)...)
 	if o.Accept != "" {
 		own = append(own, "accept", o.Accept)
@@ -625,6 +627,13 @@ func (b FormBuilder) FileField(name string, options ...FileOptions) (template.HT
 		own = append(own, "multiple", "multiple")
 	}
 	return b.write(Control{Kind: "file", Field: field, Attrs: o.Attrs, element: "input", own: own})
+}
+
+func (b FormBuilder) fileControl(name string, o InputOptions) (template.HTML, error) {
+	if _, err := b.field(name, o.Value); err != nil {
+		return "", err
+	}
+	return b.FileField(name, FileOptions{Accept: o.Accept, Multiple: o.Multiple, Attrs: o.Attrs})
 }
 
 // Control writes a field with the control that suits its type, such as a date
@@ -640,6 +649,8 @@ func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTM
 		return b.Select(name, field.options, SelectOptions{Value: o.Value, Attrs: o.Attrs})
 	case field.Kind == "checkbox":
 		return b.CheckBox(name, ChoiceOptions{Value: o.Value, Attrs: o.Attrs})
+	case field.Kind == "file":
+		return b.fileControl(name, o)
 	case field.Kind == "textarea":
 		return b.TextArea(name, o)
 	case field.Kind == "email":
@@ -788,8 +799,8 @@ func (b FormBuilder) RadioButton(name string, choice helper.Content, options ...
 
 func (b FormBuilder) radioField(name string) (Field, error) {
 	field, err := b.Field(name)
-	if err == nil && field.Kind == "checkbox" {
-		err = fmt.Errorf("web: checkbox %q cannot be a radio button", name)
+	if err == nil && (field.Kind == "checkbox" || field.Kind == "file") {
+		err = fmt.Errorf("web: %s %q cannot be a radio button", field.Kind, name)
 	}
 	return field, err
 }
@@ -805,9 +816,10 @@ func (b FormBuilder) radio(field Field, value string, a helper.Attrs, own []stri
 var radioID = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
 // RadioOptions are the attributes of the group. Legend replaces the label
-// declared on the input.
+// declared on the input. Value picks a FormTag choice.
 type RadioOptions struct {
 	Legend string
+	Value  helper.Content
 	helper.Attrs
 }
 
@@ -815,11 +827,14 @@ type RadioOptions struct {
 // the field. It replaces Label for this field. A submitted value that is no longer
 // a choice stays visible.
 func (b FormBuilder) RadioButtons(name string, choices []Option, options ...RadioOptions) (template.HTML, error) {
+	o := option(options)
 	field, err := b.radioField(name)
+	if err == nil && o.Value != nil {
+		field, err = b.field(name, o.Value)
+	}
 	if err != nil {
 		return "", err
 	}
-	o := option(options)
 	body, err := helper.Base{}.ContentTag("legend", cmp.Or(o.Legend, field.Label))
 	if err != nil {
 		return "", err
@@ -901,11 +916,12 @@ func (b FormBuilder) Select(name string, choices []Option, options ...SelectOpti
 	if err != nil {
 		return "", err
 	}
-	if field.Kind == "checkbox" {
-		return "", fmt.Errorf("web: checkbox %q cannot be a select", name)
+	if field.Kind == "checkbox" || field.Kind == "file" {
+		return "", fmt.Errorf("web: %s %q cannot be a select", field.Kind, name)
 	}
 	own := controlAttributes(field, &o.Attrs)
 	list, selected := selectChoices(field, choices, o)
+	added := field.addedBlank && slices.Equal(choices, field.options) || len(list) > len(choices) && list[0].Value == ""
 	var body template.HTML
 	marked := false
 	for _, choice := range list {
@@ -925,7 +941,7 @@ func (b FormBuilder) Select(name string, choices []Option, options ...SelectOpti
 		body += item
 	}
 	field.Value = selected
-	return b.write(Control{Kind: "select", Field: field, Choices: list, Attrs: o.Attrs, Body: body, element: "select", own: own})
+	return b.write(Control{Kind: "select", Field: field, Choices: list, AddedBlank: added, Attrs: o.Attrs, Body: body, element: "select", own: own})
 }
 
 // selectChoices adds a prompt, a blank or the submitted value to the choices,

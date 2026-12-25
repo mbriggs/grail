@@ -16,14 +16,16 @@ const SessionCookie web.SessionCookie="session_token"
 
 type SessionsController struct{
  ApplicationController
- Limits web.Counter
  NewResetPath string
 }
 
 var signInPage = web.Page("session/new",(*SessionsController).New)
 
 func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
- c:=SessionsController{ApplicationController:app,Limits:memory.NewCounters(1<<20)}
+ if app.Limits==nil{
+ app.Limits=memory.NewCounters(1<<20) // For this process. Share a cache's counters to count across several.
+ }
+ c:=SessionsController{ApplicationController:app}
  c.Heading="Account"
  c.Paths=web.Paths("/session")
  var resets *web.Actions
@@ -31,7 +33,7 @@ func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{return web.Actions{},nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
  c.NewResetPath=NewResetPath
- resets=PasswordResetsController{ApplicationController:app,Links:passwords,Limits:c.Limits}.actions()
+ resets=PasswordResetsController{ApplicationController:app,Links:passwords}.actions()
  }
  account:=web.Page("session/show",(*SessionsController).Show)
  c.LoadViews(signInPage,account)
@@ -57,7 +59,14 @@ func requireSignIn(c *ApplicationController, _ context.Context)(web.Response,err
 }
 
 func (*SessionsController) Filters() web.Filters[*SessionsController]{
- return web.Filters[*SessionsController]{{Skip:"sign_in",Only:[]string{"New","Create"}}}
+ return web.Filters[*SessionsController]{
+ {Skip:"sign_in",Only:[]string{"New","Create"}},
+ {Before:web.Limit(web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute},(*SessionsController).tooMany),Only:[]string{"Create"}},
+ }
+}
+
+func(c *SessionsController) tooMany(context.Context)(web.Response,error){
+ return signInPage.Render(c,"Try again later.",http.StatusTooManyRequests),nil
 }
 
 func(c *SessionsController) New(context.Context)(string,error){
@@ -71,12 +80,6 @@ func(c *SessionsController) Show(ctx context.Context)(string,error){
 
 func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  r:=c.Request
- limit:=web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute}
- allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
- if err!=nil{return nil,err}
- if !allowed{
- return signInPage.Render(c,"Try again later.",http.StatusTooManyRequests),nil
- }
  email,emailErr:=web.ParamText(r, "email_address")
  password,passwordErr:=web.ParamText(r, "password")
  const rejection="Check your email address and password."

@@ -1,0 +1,412 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/recordgen"
+)
+
+const existingTables = `CREATE TABLE members (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
+CREATE TABLE passkeys (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  member_id bigint NOT NULL REFERENCES members (id),
+  public_key bytea NOT NULL,
+  sign_count bigint DEFAULT 0 NOT NULL,
+  name text NOT NULL,
+  last_used_at timestamptz,
+  created_at timestamptz DEFAULT now() NOT NULL
+);
+CREATE TABLE orders (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL, lock_version integer DEFAULT 0 NOT NULL);
+CREATE TABLE lines (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, order_id integer NOT NULL REFERENCES orders (id), title text NOT NULL);
+CREATE TABLE parcels (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, order_id integer NOT NULL REFERENCES orders (id), title text NOT NULL);
+CREATE TABLE seals (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, order_id integer NOT NULL REFERENCES orders (id), wax bytea NOT NULL, title text);
+CREATE TABLE categories (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
+CREATE TABLE goods (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  category_id bigint NOT NULL,
+  category text,
+  title text NOT NULL UNIQUE,
+  enabled boolean,
+  slug text GENERATED ALWAYS AS (lower(title)) STORED,
+  created_on date NOT NULL
+);
+CREATE TABLE badges (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE owners (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
+CREATE TABLE articles (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  slug text NOT NULL,
+  status text DEFAULT 'draft' NOT NULL,
+  badge_id uuid REFERENCES badges (id),
+  owner_id bigint REFERENCES members (id)
+);
+CREATE UNIQUE INDEX articles_published_slug ON articles (slug) WHERE status = 'published';
+CREATE TABLE maths (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, exp text NOT NULL, bytes bytea NOT NULL, rate numeric DEFAULT 0.1 NOT NULL);
+CREATE TABLE venues (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  notes text,
+  title text NOT NULL,
+  color text DEFAULT 'red' NOT NULL,
+  seats integer,
+  opened_on date,
+  closes_at timestamptz,
+  rating numeric,
+  reference uuid,
+  access_token text,
+  visit_count integer DEFAULT 0 NOT NULL,
+  lock_version bigint DEFAULT 0 NOT NULL
+);`
+
+func sqliteTables(ddl string) string {
+	return strings.NewReplacer("bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "integer PRIMARY KEY", "integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "integer PRIMARY KEY",
+		"bytea", "blob", "timestamptz DEFAULT now()", "datetime DEFAULT CURRENT_TIMESTAMP", "timestamptz", "datetime", "bigint", "integer", "numeric", "text", "uuid", "text").Replace(ddl)
+}
+
+func TestControllerForExistingTable(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+			exerciseControllers(t, engine == "sqlite")
+		})
+	}
+}
+
+func exerciseControllers(t *testing.T, sqlite bool) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
+	args, ddl := []string{"new", "--source", root, "--module", "example.org/shop"}, existingTables
+	if sqlite {
+		app.env["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
+		args, ddl = append(args, "--sqlite"), sqliteTables(ddl)
+	} else {
+		dsn := testdb.Postgres(t).Config().ConnString()
+		app.env["DATABASE_URL"], app.env["GRAIL_APP_TEST_URL"] = dsn, dsn
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	defer cancel()
+	if err = run(ctx, append(args, app.dir)); err != nil {
+		t.Fatal(err)
+	}
+	grail := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "./bin/grail", args...) //nolint:gosec // All shop commands are literal test cases.
+		cmd.Dir, cmd.Env = app.dir, app.environ()
+		out, runErr := cmd.CombinedOutput()
+		if runErr != nil {
+			t.Fatalf("%v: %v\n%s", args, runErr, out)
+		}
+		return string(out)
+	}
+	if _, err = migrate.Create(app.path("db/migrate"), "create_club", ddl, "DROP TABLE venues; DROP TABLE maths; DROP TABLE articles; DROP TABLE owners; DROP TABLE badges; DROP TABLE goods; DROP TABLE categories; DROP TABLE seals; DROP TABLE parcels; DROP TABLE lines; DROP TABLE orders; DROP TABLE passkeys; DROP TABLE members;"); err != nil {
+		t.Fatal(err)
+	}
+	grail("g", "controller", "StockReports", "Index", "DailyTotals", "New")
+	grail("g", "controller", "Dashboard", "Show")
+	grail("db:prepare")
+	before := migrationNames(t, app)
+	grail("g", "controller", "Members", "--from", "members", "name")
+	grail("g", "controller", "Orders", "--from", "orders", "name")
+	grail("g", "controller", "Lines", "--from", "lines", "--under", "order", "title")
+	grail("g", "controller", "Parcels", "--from", "parcels", "order_id", "title")
+	grail("g", "controller", "Seals", "--from", "seals", "--under", "order", "title")
+	grail("g", "controller", "Categories", "--from", "categories", "name")
+	mentions(t, grail("g", "controller", "Articles", "--from", "articles", "slug", "status"), "every row of articles")
+	out := grail("g", "controller", "Goods", "--from", "goods", "category_id", "title", "enabled")
+	if strings.Contains(out, "no New") {
+		t.Error("dropped New for columns that Grail or the database fills in", out)
+	}
+	mentions(t, grail("g", "controller", "Maths", "--from", "maths", "exp"), "leaves out bytes, which")
+	out = grail("g", "controller", "Passkeys", "--from", "passkeys", "name", "last_used_at")
+	mentions(t, out, "leaves out member_id, public_key, which", "no New and Create", "every row of passkeys")
+	out = grail("g", "controller", "Places", "--from=venues", "notes", "title", "color", "seats", "opened_on", "closes_at", "rating", "reference")
+	if strings.Contains(out, "no New") {
+		t.Error("dropped New for columns that have defaults", out)
+	}
+	out = grail("routes")
+	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard")
+	if strings.Contains(out, "/passkeys/new") {
+		t.Error("routed a form that can't save", out)
+	}
+	if after := migrationNames(t, app); !slices.Equal(before, after) {
+		t.Error("wrote a migration", after)
+	}
+	files, err := os.OpenRoot(app.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := files.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	seed := func(name, create string) {
+		t.Helper()
+		path := "web/" + name + "s_test.go"
+		src, readErr := files.ReadFile(path)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		missing := `t.Fatal("create a ` + name + ` here, with the columns its form leaves out")`
+		mentions(t, string(src), missing)
+		if writeErr := files.WriteFile(path, []byte(strings.Replace(string(src), missing, create+`
+		saved, saveErr := domain.`+recordgen.RelationName(name+"s")+`.Save(t.Context(), db, draft)
+		if saveErr != nil {
+			t.Fatal(saveErr)
+		}
+		return saved`, 1)), 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+	}
+	seed("passkey", `newMember := domain.Members.New()
+		newMember.Name = "Ana"
+		parent, saveErr := domain.Members.Save(t.Context(), db, newMember)
+		if saveErr != nil {
+			t.Fatal(saveErr)
+		}
+		draft := domain.Passkeys.New()
+		draft.MemberID, draft.PublicKey, draft.Name = parent.ID, []byte("key"), "Laptop"`)
+	seed("seal", `newOrder := domain.Orders.New()
+		newOrder.Name = "First"
+		parent, saveErr := domain.Orders.Save(t.Context(), db, newOrder)
+		if saveErr != nil {
+			t.Fatal(saveErr)
+		}
+		draft := domain.Seals.New()
+		draft.OrderID, draft.Wax = parent.ID, []byte("red")`)
+	seed("math", `draft := domain.Maths.New()
+		draft.Exp, draft.Bytes = "x", []byte("y")`)
+	grail("lint")
+	cmd := testcases.GoCommand(ctx, "test", "-count=1", "./...")
+	cmd.Dir, cmd.Env = app.dir, app.environ()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generated controllers: %v\n%s", err, out)
+	}
+}
+
+func migrationNames(t *testing.T, app cli) []string {
+	t.Helper()
+	names, err := filepath.Glob(app.path("db/migrate/*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+func mentions(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			t.Errorf("missing %q in %s", part, text)
+		}
+	}
+}
+
+const venueRecord = `package domain
+
+type Venue struct {
+	ID int64 ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+	OwnerID *int64 ` + "`db:\"owner_id\"`" + `
+	Rows []Row ` + "`db:\"-\"`" + `
+	RowsID int64 ` + "`db:\"rows_id\"`" + `
+	BadgeID string ` + "`db:\"badge_id\"`" + `
+	CouncilID int64 ` + "`db:\"council_id\"`" + `
+	Council *User ` + "`db:\"-\"`" + `
+	Owner *User ` + "`db:\"-\"`" + `
+	CityID *int64 ` + "`db:\"city_id\"`" + `
+	Tags []string ` + "`db:\"tags\"`" + `
+	Slug string ` + "`db:\"slug\"`" + `
+	Save bool ` + "`db:\"save\"`" + `
+	ExternalID int64 ` + "`db:\"external_id\"`" + `
+}
+
+var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, Writable: []string{"title", "owner_id", "city_id", "tags", "save", "external_id", "rows_id", "badge_id", "council_id"}, Versioned: false, Indexes: []record.UniqueIndex{{Columns: []string{"title"}}, {Columns: []string{"tags", "slug"}}}})
+
+func (opsVenue) Save() {}
+func (opsVenue) writePlan() {}
+
+type City struct {
+	ID int64 ` + "`db:\"id\"`" + `
+	Name string ` + "`db:\"name\"`" + `
+}
+
+var storeCity = record.NewTable(record.Definition[City]{Keys: []string{"id"}, Writable: []string{"name"}, })
+
+func (opsCity) Save() {}
+func (opsCity) writePlan() {}
+
+type Badge struct {
+	ID string ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+}
+
+var storeBadge = record.NewTable(record.Definition[Badge]{Keys: []string{"id"}, Writable: []string{"title"}, })
+
+func (opsBadge) Save() {}
+func (opsBadge) writePlan() {}
+
+type TenantItem struct {
+	TenantID int64 ` + "`db:\"tenant_id\"`" + `
+	ID int64 ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+}
+
+var storeTenantItem = record.NewTable(record.Definition[TenantItem]{Keys: []string{"tenant_id", "id"}, Writable: []string{"title"}, })
+
+func (opsTenantItem) Save() {}
+func (opsTenantItem) writePlan() {}
+
+type Council struct {
+	ID int64 ` + "`db:\"id\"`" + `
+}
+
+var storeCouncil = record.NewTable(record.Definition[Council]{Keys: []string{"id"}})
+
+func (opsCouncil) Save() {}
+
+type Report struct {
+	ID int64 ` + "`db:\"id\"`" + `
+}
+`
+
+func TestControllerRefusals(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+	write := func(path, src string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(app.path(path)), 0750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(app.path(path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/shop\n")
+	write("domain/records.gen.go", venueRecord)
+	for _, test := range [][]string{
+		{"usage:"}, {"usage:", "Venues"}, {"usage:", "../Venues", "Index"}, {"usage:", "Venues", "Index", "--under", "city"},
+		{"isn't an action name", "Venues", "a-b"}, {"listed twice", "Venues", "Map", "map"}, {"a page for each record", "Venues", "Index", "Show"},
+		{"it isn't a page", "Venues", "Create"}, {"so it isn't a page", "Venues", "destroy"}, {"already use that name", "Venues", "Filters"},
+		{"--from needs a value", "Venues", "--from"}, {"--under needs a value", "Venues", "--from", "venues", "--under", "--sqlite"},
+		{"no Hall record", "Halls", "--from", "halls"}, {"no Report record that can be saved", "Reports", "--from", "reports"},
+		{"integer id column", "Badges", "--from", "badges", "title"}, {"integer id column", "Things", "--from", "tenant_items", "title"}, {"venues has no nope column", "Venues", "--from", "venues", "nope"},
+		{"no title:string column", "Venues", "--from", "venues", "title:string"}, {"refers to a User", "Venues", "--from", "venues", "owner_id"},
+		{"required reference", "Venues", "--from", "venues", "city_id"}, {"required reference", "Venues", "--from", "venues", "badge_id"}, {"refers to a User", "Venues", "--from", "venues", "council_id"}, {"the database fills it in", "Venues", "--from", "venues", "slug"}, {"method with that name", "Venues", "--from", "venues", "save"},
+		{"taken care of", "Venues", "--from", "venues", "title", "title"}, {"controllers already use that name", "Venues", "Heading"}, {"controllers already use that name", "Venues", "Notice"}, {"controllers already use that name", "Venues", "Header"},
+		{"no control for []string", "Venues", "--from", "venues", "tags"}, {"can't edit city_id", "Venues", "--from", "venues", "--under", "city", "title"}, {"isn't a required reference", "Venues", "--from", "venues", "--under", "external", "title"},
+		{"taken care of", "Venues", "--from", "venues", "id"},
+		{"--from venues title\n\nThat leaves out\n", "Venues", "--from", "venues"},
+		{"usage:", "--from=venues"},
+	} {
+		if err := app.run(t.Context(), append([]string{"g", "controller"}, test[1:]...)); err == nil || !strings.Contains(err.Error(), test[0]) {
+			t.Errorf("%v: %v", test[1:], err)
+		}
+	}
+	if _, err := os.Stat(app.path("web")); !os.IsNotExist(err) {
+		t.Error("a refusal wrote files", err)
+	}
+	// An application with its own routes gets its controller and nothing it shares.
+	const routes = "package web\n"
+	write("web/routes.go", routes)
+	write("web/controllers/application_controller.go", "package controllers\n\ntype ApplicationController struct {\n\tweb.Controller\n\tViewer string\n}\n\nfunc (*ApplicationController) Greet() {}\n")
+	for _, name := range []string{"Viewer", "Greet"} {
+		if err := app.run(t.Context(), []string{"g", "controller", "Lobby", name}); err == nil || !strings.Contains(err.Error(), "already use that name") {
+			t.Error(name, err)
+		}
+	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Venues", "--from", "venues", "title", "external_id", "rows_id"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Dashboard", "Show"}); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{
+		"web/controllers/venues/venues_controller.go": true, "web/views/dashboard/show.html.grail": true, "domain/venue/input.go": true,
+		"web/resources.go": false, "web/venues_test.go": false, "main.go": false,
+	} {
+		if _, err := os.Stat(app.path(path)); os.IsNotExist(err) == want {
+			t.Error(path, err)
+		}
+	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Dashboard", "Show"}); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
+		t.Error(err)
+	}
+	src, err := os.ReadFile(app.path("domain/venue/input.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, string(src), "IsUniqueConflict", "ExternalID int64")
+	if src, err = os.ReadFile(app.path("web/controllers/venues/venues_controller.go")); err != nil {
+		t.Fatal(err)
+	}
+	mentions(t, string(src), "\n\tweb.Paths\n")
+	if strings.Contains(string(src), "c.Heading") {
+		t.Error("set a heading the application doesn't have")
+	}
+}
+
+func TestNestedEditOnlyController(t *testing.T) {
+	t.Parallel()
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+	const records = `package domain
+
+type City struct {
+	ID int32 ` + "`db:\"id\"`" + `
+}
+
+var storeCity = record.NewTable(record.Definition[City]{Keys: []string{"id"}})
+
+var Cities = tableCity{}
+
+func (opsCity) Save() {}
+
+type Venue struct {
+	ID int64 ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+	Body []byte ` + "`db:\"body\"`" + `
+	CityID int32 ` + "`db:\"city_id\"`" + `
+}
+
+var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, Writable: []string{"title", "body", "city_id"}})
+
+func (opsVenue) Save() {}
+func (opsVenue) writePlan() { record.AppendChange(&fields, Venues.Body, before.Body, row.Body, insert) }
+`
+	if err := os.Mkdir(app.path("domain"), 0750); err != nil {
+		t.Fatal(err)
+	}
+	for path, src := range map[string]string{"go.mod": "module example.com/shop\n", "domain/records.gen.go": records} {
+		if err := os.WriteFile(app.path(path), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Venues", "--from", "venues", "--under", "city", "title"}); err != nil {
+		t.Fatal(err)
+	}
+	for path, parts := range map[string][]string{
+		"web/controllers/venues/venues_controller.go": {"key, err := recordID(id)", "domain.Cities.Find(ctx, c.DB, key)"},
+		"web/venues_test.go":                          {"strconv.FormatInt(int64(row.CityID), 10)", "create a venue here"},
+		"web/resources.go":                            {`Scope("cities/{city_id}")`},
+	} {
+		src, err := os.ReadFile(app.path(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mentions(t, string(src), parts...)
+	}
+	if _, err := os.Stat(app.path("web/views/venues/new.html.grail")); !os.IsNotExist(err) {
+		t.Error("wrote a page that can't save", err)
+	}
+}

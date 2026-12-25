@@ -29,6 +29,9 @@ type Control struct {
 	Field Field
 	// Choices are what a select or radio group offers, including a prompt.
 	Choices []Option
+	// AddedBlank reports that the first choice is a blank or prompt that Grail put
+	// there, which the page did not list.
+	AddedBlank bool
 	// Attrs holds what the template asked for. Keep its Class when you add one.
 	helper.Attrs
 	// Body is the content of an element that has some, such as a button. It is

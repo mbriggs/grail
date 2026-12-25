@@ -1,0 +1,68 @@
+package web_test
+
+import (
+ "database/sql"
+ "errors"
+ "strconv"
+ "testing"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web/webtest"
+ "<%.Module%>/web"
+)
+
+func Test<%.Controller%>(t *testing.T){
+ db:=requestDB(t)
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,"http://shop.example")
+ if resourceSession!=nil{
+ resourceSession(t,db,client)
+ }
+
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%end%>row:=existing<%.Model%>(t,db)
+ <%with .Under%>base:="/<%$.ParentTable%>/"+strconv.FormatInt(<%$.WidenParent%>,10)+"/<%$.Pages%>"
+ <%else%>const base="/<%.Pages%>"
+ <%end%>path:=base+"/"+strconv.FormatInt(<%.Widen "row.ID"%>,10)
+ client.Get(base,200)
+ client.Get(path,200)
+ editPage:=client.Get(path+"/edit",200)
+ values:=webtest.ExampleValues(t,editPage,"<%.Scope%>")
+ <%range .Fields%><%if eq .Type "*bool"%>values.Set("<%$.Scope%>[<%.Column%>]","true")
+ <%end%><%end%> values.Set("authenticity_token",webtest.Token(t,editPage))
+ values.Set("_method","PATCH")
+ <%if .LockType%>values.Set("version",strconv.FormatInt(int64(existing<%.Model%>(t,db).LockVersion),10))
+ <%end%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%end%><%with .Editable%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
+ <%end%>client.Post(path,values,303)
+ <%with .Editable%>webtest.AssertText(t,client.Get(path,200),"<%.EditedText%>")
+ <%end%>values.Set("_method","DELETE")
+ <%if .LockType%>values.Set("version",strconv.FormatInt(int64(existing<%.Model%>(t,db).LockVersion),10))
+ <%end%>client.Post(path,values,303)
+ client.Get(path,404)
+}
+
+// existing<%.Model%> returns the first <%.Scope%>. The pages can't add one, so create it here.
+func existing<%.Model%>(t *testing.T,db record.DB)domain.<%.Model%>{
+ t.Helper()
+ row,err:=domain.<%.Relation%>.First(t.Context(),db)
+ if errors.Is(err,sql.ErrNoRows){t.Fatal("create a <%.Scope%> here, with the columns its form leaves out")}
+ if err!=nil{t.Fatal(err)}
+ return *row
+}
+
+// <%.Example%> returns the ID of a <%.Scope%> for tests of what refers to one.
+func <%.Example%>(t *testing.T,db record.DB,_ *webtest.Session)int64{
+ t.Helper()
+ row:=existing<%.Model%>(t,db)
+ return <%.Widen "row.ID"%>
+}
+<%range .FormReferences%><%if .Placeholder%>
+func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
+ t.Helper()
+ t.Fatal("create a record for <%.Column%> here and return its ID")
+ return 0
+}
+<%end%><%end%>

@@ -1,0 +1,31 @@
+<%$controller := printf "%sController" .Controller%>package <%.ControllerPackage%>
+
+import (
+ "context"
+
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/web"
+)
+
+type <%$controller%> struct {
+ controllers.ApplicationController
+}
+
+func Actions(app controllers.ApplicationController) web.Actions {
+ c:=<%$controller%>{ApplicationController:app}
+<%if not .NoHeading%> c.Heading="<%.Title%>"
+<%end%> <%range .Actions%><%.Variable%>:=web.Page("<%$.Pages%>/<%.Page%>",(*<%$controller%>).<%.Name%>)
+ <%end%>c.LoadViews(<%range $i,$a:=.Actions%><%if $i%>,<%end%><%.Variable%><%end%>)
+ return web.BindActions(c,web.Methods[*<%$controller%>]{
+ <%range .Actions%><%if .Standard%><%.Name%>:<%.Variable%>.Run,
+ <%end%><%end%><%if .CustomActions%>Custom:web.Custom[*<%$controller%>]{
+ <%range .CustomActions%>"<%.Name%>":<%.Variable%>.Run,
+ <%end%>},
+ <%end%>},web.HTMLOnly)
+}
+<%range .Actions%>
+// <%.Name%> returns what its page shows as data.
+func(c *<%$controller%>) <%.Name%>(context.Context)(struct{},error){
+ return struct{}{},nil
+}
+<%end%>

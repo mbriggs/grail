@@ -27,7 +27,6 @@ import (
 type ApplicationController struct {
 	helpers.UserHelper
 	web.Controller
-	Limits  web.Counter
 	Files   fs.FS
 	ViewDir string
 	Upgrade *web.ViewSet
@@ -63,10 +62,9 @@ func NewApplicationController(store events.Store, files fs.FS, devDir string, as
 		return ApplicationController{}, err
 	}
 	return ApplicationController{
-		Controller: web.Controller{Assets: assets},
+		Controller: web.Controller{Assets: assets, Limits: memory.NewCounters(1 << 20)},
 		Store:      store, Files: files, ViewDir: devDir,
 		Alerts: alerts, Destination: destination,
-		Limits:  memory.NewCounters(1 << 20),
 		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage),
 	}, nil
 }
@@ -267,11 +265,15 @@ func (*ApplicationController) StylesPath() string { return "/" + paths.Styles }
 
 func (*ApplicationController) PushPath() string { return paths.SubscriptionsPath }
 
-// AllowAttempt gives sign-in, verification, recovery and profile challenges separate
+// Attempts gives sign-in, verification, recovery and profile challenges separate
 // counters so exhausting one cannot lock someone out of another.
+func Attempts(scope string) web.RateLimit {
+	return web.RateLimit{Scope: scope, Max: 10, Within: 3 * time.Minute}
+}
+
+// AllowAttempt counts an attempt from an action that must read the form first.
 func (c *ApplicationController) AllowAttempt(ctx context.Context, scope string) (bool, error) {
-	limit := web.RateLimit{Scope: scope, Max: 10, Within: 3 * time.Minute}
-	return limit.Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+	return Attempts(scope).Allow(ctx, c.Limits, web.RemoteIP(c.Request))
 }
 
 type Feedback struct{ Alert, Notice string }

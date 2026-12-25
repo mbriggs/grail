@@ -35,6 +35,8 @@ grail generate stimulus NAME
 grail generate live [--sqlite]
 grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq]] ...
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
+grail generate controller NAME ACTION ...
+grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox]
@@ -183,7 +185,7 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
-		case "model", "migration", "scaffold", "install", "authentication", "worker", "live":
+		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live":
 			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
 	}
@@ -193,6 +195,8 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 			return c.authentication(ctx, dir, args[1:])
 		case "worker":
 			return c.worker(ctx, dir, args[1:])
+		case "controller":
+			return c.controller(dir, args[1:])
 		case "javascript":
 			return c.javascript(args[1:])
 		case "stimulus":

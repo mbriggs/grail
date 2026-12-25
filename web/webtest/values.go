@@ -25,7 +25,7 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 			continue
 		}
 		name, kind, mode := controlAttributes(n)
-		if !strings.HasPrefix(name, scope+"[") || kind == "hidden" {
+		if !strings.HasPrefix(name, scope+"[") || kind == "hidden" || kind == "file" {
 			continue
 		}
 		if values.Has(name) {

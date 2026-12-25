@@ -413,3 +413,68 @@ func TestFormMistakes(t *testing.T) {
 		}
 	}
 }
+
+type blankController struct{ web.Controller }
+
+type blankPage struct {
+	web.Form[builderReview]
+	Colors, Optional []web.Option
+}
+
+// Helpers marks the blank choice that Grail added.
+func (c *blankController) Helpers() styledHelper {
+	page := c.Controller.Helpers()
+	page.RequestHelpers = page.WithRenderer(func(c web.Control) (template.HTML, error) {
+		if c.Kind != "select" {
+			return "", nil
+		}
+		if c.AddedBlank {
+			return template.HTML(c.Field.Name + "+;"), nil //nolint:gosec // Only this test's field names.
+		}
+		return template.HTML(c.Field.Name + ";"), nil //nolint:gosec // Only this test's field names.
+	})
+	return styledHelper{page}
+}
+
+func TestAddedBlankChoice(t *testing.T) {
+	t.Parallel()
+	const view web.View[*blankController, blankPage] = "blank/new"
+	views, err := web.LoadViews(fstest.MapFS{"blank/new.html.grail": {Data: []byte(`{% FormWith(data) do |f| %}{{ f.Control("category_id") }}{{ f.Select("category_id", data.Optional) }}{% end %}` +
+		`{% FormTag("/x") do |f| %}{{ f.Select("unset", data.Colors) }}{{ f.Select("set", data.Colors, value: "red") }}{{ f.Select("prompted", data.Colors, prompt: "Pick one") }}{{ f.Select("own", data.Optional) }}{% end %}`)}}, view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := builderFields(web.Paths("/cards").Form(0), builderReview{}, nil)
+	colors := []web.Option{{Value: "red", Label: "Red"}}
+	if selectErr := f.Select(model.Field[builderReview, int64]("category_id"), []web.Option{{Value: "1", Label: "Mugs"}}); selectErr != nil {
+		t.Fatal(selectErr)
+	}
+	page := blankPage{Form: f, Colors: colors, Optional: []web.Option{{Label: "Any"}, colors[0]}}
+	mux := http.NewServeMux()
+	web.NewRoutes(mux).Resources("cards", "id", web.BindActions(blankController{web.Controller{Views: views}}, web.Methods[*blankController]{
+		New: func(c *blankController, _ context.Context) (web.Response, error) {
+			return web.Render(c, view, page, 200), nil
+		},
+	}))
+	handler, err := web.App{}.Handler(mux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := webtest.New(t, handler, "http://shop.example").Get("/cards/new", 200).Body.String()
+	contains(t, body, "review[category_id]+;review[category_id];", "unset+;set;prompted+;own;")
+}
+
+func TestPlainRadioValue(t *testing.T) {
+	t.Parallel()
+	const start, end = `{% FormTag("/x") do |f| %}`, `{% end %}`
+	body, err := styledPage(t, start+`{{ f.RadioButtons("color", data.Twice, value: "2") }}`+end, 200)
+	if err != nil || strings.Count(body, `checked="checked"`) != 1 || strings.Count(body, `type="radio"`) != 1 {
+		t.Error(body, err)
+	}
+	if body, err = styledPage(t, start+`{{ f.RadioButtons("color", data.Twice, value: "") }}`+end, 200); err != nil || strings.Contains(body, "checked") || strings.Count(body, `type="radio"`) != 1 {
+		t.Error(body, err)
+	}
+	if _, err = styledPage(t, `{% FormWith(data) do |f| %}{{ f.RadioButtons("category_id", data.Twice, value: "2") }}{% end %}`, 500); err == nil || !strings.Contains(err.Error(), "value:") {
+		t.Error(err)
+	}
+}

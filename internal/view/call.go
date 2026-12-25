@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	helpers "github.com/mbriggs/grail/helper"
+	"github.com/mbriggs/grail/internal/naming"
 )
 
 // builder turns the evaluated dynamic arguments of one call into the values
@@ -220,6 +220,18 @@ func isNamedText(want, got reflect.Type) bool {
 	return want == reflect.TypeFor[string]() && got != want && got.Kind() == reflect.String && got.PkgPath() != "html/template"
 }
 
+// converts reports a value that becomes the wanted type without losing anything.
+func converts(want, got reflect.Type) bool { return isNamedText(want, got) || widens(want, got) }
+
+// widens reports a smaller integer, such as a 32-bit ID given to a path. A named type
+// can mean something else, such as cents.
+func widens(want, got reflect.Type) bool {
+	signed := func(t reflect.Type) bool {
+		return t.PkgPath() == "" && t.Kind() >= reflect.Int && t.Kind() <= reflect.Int64
+	}
+	return signed(want) && signed(got) && got != want && want.Kind() != reflect.Int && (want.Kind() == reflect.Int64 || got.Kind() != reflect.Int && got.Bits() < want.Bits())
+}
+
 // The engine converts nothing but string literals the way this compiler does.
 func engineArgument(x ast.Expr, want reflect.Type) bool {
 	switch n := ast.Unparen(x).(type) {
@@ -295,24 +307,13 @@ func optionField(t reflect.Type, key string) (reflect.StructField, bool) {
 		}
 		name := field.Tag.Get("option")
 		if name == "" {
-			name = snakeCase(field.Name)
+			name = naming.Snake(field.Name)
 		}
 		if name == key {
 			return field, true
 		}
 	}
 	return reflect.StructField{}, false
-}
-
-func snakeCase(name string) string {
-	var out strings.Builder
-	for i, r := range name {
-		if unicode.IsUpper(r) && i > 0 {
-			out.WriteByte('_')
-		}
-		out.WriteRune(unicode.ToLower(r))
-	}
-	return out.String()
 }
 
 // operand reads one argument. It also reports a value whose type changes, which
@@ -349,7 +350,7 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 			return reflect.Zero(want)
 		}
 		got := reflect.ValueOf(args[index])
-		if isNamedText(want, got.Type()) {
+		if converts(want, got.Type()) {
 			return got.Convert(want)
 		}
 		if want.Kind() == reflect.Pointer && got.Type() != want && got.Type().AssignableTo(want.Elem()) {
@@ -358,7 +359,7 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 			return p
 		}
 		return got
-	}, isNamedText(want, v.typ)
+	}, converts(want, v.typ)
 }
 
 func (s scope) dict(lit *ast.CompositeLit, want reflect.Type, dynamic *[]string, what string) operand {
@@ -450,7 +451,7 @@ func accepts(want, got reflect.Type) bool {
 	if known, ok := helperInput(want, got); known {
 		return ok
 	}
-	return got.AssignableTo(want) || isNamedText(want, got) || want.Kind() == reflect.Pointer && got.AssignableTo(want.Elem())
+	return got.AssignableTo(want) || converts(want, got) || want.Kind() == reflect.Pointer && got.AssignableTo(want.Elem())
 }
 
 // Money often arrives as a decimal type that marshals to text.

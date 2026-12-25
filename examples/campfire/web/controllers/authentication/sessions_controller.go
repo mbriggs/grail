@@ -29,7 +29,13 @@ func (*SessionsController) Filters() web.Filters[*SessionsController] {
 	return web.Filters[*SessionsController]{
 		{Skip: "session", Only: []string{"New", "Create"}},
 		{Before: (*SessionsController).loginPage, Only: []string{"New"}},
+		{Before: web.Limit(controllers.Attempts("session"), (*SessionsController).tooMany), Only: []string{"Create"}},
 	}
+}
+
+func (c *SessionsController) tooMany(ctx context.Context) (web.Response, error) {
+	email, _ := web.ParamText(c.Request, "email_address")
+	return c.rejectLogin(ctx, http.StatusTooManyRequests, email)
 }
 
 type loginForm struct{ Email, Error string }
@@ -48,14 +54,7 @@ func (c *SessionsController) rejectLogin(ctx context.Context, status int, email 
 
 func (c *SessionsController) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	allowed, err := c.AllowAttempt(ctx, "session")
-	if err != nil {
-		return nil, err
-	}
 	email, emailErr := web.ParamText(r, "email_address")
-	if !allowed {
-		return c.rejectLogin(ctx, http.StatusTooManyRequests, email)
-	}
 	password, passwordErr := web.ParamText(r, "password")
 	if emailErr != nil || passwordErr != nil {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)

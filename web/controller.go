@@ -28,6 +28,9 @@ type Controller struct {
 	Assets *Assets
 	// Importmap supplies ImportmapTags. Set it when the app serves scripts.
 	Importmap *Importmap
+	// Limits counts requests for Limit and LimitBy. cache/memory counts in one
+	// process. Use a shared cache to count across several.
+	Limits Counter
 	// Notice is the message from RedirectWithNotice, on the page it was sent to.
 	Notice string
 	// Alert is the same for RedirectWithAlert, for something that went wrong.
@@ -85,6 +88,7 @@ type controller interface {
 	requestSetter
 	currentRequest() *http.Request
 	checkpoint(*buffer) func()
+	counter() Counter
 	PinnedViews
 }
 type controllerPointer[C any] interface {

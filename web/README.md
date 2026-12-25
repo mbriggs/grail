@@ -235,8 +235,21 @@ with `web.Edit`. Omitted fields retain their previous values.
 
 ### Files and secrets
 
-Render uploads separately and keep secrets out of redisplay. Set body
-limits with `MaxBytes` and `MaxMultipartBytes`. `MaxUploads` bounds
+Declare an upload beside the form's columns, with its size limit.
+
+```go
+f, in := productColumns(target, row, r)
+in.Photo = f.File("photo", "Photo", 5<<20)
+```
+
+`Photo` is a `*multipart.FileHeader` without a form tag, and nil when nothing was
+chosen. `f.Rows()`, `f.Row("photo")` and `f.Field("photo")` then work as for any
+column, and `FormWith` makes the form multipart. A file that is too large, or one of
+several, returns 422 with a message beside the field. The browser can't fill the file
+in again, so the visitor chooses it once more. Store it after `f.OK()`.
+
+Keep secrets out of redisplay. The whole request has its own limits, which must
+leave room for the file. Set them with `MaxBytes` and `MaxMultipartBytes`. `MaxUploads` bounds
 concurrent multipart parsing and handling, with a default of eight requests.
 Put the authenticity token before files in the first 64 KiB of the form,
 or send it in the `X-CSRF-Token` header. Grail checks it before spooling
@@ -325,6 +338,26 @@ Both adapters also work in a filter’s `Before` slot. Campfire
 after authentication, then [binds the message](../examples/campfire/web/controllers/messages/messages_controller.go)
 only for actions that need one. An invalid ID stops the filter chain.
 The domain still checks membership.
+
+### Limit requests
+
+`web.Limit` counts requests from one address. Declare it as a filter, and set
+`Limits` on `web.Controller`.
+
+```go
+{Before: web.Limit(web.RateLimit{Scope: "sign-in", Max: 10, Within: 3 * time.Minute}, (*SessionsController).tooMany),
+    Only: []string{"Create"}},
+```
+
+`tooMany` writes the response and can draw the form again with what was typed. Pass
+nil for a plain 429 with `Retry-After`. `web.LimitBy` takes a function that returns
+the key, such as a user's ID, and an empty key isn't counted. List several entries to
+put several limits on an action. Limits with the same `Scope` share a count.
+
+A limit runs in its place in the list, so a parent's sign-in filter runs first. If
+the counter fails, the action doesn't run. Call `RateLimit.Allow` in the action when
+the key comes from a form that needs checking first. `memory.NewCounters` counts in
+one process.
 
 ### Answer an error in one place
 

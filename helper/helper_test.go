@@ -98,6 +98,16 @@ func TestClassTokens(t *testing.T) {
 	}
 }
 
+func TestClassErrorNamesClass(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []any{struct{}{}, map[string]any{"a": 1}} {
+		_, err := h.ContentTag("p", "x", helper.TagOptions{Attrs: helper.Attrs{Class: bad}})
+		if err == nil || !strings.HasPrefix(err.Error(), `helper: attribute "class": `) || strings.Count(err.Error(), "helper: ") != 1 {
+			t.Errorf("%T: %v", bad, err)
+		}
+	}
+}
+
 func TestContentTag(t *testing.T) {
 	t.Parallel()
 	block := func() (template.HTML, error) { return "<b>x</b>", nil }

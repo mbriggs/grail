@@ -24,7 +24,7 @@ type Field struct {
 	column, parseCode, parseError       string
 	Hint                                template.HTML // From the row being written.
 	Checked                             bool
-	unset                               bool
+	unset, addedBlank                   bool
 }
 
 // Choices returns the options given to Form.Select, or nothing for other fields.
@@ -153,8 +153,8 @@ func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
 		if field.column != name {
 			continue
 		}
-		if field.Kind == "checkbox" {
-			return fmt.Errorf("web: checkbox %q cannot be a select", name)
+		if field.Kind == "checkbox" || field.Kind == "file" {
+			return fmt.Errorf("web: %s %q cannot be a select", field.Kind, name)
 		}
 		seen := make(map[string]bool, len(choices))
 		for _, option := range choices {
@@ -173,6 +173,7 @@ func (f *Form[T]) Select(column model.Attribute[T], choices []Option) error {
 			choices = append([]Option{{Value: selected, Label: selected}}, choices...)
 		}
 		field.Value = selected
+		field.addedBlank = selected == "" && !seen[""]
 		field.options, field.unset = choices, false // Now blank, or one of the choices.
 		return nil
 	}
@@ -265,6 +266,57 @@ func (f *Form[T]) Checkbox(name, label string, initial bool) bool {
 	}
 	f.field(col, label, "checkbox", "1")
 	return false
+}
+
+// File adds an upload to the form, with no column. Call it after RecordForm binds the
+// columns. It returns the file, or nil if none was chosen or it was refused, which
+// the form shows beside the field. Require one in Validate or with AddErrors.
+//
+// maxBytes limits this file. The whole request is limited first, by
+// FormProtection.MaxMultipartBytes, so allow more than maxBytes there. A browser
+// never fills a file in again, so a rejected form asks for it once more. Store the
+// file only once the form is OK, and read it during this request.
+func (f *Form[T]) File(name, label string, maxBytes int64) *multipart.FileHeader {
+	if f.scope == "" || !formvalue.ValidName(name) || label == "" || maxBytes < 1 {
+		panic("web: a file needs a bound form, a name, a label and a size limit")
+	}
+	if _, err := f.Field(name); err == nil {
+		panic("web: duplicate form field " + name)
+	}
+	field := f.field(model.Field[T, string](name), label, "file", "")
+	if formvalue.Alternates(f.scope, f.files, nil, name)[name] || field.parseCode != "" {
+		field.reject("invalid_file", "Choose one file.")
+		return nil
+	}
+	return field.file(f.files[field.Name], f.submitted[field.Name], maxBytes)
+}
+
+func (f *Field) file(files []*multipart.FileHeader, values []string, maxBytes int64) *multipart.FileHeader {
+	switch {
+	case len(files) > 1:
+		f.reject("multiple", "Choose only one file.")
+	// An empty value is a file input with nothing chosen. Text is a form sent
+	// without multipart, which carries only the file's name.
+	case len(values) > 1 || len(values) == 1 && (values[0] != "" || len(files) != 0):
+		f.reject("invalid_file", "The file didn't arrive. Choose it again.")
+	case len(files) == 1 && files[0].Size > maxBytes:
+		f.reject("too_large", "Choose a file of "+fileSize(maxBytes)+" or less.")
+	case len(files) == 1:
+		return files[0]
+	}
+	return nil
+}
+
+func fileSize(bytes int64) string {
+	size, err := helper.Base{}.NumberToHumanSize(bytes)
+	if err != nil {
+		return strconv.FormatInt(bytes, 10) + " bytes"
+	}
+	return size
+}
+
+func (f Form[T]) hasFile() bool {
+	return slices.ContainsFunc(f.Fields, func(field Field) bool { return field.Kind == "file" })
 }
 
 func bindField[T any, V string | int | int16 | int32 | int64 | float64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
@@ -378,7 +430,7 @@ func (f *Form[T]) rebuild() {
 	f.Issues = nil
 	for i := range f.Fields {
 		field := &f.Fields[i]
-		if len(f.files[field.Name]) > 0 || formvalue.Alternates(f.scope, f.files, nil, field.column)[field.column] {
+		if field.Kind != "file" && (len(f.files[field.Name]) > 0 || formvalue.Alternates(f.scope, f.files, nil, field.column)[field.column]) {
 			field.reject("unexpected_file", "Expected a text value.")
 		}
 		if field.parseCode != "" {

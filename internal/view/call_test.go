@@ -278,6 +278,46 @@ func TestNumericOption(t *testing.T) {
 	}
 }
 
+type namedOptions struct {
+	ID       string
+	UserID   string
+	HTMLText string
+}
+
+type named struct{}
+
+func (named) Named(o namedOptions) string { return o.ID + o.UserID + o.HTMLText }
+
+func TestInitialismOption(t *testing.T) {
+	t.Parallel()
+	if got, err := render(t, `{{ view.Named(id: "a", user_id: "b", html_text: "c") }}`, named{}); err != nil || got != "abc" {
+		t.Error(got, err)
+	}
+}
+
+type member struct{}
+
+func (member) Path(id int64) string  { return "/" + strconv.FormatInt(id, 10) }
+func (member) Small(id int32) string { return strconv.Itoa(int(id)) }
+
+func TestWiderInteger(t *testing.T) {
+	t.Parallel()
+	for src, row := range map[string]any{`{{ view.Path(data) }}`: int32(-7), `{{ view.Path(data) }} `: int16(-7), `{{ view.Path(data) }}  `: -7} {
+		v, err := Compile("page.html.grail", src, reflect.TypeOf(row), reflect.TypeFor[member]())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := v.Render(row, member{}); err != nil || strings.TrimSpace(string(out)) != "/-7" {
+			t.Error(out, err)
+		}
+	}
+	for src, row := range map[string]any{`{{ view.Small(data) }}`: int64(7), `{{ view.Path(data) }}`: cents(7), `{{ view.Path(data) }} `: uint32(7)} {
+		if _, err := Compile("page.html.grail", src, reflect.TypeOf(row), reflect.TypeFor[member]()); err == nil || !strings.Contains(err.Error(), "expects") {
+			t.Errorf("%T: %v", row, err)
+		}
+	}
+}
+
 type cents int64
 
 func (c cents) MarshalText() ([]byte, error) {

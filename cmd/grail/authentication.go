@@ -89,7 +89,7 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		return err
 	}
 	err := withJobMigrations(dir, r.SQLite, func() error {
-		return c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", update)
+		return c.publishResource(r, plans, nil, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", update)
 	})
 	if err != nil {
 		return err

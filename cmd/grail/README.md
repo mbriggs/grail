@@ -170,6 +170,33 @@ Keep it out of permitted attributes. When redisplaying errors, keep the
 submitted version so a retry cannot overwrite someone else's edit.
 Follow [the step-by-step edit](../../examples/guides/web/content/transactions.md#add-version).
 
+### Pages for an existing table
+
+`bin/grail g controller Venues --from venues title notes` writes the controller, form,
+pages and test that a scaffold would, from the table's generated records. It writes
+no migration. The form changes the columns you name. Leave them out and the command
+writes nothing, but suggests some and says which it kept back.
+
+A duplicate in a unique column becomes a message beside it. `--under city` nests the
+pages. The primary key must be an integer `id`. A column named after another table,
+such as `city_id`, must be a required reference to it.
+
+If a new row needs a column that you left out, there are no New and Create actions,
+and the generated test asks you to create a row. The index lists every row, so if each
+belongs to someone, start the controller's queries from theirs.
+
+### Pages without a table
+
+`bin/grail g controller Reports Overview DailyTotals` writes a page, an action and a
+route for each name, such as `/reports/daily-totals`. `Index` or `Show` answers at
+`/reports`. Each action returns what its page shows as `data`. For a write, add the
+action and its route by hand.
+
+If your application doesn't use `web/resources.go`, both forms print the routes to
+add and leave out the test.
+
+### References
+
 To associate reviews with products, run
 `bin/grail g scaffold Review product:references body:text` and
 `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id`

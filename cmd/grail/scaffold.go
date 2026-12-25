@@ -36,12 +36,21 @@ type resourceField struct {
 	Choice                                            string // Parent column that names it in a list.
 	Association                                       string // Field that Show loads the parent into.
 	Placeholder                                       bool   // No earlier scaffold wrote that helper.
+	Nullable, Optional, Partial                       bool   // From an existing table.
 }
 
 type resource struct {
 	LockType                    string
 	Module, Package, Domain     string
 	Scope, Table                string
+	Pages                       string // Its URL and view directory, usually the table.
+	Actions                     []pageAction
+	EditOnly                    bool              // The form can't fill in every required column.
+	Associations                map[string]string // Those of an existing record.
+	BaseNames                   map[string]bool   // What the application controller declares.
+	Narrow                      bool              // Its ID is an int32.
+	OwnPaths, NoHeading         bool              // What the application controller lacks.
+	OwnRoutes                   bool              // The application doesn't use the scaffold's shared files.
 	Model, Controller, Relation string
 	Fields                      []resourceField
 	Parents                     map[string]string
@@ -153,7 +162,7 @@ func (r resource) ControllerPackage() string {
 func resourcePackage(name, suffix string) string {
 	pkg := strings.ToLower(name)
 	switch pkg {
-	case "main", "init", "internal", "vendor", "testdata", "web", "controllers", "context", "http", "domain", "sqlite", "record", "model", "pg", "pgx":
+	case "main", "init", "internal", "vendor", "testdata", "web", "controllers", "context", "http", "domain", "sqlite", "record", "model", "pg", "pgx", "math", "sql":
 		return pkg + suffix
 	}
 	_, parentErr := strconv.Atoi(strings.TrimPrefix(pkg, "parent"))
@@ -187,7 +196,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 	domain := filepath.Dir(target.Output)
 	r := resource{SQLite: sqlite,
 		Package: target.Package, Domain: filepath.ToSlash(domain),
-		Scope: scope, Table: table, Model: recordgen.GoName(scope),
+		Scope: scope, Table: table, Pages: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
 	}
 	if bindErr := r.bind(parent, args, cfg); bindErr != nil {
@@ -229,7 +238,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 		plans["web/routes.go"] = "routes"
 		plans["main.go"] = "main"
 	}
-	return c.publishResource(r, plans, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes})
+	return c.publishResource(r, plans, nil, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes})
 }
 
 type scaffoldUpdate struct {
@@ -251,7 +260,7 @@ func silentLayout(root *os.Root) (bool, error) {
 	return !bytes.Contains(src, []byte("view.Notice")), err
 }
 
-func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
+func (c cli) publishResource(r resource, plans map[string]string, pages map[string][]byte, dir, migration, up, down string, update scaffoldUpdate) (result error) {
 	if err := c.checkBootDatabase(r.SQLite); err != nil {
 		return err
 	}
@@ -267,6 +276,9 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 	if err != nil {
 		return err
 	}
+	if pagesErr := addPages(root, files, pages); pagesErr != nil {
+		return pagesErr
+	}
 	if plans["web/controllers/sessions_controller.go"] != "" {
 		filter, filterErr := addSessionFilter(root, applicationController, files)
 		if filterErr != nil {
@@ -276,20 +288,42 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 			update.edits = append(update.edits, *filter)
 		}
 	}
-	migrationDir, err := filepath.Rel(root.Name(), dir)
-	if err != nil || !filepath.IsLocal(migrationDir) {
-		return fmt.Errorf("migration directory must be inside %s", root.Name())
-	}
-	path, err := migrate.Create(dir, migration, up, down)
+	migrationName, err := createMigration(root, dir, migration, up, down)
 	if err != nil {
 		return err
 	}
-	migrationName := filepath.Join(migrationDir, filepath.Base(path))
 	if err := writeScaffold(root, migrationName, files, update); err != nil {
 		return err
 	}
 	if r.SilentLayout {
 		fmt.Println("to show messages such as \"Product saved.\", add these lines above {{ data }} in " + applicationLayout + "\n  " + `{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}` + "\n  " + `{% if view.Alert != "" %}<p role="alert" data-turbo-temporary>{{ view.Alert }}</p>{% end %}`)
+	}
+	return nil
+}
+
+// createMigration writes the migration, if there is one, and returns its path in root.
+func createMigration(root *os.Root, dir, name, up, down string) (string, error) {
+	within, err := filepath.Rel(root.Name(), dir)
+	if err != nil || !filepath.IsLocal(within) {
+		return "", fmt.Errorf("migration directory must be inside %s", root.Name())
+	}
+	if name == "" {
+		return "", nil
+	}
+	path, err := migrate.Create(dir, name, up, down)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(within, filepath.Base(path)), nil
+}
+
+// addPages adds views that need no template.
+func addPages(root *os.Root, files, pages map[string][]byte) error {
+	for path, src := range pages {
+		if _, err := root.Lstat(path); !os.IsNotExist(err) {
+			return fmt.Errorf("refusing to overwrite %s", path)
+		}
+		files[path] = src
 	}
 	return nil
 }
@@ -306,6 +340,9 @@ func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (m
 		"web/views.go":                 "files",
 		"web/assets/app.css":           "app.css",
 		applicationLayout:              "layout.html",
+	}
+	if r.OwnRoutes {
+		shared = nil
 	}
 	for file, key := range shared {
 		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {
@@ -329,13 +366,15 @@ func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (m
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
+	return r.insertRoutes(src, r.ControllerPackage(), r.registration())
+}
+
+func (r resource) registration() string {
 	if r.Under != nil {
-		return r.insertRoutes(src, r.ControllerPackage(), fmt.Sprintf(
-			`web.NewRoutes(mux).Scope("%s/{%s}").Resources(%q,"id",controllers.Actions(application(db)))`, r.ParentTable(), r.Under.Column, r.Table))
+		return fmt.Sprintf(`web.NewRoutes(mux).Scope("%s/{%s}").Resources(%q,"id",controllers.Actions(application(db)))`, r.ParentTable(), r.Under.Column, r.Pages)
 	}
-	line := fmt.Sprintf(`const path%[1]s = %[2]q
-	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.Actions(application(db),path%[1]s))`, r.Controller, r.Table)
-	return r.insertRoutes(src, r.ControllerPackage(), line)
+	return fmt.Sprintf(`const path%[1]s = %[2]q
+	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.Actions(application(db),path%[1]s))`, r.Controller, r.Pages)
 }
 
 // Inspect the source before generating a migration. The application's

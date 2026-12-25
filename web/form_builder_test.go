@@ -255,8 +255,8 @@ func TestCurrentPagePath(t *testing.T) {
 
 func TestMoreFormControls(t *testing.T) {
 	t.Parallel()
-	const source = `{% FormWith(data, multipart: true) do |f| %}{{ f.MonthField("author") }}{{ f.WeekField("author") }}{{ f.TimeField("author") }}
-{{ f.RadioButtons("category_id", data.Categories, class: "pick") }}{{ f.RadioButton("rating", "0") }}{{ f.FileField("photo", accept: "image/*", multiple: true) }}{% end %}`
+	const source = `{% FormTag("/photos", multipart: true) do |f| %}{{ f.FileField("photo", accept: "image/*", multiple: true) }}{% end %}{% FormWith(data) do |f| %}{{ f.MonthField("author") }}{{ f.WeekField("author") }}{{ f.TimeField("author") }}
+{{ f.RadioButtons("category_id", data.Categories, class: "pick") }}{{ f.RadioButton("rating", "0") }}{% end %}`
 	client := builderClient(t, source)
 	body := client.Get("/reviews/new", 200).Body.String()
 	for _, want := range []string{
@@ -292,7 +292,7 @@ func TestMoreFormControls(t *testing.T) {
 		}
 	}
 	for _, source := range []string{
-		`{% FormWith(data) do |f| %}{{ f.RadioButton("public", "x") }}{% end %}`, `{% FormWith(data) do |f| %}{{ f.FileField("") }}{% end %}`,
+		`{% FormWith(data) do |f| %}{{ f.RadioButton("public", "x") }}{% end %}`, `{% FormWith(data) do |f| %}{{ f.FileField("") }}{% end %}`, `{% FormWith(data) do |f| %}{{ f.FileField("photo") }}{% end %}`, `{% FormWith(data) do |f| %}{{ f.FileField("author") }}{% end %}`,
 		`{% FormWith(data) do |f| %}{{ f.TimeField("missing") }}{% end %}`, `{% FormWith(data) do |f| %}{{ f.RadioButtons("missing", data.Categories) }}{% end %}`,
 	} {
 		builderClient(t, source).Get("/reviews/new", 500)

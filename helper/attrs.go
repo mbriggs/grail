@@ -186,7 +186,7 @@ func (t *tag) set(name, value string) {
 func (t *tag) attrs(a Attrs) {
 	classes, err := tokens(a.Class)
 	if err != nil {
-		t.fail(err)
+		t.fail(fmt.Errorf("helper: attribute %q: %w", "class", err))
 	}
 	for _, pair := range [][2]string{
 		{"id", a.ID}, {"class", strings.Join(classes, " ")}, {"title", a.Title}, {"role", a.Role}, {"rel", a.Rel}, {"target", a.Target},
@@ -338,7 +338,7 @@ func (l *tokenList) visit(v any) error {
 	default:
 		text, ok := scalar(v)
 		if !ok {
-			return errors.New("helper: expected names, a list or a group of conditions")
+			return errors.New("expected names, a list or a group of conditions")
 		}
 		l.add(text)
 	}
@@ -349,7 +349,7 @@ func (l *tokenList) conditions(v map[string]any) error {
 	for _, name := range slices.Sorted(maps.Keys(v)) {
 		on, ok := v[name].(bool)
 		if !ok {
-			return fmt.Errorf("helper: %q needs true or false, got %T", name, v[name])
+			return fmt.Errorf("%q needs true or false, got %T", name, v[name])
 		}
 		if on {
 			l.add(name)
@@ -365,5 +365,8 @@ func (Base) ClassNames(names ...Tokens) (string, error) {
 		list[i] = name
 	}
 	out, err := tokens(list)
-	return strings.Join(out, " "), err
+	if err != nil {
+		return "", fmt.Errorf("helper: %w", err)
+	}
+	return strings.Join(out, " "), nil
 }

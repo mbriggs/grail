@@ -348,7 +348,7 @@ func TestNewApp(t *testing.T) {
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "controllers/reviews/review_import.go")
 			edit("web/views/reviews/new.html.grail", "FormWith(data) do", "FormWith(data, multipart: true) do")
-			edit("web/views/reviews/new.html.grail", `{{ f.Submit("Save Review") }}`, `<label>Review file {{ f.FileField("draft") }}</label>
+			edit("web/views/reviews/new.html.grail", `{{ f.Submit("Save Review") }}`, `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  {{ f.Submit("Save Review") }}`)
 			edit("web/controllers/reviews/reviews_controller.go", "f.AddErrors(in.Validate())", `ok,err:=importDraft(c.Request,&in.Body)

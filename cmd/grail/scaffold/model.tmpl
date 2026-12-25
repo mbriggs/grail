@@ -22,14 +22,20 @@ type Input struct {
 
 func (in <%if and .SQLite .Formatted%>*<%end%>Input) Validate() model.Errors[<%$model%>] {
  var errs model.Errors[<%$model%>]
- <%range .Fields%><%if or (eq .Control "decimal") (eq .Control "uuid")%>
+ <%range .Fields%><%if .Nullable%><%if and .Control (not $.SQLite) (or (eq .Control "decimal") (eq .Control "uuid"))%>if in.<%.Name%>!=nil && (!in.<%.Name%>.Valid<%if eq .Control "decimal"%> || in.<%.Name%>.NaN || in.<%.Name%>.InfinityModifier!=pgtype.Finite<%end%>) {
+ errs.AddCode(<%$table%>.<%.Query%>,"invalid_<%.Control%>","Enter a valid <%if eq .Control "decimal"%>decimal number<%else%>UUID<%end%>.")
+ }
+ <%end%><%if and (eq .Control "timestamp") (not $.SQLite)%>if in.<%.Name%>!=nil && in.<%.Name%>.Nanosecond()%1000 != 0 {
+ errs.AddCode(<%$table%>.<%.Query%>,"precision","Use at most six fractional digits.")
+ }
+ <%end%><%else if or (eq .Control "decimal") (eq .Control "uuid")%>
  <%if $.SQLite%>if value,ok:=model.<%if eq .Control "decimal"%>Decimal<%else%>UUID<%end%>(in.<%.Name%>);ok {
  in.<%.Name%>=value
  }else{
  <%else%>if !in.<%.Name%>.Valid<%if eq .Control "decimal"%> || in.<%.Name%>.NaN || in.<%.Name%>.InfinityModifier!=pgtype.Finite<%end%> {
  <%end%>errs.AddCode(<%$table%>.<%.Query%>,"invalid_<%.Control%>","Enter a valid <%if eq .Control "decimal"%>decimal number<%else%>UUID<%end%>.")
  }
- <%else if eq .Type "string"%>errs.Require(<%$table%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
+ <%else if and (eq .Type "string") (not .Optional)%>errs.Require(<%$table%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
  <%else if and (eq .Control "timestamp") (not $.SQLite)%>if in.<%.Name%>.Nanosecond()%1000 != 0 {
  errs.AddCode(<%$table%>.<%.Query%>,"precision","Use at most six fractional digits.")
  }
@@ -46,10 +52,10 @@ func (in Input) apply(row <%$model%>) <%$model%>{
 // save as part of a larger one, which can continue after a rejected save.
 <%else%>// Save validates and writes the input. Pass a record.Tx to save as part of
 // a larger transaction.
-<%end%>func (in Input) Save(ctx context.Context,db record.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+<%end%>func (in Input) Save(ctx context.Context,db record.DB,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  if err:=in.Validate().Err();err!=nil{
  return <%$model%>{},err}
- <%if not (or .References .Unique)%>if id==0{
+ <%if not (or .References .Unique .EditOnly)%>if id==0{
  return <%$table%>.Save(ctx,db,in.apply(<%$table%>.New()))
  }
  <%end%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
@@ -57,7 +63,7 @@ func (in Input) apply(row <%$model%>) <%$model%>{
  <%range .References%><%$parent := .Parent%>{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
  <%end%>}
  if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
- <%end%><%if or .References .Unique%>if id==0{
+ <%end%><%if and (or .References .Unique) (not .EditOnly)%>if id==0{
  return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
  }
  <%end%>row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id)<%with .Under%>,<%$table%>.<%.Query%>.Eq(in.<%.Name%>)<%end%>)<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)

@@ -22,11 +22,11 @@ import (
 // fails to compile. Look for each parent before writing any files. It can come
 // from generated records or from a migration that hasn't run yet.
 func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
-	helpers, err := c.exampleHelpers(r.Table + "_test.go")
+	helpers, err := c.exampleHelpers(r.Pages + "_test.go")
 	if err != nil {
 		return err
 	}
-	if helpers[r.Example()] {
+	if helpers[r.Example()] && !r.OwnRoutes {
 		return fmt.Errorf("a test under web already declares %s. Delete it, since this scaffold writes its own", r.Example())
 	}
 	for i := range r.References {
@@ -88,6 +88,9 @@ func (c cli) nameParent(r *resource, ref *resourceField, table, migrations strin
 
 // freeAssociation reports whether db:generate will use this name unchanged.
 func (r *resource) freeAssociation(name string) bool {
+	if r.Associations != nil {
+		return r.Associations[name] == name
+	}
 	return recordgen.QueryField(name) == name && !slices.ContainsFunc(r.Fields, func(f resourceField) bool {
 		return f.Name == name || f.Query == name
 	})
@@ -97,6 +100,9 @@ const secretName = `(?:\w*(?:password|secret|token|digest)\w*|\w+_key)` //nolint
 
 var secretColumn = regexp.MustCompile(`^` + secretName + `$`)
 
+// accountColumn marks people who sign in without a password here.
+var accountColumn = regexp.MustCompile(`^(?:provider|uid|admin|encrypted_\w+|passkey\w*)$`)
+
 type column struct {
 	name  string
 	label bool // Required text, so every row has something to show.
@@ -105,7 +111,7 @@ type column struct {
 // labelColumn picks the column that names a row. Rows with credentials belong to
 // people, and a scaffold must not list every account to whoever opens the form.
 func labelColumn(columns []column) string {
-	if slices.ContainsFunc(columns, func(c column) bool { return secretColumn.MatchString(c.name) }) {
+	if slices.ContainsFunc(columns, func(c column) bool { return secretColumn.MatchString(c.name) || accountColumn.MatchString(c.name) }) {
 		return ""
 	}
 	for _, name := range []string{"name", "title"} {
@@ -297,6 +303,9 @@ func (r resource) ModelLabel() string {
 // Heading is the first field to list, or a parent's ID if there is no other.
 func (r resource) Heading() resourceField {
 	if f := r.Editable(); f != nil {
+		if f.Optional {
+			return resourceField{Name: "ID"} // A link needs some text.
+		}
 		return *f
 	}
 	return r.Fields[0]
