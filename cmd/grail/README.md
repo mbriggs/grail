@@ -267,7 +267,7 @@ file and refresh. Later failed edits show the error in the browser until
 you repair them.
 
 The development server watches application Go files, `queries.sql`, `*.queries.sql`,
-`web/assets` and any `.grail` template outside `web/views`, such as a mailer's. It regenerates changed SQL and builds the app and optional
+`web/assets` and any `.grail` template outside `web/views`, such as a mailer's. It regenerates changed SQL with the Grail version in your `go.mod`, even if that changed while the server ran, and builds the app and optional
 worker before interrupting the running processes. Requests wait for the
 build that includes your latest edit. If it takes over a second, the browser
 shows a progress page and opens the real one when it's ready.

@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/mbriggs/grail/recordgen"
 )
@@ -29,11 +32,58 @@ func (c cli) refreshQueries(ctx context.Context) error {
 	if err != nil || path == "" {
 		return err
 	}
-	if err := c.command(ctx, []string{"db:generate"}); err != nil {
+	newer := c.newerTool(ctx)
+	if newer == "" {
+		err = c.command(ctx, []string{"db:generate"})
+	} else {
+		err = c.generateWith(ctx, newer)
+	}
+	if err != nil {
 		return fmt.Errorf("refresh %s: %w", path, err)
 	}
 	return nil
 }
+
+// newerTool finds the application's own Grail if it isn't this one, such as after an
+// update while the server ran. Records must come from the Grail that the app is built with.
+func (c cli) newerTool(ctx context.Context) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	find := exec.CommandContext(ctx, "go", "tool", "-n", "grail") // Builds it if needed.
+	find.Dir, find.Env = c.dir, c.environ()
+	out, err := find.Output()
+	tool := strings.TrimSpace(string(out))
+	if err != nil || tool == "" || sameFile(tool, exe) {
+		return "" // An app without the tool uses the Grail that serves it.
+	}
+	return tool
+}
+
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+func (c cli) generateWith(ctx context.Context, tool string) error {
+	cmd := exec.CommandContext(ctx, tool, "db:generate") // #nosec G204 -- Go built this tool from the app's go.mod.
+	cmd.Dir, cmd.Env = c.dir, c.environ()
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	if path, err := c.staleQueries(); err != nil || path != "" {
+		return errors.Join(errOldServer, err)
+	}
+	return nil
+}
+
+var errOldServer = errors.New("Grail changed since this server started. Restart bin/grail server") //nolint:staticcheck // The browser shows it as a sentence.
 
 // Snapshot generated Go first, then verify its SQL inputs. An edit that
 // landed during generation must trigger another build even if the Go
