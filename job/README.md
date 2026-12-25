@@ -59,7 +59,9 @@ return runtime.Run(ctx, db)
 Use `Check(db)` for validation without writes,
 `Drain(ctx, db)` to process available work and `RunProcesses(ctx, db)`
 to supervise separate Unix processes. Configure `Scheduler` for recurring
-tasks. A zero `Scheduler` starts none. Use `Callbacks` for batch producers and `Worker.Concurrency` to
+tasks. A zero `Scheduler` starts none. If you run several Runtimes, such as one with its
+own `Concurrency` for slow jobs, put every static task in one Scheduler. A second one
+would replace the first one's tasks. Use `Callbacks` for batch producers and `Worker.Concurrency` to
 set local capacity.
 
 External handlers such as `sendNotice` receive a context, job ID and typed
