@@ -324,7 +324,7 @@ func unmarshalMeta(raw []byte, meta *dbMeta) error {
 	return nil
 }
 
-func openPool(t testing.TB, connURL, name string, session ...func(map[string]string)) *pgxpool.Pool {
+func openPool(t testing.TB, connURL, name string, session ...func(*pgxpool.Config)) *pgxpool.Pool {
 	t.Helper()
 	config, err := pgxpool.ParseConfig(connURL)
 	if err != nil {
@@ -334,7 +334,7 @@ func openPool(t testing.TB, connURL, name string, session ...func(map[string]str
 		t.Fatalf("unexpected target database %q", config.ConnConfig.Database)
 	}
 	for _, set := range session {
-		set(config.ConnConfig.RuntimeParams)
+		set(config)
 	}
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
@@ -346,14 +346,25 @@ func openPool(t testing.TB, connURL, name string, session ...func(map[string]str
 
 // Fresh always creates a database. Application tests never participate
 // in the verification harness's shared template or idle database pools.
-// Their sessions use UTC. Grail's own tests keep the server's zone.
+// Their sessions use UTC. Grail's own tests keep the server's zone and pgx's pool size.
 func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
 	t.Helper()
 	base, err := parseBaseURL(raw)
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, sources, "", pgzone.UTC)
+	return fresh(t, raw, base, sources, "", application(base))
+}
+
+// application sets up the pool of an application's test. Parallel tests share the
+// server's connections, so each gets as many as pgx gives a machine with four CPUs.
+func application(base *url.URL) func(*pgxpool.Config) {
+	return func(config *pgxpool.Config) {
+		pgzone.UTC(config.ConnConfig.RuntimeParams)
+		if !base.Query().Has("pool_max_conns") {
+			config.MaxConns = 4
+		}
+	}
 }
 
 // Clone copies an offline private fixture. The owner is responsible for
@@ -364,7 +375,7 @@ func Clone(t testing.TB, raw, template string) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, nil, template, pgzone.UTC)
+	return fresh(t, raw, base, nil, template, application(base))
 }
 
 func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
@@ -384,17 +395,22 @@ func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
 	}
 }
 
-func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string, session ...func(map[string]string)) *pgxpool.Pool {
+func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string, session ...func(*pgxpool.Config)) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
 	name := "grail_test_" + rand.Text()
 	dbURL := databaseURL(base, name)
 	// Check the effective pgx target before even the first migration.
-	cfg, err := pgx.ParseConfig(dbURL)
-	if err != nil || cfg.Database != name {
+	// The pool's parser also accepts its own settings, such as pool_max_conns.
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil || cfg.ConnConfig.Database != name {
 		t.Fatal("testdb: could not select private database")
 	}
-	admin, err := pgx.Connect(ctx, raw)
+	server, err := pgxpool.ParseConfig(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.ConnectConfig(ctx, server.ConnConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

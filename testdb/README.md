@@ -44,6 +44,9 @@ and `github.com/mbriggs/grail/testdb` for SQLite.
 | Measure statements | `pgtest.Queries(t, db)` | `testdb.SQLiteQueries(t, db)` |
 | Read SQL text | — | `testdb.SQLiteStatements(t, db)` |
 | Explain a read | `pgtest.ReadPlan(t, db, read)` | `testdb.SQLiteReadPlan(t, db, read)` |
+| Run SQL or read one value | `testdb.Run(t, db, sql)`, `testdb.Read[int64](t, db, sql)` | The same two |
+| Insert rows without their times | `pgtest.Seed(t, db, sql)` | — |
+| Race two changes | `pgtest.Race(t, db, hold, change)` | — |
 
 Both query helpers return a pool and a counter. Call `count()` to drain
 the count as an `int64` or `count(3)` to enforce a three-statement limit.
@@ -51,7 +54,40 @@ Create PostgreSQL templates and fixtures in the parent test. Package-level SQLit
 initializers can use `SQLiteTemplate` and `SQLiteFixture` to defer
 setup until the first test.
 
+`Run` and `Read` take a `record.DB`, such as the one from `testapp.Records(t)`.
+
 ## PostgreSQL
+
+### Set up rows
+
+`pgtest.Seed` runs plain SQL. An `INSERT` can leave out `created_at` and `updated_at`,
+which become now. Your application's own SQL still fails if it forgets them.
+
+```go
+pgtest.Seed(t, db, `INSERT INTO products(id, name) VALUES (1, 'Tea'), (2, 'Mug')`)
+```
+
+### Test two changes at once
+
+`pgtest.Race` shows that one change waits for another. It runs the first function in a
+transaction, starts the second, and commits once the second waits for a lock.
+
+```go
+err := pgtest.Race(t, db, func(tx record.Tx) error {
+    _, err := tx.Exec(t.Context(), "UPDATE products SET stock=0 WHERE id=1")
+    return err
+}, func() error { return inventory.Sell(t.Context(), db, 1) })
+if !errors.Is(err, inventory.ErrSoldOut) {
+    t.Fatal(err)
+}
+```
+
+The test fails if the second change never waits, since it would then prove nothing.
+
+### Share the server
+
+Each test's pool holds at most four connections, so parallel tests don't use up the
+server's. To change that, add `pool_max_conns` to the test URL.
 
 Set `GRAIL_APP_TEST_URL` to a direct URL on a dedicated test server.
 For this test, the role needs `CREATEDB` and permission to apply your

@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/internal/failurehook"
 )
@@ -35,6 +36,10 @@ type FormProtection struct {
 	MaxBytes   int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
 	MaxMultipartBytes int64
+	// UploadTime replaces the server's read timeout for a multipart form with a valid
+	// token, and the response gets as long as usual afterwards. Zero keeps the
+	// server's timeouts.
+	UploadTime time.Duration
 }
 
 func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
@@ -86,7 +91,7 @@ var errFormConfiguration = errors.New("web: invalid form protection configuratio
 
 // Check validates byte budgets and mux patterns during application startup.
 func (p FormProtection) Check() (err error) {
-	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 {
+	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 || p.UploadTime < 0 {
 		return errFormConfiguration
 	}
 	// ServeMux.Handle reports invalid and conflicting patterns by panic.
@@ -110,8 +115,8 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 	if p.MaxBytes < 0 || p.MaxMultipartBytes < 0 {
 		panic("web: negative form byte limit")
 	}
-	if p.MaxUploads < 0 {
-		panic("web: negative MaxUploads")
+	if p.MaxUploads < 0 || p.UploadTime < 0 {
+		panic("web: negative MaxUploads or UploadTime")
 	}
 	if p.MaxUploads == 0 {
 		p.MaxUploads = 8
@@ -167,6 +172,7 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 				return
 			}
 			defer release()
+			p.allowUploadTime(w)
 			err = parseMultipart(r, multipartLimit)
 		}
 		if r.MultipartForm != nil {
@@ -336,6 +342,18 @@ func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
 		}{io.MultiReader(&prefix, r.Body), r.Body}
 		return nil
 	}
+}
+
+// allowUploadTime gives a slow connection longer to send a file. Only a request that
+// passed the token check gets here, so a stranger can't hold one open.
+func (p FormProtection) allowUploadTime(w http.ResponseWriter) {
+	if p.UploadTime == 0 {
+		return
+	}
+	// A recorder in a test has no deadlines to move.
+	conn, end := http.NewResponseController(w), time.Now().Add(p.UploadTime)
+	_ = conn.SetReadDeadline(end)
+	_ = conn.SetWriteDeadline(end.Add(serverTimeout))
 }
 
 func (p FormProtection) browserLimit(r *http.Request, streams *http.ServeMux, multipart bool) int64 {

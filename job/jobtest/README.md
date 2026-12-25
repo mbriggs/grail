@@ -27,6 +27,10 @@ jobtest.Work(t, poll)
 `Work` says that a job ran. Check the mail, rows or messages it should have
 produced yourself. Call the poll directly when you expect an error.
 
+To work every ready job, including those that jobs add, call
+`job.Runtime{Handlers: handlers}.Drain(ctx, db)`. It stops at the first error, or if the
+work never ends.
+
 `MakeDue` and `ExpireLeases` return how many jobs they found. A job whose worker
 failed to save the outcome is still claimed, so it needs `ExpireLeases`. An
 ordinary failure needs `MakeDue`. Neither changes attempts, resumes a paused

@@ -1,5 +1,6 @@
 // Package pgtest provisions PostgreSQL databases and rollback transactions for tests.
-// Their sessions use UTC unless the URL names a time zone.
+// Their sessions use UTC unless the URL names a time zone. Each pool holds at most four
+// connections unless the URL sets pool_max_conns.
 package pgtest
 
 import (
@@ -39,10 +40,11 @@ func Tx(t testing.TB, testURL string) pgx.Tx {
 		t.Fatal("testdb: supply a migrated PostgreSQL test database URL")
 	}
 	ctx := t.Context()
-	config, err := pgx.ParseConfig(testURL)
+	pool, err := pgxpool.ParseConfig(testURL)
 	if err != nil {
 		t.Fatal("testdb: invalid PostgreSQL test database URL")
 	}
+	config := pool.ConnConfig
 	pgzone.UTC(config.RuntimeParams)
 	conn, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {

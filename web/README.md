@@ -249,7 +249,10 @@ several, returns 422 with a message beside the field. The browser can't fill the
 in again, so the visitor chooses it once more. Store it after `f.OK()`.
 
 Keep secrets out of redisplay. The whole request has its own limits, which must
-leave room for the file. Set them with `MaxBytes` and `MaxMultipartBytes`. `MaxUploads` bounds
+leave room for the file. Set them with `MaxBytes` and `MaxMultipartBytes`. The server
+stops reading a request after 30 seconds. If your files take longer to send, set
+`UploadTime`, such as `10 * time.Minute`. It covers only forms with files and a valid
+token. `MaxUploads` bounds
 concurrent multipart parsing and handling, with a default of eight requests.
 Put the authenticity token before files in the first 64 KiB of the form,
 or send it in the `X-CSRF-Token` header. Grail checks it before spooling

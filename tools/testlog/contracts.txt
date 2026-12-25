@@ -47,7 +47,7 @@ signed fuzz
 storage fuzz crash=TestDiskUploadCrash fault=TestDiskPublication,TestStorageStartup
 storage/media binary=TestVideoTools
 testdb sqlite=TestSQLiteFixture
-testdb/pg pg=TestPostgresFixture
+testdb/pg pg=TestPostgresFixture,TestRace leak
 tools/testlog model=TestVerificationContracts
 tools/verify leak
 web transport=TestServePublicListener,TestHeadRequest,TestScaffoldActions,TestEditorChoices fault=TestFormPageAccess,TestFormStartup,TestProduction,TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak

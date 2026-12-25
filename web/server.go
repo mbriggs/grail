@@ -56,15 +56,18 @@ func listenAddress(addr string) string {
 	return cmp.Or(addr, "127.0.0.1:3000")
 }
 
+// serverTimeout bounds how long a request takes to arrive, and its response to leave.
+const serverTimeout = 30 * time.Second
+
 func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown ...func(context.Context) error) error {
 	if server.ReadHeaderTimeout == 0 {
 		server.ReadHeaderTimeout = 5 * time.Second
 	}
 	if server.ReadTimeout == 0 {
-		server.ReadTimeout = 30 * time.Second
+		server.ReadTimeout = serverTimeout
 	}
 	if server.WriteTimeout == 0 {
-		server.WriteTimeout = 30 * time.Second
+		server.WriteTimeout = serverTimeout
 	}
 	if server.IdleTimeout == 0 {
 		server.IdleTimeout = time.Minute
