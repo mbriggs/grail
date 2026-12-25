@@ -18,8 +18,16 @@ func TestTemporalDiff(t *testing.T) {
 	if d.Any() {
 		t.Fatal("clock changed a date")
 	}
-	record.Compare(&d, record.WallTimeField(stamp), before, after)
+	record.Compare(&d, stamp, before, before.In(time.FixedZone("EST", -5*60*60)))
+	if d.Any() {
+		t.Fatal("another zone changed an instant")
+	}
+	record.Compare(&d, record.WallTimeField(stamp), before, before.In(time.FixedZone("EST", -5*60*60)))
+	if d.Any() {
+		t.Fatal("an older generated record compares the clock")
+	}
+	record.Compare(&d, stamp, before, after)
 	if !d.Any() {
-		t.Fatal("lost wall time edit")
+		t.Fatal("lost an edited time")
 	}
 }

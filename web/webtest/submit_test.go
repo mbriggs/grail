@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
@@ -176,4 +177,46 @@ type stoppingTest struct{ testing.TB }
 
 func (stoppingTest) Fatalf(format string, args ...any) {
 	panic(stoppedTest(fmt.Sprintf(format, args...)))
+}
+
+func TestSubmitFrom(t *testing.T) {
+	t.Parallel()
+	opened := 0
+	var sent []string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			opened++
+			_, err := fmt.Fprintf(w, `<form method="post"><input type="hidden" name="challenge" value="%d"><input name="answer"></form>`, opened)
+			if err != nil {
+				t.Error(err)
+			}
+			return
+		}
+		sent = append(sent, r.URL.RequestURI()+" "+r.PostFormValue("challenge")+r.PostFormValue("answer"))
+		w.WriteHeader(422)
+		testcases.WriteString(t, w, `<form method="post"><input name="again" value="yes"></form>`)
+	})
+	client := webtest.New(t, h, "https://shop.example")
+	page := client.Get("/key?step=2", 200)
+	rejected := client.SubmitFrom(page, "/key?step=2", url.Values{"answer": {"a"}}, 422)
+	client.SubmitFrom(page, "", url.Values{"answer": {"b"}}, 422)
+	if got := strings.Join(sent, ","); got != "/key?step=2 1a,/key?step=2 1b" || opened != 1 {
+		t.Error(got, opened)
+	}
+	if got := client.FormValues(rejected, "/key?step=2", nil).Encode(); got != "again=yes" {
+		t.Error("the rejected page", got)
+	}
+	if got := client.NewSession().FormValues(page, "POST /", nil).Get("challenge"); got != "1" {
+		t.Error("another session's page", got)
+	}
+}
+
+func TestConcurrentRequests(t *testing.T) {
+	t.Parallel()
+	client := webtest.New(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }), "https://shop.example")
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() { client.Get("/", 204) })
+	}
+	all.Wait()
 }

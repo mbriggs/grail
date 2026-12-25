@@ -623,11 +623,11 @@ func TestTemporalKeys(t *testing.T) {
 	east := time.FixedZone("east", 2*3600)
 	clock := at.Add(-2 * time.Hour).In(east)
 	instant := at.In(east)
-	slots := []time.Time{clock}
+	slots := []time.Time{instant}
 	first := a.Key(at, at, at, []time.Time{at})
 	for _, key := range []record.Key[Appointment]{
 		a.Key(clock, at, at, []time.Time{at}),
-		a.Key(at, clock, at, []time.Time{at}),
+		a.Key(at, instant, at, []time.Time{at}),
 		a.Key(at, at, instant, []time.Time{at}),
 		a.Key(at, at, at, slots),
 		a.Key(at, at.Add(time.Nanosecond), at.Add(time.Nanosecond), slots),
@@ -640,9 +640,9 @@ func TestTemporalKeys(t *testing.T) {
 	// these with first would conceal a missing record.
 	for _, missing := range []record.Key[Appointment]{
 		a.Key(instant, at, at, slots),
-		a.Key(at, instant, at, slots),
+		a.Key(at, clock, at, slots),
 		a.Key(at, at, clock, slots),
-		a.Key(at, at, at, []time.Time{instant}),
+		a.Key(at, at, at, []time.Time{clock}),
 		a.Key(at, at.Add(time.Microsecond), at, slots),
 	} {
 		if _, err := record.RelationOf(a.Collection).FindMany(ctx, pool, first, missing); !errors.Is(err, sql.ErrNoRows) {
@@ -650,23 +650,23 @@ func TestTemporalKeys(t *testing.T) {
 		}
 	}
 	err = pg.Wrap(conn).Transaction(ctx, func(tx record.Tx) error {
-		_, err := a.Touch(ctx, tx, clock, clock, instant, slots, 0)
+		_, err := a.Touch(ctx, tx, clock, instant, instant, slots, 0)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slots[0] != clock {
+	if slots[0] != instant {
 		t.Fatal("modified caller's array")
 	}
-	row, err := a.Find(ctx, pool, clock, clock, instant, slots)
+	row, err := a.Find(ctx, pool, clock, instant, instant, slots)
 	if err != nil || row.LockVersion != 1 || row.UpdatedAt == nil {
 		t.Fatal(row, err)
 	}
 
 	// Change each representation without changing its stored endpoint.
 	row.Days.Lower.Time = clock
-	row.Windows[0].Lower.Time = clock
+	row.Windows[0].Lower.Time = instant
 	row.Reservations[0].Lower.Time = instant
 	if delta := a.Diff(row.revision, &row); delta.Any() {
 		t.Fatal(delta.Names())
@@ -677,11 +677,11 @@ func TestTemporalKeys(t *testing.T) {
 	}
 	// Swapping the same two inputs now changes all three SQL values.
 	saved.Days.Lower.Time = instant
-	saved.Windows[0].Lower.Time = instant
+	saved.Windows[0].Lower.Time = clock
 	saved.Reservations[0].Lower.Time = clock
 	changed, err := a.Save(ctx, pool, saved)
 	if err != nil || changed.LockVersion != 2 || changed.Days.Lower.Time.Day() != 1 ||
-		changed.Windows[0].Lower.Time.Hour() != 1 || !changed.Reservations[0].Lower.Time.Equal(clock) {
+		!changed.Windows[0].Lower.Time.Equal(clock) || !changed.Reservations[0].Lower.Time.Equal(clock) {
 		t.Fatal(changed, err)
 	}
 }
@@ -999,7 +999,7 @@ func TestRangeQueries(t *testing.T) {
 		}
 	}
 	match(1, q.Where(q.Day.Contains(local), q.Day.Lower().Eq(local),
-		q.Hours.Contains(local), q.Hours.Lower().Eq(local),
+		q.Hours.Contains(instant), q.Hours.Lower().Eq(instant),
 		q.Available.Contains(instant), q.Available.Lower().Eq(instant),
 		q.Available.Upper().Eq(start.Add(3*time.Hour))))
 	match(2, q.Where(q.Available.Lower().IsNull(), q.Available.Upper().IsNull()))

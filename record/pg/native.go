@@ -24,7 +24,7 @@ func Exec(ctx context.Context, db DB, statement arel.Statement) (pgconn.CommandT
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
-	return db.Exec(ctx, text, args...)
+	return db.Exec(ctx, text, instants(args)...)
 }
 
 // Scan decodes a custom projection or a mutation with RETURNING into R.
@@ -34,7 +34,7 @@ func Scan[R any](ctx context.Context, db DB, statement arel.Statement) ([]R, err
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, text, args...)
+	rows, err := db.Query(ctx, text, instants(args)...)
 	if err != nil {
 		return nil, err
 	}

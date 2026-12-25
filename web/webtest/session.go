@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -26,6 +27,7 @@ type Session struct {
 	handler http.Handler
 	jar     *cookiejar.Jar
 	origin  *url.URL
+	pages   *sync.Map // From each response to the URL that it came from.
 }
 
 // New starts an independent session at an origin such as https://shop.example.
@@ -47,7 +49,7 @@ func (s *Session) NewSession() *Session {
 
 func newSession(t testing.TB, handler http.Handler, origin *url.URL) *Session {
 	jar, _ := cookiejar.New(nil)
-	return &Session{t, handler, jar, origin}
+	return &Session{t, handler, jar, origin, new(sync.Map)}
 }
 
 // SetCookie installs a cookie as if received at the root of the application.
@@ -176,6 +178,9 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 		s.t.Fatalf("%s %s returned %d, want %d%s", r.Method, r.RequestURI, w.Code, status, detail)
 	}
 	s.jar.SetCookies(&target, w.Result().Cookies())
+	at := target
+	at.RawPath, at.RawQuery = r.URL.RawPath, r.URL.RawQuery
+	s.pages.Store(w, &at)
 	return w
 }
 

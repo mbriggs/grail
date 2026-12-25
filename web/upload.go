@@ -60,10 +60,11 @@ func JSONOrForm(r *http.Request, root string) (Input, error) {
 	}
 }
 
-// Failure maps these input errors to HTTP 400 and 415 respectively.
+// Failure answers 415 for the wrong media type and 400 for the others.
 var (
 	errInvalidJSON          = errors.New("web: expected a JSON object")
 	errUnsupportedMediaType = errors.New("web: expected JSON or form data")
+	errUnexpectedFile       = errors.New("web: unexpected file in a form of values")
 )
 
 // ParamText reads one string from a file-free form or JSON object.
@@ -73,7 +74,7 @@ func ParamText[B *http.Request | Input](body B, name string) (string, error) {
 	in := inputOf(body)
 	if r := in.form; r != nil {
 		if r.MultipartForm != nil && len(r.MultipartForm.File) > 0 {
-			return "", errors.New("web: unexpected file in text form")
+			return "", errUnexpectedFile
 		}
 		return params.Scalar[string](r.PostForm[name])
 	}
@@ -90,7 +91,7 @@ func ParamInt64[B *http.Request | Input](body B, name string) (int64, error) {
 	in := inputOf(body)
 	if r := in.form; r != nil {
 		if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
-			return 0, errors.New("web: unexpected file in integer field")
+			return 0, errUnexpectedFile
 		}
 		return params.Scalar[int64](r.PostForm[name])
 	}
@@ -103,7 +104,7 @@ func ParamInt64[B *http.Request | Input](body B, name string) (int64, error) {
 // any invalid value rejects the whole list.
 func FormIDs(r *http.Request, name string) ([]int64, error) {
 	if r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0 {
-		return nil, errors.New("web: unexpected file in ID list")
+		return nil, errUnexpectedFile
 	}
 	values := r.PostForm[name]
 	if len(values) == 0 {
@@ -113,7 +114,7 @@ func FormIDs(r *http.Request, name string) ([]int64, error) {
 	for i, raw := range values {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id < 1 {
-			return nil, errors.New("web: invalid form ID")
+			return nil, params.ErrScalar
 		}
 		ids[i] = id
 	}

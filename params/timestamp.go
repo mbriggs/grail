@@ -18,7 +18,7 @@ var timestampText = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-
 // timestamp with an offset. The result is always in UTC.
 func Timestamp(values []string) (time.Time, error) {
 	if len(values) != 1 || !timestampText.MatchString(values[0]) {
-		return time.Time{}, errInvalidScalar
+		return time.Time{}, ErrScalar
 	}
 	text := values[0]
 	if len(text) == len("2006-01-02T15:04") {
@@ -29,14 +29,14 @@ func Timestamp(values []string) (time.Time, error) {
 	}
 	t, err := time.Parse(time.RFC3339Nano, text)
 	if err != nil || t.Year() < 1 || t.UTC().Year() < 1 || t.UTC().Year() > 9999 {
-		return time.Time{}, errInvalidScalar
+		return time.Time{}, ErrScalar
 	}
 	return t.UTC(), nil
 }
 
 func setTimestamp(dst any, v value) error {
 	if len(v.files) != 0 {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	p, nullable := dst.(**time.Time)
 	if nullable && (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || formvalue.Blank(v.form)) {
@@ -46,7 +46,7 @@ func setTimestamp(dst any, v value) error {
 	if v.json {
 		var text string
 		if json.Unmarshal(v.raw, &text) != nil {
-			return errInvalidScalar
+			return ErrScalar
 		}
 		v.form = []string{text}
 	}

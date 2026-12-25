@@ -67,6 +67,18 @@ func (tx *transaction) Begin(ctx context.Context) (pgx.Tx, error) {
 	return child, nil
 }
 
+func (tx *transaction) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return tx.Tx.Exec(ctx, sql, instants(args)...)
+}
+
+func (tx *transaction) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return tx.Tx.Query(ctx, sql, instants(args)...)
+}
+
+func (tx *transaction) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return tx.Tx.QueryRow(ctx, sql, instants(args)...)
+}
+
 func (tx *transaction) Commit(ctx context.Context) error {
 	// pgx closes a nested handle even when RELEASE fails. Roll back an
 	// aborted savepoint while the handle can still recover its parent.

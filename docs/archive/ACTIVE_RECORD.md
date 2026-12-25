@@ -442,16 +442,13 @@ elements of PostgreSQL arrays.
 | SQL type | What counts as equal |
 | --- | --- |
 | `DATE` | Same calendar day in each value’s own location |
-| PostgreSQL `timestamp without time zone` | Same local date and clock, including fractional seconds |
-| PostgreSQL `timestamptz` and SQLite datetime or timestamp | Same instant |
+| PostgreSQL `timestamp` and `timestamptz`, SQLite datetime or timestamp | Same instant |
 
-Midnight UTC can fall on the previous day in Toronto. Converting between
-the two locations can change both a date and a PostgreSQL timestamp without
-time zone. Grail follows pgx, which discards the zone when writing that
-timestamp type. Rails normally converts to UTC first. To port that convention,
-assign `at.UTC()` before saving. Comparisons use the supplied precision before
+Midnight UTC can fall on the previous day in Toronto, so converting between the two
+locations can change a date. It never changes a timestamp. As in Rails, Grail stores
+UTC in a PostgreSQL `timestamp` column. Comparisons use the supplied precision before
 database rounding. The [generated PostgreSQL test](../../recordgen/testdata/native_upsert_test.go)
-checks saved timestamps against direct writes.
+and [TestTimestampZone](../../record/pg/instant_test.go) cover both column types.
 
 PostgreSQL numeric values and array elements compare by exact decimal
 value. As in Rails, assigning `1.25` to a loaded `1.250` leaves the record

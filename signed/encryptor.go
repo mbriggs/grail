@@ -71,6 +71,20 @@ func (e *Encryptor[T]) Decrypt(token string) (T, error) {
 
 // DecryptWithRotation reports whether a valid message used a fallback key.
 func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
+	return e.decrypt(token, time.Now())
+}
+
+// DecryptAt is Decrypt with the time from an application's own clock.
+func (e *Encryptor[T]) DecryptAt(token string, now time.Time) (T, error) {
+	if now.IsZero() {
+		var zero T
+		return zero, errNoTime
+	}
+	value, _, err := e.decrypt(token, now)
+	return value, err
+}
+
+func (e *Encryptor[T]) decrypt(token string, now time.Time) (T, bool, error) {
 	var zero T
 	if e == nil || len(token) > MaxTokenLength || strings.ContainsAny(token, "\r\n") {
 		return zero, false, ErrInvalid
@@ -83,7 +97,7 @@ func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
 	if !ok {
 		return zero, false, ErrInvalid
 	}
-	value, err := unmarshal[T](data, e.purpose, time.Now())
+	value, err := unmarshal[T](data, e.purpose, now)
 	return value, err == nil && rotated, err
 }
 

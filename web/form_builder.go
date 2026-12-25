@@ -37,7 +37,7 @@ func (h RequestHelpers) builder(form formFields, renderer ControlRenderer) FormB
 	if renderer == nil {
 		renderer = h.renderer
 	}
-	return FormBuilder{form: form, renderer: renderer, hints: map[string]template.HTML{}}
+	return FormBuilder{form: form, renderer: renderer, rows: map[string]fieldRow{}}
 }
 
 // PageHelper is every helper Grail supplies to a page.
@@ -293,29 +293,38 @@ func (f plainForm) Field(name string) (Field, error) {
 type FormBuilder struct {
 	form     formFields
 	renderer ControlRenderer
-	hints    map[string]template.HTML // Of the rows being written, by field.
+	rows     map[string]fieldRow // The rows being written, by field.
 }
 
+type fieldRow struct {
+	hint template.HTML
+	id   string
+}
+
+// FieldOptions fill in a FormTag field. FormWith supplies its own value, which may be
+// one that was just rejected, so it refuses this one.
+type FieldOptions struct{ Value helper.Content }
+
 // Field returns a field's name, ID, label, value, error and choices, for a control
-// of your own. Inside a row it has the row's hint too. The form still decides
+// of your own. Inside a row it has the row's hint too. Pass a component's value: on
+// as FieldOptions, so that it works on a FormTag form only. The form still decides
 // which fields exist, so an unknown name fails.
 //
 //	{% f.Row("size", hint: "Pick one") do %}{{ Combobox(f.Field("size")) }}{% end %}
-func (b FormBuilder) Field(name string) (Field, error) {
-	field, err := b.form.Field(name)
-	if err != nil {
-		return Field{}, err
-	}
-	field.Hint = b.hints[name]
-	return field, nil
+func (b FormBuilder) Field(name string, options ...FieldOptions) (Field, error) {
+	return b.field(name, option(options).Value)
 }
 
 // field finds a control and fills in a plain form's value. A bound form already
 // has one, which may be a rejected value that value: would hide.
 func (b FormBuilder) field(name string, value helper.Content) (Field, error) {
-	field, err := b.Field(name)
-	if err != nil || value == nil {
-		return field, err
+	field, err := b.form.Field(name)
+	if err != nil {
+		return Field{}, err
+	}
+	field.Hint, field.row = b.rows[name].hint, b.rows[name].id
+	if value == nil {
+		return field, nil
 	}
 	if _, plain := b.form.(plainForm); !plain {
 		return Field{}, fmt.Errorf("web: value: cannot replace what the form holds for %q", name)
@@ -718,8 +727,8 @@ func (b FormBuilder) row(name string, value helper.Content, options RowBlockOpti
 	if helper.Blank(hint) {
 		hint = "" // Not the hint of a row around this one.
 	}
-	defer func(outer template.HTML) { b.hints[name] = outer }(b.hints[name])
-	b.hints[name] = hint
+	defer func(outer fieldRow) { b.rows[name] = outer }(b.rows[name])
+	b.rows[name] = fieldRow{hint, options.For}
 	field, err := b.field(name, value)
 	if err != nil {
 		return "", err
@@ -745,7 +754,7 @@ func (b FormBuilder) hint(field Field) (template.HTML, error) {
 	if field.Hint == "" {
 		return "", nil
 	}
-	return b.write(Control{Kind: "hint", Field: field, Attrs: helper.Attrs{Class: "hint"}, Body: field.Hint, element: "p", own: []string{"id", field.ID + "-hint"}})
+	return b.write(Control{Kind: "hint", Field: field, Attrs: helper.Attrs{Class: "hint"}, Body: field.Hint, element: "p", own: []string{"id", field.part("hint")}})
 }
 
 // Rows writes the form's general errors and a row for every field it declares.
@@ -1002,7 +1011,7 @@ func (b FormBuilder) Error(name string, options ...helper.TagOptions) (template.
 	if err != nil {
 		return "", err
 	}
-	return b.write(Control{Kind: "error", Field: field, Attrs: o.Attrs, Body: text, element: "p", own: []string{"id", field.ID + "-error", "role", "alert"}})
+	return b.write(Control{Kind: "error", Field: field, Attrs: o.Attrs, Body: text, element: "p", own: []string{"id", field.part("error"), "role", "alert"}})
 }
 
 // Errors lists the messages that belong to no single field.

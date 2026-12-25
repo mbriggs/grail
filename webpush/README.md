@@ -24,11 +24,11 @@ defer sender.CloseIdleConnections()
 
 List the push services your application accepts. Each entry permits that
 domain and its subdomains over HTTPS on port 443. An empty list accepts
-nothing. Check `_, err := providers.Resolve(ctx, endpoint)` before saving a
-subscription. Keep the endpoint and discard the address.
+nothing. Call `providers.Check(endpoint)` before saving a subscription. It refuses a
+malformed address or another service without a DNS lookup.
 
 After checking current account and device access, pass the same provider
-policy to `Send`. It resolves the endpoint again for each notification,
+policy to `Send`. It resolves the endpoint for each notification,
 including deliveries that can reuse an open connection.
 
 ```go

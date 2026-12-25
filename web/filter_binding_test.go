@@ -205,16 +205,48 @@ type LimitedBase struct{ Controller }
 func (*LimitedBase) Filters() Filters[*LimitedBase] {
 	return Filters[*LimitedBase]{
 		{Name: "load", Only: []string{"Show", "Edit"}, Before: func(*LimitedBase, context.Context) (Response, error) { return nil, nil }},
+		{Name: "limit", Only: []string{"Show", "Reset"}, Before: func(*LimitedBase, context.Context) (Response, error) { return nil, nil }},
 	}
 }
 
+func (*LimitedBase) Reset(context.Context) (Response, error) { return nil, nil }
+
+type TypoBase struct{ LimitedBase }
+
+func (*TypoBase) Filters() Filters[*TypoBase] {
+	return Filters[*TypoBase]{{Name: "admin", Only: []string{"Destory"}, Before: func(*TypoBase, context.Context) (Response, error) { return nil, nil }}}
+}
+
+// Redirect is a method of Controller, but no action.
+type HelperBase struct{ LimitedBase }
+
+func (*HelperBase) Filters() Filters[*HelperBase] {
+	return Filters[*HelperBase]{{Name: "admin", Only: []string{"Redirect"}, Before: func(*HelperBase, context.Context) (Response, error) { return nil, nil }}}
+}
+
+type Helper struct{ HelperBase }
+
+type Typo struct{ TypoBase }
+
+// A child can leave out an action that its parent filters, but a typo must fail there
+// too, since the parent may never be bound itself.
 func TestInheritedSelector(t *testing.T) {
 	type partial struct{ LimitedBase }
-	if _, err := controllerFilters[partial]([]string{"Show"}); err == nil || !strings.Contains(err.Error(), `unknown action "Edit"`) {
-		t.Fatal(err)
+	chains, err := controllerFilters[partial]([]string{"Show", "Index"})
+	if err != nil || len(chains["Show"]) != 2 || len(chains["Index"]) != 0 {
+		t.Fatal(chains, err)
 	}
-	if _, err := controllerFilters[partial]([]string{"Show", "Edit"}); err != nil {
-		t.Fatal(err)
+	for _, bind := range []func([]string) (map[string][]Filter[any], error){controllerFilters[TypoBase], controllerFilters[Typo]} {
+		if _, err := bind([]string{"Show"}); err == nil || !strings.Contains(err.Error(), `unknown action "Destory"`) {
+			t.Error(err)
+		}
+	}
+	if _, err := controllerFilters[Helper]([]string{"Show"}); err == nil || !strings.Contains(err.Error(), `unknown action "Redirect"`) {
+		t.Error(err)
+	}
+	// A controller's own filter can't name an action that it doesn't bind.
+	if _, err := controllerFilters[LimitedBase]([]string{"Show"}); err == nil || !strings.Contains(err.Error(), "unknown action") {
+		t.Error(err)
 	}
 }
 

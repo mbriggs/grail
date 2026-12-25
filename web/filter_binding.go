@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 )
 
 // Filters lists controller callbacks in declaration order. Declare
@@ -46,6 +47,8 @@ func (set Filters[P]) bind(path []int) []Filter[any] {
 	return out
 }
 
+var standardActions = []string{"Index", "New", "Create", "Show", "Edit", "Update", "Destroy"}
+
 // Use the same single value-embedded lineage as layout lookup. Collect
 // declarations at startup without binding any method to a shared instance.
 func controllerFilters[C any](actions []string) (map[string][]Filter[any], error) {
@@ -56,7 +59,7 @@ func controllerFilters[C any](actions []string) (map[string][]Filter[any], error
 	if chain == nil {
 		return nil, fmt.Errorf("web: %v must embed Controller by value", reflect.TypeFor[C]())
 	}
-	groups := make([][]Filter[any], len(chain))
+	groups, inherits := make([][]Filter[any], len(chain)), make([]func(string) bool, len(chain))
 	var inherited reflect.Type
 	for i := len(chain) - 1; i >= 0; i-- {
 		ptr := reflect.PointerTo(chain[i])
@@ -83,8 +86,28 @@ func controllerFilters[C any](actions []string) (map[string][]Filter[any], error
 		}
 		set := m.Func.Call([]reflect.Value{reflect.New(chain[i])})[0].Interface().(filterSource)
 		groups[len(chain)-1-i] = set.bind(path)
+		if i != 0 {
+			inherits[len(chain)-1-i] = func(name string) bool {
+				m, found := ptr.MethodByName(name)
+				return found && actionShaped(m.Type) || slices.Contains(standardActions, name)
+			}
+		}
 	}
-	return compileFilters(actions, groups...)
+	return compileFilters(actions, inherits, groups...)
+}
+
+// actionShaped keeps a selector from naming a helper such as Redirect by mistake. An
+// action takes a context and at most two IDs, and returns a response or a page's data.
+func actionShaped(m reflect.Type) bool {
+	if n := m.NumIn(); n < 2 || n > 4 || m.In(1) != reflect.TypeFor[context.Context]() {
+		return false
+	}
+	for i := 2; i < m.NumIn(); i++ {
+		if kind := m.In(i).Kind(); kind != reflect.Int64 && kind != reflect.Int32 {
+			return false
+		}
+	}
+	return m.NumOut() == 2 && m.Out(1) == reflect.TypeFor[error]()
 }
 
 // An alias can give the embedded field a different name from its type.

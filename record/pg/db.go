@@ -66,14 +66,14 @@ func Unwrap(tx record.Tx) (pgx.Tx, error) {
 func (h handle) IsPool() bool        { p, ok := h.db.(*pgxpool.Pool); return ok && p != nil }
 func (handle) Dialect() arel.Dialect { return arel.PostgreSQL }
 func (h handle) Query(ctx context.Context, q string, args ...any) (record.Rows, error) {
-	rows, err := h.db.Query(ctx, q, args...)
+	rows, err := h.db.Query(ctx, q, instants(args)...)
 	if err != nil {
 		return nil, err
 	}
 	return &cursor{Rows: rows}, nil
 }
 func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) {
-	tag, err := h.db.Exec(ctx, q, args...)
+	tag, err := h.db.Exec(ctx, q, instants(args)...)
 	return tag.RowsAffected(), err
 }
 func (h handle) Callbacks() record.TransactionCallbacks { return callbacks(h.db) }

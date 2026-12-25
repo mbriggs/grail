@@ -415,7 +415,8 @@ func (g *generator) comparisonOption(c schema.Column) string {
 }
 
 // Diff and Save must agree on what a column stores. DATE and timestamp
-// columns share a Go type, including inside PostgreSQL arrays.
+// columns share a Go type, including inside PostgreSQL arrays, but a date is a day
+// in its own location.
 func (g *generator) comparisonField(relation string, c schema.Column) string {
 	field := relation + "." + QueryField(c.Name)
 	// Rich columns are structs. Pass their addresses to avoid boxing a copy.
@@ -425,9 +426,6 @@ func (g *generator) comparisonField(relation string, c schema.Column) string {
 	}
 	if g.backend.column(c).date {
 		return "record.DateField(" + field + ")"
-	}
-	if c.TypeSchema == "pg_catalog" && c.Type == "timestamp" {
-		return "record.WallTimeField(" + field + ")"
 	}
 	return field
 }

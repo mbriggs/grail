@@ -147,26 +147,6 @@ func TestCalendarDateChanges(t *testing.T) {
 	}
 }
 
-func TestWallTimeChanges(t *testing.T) {
-	const layout = time.DateTime + ".000000000"
-	field := record.WallTimeField(arel.Column[*item, time.Time]("starts_at"))
-	base := time.Date(2024, 2, 29, 23, 59, 59, 0, time.UTC)
-	for offset := -12 * 60; offset <= 14*60; offset += 15 {
-		zone := time.FixedZone("", offset*60)
-		sameClock := base.Add(-time.Duration(offset) * time.Minute).In(zone)
-		for _, at := range []time.Time{base.In(zone), sameClock, sameClock.Add(time.Nanosecond), sameClock.Add(time.Second)} {
-			want := base.Format(layout) != at.Format(layout)
-			var delta record.Diff[item]
-			record.Compare(&delta, field, base, at, pgdb.Equal)
-			var fields record.Row[item]
-			record.AppendChange(&fields, field, base, at, false, pgdb.Equal)
-			if delta.Changed(field) != want || (len(fields) > 0) != want {
-				t.Fatalf("%v to %v: %v, %d assignments, want changed=%v", base, at, delta.Names(), len(fields), want)
-			}
-		}
-	}
-}
-
 func decimalClasses() [][]any {
 	number := func(n int64, exp int32) pgtype.Numeric {
 		return pgtype.Numeric{Int: big.NewInt(n), Exp: exp, Valid: true}

@@ -131,6 +131,13 @@ func (Components) Combobox(field web.Field, options ...ComboboxOptions) (templat
 {% f.Row("size", hint: "Pick one") do %}{{ Combobox(f.Field("size")) }}{% end %}
 ```
 
+A component that takes the whole builder passes its own value on with
+`f.Field(name, web.FieldOptions{Value: o.Value})`. That fills in a `FormTag` form. On a
+`FormWith` form it fails, since the value could hide what a visitor just typed.
+
+If a page repeats a form, give each row an ID: `f.Row("name", id: key)`, or `for: key`
+on the block form. The hint and error take theirs from it.
+
 An unknown field name stops the page. On a `FormWith` form that includes files, which
 you declare with [`Form.File`](../web/README.md#files-and-secrets).
 

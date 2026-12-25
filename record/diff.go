@@ -59,16 +59,10 @@ func DateField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[
 	return timeField[T, V]{field, sameDay}
 }
 
-// WallTimeField marks generated PostgreSQL timestamp without time zone
-// comparisons. Like pgx, compare the displayed date and clock in each location.
+// WallTimeField does nothing. Records generated before times were stored in UTC
+// still call it.
 func WallTimeField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
-	return timeField[T, V]{field, sameWallTime}
-}
-
-func sameWallTime(a, b time.Time) bool {
-	ah, am, as := a.Clock()
-	bh, bm, bs := b.Clock()
-	return sameDay(a, b) && ah == bh && am == bm && as == bs && a.Nanosecond() == b.Nanosecond()
+	return field
 }
 
 func sameDay(a, b time.Time) bool {
@@ -124,7 +118,7 @@ func AppendNullableChange[T, V any](fields *[]arel.Assignment[*T], field Nullabl
 	*fields = append(*fields, field.Set(*after))
 }
 
-// Compare instants unless the column stores a date or a local clock.
+// Compare instants unless the column stores a date.
 // SQL equality can still differ (for example, a NOCASE collation).
 func sameValue[V any](native func(any, any) bool, field any, a, b V) bool {
 	switch x := any(a).(type) {

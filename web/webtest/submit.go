@@ -31,7 +31,34 @@ func (s *Session) Submit(page, action string, changes url.Values, status int) *h
 	if err != nil {
 		s.t.Fatalf("webtest: page %q: %v", page, err)
 	}
-	form := findForm(s.t, document(s.t, s.Get(page, 200)), base, action, changes)
+	return s.send(findForm(s.t, document(s.t, s.Get(page, 200)), base, action, changes), changes, status)
+}
+
+// SubmitFrom is Submit for a page that the test already has. Use it to answer a
+// challenge that the page holds, correct a rejected form or send one form twice.
+func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, changes url.Values, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	return s.send(findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
+}
+
+// FormValues returns what SubmitFrom would send, without its files. Change them to
+// send what the page doesn't allow, then use Post.
+func (s *Session) FormValues(page *httptest.ResponseRecorder, action string, changes url.Values) url.Values {
+	s.t.Helper()
+	values, _ := findForm(s.t, document(s.t, page), s.address(page), action, changes).values(s.t, changes)
+	return values
+}
+
+// address is where a page came from, for a form whose action is relative or missing.
+func (s *Session) address(page *httptest.ResponseRecorder) *url.URL {
+	if at, ok := s.pages.Load(page); ok {
+		return at.(*url.URL)
+	}
+	return s.origin.JoinPath("/") // Another session opened it.
+}
+
+func (s *Session) send(form pageForm, changes url.Values, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
 	target := form.target
 	if target.Scheme != s.origin.Scheme || target.Host != s.origin.Host {
 		s.t.Fatalf("webtest: the form leaves this site for %s", target)

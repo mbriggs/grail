@@ -26,12 +26,20 @@ func TestPushProviders(t *testing.T) {
 		"http://push.example", "https://push.example:444", "https://push.example:",
 		"https://notpush.example", "https://push.example.invalid",
 		"https://user@push.example", "https://push.example/#fragment", "%",
+		"https://.push.example/x", "https://a..push.example/x", "https://a%20b.push.example/x",
 	} {
 		if _, err := p.Resolve(ctx, raw); err == nil || calls != 0 {
 			t.Fatal(raw, err, calls)
 		}
+		if p.Check(raw) == nil {
+			t.Error("accepted", raw)
+		}
 	}
 	for _, raw := range []string{"https://PUSH.example/device", "https://eu.push.example:443/device"} {
+		before := calls
+		if err := p.Check(raw); err != nil || calls != before {
+			t.Error("Check looked up or refused", raw, err)
+		}
 		if ip, err := p.Resolve(ctx, raw); err != nil || ip != answer {
 			t.Fatal(ip, err)
 		}

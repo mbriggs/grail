@@ -261,6 +261,38 @@ Use `JSONOrForm` inside form protection. Pass the resulting input to
 `Edit` or `Permitted`. Body values and query values are separate.
 See [partial updates](../examples/guides/web/content/partial-updates.md).
 
+### Read nested JSON
+
+`web.ReadJSON` decodes a script's request into a struct, with its own size limit. It
+works outside form protection too, for an API that uses tokens.
+
+```go
+type subscription struct {
+    Endpoint string `json:"endpoint"`
+    Keys     struct {
+        Auth string `json:"auth"`
+    } `json:"keys"`
+}
+
+func (*DevicesController) Filters() web.Filters[*DevicesController] {
+    return web.Filters[*DevicesController]{{Rescue: web.JSONErrors[*DevicesController]}}
+}
+
+func (c *DevicesController) Create(ctx context.Context) (web.Response, error) {
+    in, err := web.ReadJSON[subscription](c.Request, 16<<10)
+    if err != nil {
+        return nil, err
+    }
+    return web.Head(http.StatusNoContent), c.Push.Register(ctx, c.DB, in.Endpoint)
+}
+```
+
+Malformed JSON becomes a 400, a body over the limit a 413 and another media type a
+415. `JSONErrors` answers those, and any other 4xx from `web.ErrorStatus`, with
+`{"error": "..."}`. A missing name leaves a zero value, so check what you need.
+Inside form protection, the script sends the page's token in `X-CSRF-Token`.
+`grail generate controller Devices --json Create` writes this shape.
+
 ### Read an upload
 
 Check `SingleFile` or the permitted file header and finish reading before
@@ -291,7 +323,8 @@ other responses that must own their commit point.
 ### Client errors
 
 Return an error to let `web.Failure` handle it. A missing row becomes a
-404. Unknown failures reach the error reporter. For a custom response
+404, and a missing, repeated or malformed value from `ParamText`, `ParamInt64` or
+`FormIDs` a 400. Unknown failures reach the error reporter. For a custom response
 body, switch on `web.ErrorStatus(err)` and return the original error in
 the default case. See [Stockroom's JSON edit](../examples/store/web/controllers/product_updates_controller.go).
 
@@ -338,6 +371,10 @@ Both adapters also work in a filter’s `Before` slot. Campfire
 after authentication, then [binds the message](../examples/campfire/web/controllers/messages/messages_controller.go)
 only for actions that need one. An invalid ID stops the filter chain.
 The domain still checks membership.
+
+A filter can only name actions bound with its own controller. One inherited from a
+parent can also name a standard action or a method of that parent, and does nothing in
+a child that doesn't bind it. Any other name stops the application at startup.
 
 ### Limit requests
 

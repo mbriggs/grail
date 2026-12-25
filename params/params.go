@@ -141,13 +141,13 @@ func formatted(kind string) setter {
 		var raw string
 		if v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) {
 			if reflect.ValueOf(dst).Elem().Kind() != reflect.Pointer {
-				return errInvalidScalar
+				return ErrScalar
 			}
 		} else if err := set(&raw, v); err != nil {
 			return err
 		}
 		if !formvalue.Set(reflect.ValueOf(dst).Elem(), kind, raw) {
-			return errInvalidScalar
+			return ErrScalar
 		}
 		return nil
 	}
@@ -155,7 +155,7 @@ func formatted(kind string) setter {
 
 func setFile(dst any, v value) error {
 	if len(v.files) != 1 || v.files[0] == nil || len(v.form) != 0 || v.json {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	*dst.(**multipart.FileHeader) = v.files[0]
 	return nil
@@ -349,7 +349,9 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 	return next, nil
 }
 
-var errInvalidScalar = errors.New("invalid scalar")
+// ErrScalar rejects a single value that is missing, repeated, badly encoded or not of
+// the type asked for. It never holds what was submitted. ErrorStatus gives it a 400.
+var ErrScalar = errors.New("params: invalid value")
 
 type value struct {
 	files        []*multipart.FileHeader
@@ -383,7 +385,7 @@ func setNullable[V scalar](dst **V, v value) error {
 
 func set[V scalar](dst *V, v value) error {
 	if len(v.files) > 0 {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	if !v.json {
 		if flag, ok := any(dst).(*bool); ok && checkedPair(v.form) {
@@ -400,16 +402,16 @@ func set[V scalar](dst *V, v value) error {
 	if day, ok := any(dst).(*time.Time); ok {
 		var text string
 		if json.Unmarshal(v.raw, &text) != nil {
-			return errInvalidScalar
+			return ErrScalar
 		}
 		return parse(day, text)
 	}
 	var next V
 	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || json.Unmarshal(v.raw, &next) != nil {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	if text, ok := any(next).(string); ok && strings.ContainsRune(text, 0) {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	*dst = next
 	return nil
@@ -428,7 +430,7 @@ func Checkbox(values []string) (bool, error) {
 	if checkedPair(values) {
 		return true, nil
 	}
-	return false, errInvalidScalar
+	return false, ErrScalar
 }
 
 // Scalar parses one explicitly selected form field for a typed operation
@@ -437,7 +439,7 @@ func Checkbox(values []string) (bool, error) {
 func Scalar[V scalar](values []string) (V, error) {
 	var next V
 	if len(values) != 1 || !utf8.ValidString(values[0]) || strings.ContainsRune(values[0], 0) {
-		return next, errInvalidScalar
+		return next, ErrScalar
 	}
 	err := parse(&next, values[0])
 	return next, err
@@ -450,7 +452,7 @@ func parse[V scalar](dst *V, text string) error {
 	case *time.Time:
 		day, err := time.Parse(time.DateOnly, text)
 		if err != nil || day.Year() == 0 {
-			return errInvalidScalar
+			return ErrScalar
 		}
 		*x = day
 	case *bool:
@@ -460,7 +462,7 @@ func parse[V scalar](dst *V, text string) error {
 		case "false", "0":
 			*x = false
 		default:
-			return errInvalidScalar
+			return ErrScalar
 		}
 	case *int:
 		return integer(x, text, strconv.IntSize)
@@ -479,7 +481,7 @@ func parse[V scalar](dst *V, text string) error {
 func finiteFloat(x *float64, text string) error {
 	n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
-		return errInvalidScalar
+		return ErrScalar
 	}
 	*x = n
 	return nil
@@ -489,7 +491,7 @@ func integer[V int | int16 | int32 | int64](dst *V, text string, bits int) error
 	n, err := strconv.ParseInt(strings.TrimSpace(text), 10, bits)
 	if err != nil {
 		// Keep submitted text out of errors returned by Scalar.
-		return errors.Unwrap(err)
+		return ErrScalar
 	}
 	*dst = V(n)
 	return nil

@@ -15,7 +15,10 @@ func (h managed) CopyFrom(ctx context.Context, table, columns []string, count in
 	if err != nil {
 		return err
 	}
-	source := pgx.CopyFromSlice(count, row)
+	source := pgx.CopyFromSlice(count, func(i int) ([]any, error) {
+		values, failed := row(i)
+		return instants(values), failed
+	})
 	_, err = tx.CopyFrom(ctx, pgx.Identifier(table), columns, source)
 	if cause := source.Err(); cause != nil {
 		return errors.Join(cause, err)
@@ -39,7 +42,7 @@ func (h managed) ExecBatch(ctx context.Context, query string, args [][]any) ([]i
 	var batch pgx.Batch
 	counts := make([]int64, len(args))
 	for i, row := range args {
-		batch.Queue(query, row...).Exec(func(tag pgconn.CommandTag) error {
+		batch.Queue(query, instants(row)...).Exec(func(tag pgconn.CommandTag) error {
 			counts[i] = tag.RowsAffected()
 			return nil
 		})

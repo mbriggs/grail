@@ -192,8 +192,13 @@ route for each name, such as `/reports/daily-totals`. `Index` or `Show` answers 
 `/reports`. Each action returns what its page shows as `data`. For a write, add the
 action and its route by hand.
 
-If your application doesn't use `web/resources.go`, both forms print the routes to
-add and leave out the test.
+`bin/grail g controller Devices --json Create TestDelivery` writes actions that only a
+script calls. They read and answer JSON, and have no page. `Create`, `Update` and
+`Destroy` answer at `/devices`, and other names take a POST at their own path. Fill in
+each action's input struct.
+
+If your application doesn't use `web/resources.go`, every form prints the routes to
+add and leaves out the test.
 
 ### References
 

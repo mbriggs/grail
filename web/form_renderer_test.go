@@ -246,7 +246,7 @@ func TestRowKeepsLabelAndError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(body), `<label for="units">`, `value="five" id="units"`, `aria-describedby="kind-count-error"`, `<p id="kind-count-error"`)
+	contains(t, string(body), `<label for="units">`, `value="five" id="units"`, `aria-describedby="units-error"`, `<p id="units-error"`)
 
 	var value string
 	rows := web.FieldsOptions{Renderer: func(c web.Control) (template.HTML, error) {
@@ -285,8 +285,8 @@ func TestRowHint(t *testing.T) {
 	got := rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
 		return f.Row("count", web.RowOptions{Hint: "Whole <numbers>", InputOptions: web.InputOptions{Attrs: helper.Attrs{ID: "units", Aria: given}}})
 	})
-	contains(t, got, `<label for="units">`, `aria-describedby="extra kind-count-hint kind-count-error"`, `aria-invalid="true"`,
-		`<p id="kind-count-hint" class="hint">Whole &lt;numbers&gt;</p><p id="kind-count-error"`)
+	contains(t, got, `<label for="units">`, `aria-describedby="extra units-hint units-error"`, `aria-invalid="true"`,
+		`<p id="units-hint" class="hint">Whole &lt;numbers&gt;</p><p id="units-error"`)
 	if len(given) != 1 {
 		t.Error("changed the caller's attributes", given)
 	}
@@ -299,6 +299,45 @@ func TestRowHint(t *testing.T) {
 	if strings.Count(page, "aria-describedby") != 1 || strings.Contains(page, "name-hint") {
 		t.Error("a hint reached another control, or outlived its row", page)
 	}
+}
+
+// A page that repeats a form gives each row an ID, and its messages must follow.
+func TestRepeatedRows(t *testing.T) {
+	t.Parallel()
+	form := rejectedKind()
+	got := rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
+		var out template.HTML
+		for _, id := range []string{"first", "second"} {
+			row, err := f.RowBlock("count", web.RowBlockOptions{Hint: "H", LabelOptions: web.LabelOptions{For: id}}, func() (template.HTML, error) {
+				return f.TextField("count", web.InputOptions{})
+			})
+			if err != nil {
+				return "", err
+			}
+			out += row
+		}
+		plain, err := f.Row("count", web.RowOptions{Hint: "H"})
+		return out + plain, err
+	})
+	for _, id := range []string{"first", "second", "kind-count"} {
+		contains(t, got, `aria-describedby="`+id+`-hint `+id+`-error"`, `<p id="`+id+`-hint"`, `<p id="`+id+`-error"`, `<label for="`+id+`"`, ` id="`+id+`"`)
+	}
+}
+
+func TestFieldValue(t *testing.T) {
+	t.Parallel()
+	page, err := styledPage(t, `{% FormTag("/x") do |f| %}{{ f.Field("size", value: "L").Value }}!{% end %}`, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, page, "L!")
+	form := rejectedKind()
+	rowForm(t, form, nil, func(f web.FormBuilder) (template.HTML, error) {
+		if _, err := f.Field("count", web.FieldOptions{Value: "9"}); err == nil || !strings.Contains(err.Error(), "cannot replace what the form holds") {
+			t.Error(err)
+		}
+		return "", nil
+	})
 }
 
 func TestHintReach(t *testing.T) {

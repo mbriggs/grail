@@ -534,39 +534,32 @@ func checkCalendarArrays(t *testing.T, tx record.DB, stored Product) {
 	}
 }
 
-// Let pgx encode the proposed values directly, then check that Save
-// reaches the same result and Diff reports each actual storage change.
+// A time names the same instant in timestamp and timestamptz columns, whatever zone
+// it came in. Diff and Save must agree on that.
 func checkTimestampChanges(t *testing.T, tx record.DB) {
 	t.Helper()
 	ctx := t.Context()
 	p := Products
 	start := time.Date(2024, 11, 3, 5, 30, 0, 123000000, time.UTC)
 	west := time.FixedZone("west", -4*3600)
-	create := func(id int64, at time.Time) Product {
-		row, err := p.Create(ctx, tx, p.ID.Set(id), p.BeforeEpoch.Set(at),
-			p.Starts.Set([]time.Time{at}), p.Moments.Set([]time.Time{at}))
+	for i, at := range []time.Time{start.In(west), start.Add(4 * time.Hour).In(west)} {
+		row, err := p.Create(ctx, tx, p.ID.Set(int64(8025+i)), p.BeforeEpoch.Set(start.In(west)),
+			p.Starts.Set([]time.Time{start.In(west)}), p.Moments.Set([]time.Time{start}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return row
-	}
-	for i, at := range []time.Time{start.In(west), start.Add(4 * time.Hour).In(west)} {
-		id := int64(8025 + 2*i)
-		row, want := create(id, start), create(id+1, at)
-		wallChanged := !row.BeforeEpoch.Equal(*want.BeforeEpoch)
-		instantChanged := !(*row.Moments)[0].Equal((*want.Moments)[0])
-		if wallChanged == instantChanged {
-			t.Fatal("test must distinguish the two timestamp types")
+		if !row.BeforeEpoch.Equal(start) || !(*row.Starts)[0].Equal(start) || !(*row.Moments)[0].Equal(start) {
+			t.Error("stored another instant", row.BeforeEpoch, *row.Starts, *row.Moments)
 		}
 		row.BeforeEpoch = &at
 		(*row.Starts)[0], (*row.Moments)[0] = at, at
-		delta := p.Diff(row.revision, &row)
-		if delta.Changed(p.BeforeEpoch) != wallChanged || delta.Changed(p.Starts) != wallChanged || delta.Changed(p.Moments) != instantChanged {
-			t.Errorf("at %v, changes %v, want wall=%t instant=%t", at, delta.Names(), wallChanged, instantChanged)
+		delta, changed := p.Diff(row.revision, &row), !at.Equal(start)
+		if delta.Changed(p.BeforeEpoch) != changed || delta.Changed(p.Starts) != changed || delta.Changed(p.Moments) != changed {
+			t.Errorf("at %v, changes %v, want %t", at, delta.Names(), changed)
 		}
 		got, err := p.Save(ctx, tx, row)
-		if err != nil || !got.BeforeEpoch.Equal(*want.BeforeEpoch) || !slices.EqualFunc(*got.Starts, *want.Starts, time.Time.Equal) || !slices.EqualFunc(*got.Moments, *want.Moments, time.Time.Equal) {
-			t.Errorf("Save differs from direct pgx write for %v: %v", at, err)
+		if err != nil || !got.BeforeEpoch.Equal(at) || !(*got.Starts)[0].Equal(at) || !(*got.Moments)[0].Equal(at) {
+			t.Errorf("Save stored another instant than %v: %v", at, err)
 		}
 	}
 }

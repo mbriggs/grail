@@ -194,9 +194,7 @@ func temporalKey(c schema.Column) string {
 	switch c.Type {
 	case "date":
 		return "time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,time.UTC)"
-	case "timestamp":
-		return "time.Date(t.Year(),t.Month(),t.Day(),t.Hour(),t.Minute(),t.Second(),t.Nanosecond(),time.UTC).Truncate(time.Microsecond)"
-	case "timestamptz":
+	case "timestamp", "timestamptz":
 		return "t.UTC().Truncate(time.Microsecond)"
 	}
 	return ""

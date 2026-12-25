@@ -114,6 +114,8 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	}
 	grail("g", "controller", "StockReports", "Index", "DailyTotals", "New")
 	grail("g", "controller", "Dashboard", "Show")
+	grail("g", "controller", "Devices", "--json", "Show", "Create", "Destroy", "TestDelivery")
+	grail("g", "controller", "Status", "--json", "Show")
 	grail("db:prepare")
 	before := migrationNames(t, app)
 	grail("g", "controller", "Members", "--from", "members", "name")
@@ -135,7 +137,7 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 		t.Error("dropped New for columns that have defaults", out)
 	}
 	out = grail("routes")
-	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard")
+	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard", "/devices/test-delivery")
 	if strings.Contains(out, "/passkeys/new") {
 		t.Error("routed a form that can't save", out)
 	}
@@ -303,6 +305,7 @@ func TestControllerRefusals(t *testing.T) {
 		{"no Hall record", "Halls", "--from", "halls"}, {"no Report record that can be saved", "Reports", "--from", "reports"},
 		{"integer id column", "Badges", "--from", "badges", "title"}, {"integer id column", "Things", "--from", "tenant_items", "title"}, {"venues has no nope column", "Venues", "--from", "venues", "nope"},
 		{"no title:string column", "Venues", "--from", "venues", "title:string"}, {"refers to a User", "Venues", "--from", "venues", "owner_id"},
+		{"page with a form", "Devices", "--json", "New"}, {"usage:", "Devices", "--json"}, {"usage:", "Venues", "--json", "--from", "venues", "title"}, {"it changes data", "Devices", "Create"},
 		{"required reference", "Venues", "--from", "venues", "city_id"}, {"required reference", "Venues", "--from", "venues", "badge_id"}, {"refers to a User", "Venues", "--from", "venues", "council_id"}, {"the database fills it in", "Venues", "--from", "venues", "slug"}, {"method with that name", "Venues", "--from", "venues", "save"},
 		{"taken care of", "Venues", "--from", "venues", "title", "title"}, {"controllers already use that name", "Venues", "Heading"}, {"controllers already use that name", "Venues", "Notice"}, {"controllers already use that name", "Venues", "Header"},
 		{"no control for []string", "Venues", "--from", "venues", "tags"}, {"can't edit city_id", "Venues", "--from", "venues", "--under", "city", "title"}, {"isn't a required reference", "Venues", "--from", "venues", "--under", "external", "title"},
@@ -339,6 +342,17 @@ func TestControllerRefusals(t *testing.T) {
 		if _, err := os.Stat(app.path(path)); os.IsNotExist(err) == want {
 			t.Error(path, err)
 		}
+	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Devices", "--json", "Create", "Ping", "Index"}); err != nil {
+		t.Fatal(err)
+	}
+	script, readErr := os.ReadFile(app.path("web/controllers/devices/devices_controller.go"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	mentions(t, string(script), "web.ReadJSON[pingInput](c.Request, maxBody)", "web.JSONErrors[*DevicesController]", `"Ping": (*DevicesController).Ping`)
+	if strings.Contains(string(script), "HTMLOnly") || strings.Contains(string(script), "LoadViews") {
+		t.Error("wrote a page", string(script))
 	}
 	if err := app.run(t.Context(), []string{"g", "controller", "Dashboard", "Show"}); err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
 		t.Error(err)

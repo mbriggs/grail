@@ -1,0 +1,30 @@
+package web_test
+
+import (
+ <%if .Writes%>"net/http/httptest"
+ "strings"
+ <%end%>"testing"
+
+ "github.com/mbriggs/grail/web/webtest"
+ "<%.Module%>/web"
+)
+
+func Test<%.Controller%>(t *testing.T){
+ db:=requestDB(t)
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,"http://shop.example")
+ if resourceSession!=nil{
+ resourceSession(t,db,client)
+ }
+ <%range .Actions%><%if .Reads%>client.Get("/<%.Path%>",200)
+ <%end%><%end%><%if .Writes%>
+ // A page sends its token in X-CSRF-Token. Without one, each write is refused.
+ for _,route:=range []string{<%range .Actions%><%if not .Reads%>"<%.Method%> /<%.Path%>",<%end%><%end%>}{
+ method,path,_:=strings.Cut(route," ")
+ r:=httptest.NewRequestWithContext(t.Context(),method,path,strings.NewReader("{}"))
+ r.Header.Set("Content-Type","application/json")
+ client.Do(r,403)
+ }
+ <%end%>
+}

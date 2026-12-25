@@ -17,6 +17,12 @@ func Equal(a, b any) bool {
 		return sameColumn(a, b, sameBits)
 	case pgtype.Numeric, []pgtype.Numeric:
 		return sameColumn(a, b, sameDecimal)
+	case pgtype.Date, []pgtype.Date:
+		return sameColumn(a, b, temporalBound[pgtype.Date](sameDay))
+	case pgtype.Timestamp, []pgtype.Timestamp:
+		return sameColumn(a, b, temporalBound[pgtype.Timestamp](time.Time.Equal))
+	case pgtype.Timestamptz, []pgtype.Timestamptz:
+		return sameColumn(a, b, temporalBound[pgtype.Timestamptz](time.Time.Equal))
 	case pgtype.Range[pgtype.Numeric], []pgtype.Range[pgtype.Numeric],
 		multiRange[pgtype.Numeric], []multiRange[pgtype.Numeric]:
 		return sameRangeColumn(a, b, sameDecimal)
@@ -25,7 +31,7 @@ func Equal(a, b any) bool {
 		return sameRangeColumn(a, b, temporalBound[pgtype.Date](sameDay))
 	case pgtype.Range[pgtype.Timestamp], []pgtype.Range[pgtype.Timestamp],
 		multiRange[pgtype.Timestamp], []multiRange[pgtype.Timestamp]:
-		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](sameWallTime))
+		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](time.Time.Equal))
 	case pgtype.Range[pgtype.Timestamptz], []pgtype.Range[pgtype.Timestamptz],
 		multiRange[pgtype.Timestamptz], []multiRange[pgtype.Timestamptz]:
 		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamptz](time.Time.Equal))
@@ -111,9 +117,6 @@ func sameDay(a, b time.Time) bool {
 	return year == y && month == m && day == d
 }
 
-func sameWallTime(a, b time.Time) bool {
-	return sameDay(a, b) && a.Hour() == b.Hour() && a.Minute() == b.Minute() && a.Second() == b.Second() && a.Nanosecond() == b.Nanosecond()
-}
 func sameFloat(a, b float64) bool { return cmp.Compare(a, b) == 0 }
 func sameSlice[E any](a []E, other any, equal func(E, E) bool) bool {
 	b, ok := other.([]E)

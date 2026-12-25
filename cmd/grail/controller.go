@@ -21,6 +21,7 @@ import (
 )
 
 const controllerUsage = `usage: grail generate controller NAME ACTION ...
+       grail generate controller NAME --json ACTION ...
        grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]`
 
 // controller writes pages that need no new table, for named actions or for the rows
@@ -38,18 +39,30 @@ func (c cli) controller(migrations string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 || !identifier.MatchString(naming.Snake(args[0])) || strings.HasPrefix(args[0], "_") || table == "" && (len(args) == 1 || parent != "") {
+	script := slices.Contains(args, "--json")
+	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--json" })
+	if table == "" && (len(args) < 2 || parent != "") || table != "" && script {
 		return errors.New(controllerUsage)
 	}
-	name := naming.Snake(args[0])
+	name, err := controllerName(args)
+	if err != nil {
+		return err
+	}
 	r := resource{SQLite: sqlite, Scope: name, Pages: name, Controller: recordgen.GoName(name)}
 	if err = c.inspectApplication(&r); err != nil {
 		return err
 	}
 	if table == "" {
-		return c.pageController(r, migrations, args[1:])
+		return c.actionController(r, migrations, args[1:], script)
 	}
 	return c.tableController(r, migrations, table, parent, args[1:])
+}
+
+func controllerName(args []string) (string, error) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "_") || !identifier.MatchString(naming.Snake(args[0])) {
+		return "", errors.New(controllerUsage)
+	}
+	return naming.Snake(args[0]), nil
 }
 
 // inspectApplication notes how this application differs from a generated one.
@@ -84,15 +97,27 @@ func cutFlag(args []string, name string) (string, []string, error) {
 	return "", args, nil
 }
 
-// pageAction is one GET page of a controller without a table.
+// pageAction is one page of a controller without a table, or one that a script calls.
 type pageAction struct {
 	Name, Page, Path string
-	Standard         bool // Bound by its own web.Methods field.
+	Method           string // The HTTP method.
+	Standard         bool   // Bound by its own web.Methods field.
 }
 
 // Variable names the page inside Actions.
 func (a pageAction) Variable() string {
 	return strings.ToLower(a.Name[:1]) + a.Name[1:] + "Page"
+}
+
+// Reads reports an action without a body.
+func (a pageAction) Reads() bool { return a.Method == "GET" }
+
+// Input names the type of an action's body.
+func (a pageAction) Input() string { return strings.ToLower(a.Name[:1]) + a.Name[1:] + "Input" }
+
+// Writes reports whether any action takes a body.
+func (r resource) Writes() bool {
+	return slices.ContainsFunc(r.Actions, func(a pageAction) bool { return !a.Reads() })
 }
 
 // CustomActions are the actions without a web.Methods field.
@@ -111,8 +136,6 @@ func sentence(name string) string {
 // one that the application or its layout calls.
 func (r resource) takenAction(name string) string {
 	switch name {
-	case "Create", "Update", "Destroy":
-		return "it changes data, so it isn't a page"
 	case "Filters", "Helpers", "LoadViews", "Controller", "ApplicationController", "ApplicationHelper", "Heading", "Paths", "Files", "DB", "UserID", "RedirectToLogin", "ReturnTo":
 		return "controllers already use that name"
 	}
@@ -125,27 +148,45 @@ func (r resource) takenAction(name string) string {
 	return ""
 }
 
-func (r *resource) bindActions(names []string) error {
+// bind gives an action its method and path, or says why it can't have one.
+func (a *pageAction) bind(root string, script bool) string {
+	writes := map[string]string{"Create": "POST", "Update": "PATCH", "Destroy": "DELETE"}[a.Name]
+	switch {
+	case a.Name == "Index" || a.Name == "Show":
+		a.Standard, a.Path = true, root
+	case writes != "" && !script:
+		return "it changes data, so it isn't a page"
+	case writes != "":
+		a.Standard, a.Path, a.Method = true, root, writes
+	case a.Name == "New" || a.Name == "Edit":
+		if a.Standard = true; script {
+			return "it is a page with a form"
+		}
+	case script:
+		a.Method = "POST"
+	}
+	return ""
+}
+
+func (r *resource) bindActions(names []string, script bool) error {
 	seen := map[string]bool{}
 	for _, arg := range names {
 		page := naming.Snake(arg)
 		if !identifier.MatchString(page) || page[0] == '_' {
 			return fmt.Errorf("%q isn't an action name\n%s", arg, controllerUsage)
 		}
-		action := pageAction{Name: recordgen.GoName(page), Page: page, Path: r.Pages + "/" + strings.ReplaceAll(page, "_", "-")}
-		if why := r.takenAction(action.Name); why != "" {
+		action := pageAction{Name: recordgen.GoName(page), Page: page, Path: r.Pages + "/" + strings.ReplaceAll(page, "_", "-"), Method: "GET"}
+		why := r.takenAction(action.Name)
+		if why == "" {
+			why = action.bind(r.Pages, script)
+		}
+		if why != "" {
 			return fmt.Errorf("can't generate %s: %s", action.Name, why)
 		}
 		if seen[action.Name] {
 			return fmt.Errorf("%s is listed twice", action.Name)
 		}
 		seen[action.Name] = true
-		switch action.Name {
-		case "Index", "Show":
-			action.Standard, action.Path = true, r.Pages
-		case "New", "Edit":
-			action.Standard = true
-		}
 		r.Actions = append(r.Actions, action)
 	}
 	if seen["Index"] && seen["Show"] {
@@ -154,10 +195,17 @@ func (r *resource) bindActions(names []string) error {
 	return nil
 }
 
-func (c cli) pageController(r resource, migrations string, names []string) error {
-	if err := r.bindActions(names); err != nil {
+func (c cli) actionController(r resource, migrations string, names []string, script bool) error {
+	if err := r.bindActions(names, script); err != nil {
 		return err
 	}
+	if script {
+		return c.scriptController(r, migrations)
+	}
+	return c.pageController(r, migrations)
+}
+
+func (c cli) pageController(r resource, migrations string) error {
 	dir := "web/controllers/" + r.ControllerPackage()
 	plans := map[string]string{
 		dir + "/" + naming.Snake(r.Controller+"Controller") + ".go": "page_controller",
@@ -171,16 +219,28 @@ func (c cli) pageController(r resource, migrations string, names []string) error
 		}
 		pages["web/views/"+r.Pages+"/"+action.Page+".html.grail"] = []byte("<h2>" + heading + "</h2>\n")
 	}
-	variable := strings.ToLower(r.Controller[:1]) + r.Controller[1:] + "Pages"
+	return c.publishController(r, migrations, plans, pages, r.actionRoutes())
+}
+
+// scriptController writes actions that read and answer JSON, without a page.
+func (c cli) scriptController(r resource, migrations string) error {
+	return c.publishController(r, migrations, map[string]string{
+		"web/controllers/" + r.ControllerPackage() + "/" + naming.Snake(r.Controller+"Controller") + ".go": "script_controller",
+		"web/" + r.Pages + "_test.go": "script_test",
+	}, nil, r.actionRoutes())
+}
+
+func (r resource) actionRoutes() string {
+	variable := strings.ToLower(r.Controller[:1]) + r.Controller[1:] + "Actions"
 	registration := variable + ":=controllers.Actions(application(db))"
 	for _, action := range r.Actions {
 		handler := "Custom(" + strconv.Quote(action.Name) + ")"
 		if action.Standard {
 			handler = action.Name
 		}
-		registration += fmt.Sprintf("\n\tweb.NewRoutes(mux).Collection(\"GET\",%q,%s.%s)", action.Path, variable, handler)
+		registration += fmt.Sprintf("\n\tweb.NewRoutes(mux).Collection(%q,%q,%s.%s)", action.Method, action.Path, variable, handler)
 	}
-	return c.publishController(r, migrations, plans, pages, registration)
+	return registration
 }
 
 // publishController adds the routes at the marker in web/resources.go. An application

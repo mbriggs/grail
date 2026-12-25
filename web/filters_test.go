@@ -178,11 +178,11 @@ func TestFilterSelectors(t *testing.T) {
 		{}, {Skip: "missing"}, beforeStep("parent"), {Skip: "parent", Only: []string{"typo"}},
 		{Skip: "parent", Except: []string{}}, {Skip: "parent", Only: []string{"show"}, Except: []string{"show"}},
 	} {
-		if _, err := compileFilters([]string{"show"}, []testFilter{beforeStep("parent")}, []testFilter{entry}); err == nil {
+		if _, err := compileFilters([]string{"show"}, nil, []testFilter{beforeStep("parent")}, []testFilter{entry}); err == nil {
 			t.Fatal(entry.Name)
 		}
 	}
-	if _, err := compileFilters[*filterController]([]string{"show", "show"}); err == nil {
+	if _, err := compileFilters[*filterController]([]string{"show", "show"}, nil); err == nil {
 		t.Fatal("duplicate action")
 	}
 }

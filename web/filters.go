@@ -11,7 +11,10 @@ import (
 
 // Filter declares one Before, After, Around or Rescue callback, or a Skip of a
 // previously named callback. Use method expressions on the request controller.
-// Only and Except select action names at registration. Omit both for all.
+// Only and Except select action names at registration. Omit both for all. A name must
+// be an action bound with this controller. A filter inherited from a parent can also
+// name a standard action or a method of that parent, which does nothing in a child
+// that doesn't bind it.
 //
 // Before returns (nil, nil) to continue, a response to halt, or an error.
 // After runs on successful action and render, before HTTP publication.
@@ -39,7 +42,11 @@ type Filter[P any] struct {
 // Bind selectors once, in declaration order, before serving any requests.
 // Child declarations append to the inherited chain. A skip can only remove
 // a previously registered check, never replace one by naming it again.
-func compileFilters[P any](actions []string, groups ...[]Filter[P]) (map[string][]Filter[P], error) {
+//
+// The last group belongs to the controller being bound, so it can select only actions
+// bound here. An inherited one can also name an action that this child leaves out.
+// inherits reports, for each earlier group, whether a name is one of its actions.
+func compileFilters[P any](actions []string, inherits []func(string) bool, groups ...[]Filter[P]) (map[string][]Filter[P], error) {
 	chains := make(map[string][]Filter[P], len(actions))
 	for _, name := range actions {
 		if _, exists := chains[name]; exists || name == "" {
@@ -48,9 +55,12 @@ func compileFilters[P any](actions []string, groups ...[]Filter[P]) (map[string]
 		chains[name] = nil
 	}
 	seen := make(map[string]bool)
-	for _, group := range groups {
+	for i, group := range groups {
+		known := func(name string) bool {
+			return slices.Contains(actions, name) || i < len(inherits) && inherits[i] != nil && inherits[i](name)
+		}
 		for _, f := range group {
-			if err := f.validate(actions, seen); err != nil {
+			if err := f.validate(known, seen); err != nil {
 				return nil, err
 			}
 			if f.Name != "" {
@@ -71,7 +81,7 @@ func compileFilters[P any](actions []string, groups ...[]Filter[P]) (map[string]
 	return chains, nil
 }
 
-func (f Filter[P]) validate(actions []string, seen map[string]bool) error {
+func (f Filter[P]) validate(known func(string) bool, seen map[string]bool) error {
 	n := 0
 	for _, set := range []bool{f.Before != nil, f.After != nil, f.Around != nil, f.Rescue != nil, f.Skip != ""} {
 		if set {
@@ -89,7 +99,7 @@ func (f Filter[P]) validate(actions []string, seen map[string]bool) error {
 			return fmt.Errorf("web: empty selector for %q", f.Name)
 		}
 		for _, name := range names {
-			if !slices.Contains(actions, name) {
+			if !known(name) {
 				return fmt.Errorf("web: filter %q selects unknown action %q", f.Name, name)
 			}
 		}

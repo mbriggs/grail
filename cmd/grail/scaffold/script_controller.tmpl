@@ -1,0 +1,45 @@
+<%$controller := printf "%sController" .Controller%>package <%.ControllerPackage%>
+
+import (
+ "context"
+ "net/http"
+
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/web"
+)
+
+type <%$controller%> struct {
+ controllers.ApplicationController
+}
+
+func Actions(app controllers.ApplicationController) web.Actions {
+ return web.BindActions(<%$controller%>{ApplicationController:app},web.Methods[*<%$controller%>]{
+ <%range .Actions%><%if .Standard%><%.Name%>:(*<%$controller%>).<%.Name%>,
+ <%end%><%end%><%if .CustomActions%>Custom:web.Custom[*<%$controller%>]{
+ <%range .CustomActions%>"<%.Name%>":(*<%$controller%>).<%.Name%>,
+ <%end%>},
+ <%end%>})
+}
+
+// Filters answer a bad request with JSON too.
+func (*<%$controller%>) Filters() web.Filters[*<%$controller%>] {
+ return web.Filters[*<%$controller%>]{{Rescue:web.JSONErrors[*<%$controller%>]}}
+}
+<%if .Writes%>
+// maxBody limits each request, in bytes.
+const maxBody=16<<10
+<%end%><%range .Actions%><%if .Reads%>
+// <%.Name%> answers with JSON.
+func(c *<%$controller%>) <%.Name%>(context.Context)(web.Response,error){
+ return web.RenderJSON(struct{}{},http.StatusOK),nil
+}
+<%else%>
+// <%.Input%> is the JSON that <%.Name%> takes.
+type <%.Input%> struct{}
+
+func(c *<%$controller%>) <%.Name%>(context.Context)(web.Response,error){
+ input,err:=web.ReadJSON[<%.Input%>](c.Request,maxBody)
+ if err!=nil{return nil,err}
+ return web.RenderJSON(input,http.StatusOK),nil
+}
+<%end%><%end%>

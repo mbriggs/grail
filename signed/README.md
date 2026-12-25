@@ -19,6 +19,10 @@ if err != nil {
 
 Use an independent random key of at least 32 bytes and a distinct purpose for each use. Construct the verifier once. To rotate, pass the previous key followed by the new key. All supplied keys can verify, and the final key signs new messages. Remove the old key when its outstanding messages should stop working. A zero expiration gives the message no deadline. Enforce single use, revocation and access checks in application state.
 
+If your application has its own clock, pass its time to `VerifyAt` or an encryptor's
+`DecryptAt`, so a test can move past a deadline. A zero time is an error, because it
+would accept expired tokens.
+
 ## Active Record signed IDs
 
 [SQLite Inventory](../examples/sqlite/README.md#signed-warehouse-and-product-selectors)

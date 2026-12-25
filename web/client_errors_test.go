@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -73,6 +74,8 @@ func TestErrorStatus(t *testing.T) {
 	}{
 		{errInvalidJSON, 400},
 		{fmt.Errorf("bad: %w", params.ErrIndexed), 400},
+		{fmt.Errorf("name: %w", params.ErrScalar), 400},
+		{errUnexpectedFile, 400},
 		{sql.ErrNoRows, 404},
 		{params.ErrRowConflict, 409},
 		{&http.MaxBytesError{Limit: 1}, 413},
@@ -98,6 +101,20 @@ func TestErrorStatus(t *testing.T) {
 			}
 		} else if len(events) != 0 {
 			t.Errorf("reported client error %v", tc.err)
+		}
+	}
+}
+
+func TestParamStatus(t *testing.T) {
+	t.Parallel()
+	for _, query := range []string{"", "n=", "n=abc", "n=9223372036854775808", "n=1&n=2"} {
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(query))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParamInt64(r, "n"); ErrorStatus(err) != 400 {
+			t.Errorf("%q: %v", query, err)
 		}
 	}
 }

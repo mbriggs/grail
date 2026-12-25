@@ -76,7 +76,7 @@ func TestTemporalRangeChanges(t *testing.T) {
 		}
 	}
 	t.Run("date", func(t *testing.T) { checkRanges(t, "daterange", dates) })
-	t.Run("wall", func(t *testing.T) { checkRanges(t, "tsrange", clocks) })
+	t.Run("timestamp", func(t *testing.T) { checkRanges(t, "tsrange", clocks) })
 	t.Run("instant", func(t *testing.T) { checkRanges(t, "tstzrange", instants) })
 }
 
@@ -89,14 +89,14 @@ func checkRanges[T any](t *testing.T, typ string, values []pgtype.Range[T]) {
 	db := testdb.Postgres(t)
 	type rate struct{}
 	field := arel.Column[*rate, pgtype.Range[T]]("band")
-	rows, err := db.Query(t.Context(), `
+	rows, err := pgdb.Wrap(db).Query(t.Context(), `
 		WITH samples AS (SELECT * FROM unnest($1::`+typ+`[]) WITH ORDINALITY AS x(v,i))
 		SELECT a.i-1, b.i-1, a.v IS DISTINCT FROM b.v
 		FROM samples a CROSS JOIN samples b`, values)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	count := 0
 	for rows.Next() {
 		var i, j int

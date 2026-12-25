@@ -112,6 +112,19 @@ It ignores rules such as `required`, so a test can send a value the server shoul
 reject. It runs no scripts. Use `Post` for a request that no page would make, and
 `Multipart` to send a file.
 
+`SubmitFrom` sends a form from a page the test already has. Use it when the page holds
+a challenge to answer, to correct a rejected form, or to send one form twice.
+
+```go
+page := customer.Get("/signin/passkey", 200)
+answer := url.Values{"credential": {device.Sign(t, challengeIn(t, page))}}
+customer.SubmitFrom(page, "/signin/passkey", answer, 303)
+customer.SubmitFrom(page, "/signin/passkey", answer, 422) // A challenge works once.
+```
+
+`FormValues` returns what it would send. Change that to forge a request, then use
+`Post`.
+
 ## Check the response
 
 To check a saved value without depending on the tag around it, use

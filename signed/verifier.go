@@ -172,6 +172,20 @@ func (v *Verifier[T]) Verify(token string) (T, error) {
 	return value, err
 }
 
+// VerifyAt is Verify with the time from an application's own clock, so that a test can
+// move past the deadline.
+func (v *Verifier[T]) VerifyAt(token string, now time.Time) (T, error) {
+	if now.IsZero() {
+		var zero T
+		return zero, errNoTime
+	}
+	value, _, err := v.verify(token, now)
+	return value, err
+}
+
+// A clock that was never set would accept every expired token.
+var errNoTime = errors.New("signed: supply the current time")
+
 // VerifyWithRotation reports whether a valid token used a fallback pair.
 // Invalid, expired and wrong-purpose tokens never report a rotation.
 func (v *Verifier[T]) VerifyWithRotation(token string) (T, bool, error) {

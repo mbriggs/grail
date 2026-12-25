@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"maps"
@@ -23,6 +24,7 @@ type Field struct {
 	ID, Name, Label, Value, Error, Kind string
 	column, parseCode, parseError       string
 	Hint                                template.HTML // From the row being written.
+	row                                 string        // The ID that the row gave its control.
 	Checked                             bool
 	unset, addedBlank                   bool
 }
@@ -40,7 +42,7 @@ func (f Field) Unset() bool { return f.Value == "" || f.unset }
 // and value yourself.
 func (f Field) Attrs(a helper.Attrs) helper.Attrs {
 	if a.ID == "" {
-		a.ID = f.ID
+		a.ID = cmp.Or(f.row, f.ID)
 	}
 	if f.Hint == "" && f.Error == "" {
 		return a
@@ -51,16 +53,20 @@ func (f Field) Attrs(a helper.Attrs) helper.Attrs {
 	}
 	described := []any{a.Aria["describedby"]}
 	if f.Hint != "" {
-		described = append(described, f.ID+"-hint")
+		described = append(described, f.part("hint"))
 	}
 	if f.Error != "" {
 		aria["invalid"] = true
-		described = append(described, f.ID+"-error")
+		described = append(described, f.part("error"))
 	}
 	aria["describedby"] = described
 	a.Aria = aria
 	return a
 }
+
+// part is the ID of the field's hint or error. A row with an ID of its own passes it
+// on, so that a page can repeat a form.
+func (f Field) part(name string) string { return cmp.Or(f.row, f.ID) + "-" + name }
 
 func (f *Field) reject(code, message string) {
 	f.parseCode, f.parseError, f.Error = code, message, message
