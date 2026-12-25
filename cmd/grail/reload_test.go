@@ -18,6 +18,31 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
+// Pages reload their own templates. A mailer or component embeds its templates.
+func TestTemplateSources(t *testing.T) {
+	t.Parallel()
+	c := cli{dir: t.TempDir()}
+	want := map[string]bool{"web/views/products/show.html.grail": false, "ui/toolbar.html.grail": true, "domain/mailer/reset.text.grail": true, "ui/.toolbar.html.grail": false}
+	for name := range want {
+		path := filepath.Join(c.dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := c.serverSources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, rebuild := range want {
+		if _, got := files[filepath.Join(c.dir, filepath.FromSlash(name))]; got != rebuild {
+			t.Errorf("%s starts a build: %t", name, got)
+		}
+	}
+}
+
 func TestDevelopmentReload(t *testing.T) {
 	if os.Getenv("GRAIL_RELOAD_FIXTURE") == "1" {
 		os.Args = []string{"grail", "server", "--debug-errors", "--worker", "./jobs"}

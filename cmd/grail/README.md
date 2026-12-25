@@ -38,7 +38,9 @@ bin/grail fmt -w web/views
 bin/grail fmt --check .
 ```
 
-With no paths, the formatter reads HTML from standard input. Editors can
+`--check` without a path checks the current directory. Otherwise, with no paths
+or with `-`, the formatter reads HTML from standard input. In a terminal,
+`grail fmt` alone prints its usage. Editors can
 pass `--stdin-filename notice.text.grail` to format a plain text buffer. Use
 `-w` with paths to replace changed files in place. Use `--check` in CI
 to list files that need formatting and exit with a nonzero status.
@@ -232,8 +234,8 @@ return 503 before running actions. Read the error in the terminal, fix the
 file and refresh. Later failed edits show the error in the browser until
 you repair them.
 
-The development server watches application Go files, `queries.sql` and
-`web/assets`. It regenerates changed SQL and builds the app and optional
+The development server watches application Go files, `queries.sql`,
+`web/assets` and any `.grail` template outside `web/views`, such as a mailer's. It regenerates changed SQL and builds the app and optional
 worker before interrupting the running processes. Requests wait for the
 build that includes your latest edit. If it takes over a second, the browser
 shows a progress page and opens the real one when it's ready.

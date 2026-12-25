@@ -47,11 +47,15 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 			return replaceFile(root, path, []byte(result), mode.Perm())
 		}
 	}
-	if flags.NArg() == 0 {
+	paths := flags.Args()
+	if *check && len(paths) == 0 && *filename == "<stdin>" {
+		paths = []string{"."}
+	}
+	if len(paths) == 0 || len(paths) == 1 && paths[0] == "-" {
 		if *write {
 			return errors.New("grail fmt -w requires a file or directory")
 		}
-		data, err := io.ReadAll(in)
+		data, err := readTemplate(in, len(paths) == 0 && *filename == "<stdin>")
 		if err != nil {
 			return err
 		}
@@ -60,7 +64,26 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	if *filename != "<stdin>" {
 		return errors.New("grail fmt: --stdin-filename cannot be combined with paths")
 	}
-	return c.walkFiles(flags.Args(), process, ".grail")
+	return c.walkFiles(paths, process, ".grail")
+}
+
+// readTemplate reads standard input. Someone who gave no path at a terminal needs
+// the usage, not a command that waits for them to type.
+func readTemplate(in io.Reader, implied bool) ([]byte, error) {
+	if implied && nothingPiped(in) {
+		return nil, errors.New("usage: grail fmt [-w | --check] [FILE|DIRECTORY ... | -], or pipe a template in")
+	}
+	return io.ReadAll(in)
+}
+
+// nothingPiped reports a terminal. It is also true for /dev/null.
+func nothingPiped(in io.Reader) bool {
+	f, ok := in.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 type processFile func(*os.Root, string, []byte, os.FileMode) error

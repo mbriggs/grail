@@ -26,7 +26,8 @@ type sourceStamp struct {
 type sourceTree map[string]sourceStamp
 
 // Views already reload per request. A template save must not restart the worker.
-// Assets are embedded, so a stylesheet edit needs a new build.
+// Assets are embedded, so a stylesheet edit needs a new build. So are the templates
+// of a mailer or a component package.
 func (c cli) serverSources() (sourceTree, error) {
 	if c.scan != nil {
 		return c.scan()
@@ -47,7 +48,7 @@ func (c cli) serverSources() (sourceTree, error) {
 			}
 			return nil
 		}
-		if !buildInput(name) && !c.asset(path) {
+		if !buildInput(name) && !c.asset(path) && !c.embeddedTemplate(path) {
 			return nil
 		}
 		info, err := entry.Info()
@@ -74,6 +75,14 @@ func ignoredDir(name string) bool {
 func (c cli) asset(path string) bool {
 	rel, err := filepath.Rel(c.path("web/assets"), path)
 	return err == nil && filepath.IsLocal(rel) && !strings.HasPrefix(filepath.Base(rel), ".")
+}
+
+func (c cli) embeddedTemplate(path string) bool {
+	if name := filepath.Base(path); filepath.Ext(name) != ".grail" || strings.HasPrefix(name, ".") {
+		return false
+	}
+	rel, err := filepath.Rel(c.path("web/views"), path)
+	return err != nil || !filepath.IsLocal(rel)
 }
 
 type serverBuild struct {

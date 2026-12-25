@@ -16,6 +16,32 @@ func TestFormatEditorBuffer(t *testing.T) {
 	}
 }
 
+// Without a path or a pipe, the command would wait for someone to type a template.
+func TestFormatWithoutInput(t *testing.T) {
+	t.Parallel()
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := null.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := (cli{}).format(nil, null, &strings.Builder{}); err == nil || !strings.Contains(err.Error(), "usage: grail fmt") {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-"}, {"--stdin-filename", "empty.html.grail"}} {
+		if err := (cli{}).format(args, null, &strings.Builder{}); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	var out strings.Builder
+	if err := (cli{}).format([]string{"-"}, strings.NewReader("{{data}}"), &out); err != nil || out.String() != "{{ data }}" {
+		t.Fatal(out.String(), err)
+	}
+}
+
 func TestFormatCommand(t *testing.T) {
 	t.Parallel()
 	c := cli{dir: t.TempDir()}
@@ -38,7 +64,20 @@ func TestFormatCommand(t *testing.T) {
 	if err := run("--check", "."); err == nil || !strings.Contains(err.Error(), "page.grail") {
 		t.Fatalf("check: %v", err)
 	}
+	if err := run("--check"); err == nil || !strings.Contains(err.Error(), "page.grail") {
+		t.Fatalf("check without a path: %v", err)
+	}
 	check("{{data}}")
+	for want, args := range map[string][]string{
+		"choose either":         {"-w", "--check"},
+		"requires a file":       {"-w"},
+		"cannot be combined":    {"--stdin-filename", "a.grail", "."},
+		"flag provided but not": {"--nope"},
+	} {
+		if err := run(args...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
 	if err := run("-w", "."); err != nil {
 		t.Fatal(err)
 	}

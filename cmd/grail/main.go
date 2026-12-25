@@ -24,7 +24,7 @@ import (
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
 grail check --deploy [--json]
 grail lint [FILE|DIRECTORY ... | -]
-grail fmt [-w | --check] [FILE|DIRECTORY ...]
+grail fmt [-w | --check] [FILE|DIRECTORY ... | -]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
 grail routes [--json] [FILTER ...]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
