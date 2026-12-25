@@ -66,7 +66,7 @@ func remember(in, out *http.Request) *http.Request {
 	seen := &seenRequest{header: in.Header.Clone(), url: *in.URL, method: in.Method, host: in.Host, length: in.ContentLength}
 	seen.header.Set("Host", in.Host)
 	if isForm(in.Header) && out.Body != nil && out.ContentLength != 0 {
-		seen.body = &bodyCopy{ReadCloser: out.Body}
+		seen.body = &bodyCopy{ReadCloser: out.Body, left: out.ContentLength}
 		out.Body = seen.body
 	}
 	return out.WithContext(context.WithValue(out.Context(), requestKey{}, seen))
@@ -78,10 +78,12 @@ func isForm(h http.Header) bool {
 }
 
 // bodyCopy keeps the start of a body as it passes. The app can answer while
-// the transport is still reading.
+// the transport is still reading. It can also answer after the last byte of a
+// declared length but before the transport reads the end of the body.
 type bodyCopy struct {
 	io.ReadCloser
 	start bytes.Buffer
+	left  int64 // Bytes still to come, or negative when no length was declared.
 	mu    sync.Mutex
 	cut   bool
 	ended bool
@@ -94,7 +96,10 @@ func (b *bodyCopy) Read(p []byte) (int, error) {
 	room := maxFormCopy - b.start.Len()
 	b.start.Write(p[:min(n, room)])
 	b.cut = b.cut || n > room
-	b.ended = b.ended || errors.Is(err, io.EOF)
+	if b.left > 0 {
+		b.left -= int64(n)
+	}
+	b.ended = b.ended || b.left == 0 || errors.Is(err, io.EOF)
 	return n, err
 }
 

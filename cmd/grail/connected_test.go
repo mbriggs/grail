@@ -129,7 +129,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		must(err)
 		write("roster_test.go", src)
 		run := func() ([]byte, error) {
-			args := []string{"test", "-v", "-trimpath", "-count=1"}
+			args := []string{"test", "-v", "-trimpath", "-count=1", "-gcflags=example.com/roster/...=-N -l -dwarf=false", "-ldflags=-s -w"}
 			if raceEnabled {
 				args = append(args, "-race")
 			}

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,11 +108,19 @@ func sourceChanged(name string) error {
 	return fmt.Errorf("source changed during coverage: %s. Rerun in a stable worktree", name)
 }
 
+// coverageLoad returns how many packages, and tests in each, run at once. On a
+// four-core CI host, six packages of four tests pushed cmd/grail past its
+// timeout and let a job's claim expire.
+func coverageLoad(cpus int) (packages, tests int) {
+	return min(6, max(2, cpus)), min(4, max(1, cpus/2))
+}
+
 func scoreCoverage(r runner, flags ...string) error {
 	r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "7"))
 	profile := r.tmp + "/coverage"
 	repeat := setting("GRAIL_REPEAT", "1")
-	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", "-parallel=4", "-p=6", "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
+	packages, tests := coverageLoad(runtime.NumCPU())
+	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", fmt.Sprintf("-parallel=%d", tests), fmt.Sprintf("-p=%d", packages), "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
 		return err
 	}
 	return crap.Run(r.ctx, append(flags, "--include-nested", "--zero-baseline", "tools/crap/zero.txt", "--coverprofile", profile), r.out)

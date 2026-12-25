@@ -580,6 +580,15 @@ func TestReplayOrder(t *testing.T) {
 	}
 }
 
+func TestCoverageLoad(t *testing.T) {
+	t.Parallel()
+	for cpus, want := range map[int][2]int{1: {2, 1}, 2: {2, 1}, 4: {4, 2}, 8: {6, 4}, 18: {6, 4}} {
+		if packages, tests := coverageLoad(cpus); [2]int{packages, tests} != want {
+			t.Errorf("%d CPUs: %d packages of %d tests, want %v", cpus, packages, tests, want)
+		}
+	}
+}
+
 func TestMinimizeBudget(t *testing.T) {
 	for duration, want := range map[string]string{"5s": "1x", "20s": "1x", "1m": "60s", "3m": "60s"} {
 		if got := minimizeBudget(duration); got != "-fuzzminimizetime="+want {

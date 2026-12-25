@@ -359,8 +359,15 @@ func TestWALFullRecovery(t *testing.T) {
 	}
 	_, err = db.ExecContext(ctx, "PRAGMA max_page_count=1024; INSERT INTO files VALUES ('retry')")
 	must(t, err)
+	// SQLite reports busy at once if the background checkpoint is running.
+	// Only a lock the failed commit left behind would stay busy.
 	var busy, log, done int
-	must(t, db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		must(t, db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done))
+		if busy == 0 || time.Now().After(deadline) {
+			break
+		}
+	}
 	var rows string
 	must(t, db.QueryRowContext(ctx, "SELECT group_concat(body) FROM files").Scan(&rows))
 	if busy != 0 || rows != "retry" {
