@@ -199,7 +199,7 @@ func TestFormBuilderControls(t *testing.T) {
 	// The browser can show this date, so keep its date picker.
 	contains(t, post("2026-01-02", "2026-02-30T01:00", "4", "2"), `type="date" value="2026-01-02"`, `name="review[body]" type="text" value="2026-02-30T01:00"`)
 	bad := post("2026-02-31", "tomorrow", "4", "2")
-	contains(t, bad, `<ul role="alert" class="error"><li>Reviews are &lt;closed&gt;.</li></ul>`, `name="review[author]" type="text" value="2026-02-31"`, `name="review[body]" type="text" value="tomorrow"`)
+	contains(t, bad, `<ul role="alert" class="error"><li>Public: Enter a valid checkbox value.</li><li>Reviews are &lt;closed&gt;.</li></ul>`, `name="review[author]" type="text" value="2026-02-31"`, `name="review[body]" type="text" value="tomorrow"`)
 }
 
 func TestFormBuilderNumbers(t *testing.T) {

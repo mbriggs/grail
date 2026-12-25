@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/mbriggs/grail/internal/queryfiles"
 )
 
 type sourceStamp struct {
@@ -345,7 +347,7 @@ func buildInput(name string) bool {
 	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, "_test.go") {
 		return false
 	}
-	return strings.HasSuffix(name, ".go") || name == "queries.sql" || name == "go.mod" || name == "go.sum" || name == "grail.json"
+	return strings.HasSuffix(name, ".go") || queryfiles.Is(name) || name == "go.mod" || name == "go.sum" || name == "grail.json"
 }
 
 // Both binaries must build before the healthy pair is interrupted.

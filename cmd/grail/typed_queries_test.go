@@ -160,6 +160,98 @@ DELETE FROM items WHERE id=$1;`)
 	}
 }
 
+func TestVoidFunction(t *testing.T) {
+	t.Parallel()
+	app, write, read := queryApp(t)
+	db := testdb.Postgres(t)
+	generate := func() error { return app.records(t.Context(), db.Config().ConnString(), false) }
+	write("-- name: Lock :exec\n-- params: key int64\nSELECT pg_advisory_xact_lock(@key);\n-- name: Totals :one\n-- params:\n-- result: n int64\nSELECT count(*) AS n FROM pg_class;")
+	if err := generate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"func Lock(ctx context.Context, db record.DB, key int64) error", "func Totals(ctx context.Context, db record.DB) (int64, error)"} {
+		if !strings.Contains(read(), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	// Dropping a value has to stay a mistake.
+	write("-- name: Lock :exec\nSELECT pg_advisory_xact_lock(1), 2 AS n")
+	if err := generate(); err == nil || !strings.Contains(err.Error(), "2 result columns") {
+		t.Fatal(err)
+	}
+}
+
+func TestQueryTopics(t *testing.T) {
+	t.Parallel()
+	app, write, read := queryApp(t)
+	path := app.path("example.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	topic := func(name, src string) {
+		t.Helper()
+		if writeErr := os.WriteFile(app.path("store/"+name), []byte(src), 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+	}
+	generate := func(check bool) error { return app.sqliteRecords(t.Context(), path, "db:generate", check) }
+	stale := func(want bool) {
+		t.Helper()
+		if file, staleErr := app.staleQueries(); staleErr != nil || (file != "") != want {
+			t.Fatal("stale", file, staleErr)
+		}
+	}
+	const count = "-- result: n int64\nSELECT count(*) AS n FROM items;"
+	write("-- name: CountItems :one\n" + count)
+	if err = generate(false); err != nil {
+		t.Fatal(err)
+	}
+	stale(false)
+	topic("fixture.sql", "not a query")
+	stale(false)
+	topic("search.queries.sql", "-- name: FoundItems :one\n"+count)
+	stale(true)
+	if err = generate(false); err != nil || !strings.Contains(read(), "func CountItems(") || !strings.Contains(read(), "func FoundItems(") {
+		t.Fatal(err)
+	}
+	stale(false)
+	old := read()
+
+	topic("search.queries.sql", "\n-- name: CountItems :one\n"+count)
+	err = generate(false)
+	if err == nil || !strings.Contains(err.Error(), "queries.sql:1") || !strings.Contains(err.Error(), "search.queries.sql:2") || read() != old {
+		t.Fatal(err)
+	}
+	topic("search.queries.sql", "-- name: FoundItems :one\nSELECT missing FROM items")
+	if err = generate(false); err == nil || !strings.Contains(err.Error(), "search.queries.sql:1: FoundItems") {
+		t.Fatal(err)
+	}
+	// A package can hold nothing but topics.
+	if err = os.Remove(app.path("store/queries.sql")); err != nil {
+		t.Fatal(err)
+	}
+	topic("search.queries.sql", "-- name: FoundItems :one\n"+count)
+	if err = generate(true); err == nil || !strings.Contains(err.Error(), "*.queries.sql") {
+		t.Fatal(err)
+	}
+	if err = generate(false); err != nil || strings.Contains(read(), "func CountItems(") {
+		t.Fatal(err)
+	}
+	if err = os.Remove(app.path("store/search.queries.sql")); err != nil {
+		t.Fatal(err)
+	}
+	stale(true)
+}
+
 func TestQueryInputStructs(t *testing.T) {
 	t.Parallel()
 	app, write, read := queryApp(t)

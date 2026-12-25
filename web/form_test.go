@@ -95,7 +95,7 @@ func TestValidationSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := body.String()
-	for _, want := range []string{"Store &lt;closed&gt;", "account: Check account.", "Missing. Too short.", "Enter a whole number.", `value="bad"`} {
+	for _, want := range []string{"Store &lt;closed&gt;", "account: Check account.", "Missing. Too short.", "Name: Missing.", "Enter a whole number.", `value="bad"`} {
 		if strings.Count(html, want) != 1 {
 			t.Errorf("expected one %q in %s", want, html)
 		}
@@ -117,7 +117,7 @@ func TestValidationSummary(t *testing.T) {
 			}
 			return "<" + issue.Code + ">"
 		})
-		if !slices.Equal(f.Issues, wantIssues) || !slices.Equal(f.Summary, []string{"<closed>", "account: Check account."}) || f.Fields[0].Error != "<blank> <too_short>" || f.Fields[1].Error != "<not_an_integer>" || f.Fields[1].Value != "bad" {
+		if !slices.Equal(f.Issues, wantIssues) || !slices.Equal(f.Summary, []string{"<closed>", "account: Check account.", "Name: <blank>", "Name: <too_short>"}) || f.Fields[0].Error != "<blank> <too_short>" || f.Fields[1].Error != "<not_an_integer>" || f.Fields[1].Value != "bad" {
 			t.Fatal(f)
 		}
 		body.Reset()

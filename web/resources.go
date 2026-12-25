@@ -14,10 +14,13 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 )
 
+// recordID is the type of a table's key. An older table often has 32 bits.
+type recordID interface{ int32 | int64 }
+
 // WithID passes a positive {id} path parameter to an action after its
-// Before filters have run. Invalid IDs return sql.ErrNoRows without calling
-// the action. A route without {id} reports an error instead. The result can also feed Page.
-func WithID[P controller, D any](action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
+// Before filters have run. Invalid IDs, and those too large for the action's own
+// type, return sql.ErrNoRows without calling the action. A route without {id} reports an error instead. The result can also feed Page.
+func WithID[P controller, D any, K recordID](action func(P, context.Context, K) (D, error)) func(P, context.Context) (D, error) {
 	return WithPathID("id", action)
 }
 
@@ -53,14 +56,23 @@ func routeID(r *http.Request, name string) (int64, error) {
 	return id, err
 }
 
+// narrowID fits an ID to a key's type. A table can't hold a larger one.
+func narrowID[K recordID](r *http.Request, name string) (K, error) {
+	id, err := routeID(r, name)
+	if err == nil && int64(K(id)) != id {
+		err = sql.ErrNoRows
+	}
+	return K(id), err
+}
+
 // WithPathID passes a named positive path ID to an action after filters run.
 // A route without that parameter reports an error instead of a 404.
-func WithPathID[P controller, D any](name string, action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
+func WithPathID[P controller, D any, K recordID](name string, action func(P, context.Context, K) (D, error)) func(P, context.Context) (D, error) {
 	if name == "" || action == nil {
 		panic("web: WithPathID requires a path name and action")
 	}
 	return func(c P, ctx context.Context) (D, error) {
-		id, err := routeID(c.currentRequest(), name)
+		id, err := narrowID[K](c.currentRequest(), name)
 		if err != nil {
 			var zero D
 			return zero, err

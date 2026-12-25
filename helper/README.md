@@ -82,6 +82,8 @@ adds an icon beside an input, a sliding switch and a save button.
 ```
 
 `f.Rows()` writes every field the form declares, each with its label and error.
+If you draw the rows yourself, start with `f.Errors()`. It also lists a mistake in a field
+that the page didn't send, which otherwise shows nowhere.
 `f.Row("name")` writes one. To choose the control yourself, put it in a block.
 
 ```grail

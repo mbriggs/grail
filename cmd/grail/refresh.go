@@ -9,13 +9,15 @@ import (
 	"github.com/mbriggs/grail/recordgen"
 )
 
-func (c cli) readQueries(output string) (string, []byte, error) {
-	path := filepath.Join(filepath.Dir(output), "queries.sql")
-	data, err := os.ReadFile(c.path(path))
-	if os.IsNotExist(err) {
-		return path, nil, nil
+// readQueries also names the files, for an error about any of them.
+func (c cli) readQueries(output string) (string, recordgen.QueryFile, error) {
+	dir := filepath.Dir(output)
+	file, err := recordgen.ReadQueries(c.path(dir))
+	path := filepath.Join(dir, "queries.sql")
+	if len(file.Topics) > 0 {
+		path += " or " + filepath.Join(dir, "*.queries.sql")
 	}
-	return path, data, err
+	return path, file, err
 }
 
 // Refresh once before building either process. Unchanged SQL needs no database.
@@ -64,7 +66,7 @@ func (c cli) staleQueries() (string, error) {
 		return "", err
 	}
 	for _, p := range cfg.Records {
-		path, src, err := c.readQueries(p.Output)
+		path, file, err := c.readQueries(p.Output)
 		if err != nil {
 			return "", err
 		}
@@ -72,7 +74,6 @@ func (c cli) staleQueries() (string, error) {
 		if err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
-		file := recordgen.QueryFile{Dir: c.path(filepath.Dir(p.Output)), Text: string(src)}
 		current, err := file.Current(generated)
 		if err != nil {
 			return "", fmt.Errorf("check %s: %w", path, err)

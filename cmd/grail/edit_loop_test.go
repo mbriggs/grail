@@ -232,6 +232,11 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	expect("Checked stock", "")
 	write(query, sql("coalesce(max(name), 'Fresh stock')"))
 	expect("Fresh stock", "")
+	const topic = "domain/stock.queries.sql"
+	write(topic, "-- name: Other :one\nSELECT missing_topic_field FROM products;")
+	waitFor(http.StatusServiceUnavailable, "missing_topic_field", "stock.queries.sql")
+	write(topic, "-- name: Other :one\n-- result: n int64\nSELECT count(*) AS n FROM products;")
+	expect("Fresh stock", "")
 	write(file, changed+"\nvar _ = missingStockValue\n")
 	waitFor(http.StatusServiceUnavailable, "missingStockValue", "missingStockValue")
 	write(file, strings.Replace(changed, "c.Heading=title", "c.Heading=title+\" repaired\"", 1))

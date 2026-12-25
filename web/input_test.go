@@ -41,9 +41,11 @@ func FuzzLocalPath(f *testing.F) {
 			t.Fatal(err)
 		}
 		dest := base.ResolveReference(ref)
-		decoded, err := url.PathUnescape(location)
+		// A query may decode to any bytes, but the header stays printable ASCII.
+		printable := !strings.ContainsFunc(location, func(r rune) bool { return r <= ' ' || r > '~' })
+		decoded := ref.Path + ref.Fragment
 		parts := strings.Split(ref.Path, "/")
-		if err != nil || !utf8.ValidString(decoded) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 ||
+		if !printable || !utf8.ValidString(decoded) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 ||
 			dest.Scheme != base.Scheme || dest.Host != base.Host || dest.User != nil || ref.IsAbs() ||
 			!strings.HasPrefix(ref.Path, "/") || strings.HasPrefix(ref.Path, "//") || strings.Contains(ref.Path, `\`) ||
 			slices.Contains(parts, ".") || slices.Contains(parts, "..") {

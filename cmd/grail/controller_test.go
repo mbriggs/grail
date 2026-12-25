@@ -410,7 +410,7 @@ func (opsVenue) writePlan() { record.AppendChange(&fields, Venues.Body, before.B
 		t.Fatal(err)
 	}
 	for path, parts := range map[string][]string{
-		"web/controllers/venues/venues_controller.go": {"key, err := recordID(id)", "domain.Cities.Find(ctx, c.DB, key)"},
+		"web/controllers/venues/venues_controller.go": {"id int32", "domain.Cities.Find(ctx, c.DB, id)"},
 		"web/venues_test.go":                          {"strconv.FormatInt(int64(row.CityID), 10)", "create a venue here"},
 		"web/resources.go":                            {`Scope("cities/{city_id}")`},
 	} {

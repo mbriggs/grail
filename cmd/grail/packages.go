@@ -23,8 +23,10 @@ const sqlOnlyOwner = -1
 
 type packages struct {
 	owners  map[string]int
-	SQLOnly []string        `json:"sql_only,omitempty"`
-	Records []recordPackage `json:"records"`
+	SQLOnly []string `json:"sql_only,omitempty"`
+	// SchemaDump is false for an application that doesn't keep db/schema.sql.
+	SchemaDump *bool           `json:"schema_dump,omitempty"`
+	Records    []recordPackage `json:"records"`
 }
 
 // A single unfiltered package can own any tables that aren't listed explicitly.

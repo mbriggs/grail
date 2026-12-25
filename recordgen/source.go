@@ -311,7 +311,7 @@ func (g *generator) writeRecords(tables []schema.Table, overloads map[string]int
 }
 func (g *generator) formatSource(pkg string, file QueryFile) ([]byte, error) {
 	var src strings.Builder
-	src.WriteString(Header + queryStamp([]byte(file.Text)) + g.structStamp() + "package " + pkg + "\n\n")
+	src.WriteString(Header + file.stamp() + g.structStamp() + "package " + pkg + "\n\n")
 	if len(g.imports) > 0 {
 		src.WriteString("import (\n")
 		for _, path := range slices.Sorted(maps.Keys(g.imports)) {
@@ -320,7 +320,7 @@ func (g *generator) formatSource(pkg string, file QueryFile) ([]byte, error) {
 		src.WriteString(")\n\n")
 	}
 	data := []byte(src.String() + g.body.String())
-	if file.Text != "" {
+	if !file.Empty() {
 		// A private query can collide with generated helpers such as storeProduct.
 		if _, err := parser.ParseFile(token.NewFileSet(), "records.gen.go", data, parser.DeclarationErrors); err != nil {
 			return nil, err

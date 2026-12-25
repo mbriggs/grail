@@ -14,25 +14,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/queryfiles"
 	"github.com/mbriggs/grail/schema"
 )
 
 const stampPrefix = "// queries.sql sha256: "
 const structPrefix = "// query structs sha256: "
 
-func queryStamp(src []byte) string {
-	if len(src) == 0 {
+func (file QueryFile) stamp() string {
+	digest := queryfiles.Digest(file.sources())
+	if digest == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s%x\n", stampPrefix, sha256.Sum256(src))
+	return stampPrefix + digest + "\n"
 }
 
-// QueriesCurrent checks only SQL edits. Use db:generate --check for schema drift.
-func QueriesCurrent(generated, src []byte) bool {
-	if len(src) == 0 {
+// queriesCurrent checks only SQL edits. Use db:generate --check for schema drift.
+func (file QueryFile) queriesCurrent(generated []byte) bool {
+	stamp := file.stamp()
+	if stamp == "" {
 		return !bytes.HasPrefix(generated, []byte(Header+stampPrefix))
 	}
-	return bytes.HasPrefix(generated, []byte(Header+queryStamp(src)))
+	return bytes.HasPrefix(generated, []byte(Header+stamp))
 }
 
 // Record only the fields used by SQL. A method edit or an unrelated form
@@ -60,7 +63,7 @@ func (g *generator) structStamp() string {
 // Current checks SQL and its local Go structs without preparing any queries.
 // Schema changes still require generation against the migrated database.
 func (file QueryFile) Current(generated []byte) (bool, error) {
-	if !QueriesCurrent(generated, []byte(file.Text)) {
+	if !file.queriesCurrent(generated) {
 		return false, nil
 	}
 	lines := bytes.SplitN(generated, []byte("\n"), 4)
@@ -78,11 +81,43 @@ func (file QueryFile) Current(generated []byte) (bool, error) {
 	return line+"\n" == g.structStamp(), nil
 }
 
-// QueryFile contains annotated SQL and a prepare-only description callback.
+// QueryFile contains a package's annotated SQL and a prepare-only description callback.
 type QueryFile struct {
 	Describe func(string) (Description, error)
 	Dir      string // Directory containing handwritten parameter and result structs.
-	Text     string
+	Text     string // The SQL in queries.sql.
+	Topics   []QueryTopic
+}
+
+// QueryTopic is one of the NAME.queries.sql files that a package can split its SQL into.
+// They share the package's names.
+type QueryTopic struct{ Name, Text string }
+
+// ReadQueries reads queries.sql and every NAME.queries.sql in a package's directory.
+func ReadQueries(dir string) (QueryFile, error) {
+	files, err := queryfiles.Read(dir)
+	file := QueryFile{Dir: dir}
+	for _, f := range files {
+		if f.Name == queryfiles.Default {
+			file.Text = f.Text
+		} else {
+			file.Topics = append(file.Topics, QueryTopic(f))
+		}
+	}
+	return file, err
+}
+
+func (file QueryFile) sources() []queryfiles.File {
+	files := []queryfiles.File{{Name: queryfiles.Default, Text: file.Text}}
+	for _, topic := range file.Topics {
+		files = append(files, queryfiles.File(topic))
+	}
+	return files
+}
+
+// Empty reports whether there is no SQL.
+func (file QueryFile) Empty() bool {
+	return !slices.ContainsFunc(file.sources(), func(f queryfiles.File) bool { return strings.TrimSpace(f.Text) != "" })
 }
 
 // Description lists parameters in binding order and columns in scan order.
@@ -96,6 +131,7 @@ type SQLField struct{ Name, Type string }
 type namedQuery struct {
 	into            string
 	name, mode, sql string
+	origin          string // Where it is, for a duplicate name.
 	params, columns []SQLField
 	bindings        []queryBinding
 	snapshot        bool
@@ -116,7 +152,16 @@ func (g *generator) declareQuery(name, origin string) error {
 }
 
 func (g *generator) typedQueries(target Target, file QueryFile) error {
-	lines := strings.Split(file.Text, "\n")
+	for _, source := range file.sources() {
+		if err := g.querySource(target, file, source); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (g *generator) querySource(target Target, file QueryFile, source queryfiles.File) error {
+	lines := strings.Split(source.Text, "\n")
 	for i := 0; i < len(lines); {
 		line := strings.TrimSpace(lines[i])
 		i++
@@ -125,22 +170,22 @@ func (g *generator) typedQueries(target Target, file QueryFile) error {
 		}
 		header := strings.Fields(strings.TrimPrefix(line, "-- name:"))
 		if !strings.HasPrefix(line, "-- name:") || len(header) != 2 {
-			return fmt.Errorf("queries.sql:%d: expected -- name: Function :mode", i)
+			return fmt.Errorf("%s:%d: expected -- name: Function :mode", source.Name, i)
 		}
 		start := i
 		for i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "-- name:") {
 			i++
 		}
-		q := namedQuery{name: header[0], mode: header[1]}
+		q := namedQuery{name: header[0], mode: header[1], origin: fmt.Sprintf("the query at %s:%d", source.Name, start)}
 		if err := g.query(target, file, &q, lines[start:i]); err != nil {
-			return fmt.Errorf("queries.sql:%d: %s: %w", start, q.name, err)
+			return fmt.Errorf("%s:%d: %s: %w", source.Name, start, q.name, err)
 		}
 	}
 	return nil
 }
 
 func (g *generator) query(target Target, file QueryFile, q *namedQuery, lines []string) error {
-	if err := g.declareQuery(q.name, "SQL query"); err != nil {
+	if err := g.declareQuery(q.name, q.origin); err != nil {
 		return err
 	}
 	switch q.mode {
@@ -172,6 +217,9 @@ func (g *generator) describeQuery(target Target, file QueryFile, q *namedQuery, 
 	}
 	if err := g.bindParams(target, q, desc.Params); err != nil {
 		return err
+	}
+	if target == PostgreSQL && q.mode == ":exec" {
+		desc.Columns = withoutVoid(desc.Columns)
 	}
 	return g.resolveColumns(target, file, q, desc.Columns, results)
 }
@@ -265,6 +313,9 @@ func (q *namedQuery) parse(lines []string) (map[string]string, error) {
 	return results, q.statement(lines)
 }
 func (q *namedQuery) parseFields(fields string, params bool, results map[string]string) error {
+	if params && strings.TrimSpace(fields) == "" {
+		return nil
+	}
 	for part := range strings.SplitSeq(fields, ",") {
 		words := strings.Fields(part)
 		if len(words) < 1 || len(words) > 2 || !token.IsIdentifier(words[0]) || words[0] == "_" {
@@ -298,6 +349,15 @@ func (q *namedQuery) statement(lines []string) error {
 	q.sql = strings.TrimSpace(strings.Join(lines, "\n"))
 	if q.sql == "" || strings.ContainsRune(q.sql, 0) {
 		return fmt.Errorf("missing SQL or invalid statement")
+	}
+	return nil
+}
+
+// withoutVoid drops columns that hold no value, such as pg_advisory_xact_lock's. If any
+// column does hold one, it keeps them all, so that the error counts what the query returns.
+func withoutVoid(columns []SQLField) []SQLField {
+	if slices.ContainsFunc(columns, func(col SQLField) bool { return col.Type != "void" }) {
+		return columns
 	}
 	return nil
 }

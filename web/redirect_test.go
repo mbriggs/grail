@@ -17,7 +17,7 @@ import (
 var rejected = []string{
 	"", "products", "../products", "https://shop.test/products", "//shop.test", "///other.test",
 	`/\other.test`, "/%5cother.test", "/%2Fother.test", "/../x", "/a/%2e%2E//other.test",
-	"/x\r\nX-Test: yes", "/x%0D%0AX-Test:yes", "/x?y=%00", "/x#%7f", "/x\t", "/%", "/%ff",
+	"/x\r\nX-Test: yes", "/x%0D%0AX-Test:yes", "/x%00?y=1", "/x?y=\t", "/x#%7f", "/x\t", "/%", "/%ff",
 }
 
 func TestRedirect(t *testing.T) {

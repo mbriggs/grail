@@ -263,6 +263,9 @@ func blockCall(tag string) (string, *ast.CallExpr, []string) {
 	}
 	src, ok := strings.CutSuffix(tag, " do")
 	if !ok {
+		if word, _, _ := strings.Cut(tag, " "); word == "elsif" || word == "elseif" || word == "elif" {
+			reject("unknown tag %s, use else if", word)
+		}
 		reject("expected block call ending in do")
 	}
 	x := expression(src)

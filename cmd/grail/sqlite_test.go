@@ -248,6 +248,39 @@ func TestSQLiteCLI(t *testing.T) {
 	grail("db:check")
 }
 
+func TestSchemaDumpSetting(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	app := cli{dir: dir, env: map[string]string{"GRAIL_ENV": "development", "GRAIL_SQLITE_PATH": "shop.sqlite"}}
+	if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(`{"schema_dump": false, "records": [{"package": "domain", "output": "domain/records.gen.go"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	generated := app.path("domain/records.gen.go")
+	if err := app.run(t.Context(), []string{"db:migrate"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(generated); !os.IsNotExist(err) {
+		t.Fatal("generated records without a migration", err)
+	}
+	for _, args := range [][]string{{"g", "model", "Product", "name:string"}, {"db:migrate"}} {
+		if err := app.run(t.Context(), args); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+	if src, err := readSource(dir, "domain/records.gen.go"); err != nil || !bytes.Contains(src, []byte("type Product struct")) {
+		t.Fatal("skipped the records too", err)
+	}
+	if _, err := os.Stat(app.path("db/schema.sql")); !os.IsNotExist(err) {
+		t.Fatal("wrote the schema", err)
+	}
+	if err := app.run(t.Context(), []string{"db:schema:dump"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(app.path("db/schema.sql")); err != nil {
+		t.Fatal("refused to write the schema when asked", err)
+	}
+}
+
 func TestSQLiteEmptyMigration(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

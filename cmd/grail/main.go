@@ -431,9 +431,17 @@ func (o dbOptions) applyChanges(ctx context.Context, schema string) error {
 
 func (o dbOptions) refreshSnapshot(ctx context.Context, schema string) error {
 	r := o.r
-	initialized, err := r.RefreshSnapshot(ctx, schema)
+	cfg, err := o.loadPackages()
 	if err != nil {
-		return fmt.Errorf("database updated, snapshot failed: %w", err)
+		return err
+	}
+	initialized := false
+	if cfg.SchemaDump == nil || *cfg.SchemaDump {
+		if initialized, err = r.RefreshSnapshot(ctx, schema); err != nil {
+			return fmt.Errorf("database updated, snapshot failed: %w", err)
+		}
+	} else if initialized, err = migrated(ctx, r); err != nil {
+		return err
 	}
 	if !initialized {
 		return nil
@@ -442,6 +450,22 @@ func (o dbOptions) refreshSnapshot(ctx context.Context, schema string) error {
 		return fmt.Errorf("database updated, record generation failed: %w", err)
 	}
 	return nil
+}
+
+// migrated reports whether the database has tables to generate records from.
+func migrated(ctx context.Context, r migrate.Runner) (bool, error) {
+	if r.SQLitePath != "" {
+		if _, err := os.Stat(r.SQLitePath); os.IsNotExist(err) {
+			return false, nil
+		}
+	}
+	files, err := r.Status(ctx)
+	for _, file := range files {
+		if file.Applied {
+			return true, err
+		}
+	}
+	return false, err
 }
 
 func printStatus(ctx context.Context, r migrate.Runner, op string) error {

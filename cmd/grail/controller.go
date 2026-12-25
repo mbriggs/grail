@@ -341,24 +341,13 @@ func (c cli) tableController(r resource, migrations, table, parent string, colum
 	return nil
 }
 
-// IDType is the type of the record's ID. URLs hold an int64 either way.
+// IDType is the type of the record's ID.
 func (r resource) IDType() string {
 	if r.Narrow {
 		return "int32"
 	}
 	return "int64"
 }
-
-// Key names the ID that a query takes.
-func (r resource) Key() string {
-	if r.Narrow {
-		return "key"
-	}
-	return "id"
-}
-
-// Narrows reports whether the controller converts an ID from the URL.
-func (r resource) Narrows() bool { return r.Narrow || r.Under != nil && r.Under.Type == "int32" }
 
 // Repeatable reports whether the same form can be saved twice.
 func (r resource) Repeatable() bool {

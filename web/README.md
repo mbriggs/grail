@@ -364,7 +364,8 @@ Return `c.Redirect(path)` for a local redirect. GET and HEAD default to 302
 and other methods default to 303. To override the status, use
 `c.Redirect(path, http.StatusTemporaryRedirect)`.
 
-Use `web.WithID((*ProductsController).Show)` for a route with `{id}`.
+Use `web.WithID((*ProductsController).Show)` for a route with `{id}`. The action's ID can
+be an `int64` or, for an older table, an `int32`. One that the type can't hold is a 404.
 For a named parameter such as `{room}`, use `web.WithPathID("room", (*RoomsController).timeline)`.
 Both adapters also work in a filter’s `Before` slot. Campfire
 [binds the room](../examples/campfire/web/controllers/room_scoped_controller.go)
