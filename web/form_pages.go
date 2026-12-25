@@ -18,7 +18,7 @@ type formController[C any] interface {
 // FormPages binds the new and edit views to one form builder. The builder
 // receives a zero row on New and a loaded row on Edit. Pass nil as the
 // request when displaying initial values.
-func FormPages[C, T, I any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I)) ResourceForms[P, T, Form[T]] {
+func FormPages[C, T, I any, P formController[C], K recordID](dir string, find func(P, context.Context, K) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I)) ResourceForms[P, T, Form[T]] {
 	return FormPagesWith(dir, find, form, func(_ P, _ context.Context, _ T, f Form[T]) (Form[T], error) { return f, nil })
 }
 
@@ -27,22 +27,23 @@ func FormPages[C, T, I any, P formController[C]](dir string, find func(P, contex
 // Redisplay reloads the row to check access and keeps the submitted form intact.
 // Build also runs on GET, before anything has been submitted.
 // Return an error to abort rendering, for example if loading choices fails.
-func FormPagesWith[C, T, I, D any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I), build func(P, context.Context, T, Form[T]) (D, error)) ResourceForms[P, T, D] {
+func FormPagesWith[C, T, I, D any, P formController[C], K recordID](dir string, find func(P, context.Context, K) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I), build func(P, context.Context, T, Form[T]) (D, error)) ResourceForms[P, T, D] {
 	newPage := Page(dir+"/new", func(c P, ctx context.Context) (D, error) {
 		var zero T
 		f, _ := form(c.Form(0), zero, nil)
 		return build(c, ctx, zero, f)
 	})
-	edit := Page(dir+"/edit", WithID(func(c P, ctx context.Context, id int64) (D, error) {
+	edit := Page(dir+"/edit", WithID(func(c P, ctx context.Context, id K) (D, error) {
 		row, err := find(c, ctx, id)
 		if err != nil {
 			var zero D
 			return zero, err
 		}
-		f, _ := form(c.Form(id), row, nil)
+		f, _ := form(c.Form(int64(id)), row, nil)
 		return build(c, ctx, row, f)
 	}))
-	return ResourceForms[P, T, D]{New: newPage, Edit: edit, find: find, build: build}
+	reload := func(c P, ctx context.Context, id int64) (T, error) { return find(c, ctx, K(id)) }
+	return ResourceForms[P, T, D]{New: newPage, Edit: edit, find: reload, build: build}
 }
 
 // ResourceForms shares typed pages between initial display and rejected writes.
@@ -139,11 +140,11 @@ func (pages ResourceForms[P, T, D]) AfterWrite(success Response, err error) (Res
 
 // WithVersion binds an ID and one nonnegative version from the submitted
 // body. A missing, duplicate, out-of-range or file value rejects the write.
-func WithVersion[P controller, V int32 | int64](action func(P, context.Context, int64, V) (Response, error)) func(P, context.Context) (Response, error) {
+func WithVersion[P controller, K, V recordID](action func(P, context.Context, K, V) (Response, error)) func(P, context.Context) (Response, error) {
 	if action == nil {
 		panic("web: nil versioned action")
 	}
-	return WithID(func(c P, ctx context.Context, id int64) (Response, error) {
+	return WithID(func(c P, ctx context.Context, id K) (Response, error) {
 		r := c.currentRequest()
 		v, err := params.Scalar[V](r.PostForm["version"])
 		if err != nil || v < 0 || r.MultipartForm != nil && len(r.MultipartForm.File["version"]) > 0 {

@@ -34,6 +34,11 @@ WHERE m.id > :after ORDER BY m.id LIMIT :size;
 Call `page, err := ReindexPage(ctx, tx, after, 100)`. Each
 `ReindexPageRow` has ID, Body and Filename fields. Generated queries accept a `record.DB` and scan by position. Use `pg.Wrap(pool)` or `sqlite.Wrap(pool)` at startup, then pass the handle or a managed `record.Tx` to each query. A mismatched database returns `record.ErrDialectMismatch` before executing SQL.
 
+When a package has too many queries for one file, split them by topic into files such
+as `artists.queries.sql` beside `artists.go`. They share the package's names and its
+generated file, so moving a query changes no Go code. Two queries with one name fail,
+and the error names both places. Other `.sql` files are left alone.
+
 Start each statement with a separate `-- name:` line, a Go function
 name and one of these modes. Lowercase names keep queries private. Put optional parameter and result lines
 immediately below it. Give computed columns stable aliases and select
@@ -44,7 +49,7 @@ columns in the order you want them in the result.
 | `:one` | First value and error. No match gives `sql.ErrNoRows`. |
 | `:many` | Slice and error. No matches give an empty slice. |
 | `:each` | Pass each row to a final `func(Row) error` argument. The first error stops iteration and closes the rows. |
-| `:exec` | Error only. |
+| `:exec` | Error only. Use it for a function that returns nothing, such as `pg_advisory_xact_lock`. |
 | `:execrows` | Affected row count as `int64` and error. |
 
 Use a row mode for writes with `RETURNING`. One column produces a scalar.

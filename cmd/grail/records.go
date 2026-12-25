@@ -79,22 +79,23 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 	// Validate every destination and render every package before replacing any files.
 	pending := make([][]byte, len(groups))
 	for i, target := range cfg.Records {
-		queryPath, sql, err := c.readQueries(target.Output)
+		queryPath, queries, err := c.readQueries(target.Output)
 		if err != nil {
 			return err
 		}
-		if target.queriesOnly() && len(bytes.TrimSpace(sql)) == 0 {
+		if target.queriesOnly() && queries.Empty() {
 			return fmt.Errorf("%s: empty tables list requires %s", target.Output, queryPath)
 		}
+		queries.Describe = describe
 		data, err := engine.Generate(target.Package, groups[i], recordgen.Options{
-			Queries:      recordgen.QueryFile{Dir: filepath.Dir(c.path(target.Output)), Text: string(sql), Describe: describe},
+			Queries:      queries,
 			Through:      target.Through,
 			Associations: target.Associations != nil && *target.Associations,
 		})
 		if err != nil {
 			return fmt.Errorf("%s: %w", target.Output, err)
 		}
-		changed, err := c.checkRecordOutput(target.Output, data, check, queryPath, len(sql) > 0)
+		changed, err := c.checkRecordOutput(target.Output, data, check, queryPath, !queries.Empty())
 		if err != nil {
 			return err
 		}

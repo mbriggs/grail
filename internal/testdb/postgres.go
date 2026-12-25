@@ -263,18 +263,38 @@ func popIdleDB(ctx context.Context, q queryRower, base *url.URL, key string) (*p
 	return &pooledDB{name: name, url: databaseURL(base, name), meta: meta}, true, nil
 }
 
+// dropWait is long because a drop waits for a checkpoint, which a busy machine delays.
+const dropWait = time.Minute
+
+func dropDatabase(name string) string {
+	return "DROP DATABASE " + pgx.Identifier{name}.Sanitize() + " WITH (FORCE)"
+}
+
+// leftBehind reports a database that couldn't be dropped. Running out of time says
+// something about the machine, not about the test that used it.
+func leftBehind(ctx context.Context, t testing.TB, name string, err error) {
+	t.Helper()
+	if ctx.Err() != nil {
+		t.Logf("testdb: no time to drop %s, so drop it yourself: %v", name, err)
+		return
+	}
+	t.Errorf("testdb: drop %s: %v", name, err)
+}
+
 // Return only a successfully reset database to the shared pool. A reset
 // timeout must not consume the time available to discard the database.
 func releaseDB(parent context.Context, t testing.TB, admin *pgxpool.Pool, key string, entry *pooledDB, clean bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
-	defer cancel()
 	if !clean {
-		if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{entry.name}.Sanitize()+" WITH (FORCE)"); err != nil {
-			t.Errorf("testdb: discard %q: %v", entry.name, err)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), dropWait)
+		defer cancel()
+		if _, err := admin.Exec(ctx, dropDatabase(entry.name)); err != nil {
+			leftBehind(ctx, t, entry.name, err)
 		}
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
+	defer cancel()
 	rawMeta := []byte("{}")
 	if key != "" {
 		encoded, err := json.Marshal(entry.meta)
@@ -395,20 +415,20 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropWait)
 		defer cancel()
 		admin, err := pgx.ConnectConfig(dropCtx, adminConfig)
 		if err != nil {
-			t.Error(err)
+			leftBehind(dropCtx, t, name, err)
 			return
 		}
 		defer func() {
-			if closeErr := closeAdmin(dropCtx, admin); closeErr != nil {
+			if closeErr := closeAdmin(dropCtx, admin); closeErr != nil && dropCtx.Err() == nil {
 				t.Error(closeErr)
 			}
 		}()
-		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+ident+" WITH (FORCE)"); err != nil {
-			t.Error(err)
+		if _, err := admin.Exec(dropCtx, dropDatabase(name)); err != nil {
+			leftBehind(dropCtx, t, name, err)
 		}
 	})
 	if len(sources) > 0 {

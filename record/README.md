@@ -185,6 +185,24 @@ people, err := People.Order(People.ID.Asc()).Limit(25).
 
 Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` for a single person's query or `People.Join(active.Join("active_teams")).Distinct()` to select only people with an active team. See [through associations](../docs/archive/AREL.md#through-associations) for link writes, scope rules and the Rails comparison.
 
+### Number the pages of a list
+
+Count the matching rows first. `PageOf` then finds the page, and shows the last one if a
+link asks for a page beyond it.
+
+```go
+matching, err := People.Count(ctx, db)
+if err != nil {
+    return nil, err
+}
+page := record.PageOf(number, 25, matching)
+people, err := People.Order(People.ID.Asc()).Limit(25).Offset(int(page.Offset)).All(ctx, db)
+```
+
+`page.Number` and `page.Pages` are for the links. In checked SQL, pass
+`page.Offset` as a parameter. If a query returns IDs in an order of its own,
+[InOrderOf](../docs/archive/AREL.md#ordering-by-a-list-of-values) loads the records in it.
+
 ## Composing queries
 
 Run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.

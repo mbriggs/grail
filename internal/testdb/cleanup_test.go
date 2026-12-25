@@ -89,3 +89,18 @@ func TestCleanupErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestLeftBehind(t *testing.T) {
+	refused := errors.New("refused")
+	result := &cleanupResult{T: t}
+	leftBehind(t.Context(), result, "grail_test_a", refused)
+	if !strings.Contains(result.failure, "drop grail_test_a: refused") {
+		t.Fatal("hid a failed drop", result.failure)
+	}
+	late, cancel := context.WithCancel(t.Context())
+	cancel()
+	result = &cleanupResult{T: t}
+	if leftBehind(late, result, "grail_test_b", refused); result.failure != "" {
+		t.Fatal("failed the test for a slow machine", result.failure)
+	}
+}

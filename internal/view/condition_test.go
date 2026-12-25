@@ -107,6 +107,15 @@ func TestInvalidCondition(t *testing.T) {
 	}
 }
 
+func TestRailsElsif(t *testing.T) {
+	for _, word := range []string{"elsif", "elseif", "elif"} {
+		_, err := Compile("rails", "{% if data.Rows == nil %}{% "+word+" data.Count > 0 %}{% end %}", reflect.TypeFor[optional](), nil)
+		if err == nil || !strings.Contains(err.Error(), "use else if") {
+			t.Error(word, err)
+		}
+	}
+}
+
 func TestConditionalReload(t *testing.T) {
 	type visible bool
 	type input struct {

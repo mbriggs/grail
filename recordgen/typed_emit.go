@@ -64,7 +64,7 @@ func (g *generator) queryResult(q *namedQuery) (typ, dest string, err error) {
 		dest = "result"
 	default:
 		typ = q.name + "Row"
-		if err := g.declareQuery(typ, "SQL query result"); err != nil {
+		if err := g.declareQuery(typ, "the result of "+q.origin); err != nil {
 			return "", "", err
 		}
 		fmt.Fprintf(b, "\ntype %s struct {\n", typ)

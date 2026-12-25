@@ -1,13 +1,12 @@
 package lint
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"go/ast"
 	"go/types"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/queryfiles"
 )
 
 // Generated Save methods require a revision captured by New or by a read.
@@ -57,8 +56,8 @@ func (c *checker) generated(filename string) {
 	if !ok {
 		return
 	}
-	sql, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "queries.sql")) //nolint:gosec // Read only the generated file's sibling SQL.
-	if err != nil || fmt.Sprintf("%x", sha256.Sum256(sql)) != stamp {
-		c.report(c.file.Package, "[stale-generated-code] queries.sql changed or is missing, run grail db:generate")
+	files, err := queryfiles.Read(filepath.Dir(filename))
+	if err != nil || queryfiles.Digest(files) != stamp {
+		c.report(c.file.Package, "[stale-generated-code] a query file changed or is missing, run grail db:generate")
 	}
 }

@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -145,13 +147,25 @@ func TestWithID(t *testing.T) {
 	}
 }
 
+func TestNarrowID(t *testing.T) {
+	member := WithPathID("venue", func(_ *memberActions, _ context.Context, id int32) (int32, error) { return id, nil })
+	for raw, want := range map[string]int32{"7": 7, "2147483647": 2147483647, "2147483648": 0, "4294967303": 0, "9223372036854775807": 0, "-1": 0, "x": 0} {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
+		r.SetPathValue("venue", raw)
+		id, err := member(&memberActions{Controller{Request: r}}, t.Context())
+		if want == 0 && !errors.Is(err, sql.ErrNoRows) || want != 0 && (err != nil || id != want) {
+			t.Error(raw, id, err)
+		}
+	}
+}
+
 func TestWithIDNil(t *testing.T) {
 	defer func() {
 		if recover() == nil {
 			t.Error("accepted nil member action")
 		}
 	}()
-	WithID[*memberActions, Response](nil)
+	WithID[*memberActions, Response, int64](nil)
 }
 
 func TestNamedMemberMiddleware(t *testing.T) {

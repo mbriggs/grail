@@ -5,9 +5,7 @@ package <%.ControllerPackage%>
 
 import (
  "context"
-<%if .Narrows%> "database/sql"
- "math"
-<%end%> <%if or .LockType .Under%>
+ <%if or .LockType .Under%>
  "github.com/mbriggs/grail/record"<%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
@@ -46,16 +44,13 @@ func Actions(app <%$base%><%if not .Under%>, collection string<%end%>) web.Actio
 
 <%if .Under%>// Filters loads the <%.ParentLabel%> before every action, so a missing one is a 404.
 func(*<%$controller%>) Filters() web.Filters[*<%$controller%>]{
- return web.Filters[*<%$controller%>]{{Before:(*<%$controller%>).set<%.ParentModel%>}}
+ return web.Filters[*<%$controller%>]{{Before:web.WithPathID("<%.Under.Column%>",(*<%$controller%>).set<%.ParentModel%>)}}
 }
 
-func(c *<%$controller%>) set<%.ParentModel%>(ctx context.Context)(web.Response,error){
- id,err:=web.PathID(c.Request,"<%.Under.Column%>")
- if err!=nil{return nil,err}
- c.Paths=web.Paths("/<%.ParentTable%>").Nested(id,"<%.Pages%>")
- <%if eq .Under.Type "int32"%>key,err:=recordID(id)
- if err!=nil{return nil,err}
- <%end%>c.<%.ParentField%>,err=<%.Under.Parent%>.Find(ctx,c.DB,<%if eq .Under.Type "int32"%>key<%else%>id<%end%>)
+func(c *<%$controller%>) set<%.ParentModel%>(ctx context.Context,id <%.Under.Type%>)(web.Response,error){
+ c.Paths=web.Paths("/<%.ParentTable%>").Nested(<%if eq .Under.Type "int32"%>int64(id)<%else%>id<%end%>,"<%.Pages%>")
+ var err error
+ c.<%.ParentField%>,err=<%.Under.Parent%>.Find(ctx,c.DB,id)
  return nil,err
 }
 
@@ -69,10 +64,8 @@ func(c *<%$controller%>) scope() record.Collection[domain.<%.Model%>]{
  return <%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
 }
 
-func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
- <%if .Shown%><%if .Narrow%>key,err:=recordID(id)
- if err!=nil{return domain.<%.Model%>{},err}
- <%end%>row,err:=<%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Where(domain.<%.Relation%>.ID.Eq(<%.Key%>)).Preload(<%range $i,$f:=.Shown%><%if $i%>,<%end%>domain.<%$.Relation%>.<%.Association%><%end%>).Take(ctx,c.DB)
+func(c *<%$controller%>) Show(ctx context.Context,id <%.IDType%>)(domain.<%.Model%>,error){
+ <%if .Shown%>row,err:=<%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Where(domain.<%.Relation%>.ID.Eq(id)).Preload(<%range $i,$f:=.Shown%><%if $i%>,<%end%>domain.<%$.Relation%>.<%.Association%><%end%>).Take(ctx,c.DB)
  if err!=nil{return domain.<%.Model%>{},err}
  return *row,nil
  <%else%>return c.find(ctx,id)
@@ -88,42 +81,29 @@ func(c *<%$controller%>) editor(ctx context.Context,_ domain.<%.Model%>,f web.Fo
 }
 
 <%end%>
-func(c *<%$controller%>) find(ctx context.Context,id int64)(domain.<%.Model%>,error){
- <%if .Narrow%>key,err:=recordID(id)
- if err!=nil{return domain.<%.Model%>{},err}
- <%end%><%if .Under%>row,err:=c.scope().Where(domain.<%.Relation%>.ID.Eq(<%.Key%>)).Take(ctx,c.DB)
+func(c *<%$controller%>) find(ctx context.Context,id <%.IDType%>)(domain.<%.Model%>,error){
+ <%if .Under%>row,err:=c.scope().Where(domain.<%.Relation%>.ID.Eq(id)).Take(ctx,c.DB)
  if err!=nil{return domain.<%.Model%>{},err}
  return *row,nil
- <%else%>return domain.<%.Relation%>.Find(ctx,c.DB,<%.Key%>)
+ <%else%>return domain.<%.Relation%>.Find(ctx,c.DB,id)
 <%end%>}
 
 <%if not .EditOnly%>func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
  return c.save(ctx,0<%if .LockType%>,0<%end%>)
 }
 <%end%>
-func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
- f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
+func(c *<%$controller%>) save(ctx context.Context,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+ f,in:=<%.Scope%>Fields(c.Form(<%.Widen "id"%>),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
  <%if .Under%>in.<%.Under.Name%>=c.<%.ParentField%>.ID
  <%end%>f.AddErrors(in.Validate())
  if !f.OK(){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
- <%if .Narrow%>key,err:=recordID(id)
- if err!=nil{return nil,err}
- <%end%>row,err:=in.Save(ctx,c.DB,<%.Key%><%if .LockType%>,version<%end%>)
+ row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterSave(c,ctx,f,c.RedirectWithNotice(c.Paths.Show(<%.Widen "row.ID"%>),"<%.ModelLabel%> saved."),err)
 }
 
-func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
- <%if .Narrow%>key,err:=recordID(id)
- if err!=nil{return nil,err}
- _,err=<%else%>_,err:=<%end%>domain.<%.Relation%>.Destroy<%if .Under%>Where<%end%>(ctx,c.DB,<%if .Under%>c.scope(),<%end%><%.Key%><%if .LockType%>,version<%end%>)
+func(c *<%$controller%>) Destroy(ctx context.Context,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+ _,err:=domain.<%.Relation%>.Destroy<%if .Under%>Where<%end%>(ctx,c.DB,<%if .Under%>c.scope(),<%end%>id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterWrite(c.RedirectWithNotice(string(c.Paths),"<%.ModelLabel%> deleted."),err)
 }
-<%if .Narrows%>
-// recordID narrows an ID from the URL. The table can't hold a larger one.
-func recordID(id int64)(int32,error){
- if id<0||id>math.MaxInt32{return 0,sql.ErrNoRows}
- return int32(id),nil
-}
-<%end%>
