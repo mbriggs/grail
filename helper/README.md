@@ -131,8 +131,8 @@ func (Components) Combobox(field web.Field, options ...ComboboxOptions) (templat
 {% f.Row("size", hint: "Pick one") do %}{{ Combobox(f.Field("size")) }}{% end %}
 ```
 
-An unknown field name stops the page. A `FormWith` form doesn't declare its files,
-so use `f.FileField` for those.
+An unknown field name stops the page. On a `FormWith` form that includes files, which
+you declare with [`Form.File`](../web/README.md#files-and-secrets).
 
 Generated pages write all their controls this way, so one renderer restyles them.
 A message about the whole page, such as a failed sign-in, is plain markup in its
