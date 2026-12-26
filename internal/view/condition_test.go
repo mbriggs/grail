@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
 )
@@ -201,6 +202,71 @@ func TestIntegerConditions(t *testing.T) {
 	for _, condition := range []string{"data.Count == 256", "data.Signed > 128", "data.Rows != 1", "data.Rows <= nil", "data.Count == 01", "data.Count == 0x1", "data.Count == 1_0", "data.Count == 9223372036854775808"} {
 		if _, err := Compile("counts", "{% if "+condition+" %}x{% end %}", typ, nil); err == nil {
 			t.Errorf("accepted %s", condition)
+		}
+	}
+}
+
+func TestCompareValues(t *testing.T) {
+	type status string
+	type key struct {
+		Bytes [2]byte
+		Valid bool
+	}
+	type choice struct {
+		Value  string
+		Status status
+		ID     int64
+		Price  float64
+		Key    key
+		On     bool
+	}
+	type input struct {
+		Choices     []choice
+		Chosen      choice
+		Name        *string
+		Other       *string
+		At, Now     time.Time
+		Page, Pages int
+	}
+	const src = `{% for c in data.Choices %}{% if c.Value == data.Chosen.Value %}value {% end %}{% if c.Status != data.Chosen.Status && !(c.On == data.Chosen.On) %}status {% end %}` +
+		`{% if c.ID == data.Chosen.ID || c.Key == data.Chosen.Key %}key {% end %}{% if c.Price >= data.Chosen.Price %}price {% end %}{% end %}` +
+		`{% if data.Page < data.Pages %}next{% end %}`
+	if err := Lint("choices.html.grail", src); err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := Compile("choices", src, reflect.TypeFor[input](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := choice{"a", "open", 1, 2.5, key{[2]byte{1}, true}, true}
+	for _, tc := range []struct {
+		want template.HTML
+		data input
+	}{
+		{"value key price next", input{Chosen: chosen, Choices: []choice{chosen}, Page: 1, Pages: 2}},
+		{"status ", input{Chosen: chosen, Choices: []choice{{Value: "b", Status: "shut", ID: 2}}, Page: 2, Pages: 2}},
+		{"key ", input{Chosen: chosen, Choices: []choice{{Value: "<a>", Status: "open", ID: 2, Key: chosen.Key}}}},
+	} {
+		if got, err := tpl.Render(tc.data, nil); err != nil || got != tc.want {
+			t.Errorf("got %q, %v, want %q", got, err, tc.want)
+		}
+	}
+	for condition, want := range map[string]string{
+		"data.Chosen.Value == data.Chosen.Status": "Convert one in Go",
+		"data.Page == data.Chosen.ID":             "can't compare int with int64",
+		"data.Name == data.Other":                 "can't compare the values of *string",
+		"data.At == data.Now":                     "can't compare the values of time.Time",
+		"data.Choices == data.Choices":            "can't compare the values of",
+		"data.Chosen.Value < data.Chosen.Value":   "< compares numbers",
+		"data.Page == data.Missing":               "Missing",
+	} {
+		if _, err := Compile("choices", "{% if "+condition+" %}x{% end %}", reflect.TypeFor[input](), nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", condition, err, want)
+		}
+	}
+	for _, condition := range []string{"data.Page < nil", `data.Name > "a"`, "data.Page == data.private"} {
+		if Lint("choices.html.grail", "{% if "+condition+" %}x{% end %}") == nil {
+			t.Error("lint accepted", condition)
 		}
 	}
 }

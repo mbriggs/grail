@@ -41,7 +41,9 @@ hold a URL or code are rejected there. `LinkTo` accepts local paths and `http`,
 
 Join text and numbers with `+`, as in `title: "Edit " + data.Name`. The result is
 escaped like any other text. A condition can be a value, as in
-`required: data.ID == 0`. Joining text after `?q=` stops the template from
+`required: data.ID == 0`. Two values of one type compare too, as in
+`current: tab.Name == data.Tab`, and two numbers can use `<` or `>`. Pointers and times
+are refused, since equal ones can differ in Go. Joining text after `?q=` stops the template from
 loading, because an `&` in it would change the URL. Use `PathWith` instead.
 [Keep a list's filters](#keep-a-lists-filters) shows it.
 

@@ -270,6 +270,23 @@ func (s lintScope) group(lit *ast.CompositeLit) {
 	pairs(lit, func(_ string, x ast.Expr) { s.value(x) })
 }
 
+func (s lintScope) comparison(n *ast.BinaryExpr) {
+	s.value(ast.Unparen(n.X))
+	right := ast.Unparen(n.Y)
+	equality := isEquality(n.Op)
+	if lit, ok := right.(*ast.BasicLit); ok {
+		if _, whole := decimal(lit); !whole && (lit.Kind != token.STRING || !equality) {
+			reject("unsupported comparison or condition operator %s", n.Op)
+		}
+		return
+	}
+	if !isNil(right) {
+		s.value(right)
+	} else if !equality {
+		reject("unsupported comparison or condition operator %s", n.Op)
+	}
+}
+
 func (s lintScope) condition(x ast.Expr) {
 	x = ast.Unparen(x)
 	switch n := x.(type) {
@@ -285,16 +302,8 @@ func (s lintScope) condition(x ast.Expr) {
 			s.condition(n.Y)
 			return
 		case isComparison(n.Op):
-			s.value(ast.Unparen(n.X))
-			right := ast.Unparen(n.Y)
-			if lit, ok := right.(*ast.BasicLit); ok {
-				if _, valid := decimal(lit); valid || lit.Kind == token.STRING && isEquality(n.Op) {
-					return
-				}
-			}
-			if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && isEquality(n.Op) {
-				return
-			}
+			s.comparison(n)
+			return
 		}
 		reject("unsupported comparison or condition operator %s", n.Op)
 	}

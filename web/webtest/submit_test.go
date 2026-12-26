@@ -220,3 +220,57 @@ func TestConcurrentRequests(t *testing.T) {
 	}
 	all.Wait()
 }
+
+func TestPress(t *testing.T) {
+	t.Parallel()
+	const page = `<form action="/hold" method="post"><input type="hidden" name="kind" value="left"><button>They
+ <b>unsubscribed</b></button></form>
+<form action="/hold" method="post"><input type="hidden" name="kind" value="stop"><input name="note"><button name="then" value="a">Stop email</button><button name="then" value="b" disabled>Stop all</button></form>
+<form action="/other" method="post"><input type="submit" name="s" value="Save"><input type="submit" name="t"><input type="image" name="u" alt="Find"><button aria-label="Close menu">x</button><button type="button">Toggle</button></form>
+<form action="/a" method="post"><button>Delete</button></form><form action="/b" method="post"><button>Delete</button></form><form method="post"></form>`
+	var sent string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			testcases.WriteString(t, w, page)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		sent = r.URL.Path + " " + r.PostForm.Encode()
+		w.WriteHeader(303)
+	})
+	press := func(t testing.TB, label string, changes url.Values) string {
+		t.Helper()
+		sent = ""
+		webtest.New(t, h, "https://shop.example").Press("/customers/1", label, changes, 303)
+		return sent
+	}
+	for label, want := range map[string]string{
+		"They unsubscribed": "/hold kind=left", "Stop email": "/hold kind=stop&note=late&then=a", "Save": "/other s=Save",
+		"Submit": "/other t=", "Find": "/other ", "Close menu": "/other ",
+	} {
+		var changes url.Values
+		if label == "Stop email" {
+			changes = url.Values{"note": {"late"}}
+		}
+		if got := press(t, label, changes); got != want {
+			t.Errorf("%s sent %q, want %q", label, got, want)
+		}
+	}
+	for want, tc := range map[string]struct {
+		label   string
+		changes url.Values
+	}{
+		`no enabled button says "Stop all"`: {"Stop all", nil},
+		`no enabled button says "Toggle"`:   {"Toggle", nil},
+		`2 buttons say "Delete"`:            {"Delete", nil},
+		`no enabled control named "other"`:  {"Stop email", url.Values{"other": {"x"}}},
+		`press another button`:              {"Stop email", url.Values{"then": {"z"}}},
+	} {
+		if got := failed(t, func(t testing.TB) { press(t, tc.label, tc.changes) }); !strings.Contains(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

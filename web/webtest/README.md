@@ -112,6 +112,15 @@ It ignores rules such as `required`, so a test can send a value the server shoul
 reject. It runs no scripts. Use `Post` for a request that no page would make, and
 `Multipart` to send a file.
 
+When several forms go to one address, `Press` picks the button by its label instead:
+
+```go
+customer.Press("/customers/7", "Stop email", nil, 303)
+```
+
+Two buttons with the same label fail the test. If they belong to different rows, use
+`Submit` with the row's address.
+
 `SubmitFrom` sends a form from a page the test already has. Use it when the page holds
 a challenge to answer, to correct a rejected form, or to send one form twice.
 

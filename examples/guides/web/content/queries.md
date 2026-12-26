@@ -217,7 +217,6 @@ var stockFilters = map[string]arel.Predicate[*domain.Product]{
 type stockTab struct {
 	Stock, Label, Path string
 	Count              int64
-	Current            bool
 }
 
 type productList struct {
@@ -250,7 +249,7 @@ func (c *ProductsController) Index(ctx context.Context) (productList, error) {
 	list.Tabs = []stockTab{{Label: "All"}, {Stock: "low", Label: "Low stock"}, {Stock: "gone", Label: "Sold out"}}
 	for i := range list.Tabs {
 		tab := &list.Tabs[i]
-		tab.Path, tab.Count, tab.Current = link(tab.Stock, 1), counts[tab.Stock], tab.Stock == list.Stock
+		tab.Path, tab.Count = link(tab.Stock, 1), counts[tab.Stock]
 	}
 	// One extra row says whether there is a next page.
 	list.Products, err = rows.Where(stockFilters[list.Stock]).Offset((page-1)*perPage).Limit(perPage+1).All(ctx, c.DB)
@@ -285,7 +284,7 @@ Replace `web/views/products/index.html.grail`.
 	{{ f.Submit("Search") }}
 {% end %}
 <nav aria-label="Stock">
-	{% for tab in data.Tabs %}{{ LinkTo(tab.Label, tab.Path, aria: {current: tab.Current}) }} {{ tab.Count }}{% end %}
+	{% for tab in data.Tabs %}{{ LinkTo(tab.Label, tab.Path, aria: {current: tab.Stock == data.Stock}) }} {{ tab.Count }}{% end %}
 </nav>
 {{ LinkTo("New product", view.Paths.New()) }}
 <ul>

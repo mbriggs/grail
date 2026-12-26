@@ -70,14 +70,58 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 	if isEquality(n.Op) && lit != nil && lit.Kind == token.STRING && kind == reflect.String {
 		return equality(v.code, s.expr(lit).code, n.Op)
 	}
-	if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && isEquality(n.Op) {
+	if isNil(right) && isEquality(n.Op) {
 		if slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Map}, kind) {
 			// A non-nil empty slice needs a real nil comparison.
 			return equality(v.code, "nil", n.Op)
 		}
 	}
-	reject("unsupported comparison for %v", v.typ)
-	return ""
+	if lit != nil || isNil(right) {
+		reject("unsupported comparison for %v", v.typ)
+	}
+	return compareValues(v, s.expr(right), n.Op)
+}
+
+func isNil(x ast.Expr) bool {
+	id, ok := x.(*ast.Ident)
+	return ok && id.Name == "nil"
+}
+
+// Both sides must have one type, as in Go. The template engine would compare
+// pointers by address or refuse them only when the page renders.
+func compareValues(left, right value, op token.Token) string {
+	if left.typ != right.typ {
+		reject("can't compare %v with %v. Convert one in Go", left.typ, right.typ)
+	}
+	if !isEquality(op) {
+		if !isOrdered(left.typ.Kind()) {
+			reject("%s compares numbers, got %v", op, left.typ)
+		}
+		return "(" + orderFunctions[op] + " " + left.code + " " + right.code + ")"
+	}
+	if !equalByValue(left.typ) {
+		reject("%s can't compare the values of %v. Compare them in Go", op, left.typ)
+	}
+	return equality(left.code, right.code, op)
+}
+
+func isOrdered(k reflect.Kind) bool {
+	return k >= reflect.Int && k <= reflect.Float64 && k != reflect.Uintptr
+}
+
+// equalByValue leaves out anything that holds a pointer, such as time.Time,
+// whose location can differ between two equal times.
+func equalByValue(t reflect.Type) bool {
+	k := t.Kind()
+	if k == reflect.Struct {
+		for field := range t.Fields() {
+			if !equalByValue(field.Type) {
+				return false
+			}
+		}
+		return true
+	}
+	return k == reflect.Bool || k == reflect.String || isOrdered(k) || k == reflect.Array && equalByValue(t.Elem())
 }
 
 // The source validator and the compiler must accept the same operators.

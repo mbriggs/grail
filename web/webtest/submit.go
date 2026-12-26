@@ -41,6 +41,18 @@ func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, cha
 	return s.send(findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
 }
 
+// Press opens a page and presses the button with this label, as a visitor reads it.
+// It then sends the button's form by the rules of Submit. Use it when several forms go
+// to one address. The label is the button's aria-label, or else its text or value.
+//
+// The test fails if no enabled button has the label, or if several do, such as one
+// Delete button for each row. Use Submit for those, since each has its own address.
+func (s *Session) Press(page, label string, changes url.Values, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	opened := s.Get(page, 200)
+	return s.send(findButton(s.t, document(s.t, opened), s.address(opened), label, changes), changes, status)
+}
+
 // FormValues returns what SubmitFrom would send, without its files. Change them to
 // send what the page doesn't allow, then use Post.
 func (s *Session) FormValues(page *httptest.ResponseRecorder, action string, changes url.Values) url.Values {
@@ -119,6 +131,52 @@ func findForm(t testing.TB, doc *html.Node, page *url.URL, action string, change
 		t.Fatalf("webtest: %d forms go to %q. Put the method first, as in \"DELETE /items/3\", or use Post", len(found), action)
 	}
 	return found[0]
+}
+
+func findButton(t testing.TB, doc *html.Node, page *url.URL, label string, changes url.Values) pageForm {
+	t.Helper()
+	var found []pageForm
+	var others []string
+	for n := range doc.Descendants() {
+		if n.DataAtom != atom.Form || inTemplate(n) {
+			continue
+		}
+		for _, form := range submissions(t, doc, n, page) {
+			if form.button == nil {
+				continue
+			}
+			others = append(others, buttonLabel(form.button))
+			if buttonLabel(form.button) == label {
+				found = append(found, form)
+			}
+		}
+	}
+	if len(found) == 0 {
+		t.Fatalf("webtest: no enabled button says %q. The page has %q", label, others)
+	} else if len(found) > 1 {
+		t.Fatalf("webtest: %d buttons say %q. Use Submit with the address of the form", len(found), label)
+	}
+	if !found[0].presses(changes) {
+		t.Fatalf("webtest: the changes press another button than %q", label)
+	}
+	return found[0]
+}
+
+func buttonLabel(n *html.Node) string {
+	label := attribute(n, "aria-label")
+	if label == "" {
+		switch {
+		case n.DataAtom == atom.Button:
+			label = visibleText(n)
+		case isImage(n):
+			label = attribute(n, "alt")
+		case !hasAttribute(n, "value"):
+			label = "Submit" // What a browser shows.
+		default:
+			label = attribute(n, "value")
+		}
+	}
+	return strings.Join(strings.Fields(label), " ")
 }
 
 // submissions lists each way to send a form: one for every button, in order, then

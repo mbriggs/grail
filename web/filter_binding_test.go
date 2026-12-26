@@ -116,6 +116,9 @@ func TestFilterBindingErrors(t *testing.T) {
 			t.Error("accepted unsafe declaration")
 		}
 	}
+	if _, err := controllerFilters[hidden]([]string{"show"}); err == nil || !strings.Contains(err.Error(), `web.hidden can't run the filters of web.private, because the embedded field "private" isn't exported`) {
+		t.Error(err)
+	}
 	defer func() {
 		if recover() == nil {
 			t.Error("accepted unnamed action")

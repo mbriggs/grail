@@ -126,7 +126,7 @@ func filterPath(chain []reflect.Type) ([]int, error) {
 		for field := range chain[i].Fields() {
 			if field.Anonymous && field.Type == parent {
 				if !field.IsExported() {
-					return nil, fmt.Errorf("web: inaccessible filter parent %v", parent)
+					return nil, fmt.Errorf("web: %v can't run the filters of %v, because the embedded field %q isn't exported. Start the type's name with a capital letter", chain[i], parent, field.Name)
 				}
 				path = append(path, field.Index...)
 				break
