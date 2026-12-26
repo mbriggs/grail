@@ -49,7 +49,7 @@ func TestDriverDependencies(t *testing.T) {
 		standard.exclude(t, pgx, "record", "record/sqlite", "examples/sqlite/inventory")
 	})
 	t.Run("sqlite-apps", func(t *testing.T) {
-		standard.exclude(t, pgx, "testdb", "cable", "oauth", "cache", "job", "mailbox", "mailer/deliveries", "migrate", "schema", "schema/sqlite")
+		standard.exclude(t, pgx, "testdb", "cable", "oauth", "mcp", "cache", "job", "mailbox", "mailer/deliveries", "migrate", "schema", "schema/sqlite")
 		// Follow the application and command roots. Test helpers also use the
 		// PostgreSQL fixtures, and must never be reachable from these roots.
 		standard.exclude(t, pgx, "examples/sqlite", "examples/campfire")
@@ -59,8 +59,12 @@ func TestDriverDependencies(t *testing.T) {
 			}
 		}
 	})
+	t.Run("command", func(t *testing.T) {
+		// Every application runs the command, and few of them serve agents.
+		standard.exclude(t, "github.com/modelcontextprotocol/go-sdk", "cmd/grail")
+	})
 	t.Run("postgres", func(t *testing.T) {
-		standard.exclude(t, "modernc.org/sqlite", "record", "record/pg", "job", "oauth", "examples/store")
+		standard.exclude(t, "modernc.org/sqlite", "record", "record/pg", "job", "oauth", "mcp", "examples/store")
 	})
 }
 

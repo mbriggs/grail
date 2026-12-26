@@ -1,0 +1,54 @@
+// Package agents declares what AI agents can read and change, for the users who allow
+// it.
+package agents
+
+import (
+ "context"
+ "errors"
+ "strconv"
+
+ "github.com/mbriggs/grail/mcp"
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/signed"
+)
+
+// Path is where agents connect.
+const Path="/mcp"
+
+// Scopes are what agents can ask for. People read each Label before they agree.
+var Scopes=[]oauth.Scope{
+ {Name:"account.read",Label:"See your email address",Default:true},
+}
+
+// User is who an agent acts for. Add what your queries need, such as a role.
+type User struct{oauth.Access}
+
+// Actor owns the user's requests and confirmations.
+func(u User) Actor()string{return strconv.FormatInt(u.UserID,10)}
+
+// Declare records with Resource, changes with Write and other questions with Read. Each
+// function of theirs receives the User.
+type(
+ Resource[T,F any]=mcp.Resource[User,T,F]
+ Write[T,A any]=mcp.Write[User,T,A]
+ Read[A any]=mcp.Read[User,A]
+)
+
+// New is the server. Add each declaration at the end.
+func New(db record.DB,secret []byte)(*mcp.Server[User],error){
+ key,err:=signed.DeriveKey(secret,"agents")
+ if err!=nil{return nil,err}
+ return mcp.New(mcp.Settings[User]{
+ Name:"<%.Module%>",
+ Instructions:"Read the user's account with get and the ref account:me.",
+ Key:key,
+ DB:db,
+ Caller:func(ctx context.Context)(User,error){
+ access,ok:=oauth.Current(ctx)
+ if !ok{return User{},errors.New("agents: the request has no access token")}
+ return User{access},nil
+ },
+ Forbid:oauth.Forbid,
+ },accounts)
+}

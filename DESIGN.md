@@ -88,12 +88,13 @@ Domain packages never import HTTP handlers.
 | `cache`, `cache/memory`, `cache/rails` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `web/browser` | Check UI compatibility and display client information | Self-reported user agents |
 | `cable`, `cable/pg`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
+| `mcp` | Let AI agents read and change an application through the Model Context Protocol, for the users who allowed it | PostgreSQL and SQLite |
 | `oauth` | Let other programs act for users with access tokens, and protect the API they call | PostgreSQL and SQLite |
 | `turbo` | Render HTML changes in the write transaction and check access before each delivery | PostgreSQL and SQLite for retained messages |
 | `mailer/deliveries`, `mailer/preview` | Capture mail inside a job transaction or display synthetic previews | PostgreSQL and SQLite for capture |
 | `publichttp`, `webpush` | Check public destinations and send push notifications | No database required |
 | `storage/media` | Inspect and transcode uploads with external media tools | No database required |
-| `testdb`, `testdb/pg`, `web/webtest`, `web/browsertest`, `job/jobtest`, `actioncable/cabletest`, `oauth/oauthtest` | Isolate application databases and exercise HTTP handlers, pages in a browser, queued jobs, channels and access tokens | PostgreSQL and SQLite for database and job tests |
+| `testdb`, `testdb/pg`, `web/webtest`, `web/browsertest`, `job/jobtest`, `actioncable/cabletest`, `oauth/oauthtest`, `mcp/mcptest` | Isolate application databases and exercise HTTP handlers, pages in a browser, queued jobs, channels, access tokens and agents | PostgreSQL and SQLite for database and job tests |
 
 Shared operations must pass on both engines. Native types, locking and SQL
 extensions vary. SQLite models use `record` and `record/sqlite`.

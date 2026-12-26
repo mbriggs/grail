@@ -1,0 +1,52 @@
+package web
+
+import (
+ "errors"
+ "net/http"
+ "os"
+ "strconv"
+ "testing"
+ "time"
+
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/report"
+ "github.com/mbriggs/grail/web"
+ "<%.Module%>/web/agents"
+ "<%.Module%>/web/controllers"
+)
+
+// mountMCP lets agents in at agents.Path, with the tokens that mountOAuth gives out.
+func mountMCP(public *http.ServeMux,app controllers.ApplicationController,tokens *oauth.Server)error{
+ secret:=os.Getenv("SECRET_KEY_BASE")
+ if secret==""&&testing.Testing(){
+ secret="only the tests sign with this key"
+ }
+ if secret==""{return errors.New("agents need SECRET_KEY_BASE to sign what users confirm")}
+ server,err:=agents.New(app.DB,[]byte(secret))
+ if err!=nil{return err}
+ perConnection:=limited(app.Limits,web.RateLimit{Scope:"agents",Max:120,Within:time.Minute},func(r *http.Request)string{
+ access,_:=oauth.Current(r.Context())
+ return strconv.FormatInt(access.ConnectionID,10)
+ },server)
+ public.Handle(agents.Path,limited(app.Limits,web.RateLimit{Scope:"agents-address",Max:300,Within:time.Minute},web.RemoteIP,tokens.Protect(agents.Path,perConnection)))
+ return nil
+}
+
+func limited(counter web.Counter,limit web.RateLimit,key func(*http.Request)string,next http.Handler)http.Handler{
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ id:=key(r)
+ allowed,err:=limit.Allow(r.Context(),counter,id)
+ if id==""{err=errors.New("agents: the request has no address. Behind a proxy on a socket, name it with TrustProxies")}
+ switch{
+ case err!=nil:
+ report.Send(r.Context(),err,report.Options{Unhandled:true,Source:"agents"})
+ http.Error(w,"Something went wrong.",http.StatusInternalServerError)
+ case !allowed:
+ w.Header().Set("Retry-After","60")
+ http.Error(w,"Too many requests.",http.StatusTooManyRequests)
+ default:
+ next.ServeHTTP(w,r)
+ }
+ })
+}

@@ -1,0 +1,32 @@
+package web_test
+
+import (
+ "testing"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "<%.Module%>/web"
+ "<%.Module%>/web/agents"
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/mcp/mcptest"
+ "github.com/mbriggs/grail/oauth/oauthtest"
+)
+
+func TestAgents(t *testing.T){
+ db:=requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test agents")}
+ <%end%>const origin="https://shop.example"
+ t.Setenv("OAUTH_ISSUER",origin)
+ ada,err:=domain.CreateUser(t.Context(),db,"ada@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ server,err:=controllers.NewOAuth(db,origin,memory.NewCounters(1))
+ if err!=nil{t.Fatal(err)}
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ agent:=mcptest.Connect(t,handler,agents.Path,oauthtest.Token(t,server,db,agents.Path,ada.ID,"account.read"))
+ if account:=agent.Call("get",map[string]any{"ref":"account:me"});account.Code!=""||account.Fields["fields"].(map[string]any)["email_address"]!="ada@example.org"{
+ t.Fatal(account)
+ }
+ // An agent reads the whole list of tools first, so keep it short.
+ agent.Size(20_000)
+}

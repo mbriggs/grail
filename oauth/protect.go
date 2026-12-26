@@ -169,6 +169,19 @@ func Require[P any](scopes ...string) func(P, context.Context) (web.Response, er
 	}
 }
 
+// Forbid answers a request behind Protect that lacks scopes, and names them so that the
+// client can ask its user. It reports false, and answers nothing, if no user could allow
+// all of them here.
+func Forbid(w http.ResponseWriter, r *http.Request, scopes ...string) bool {
+	a, ok := Current(r.Context())
+	if !ok || len(scopes) == 0 || len(a.resource.offered(scopes)) < len(scopes) {
+		return false
+	}
+	challenge(w, a.metadata, "insufficient_scope", a.resource.offered(slices.Concat(a.Scopes, scopes)))
+	writeJSON(w, http.StatusForbidden, &Error{"insufficient_scope", "The user has to allow " + strings.Join(scopes, ", ") + "."})
+	return true
+}
+
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

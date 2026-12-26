@@ -530,6 +530,20 @@ API answer 404. With it, `/api/` takes precedence over any page of yours at the 
 address. Run `cmd/worker` even if you have no other jobs, or expired rows pile up. See
 the [oauth package](../../oauth/README.md) for scopes, disconnecting and tests.
 
+### Let agents in
+
+`bin/grail generate mcp` lets AI agents read and change the application for users who
+allow it. Run `generate oauth` first. It adds
+
+- a server at `/mcp`, in `web/mcp.go`, with limits for each address and connection
+- `web/agents/agents.go`, which holds the scopes and the list of what agents can use
+- `web/agents/account.go`, an example record, and a test in `web/mcp_test.go`
+- `/mcp` as an OAuth resource, and a job that deletes old requests
+
+A file you have customized stays as it is, and the command prints the lines to add. Run
+`bin/grail db:prepare` afterwards. The server needs `SECRET_KEY_BASE` in production. The
+[mcp package](../../mcp/README.md) shows how to add records and changes.
+
 ## Run jobs before authentication
 
 Run `bin/grail generate worker` in a generated app, then `bin/grail db:prepare`.

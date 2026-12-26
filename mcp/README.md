@@ -1,0 +1,124 @@
+# MCP
+
+`mcp` lets AI agents work your application through the
+[Model Context Protocol](https://modelcontextprotocol.io). You declare the records that
+agents can read and the changes they can make. In an application with OAuth, run
+
+```sh
+bin/grail generate mcp
+```
+
+This writes a server at `/mcp`, one example record, the cleanup job and a test. The
+[generator guide](../cmd/grail/README.md#let-agents-in) lists the files. The examples
+here use its `Resource`, `Write` and `Read`, which fill in the application's `User`.
+
+## Declare a record
+
+```go
+var orders = Resource[domain.Order, orderFilter]{
+    About: mcp.About{Kind: "order", Description: "An order", Key: "the order's ID", Shape: regexp.MustCompile(`\A\d+\z`)},
+    Scope: "orders.read",
+    Load: func(ctx context.Context, db record.DB, who User, key string) (domain.Order, error) {
+        id, ok := mcp.ParseID(key)
+        if !ok {
+            return domain.Order{}, sql.ErrNoRows
+        }
+        order, err := domain.Orders.Where(domain.Orders.ID.Eq(id), domain.Orders.UserID.Eq(who.UserID)).Take(ctx, db)
+        if err != nil {
+            return domain.Order{}, err
+        }
+        return *order, nil
+    },
+    KeyOf:   func(o domain.Order) string { return strconv.FormatInt(o.ID, 10) },
+    Summary: func(o domain.Order) any { return map[string]any{"note": o.Note} },
+    Fields: func(_ context.Context, _ record.DB, _ User, o domain.Order) (any, error) {
+        return map[string]any{"note": o.Note}, nil
+    },
+    Writes: []mcp.Action[User, domain.Order]{setNote},
+}
+```
+
+Add it to the end of `mcp.New` in `agents.go`, and its scope to `Scopes`. Agents then use
+one `get` tool for every record, with a ref such as `order:12`. Give a resource a `List`
+and they can `find` it. Give it `State` and `Until` and they can `wait` for it, for up to
+50 seconds. Set `WorkerRunning` in `agents.go` so that a wait stops early when no worker
+would move the work along. `admin.Processes` in `job/admin` lists
+workers that run under a supervisor. The generated `cmd/worker` runs without one, so it
+isn't listed.
+
+A scope says which kinds of records an agent may read. It doesn't say whose. `Load` and
+`List` must leave out what the user can't see. Return `sql.ErrNoRows` for those.
+
+Refs are logged, so a key mustn't be a personal detail such as an email address.
+
+## Declare a change
+
+```go
+type noteArgs struct {
+    Note string `json:"note" doc:"The new note" max:"200"`
+}
+
+var setNote = Write[domain.Order, noteArgs]{
+    Tool:        "set_note",
+    Description: "Replace an order's note",
+    Safety:      mcp.Repeatable,
+    Scope:       "orders.write",
+    Run: func(ctx context.Context, tx record.Tx, _ User, o domain.Order, args noteArgs) (map[string]any, error) {
+        _, err := domain.Orders.Update(ctx, tx, o.ID, domain.Orders.Note.Set(args.Note))
+        return nil, err
+    },
+}
+```
+
+Add its scope to `Scopes` too. Without that no user can allow it, and the agent only reads
+that it needs the scope.
+
+The tags `json`, `doc`, `enum`, `min` and `max` describe the arguments and are checked
+before your code runs. The names `request_id`, `confirm` and `expect` are taken. The
+answer says whether the record changed, and an application can add more to it.
+
+Agents repeat calls when a reply is lost, so each change says what a repeat does.
+
+| Safety | The second call | Needs |
+| --- | --- | --- |
+| `Repeatable` | Changes nothing | |
+| `Expects` | Is refused, because the record moved on | `Attempt`, `Lock` |
+| `Once` | Returns the first answer, for two days | An ID that the agent chooses |
+| `Destructive` | Shows a preview again | `Preview`, `Lock` |
+
+`Run` is one transaction. For slow work, use `Prepare` with `Once`: only what it returns
+runs in the transaction. The slow part runs again if the process dies, so make it safe to
+repeat. `NoTransaction` is for a `Repeatable` change that waits for another system. What
+it did before a failure stays.
+
+Use `Refuse` for a rule about the user, and `Blocked` or `Refused` for one about the
+record. An agent reads the reason, so say what would help.
+
+## Ask before something is lost
+
+A `Destructive` change answers with its preview first. A newer client shows it to the
+person, and sends back their answer. Otherwise the agent gets a token to go on with. It
+lasts half an hour, and using it again within two days returns the first answer. The
+preview is worked out again before the change, and the agent starts over if it differs.
+
+The client says whether the person agreed. That isn't proof that anyone clicked, so ask
+in your own page when you need proof. `RequirePerson` refuses clients that can't ask.
+
+## Answer another question
+
+Use `Read` for a question about no one record, such as what needs attention today. It can
+return pictures with `mcp.WithImages`. If the answer names records, check that the user
+has the scope for them.
+
+## Run it
+
+The server speaks MCP over HTTP, with one answer for each request and no session. It
+refuses requests from web pages, which send `Origin`. One user can have 4 waits open, and
+a process 100. Run `cmd/worker` so that old requests are deleted.
+
+Each change is logged as `grail.mcp.write`, with the names of the fields that changed. Set
+`LogValues` on a resource to log their values too.
+
+## Test it
+
+[`mcptest`](mcptest/README.md) calls your tools as an agent would.

@@ -54,11 +54,22 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 	if err != nil {
 		return err
 	}
-	packages := []string{"oauth"}
-	if lite {
-		packages = []string{"--sqlite", "oauth"}
+	if err := c.addPackage(ctx, dir, root, "oauth", lite, files, update, notes); err != nil {
+		return err
 	}
-	// Copying the same migration again does nothing, so a failed run can repeat.
+	fmt.Println("Run bin/grail db:prepare, then set OAUTH_ISSUER to this application's public origin, such as https://shop.example.")
+	fmt.Println("Every request under /api/ then needs a token. Declare your scopes in web/controllers/oauth_controller.go.")
+	return nil
+}
+
+// addPackage installs a package's migrations, writes the files that use it, and prints
+// what to do by hand. Copying the same migration again does nothing, so a failed run can
+// repeat.
+func (c cli) addPackage(ctx context.Context, dir string, root *os.Root, name string, lite bool, files map[string][]byte, update scaffoldUpdate, notes []string) error {
+	packages := []string{name}
+	if lite {
+		packages = []string{"--sqlite", name}
+	}
 	if err := installMigrations(dir, packages); err != nil {
 		return err
 	}
@@ -72,8 +83,6 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 	for _, note := range notes {
 		fmt.Println(note)
 	}
-	fmt.Println("Run bin/grail db:prepare, then set OAUTH_ISSUER to this application's public origin, such as https://shop.example.")
-	fmt.Println("Every request under /api/ then needs a token. Declare your scopes in web/controllers/oauth_controller.go.")
 	return nil
 }
 
@@ -127,11 +136,19 @@ func insertOnce(present, before, code, after, imported string) func([]byte) ([]b
 	}
 }
 
-func addSweep(src []byte) ([]byte, error) {
-	if bytes.Contains(src, []byte("oauth.Sweep(")) {
+func addSweep(src []byte) ([]byte, error) { return addMaintenance(src, "oauth", frameworkOAuth) }
+
+// addMaintenance adds a package's cleanup to the worker's queues.
+func addMaintenance(src []byte, name, imported string) ([]byte, error) {
+	if bytes.Contains(src, []byte(name+".Sweep(")) {
 		return src, nil
 	}
-	return replaceOnce(src, "return job.Worker{}, nil", "return job.Worker{Queues: []job.Poll{\n\t\tjob.MaintenancePoll(oauth.Sweep(db)),\n\t}}, nil", frameworkOAuth)
+	poll := "\t\tjob.MaintenancePoll(" + name + ".Sweep(db)),\n"
+	const list = "return job.Worker{Queues: []job.Poll{\n"
+	if bytes.Contains(src, []byte(list)) {
+		return replaceOnce(src, list, list+poll, imported)
+	}
+	return replaceOnce(src, "return job.Worker{}, nil", list+poll+"\t}}, nil", imported)
 }
 
 // replaceOnce changes one passage, and imports a package next to Grail's records.

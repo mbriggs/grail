@@ -51,12 +51,14 @@ func (c *OrdersController) Index(ctx context.Context) (web.Response, error) {
 do, so keep checking that too. A misspelled scope in `Require` answers 500.
 
 The path is yours to choose, such as `/mcp`. Declare one resource for each API, since a
-token works for only one of them. To give out fewer scopes on some deployment, declare
+token works for only one of them. An app that names none gets the first, so add new ones
+at the end. To give out fewer scopes on some deployment, declare
 fewer: tokens that already exist lose the others at once. To turn everything off, don't
 mount the server.
 
 A response with status 401 or 403 tells the app what it lacks and where to find out
-more, in `WWW-Authenticate`.
+more, in `WWW-Authenticate`. In a handler of your own, `oauth.Forbid(w, r, "orders.write")`
+sends that 403. It returns false and sends nothing if the resource doesn't offer the scope.
 
 ## Approve an app
 

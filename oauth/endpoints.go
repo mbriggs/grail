@@ -37,9 +37,7 @@ func (s *Server) Mount(public *http.ServeMux) {
 	for _, r := range s.settings.Resources {
 		public.HandleFunc("GET "+resourcePath+r.Path, s.resourceMetadata(r))
 	}
-	if len(s.settings.Resources) == 1 {
-		public.HandleFunc("GET "+resourcePath, s.resourceMetadata(s.settings.Resources[0]))
-	}
+	public.HandleFunc("GET "+resourcePath, s.resourceMetadata(s.settings.Resources[0]))
 	public.HandleFunc("POST "+tokenPath, s.limited(tokenLimit, s.token))
 	public.HandleFunc("POST "+revokePath, s.limited(revokeLimit, s.revoke))
 	if s.settings.Registration {

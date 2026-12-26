@@ -89,3 +89,11 @@ The page stays off until you set `OAUTH_ISSUER` to the shop’s own address, suc
 Pages never accept these tokens, and the API under `/api/` accepts nothing else. A session cookie alone can’t call the API. `web/controllers/api/account_controller.go` shows an action that requires a scope. In `web/oauth_test.go`, `oauthtest.Token` gets a token for a test as a real app would.
 
 Run `cmd/worker` with the server so that expired tokens are deleted. The [oauth package](https://pkg.go.dev/github.com/mbriggs/grail/oauth) covers scopes, disconnecting an app and what happens when a token is stolen.
+
+## Let an agent help a seller {#agents}
+
+A seller can also ask an AI agent to work in the shop. After `generate oauth`, run `bin/grail generate mcp`, then `bin/grail db:prepare`. Agents connect to `/mcp`, and the seller approves them on the same page as any other app. Most agents add themselves, so set `Registration` to true in `web/controllers/oauth_controller.go` to let them.
+
+`web/agents/account.go` shows a record that an agent can read. Its `Load` finds only the seller’s own, because a scope says what kind of record an agent may read and not whose. Changes are declared too, and each says what happens if the agent sends it twice.
+
+The [mcp package](https://pkg.go.dev/github.com/mbriggs/grail/mcp) covers changes, previews and tests.

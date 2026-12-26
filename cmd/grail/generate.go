@@ -12,6 +12,7 @@ import (
 	"github.com/jinzhu/inflection"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/mcpdb"
 	"github.com/mbriggs/grail/internal/naming"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
@@ -103,13 +104,13 @@ func installMigrations(dir string, args []string) error {
 
 func copyMigrations(dir string, args []string) ([]string, error) {
 	capture := deliveries.Migrations()
-	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations(), "oauth": oauth.Migrations()}
+	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations(), "oauth": oauth.Migrations(), "mcp": mcpdb.Postgres()}
 	if args[0] == "--sqlite" {
 		if len(args) < 2 {
 			return nil, fmt.Errorf("missing SQLite package")
 		}
 		capture = deliveries.SQLiteMigrations()
-		packages = map[string]fs.FS{"job": job.SQLiteMigrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations(), "oauth": oauth.SQLiteMigrations()}
+		packages = map[string]fs.FS{"job": job.SQLiteMigrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations(), "oauth": oauth.SQLiteMigrations(), "mcp": mcpdb.SQLite()}
 		args = args[1:]
 	}
 	var selected []migrate.Package

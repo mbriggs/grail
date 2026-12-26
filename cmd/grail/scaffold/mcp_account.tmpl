@@ -1,0 +1,27 @@
+package agents
+
+import (
+ "context"
+ "regexp"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/mcp"
+ "github.com/mbriggs/grail/record"
+)
+
+type noFilter struct{}
+
+// accounts is an example. A scope allows a kind of record, and not whose, so Load and
+// List always look for the user's own.
+var accounts=Resource[domain.User,noFilter]{
+ About:mcp.About{Kind:"account",Description:"The user's account",Key:"me",Shape:regexp.MustCompile(`\Ame\z`)},
+ Scope:"account.read",
+ Load:func(ctx context.Context,db record.DB,who User,_ string)(domain.User,error){
+ return domain.Users.Find(ctx,db,who.UserID)
+ },
+ KeyOf:func(domain.User)string{return "me"},
+ Summary:func(u domain.User)any{return map[string]any{"email_address":u.EmailAddress}},
+ Fields:func(_ context.Context,_ record.DB,_ User,u domain.User)(any,error){
+ return map[string]any{"email_address":u.EmailAddress},nil
+ },
+}

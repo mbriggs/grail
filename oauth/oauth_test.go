@@ -839,6 +839,37 @@ func TestScopesOfEachResource(t *testing.T) {
 	if err != nil || len(list) != 1 || len(list[0].Scopes) != 1 || list[0].Scopes[0].Label != "See your orders" {
 		t.Errorf("%+v %v", list, err)
 	}
+	// A client that names no resource gets the first.
+	if got := s.send("GET", "/.well-known/oauth-protected-resource", "", "", 200); got["resource"] != origin+"/api" {
+		t.Error(got)
+	}
+}
+
+// Forbid speaks for a handler of the application's own.
+func TestForbid(t *testing.T) {
+	t.Parallel()
+	db := sqlite.Wrap(testdb.SQLite(t, users, oauth.SQLiteMigrations()))
+	s := open(t, db, nil)
+	token := oauthtest.Token(t, s.server, db, "/api", ada, "orders.read")
+	for scope, want := range map[string]int{"orders.write": 403, "unknown": 418} {
+		h := s.server.Protect("/api", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !oauth.Forbid(w, r, "orders.read", scope) {
+				w.WriteHeader(http.StatusTeapot)
+			}
+		}))
+		r, w := httptest.NewRequestWithContext(t.Context(), "POST", "/api/orders", nil), httptest.NewRecorder()
+		r.Header.Set("Authorization", "Bearer "+token)
+		h.ServeHTTP(w, r)
+		asks := strings.Contains(w.Header().Get("WWW-Authenticate"), `error="insufficient_scope"`) && strings.Contains(w.Header().Get("WWW-Authenticate"), "orders.write")
+		if w.Code != want || asks != (want == 403) {
+			t.Error(scope, w.Code, w.Header())
+		}
+	}
+	// Without Protect there is no resource to ask for.
+	w := httptest.NewRecorder()
+	if oauth.Forbid(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), "orders.write") {
+		t.Error("answered a request that had no access")
+	}
 }
 
 func TestMetadata(t *testing.T) {

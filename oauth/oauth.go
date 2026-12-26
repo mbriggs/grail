@@ -29,7 +29,8 @@ type Settings struct {
 	DB record.DB
 	// Issuer is the origin that people open, as in https://shop.example.
 	Issuer string
-	// Resources are what tokens are for. Each token works at one of them.
+	// Resources are what tokens are for. Each token works at one of them. A client that
+	// names none gets the first, so add new ones at the end.
 	Resources []Resource
 	// Active reports whether clients may still act for a user. It runs for every
 	// token that a client gets or uses.
@@ -148,9 +149,10 @@ func (s *Server) ResourceURL(path string) string { return s.settings.Issuer + pa
 
 func (s *Server) resourceURL(r Resource) string { return s.settings.Issuer + r.Path }
 
-// resource finds one by its URL. Without a URL there must be no choice.
+// resource finds one by its URL. Clients from before there was a choice send none, and
+// get the first.
 func (s *Server) resource(address string) (Resource, bool) {
-	if address == "" && len(s.settings.Resources) == 1 {
+	if address == "" {
 		return s.settings.Resources[0], true
 	}
 	i := slices.IndexFunc(s.settings.Resources, func(r Resource) bool { return s.resourceURL(r) == address })
