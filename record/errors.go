@@ -30,7 +30,9 @@ func IsRetryable(err error) bool {
 // IsUniqueConflict reports that a write to this table failed because another
 // row already has the column's value. A composite key, a different table or
 // an additional failure does not match. On PostgreSQL the table's generated
-// indexes identify the constraint, so a custom name works too.
+// indexes identify the constraint, so a custom name works too. For a composite
+// index, match its name with pg.Constraint. On PostgreSQL the conflict aborts the
+// transaction. If it has to go on, insert with ON CONFLICT DO NOTHING instead.
 func (s Table[T]) IsUniqueConflict(err error, column interface {
 	Name() string
 	FieldName(*T) string

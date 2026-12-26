@@ -176,7 +176,7 @@ func controllerQuery(raw string) (url.Values, bool) {
 	return values, true
 }
 
-// Head returns an empty response with the given final HTTP status.
+// Head returns an empty response, such as 204, with the given final HTTP status.
 // Set headers on the controller before returning it. In a before
 // filter, returning Head stops the action even though the body is empty.
 func Head(status int) Response {
@@ -186,7 +186,8 @@ func Head(status int) Response {
 	}
 }
 
-// RenderText stages plain UTF-8 text without escaping or adding a newline.
+// RenderText stages plain UTF-8 text without escaping or adding a newline. For an
+// empty response use Head.
 func RenderText(text string, status int) Response {
 	return func(w http.ResponseWriter) error {
 		w.Header().Del("Content-Length")
@@ -200,7 +201,7 @@ func RenderText(text string, status int) Response {
 
 // RenderJSON encodes data with encoding/json/v2 and stages the status,
 // headers and body together. Strings are JSON strings, even if they look
-// like encoded objects.
+// like encoded objects. For an empty response use Head.
 func RenderJSON(data any, status int) Response {
 	return func(w http.ResponseWriter) error {
 		w.Header().Set("Content-Type", JSON)
