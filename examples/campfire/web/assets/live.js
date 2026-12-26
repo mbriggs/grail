@@ -20,6 +20,7 @@ function refetch(element) {
 const drawing = new Map()
 function load(frame, path) {
   if (!frame.isConnected) return
+  if (reading.has(frame)) return setTimeout(load, 100, frame, path)
   if (drawing.has(frame)) {
     drawing.set(frame, () => load(frame, path))
   } else if (frame.src) {
@@ -30,6 +31,16 @@ function load(frame, path) {
     if (frame.refresh === "morph") frame.reload()
   }
 }
+
+// Turbo stops marking a frame busy when a response starts, and would cancel one whose
+// body is still arriving. Give it a moment after the end to begin drawing.
+const reading = new Map()
+addEventListener("turbo:before-fetch-response", ({target, detail: {fetchResponse}}) => {
+  if (target.localName !== "turbo-frame") return
+  reading.set(target, fetchResponse)
+  const done = () => setTimeout(() => { if (reading.get(target) === fetchResponse) reading.delete(target) })
+  fetchResponse.response.clone().text().then(done, done)
+})
 
 // The server doesn't know what a reader opened.
 addEventListener("turbo:before-morph-attribute", event => {
@@ -44,7 +55,7 @@ Turbo.StreamActions.reload = function() {
   if (frame?.localName !== "turbo-frame" || stale.has(frame)) return
   stale.add(frame)
   setTimeout(function run() {
-    if (frame.isConnected && (frame.hasAttribute("busy") || drawing.has(frame))) return setTimeout(run, 100)
+    if (frame.isConnected && (frame.hasAttribute("busy") || reading.has(frame) || drawing.has(frame))) return setTimeout(run, 100)
     stale.delete(frame)
     load(frame, location.href)
   }, 100)

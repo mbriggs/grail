@@ -68,6 +68,16 @@ try {
   await change("back")
   await shows("back")
 
+  // A response whose body is still arriving isn't canceled by the next change.
+  const begun = page.waitForResponse(response => response.request().headers()["turbo-frame"] === "progress")
+  await change("slow 1")
+  await begun
+  await change("slow 2")
+  await shows("slow 2")
+  assert.deepEqual(errors, [])
+  await change("1 done")
+  await shows("1 done")
+
   // When the work is done, each reader goes where the page leads.
   await change("done")
   await page.waitForURL(base + "/done")

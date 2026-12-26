@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -202,9 +203,25 @@ func liveSite(t *testing.T) *httptest.Server {
 	routes.Resources("progress", "id", web.BindActions(controller, web.Methods[*liveController]{Index: (*liveController).Progress}))
 	handler, err := web.App{Public: public, Scripts: &web.ScriptPolicy{Scripts: []string{"/assets/"}, Importmap: imports}}.Handler(mux)
 	check(t, err)
-	server := httptest.NewTLSServer(handler)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Turbo-Frame") == "progress" && strings.HasPrefix(state.Load().(string), "slow") {
+			w = slowBody{w}
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	return server
+}
+
+// slowBody sends the headers half a second before the body.
+type slowBody struct{ http.ResponseWriter }
+
+func (w slowBody) Write(body []byte) (int, error) {
+	if err := http.NewResponseController(w.ResponseWriter).Flush(); err != nil {
+		return 0, err
+	}
+	time.Sleep(500 * time.Millisecond)
+	return w.ResponseWriter.Write(body)
 }
 
 // grail:cross checks delivery, recovery and access in all three engines.
