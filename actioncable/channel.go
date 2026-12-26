@@ -343,6 +343,17 @@ func (c *session) deliver(e event) error {
 	return err
 }
 
+// outcome prefers a finished write to the cancellation that followed it, such as a
+// client that unsubscribes once it has the message.
+func outcome(written <-chan error, canceled error) error {
+	select {
+	case err := <-written:
+		return err
+	default:
+		return canceled
+	}
+}
+
 func (s *subscription) run(source context.Context, stream Stream, out chan<- event) (err error) {
 	send := func(ctx context.Context, v any) error {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -373,9 +384,9 @@ func (s *subscription) run(source context.Context, stream Stream, out chan<- eve
 		case writtenErr := <-written:
 			return writtenErr
 		case <-ctx.Done():
-			return ctx.Err()
+			return outcome(written, ctx.Err())
 		case <-source.Done():
-			return source.Err()
+			return outcome(written, source.Err())
 		}
 	}
 	err = runStream(source, stream, send)
