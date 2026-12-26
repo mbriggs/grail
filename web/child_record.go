@@ -122,8 +122,8 @@ type childIssues interface{ Import(string, ...model.Issue) }
 
 // Parse binds a collection from a request parsed by FormProtection, or displays old
 // for a nil request. Pass the parent's *model.Errors to collect validation
-// issues by submitted position, or nil without a parent form. Return structural errors
-// to Failure.
+// issues by submitted position. With nil, Parse returns those issues as an error. To show
+// the page again, pass some and check each row's Form. Return structural errors to Failure.
 //
 // params.ErrRowConflict means that a submitted row is gone or belongs elsewhere. Parse then
 // still returns the other rows as typed, to show the page again. Save them only if losing
@@ -154,6 +154,10 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 	if conflict != nil && !errors.Is(conflict, params.ErrRowConflict) {
 		return nil, conflict
 	}
+	var unread model.Errors[T]
+	if issues == nil {
+		issues = &unread
+	}
 	out := make([]ChildRecord[T, I], len(children))
 	for i := range children {
 		row := &out[i]
@@ -167,13 +171,19 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 			continue
 		}
 		row.Form.AddErrors(c.validate(&row.Input))
-		if issues != nil {
-			issues.Import(row.Submitted.IssuePath(), row.Form.Issues...)
-		}
+		issues.Import(row.Submitted.IssuePath(), row.Form.Issues...)
 		row.Changed = row.ID == 0 || c.fields.changed(src, dst)
+	}
+	if err := unread.Err(); err != nil {
+		return out, invalidRows{err}
 	}
 	return out, conflict
 }
+
+// invalidRows is for a caller that took no issues, so that it can't save a rejected field.
+type invalidRows struct{ error }
+
+func (e invalidRows) Unwrap() error { return e.error }
 
 func (c ChildRecords[T, I]) bindFields(row *ChildRecord[T, I]) (src, dst reflect.Value) {
 	src, dst = reflect.ValueOf(&row.Original).Elem(), reflect.ValueOf(&row.Input).Elem()

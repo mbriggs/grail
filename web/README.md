@@ -223,7 +223,9 @@ from the authorized collection returns 409 (`params.ErrRowConflict`),
 whether the record was removed or belongs to another parent. With that error
 you also get the remaining rows as typed, so you can show the page again.
 
-In the template, `FieldsFor(row)` adds the row's hidden ID. `FieldsFor(row.Form)`
+If you pass nil for the issues, a mistake in a row comes back as an error with status 422.
+
+In the template, `FieldsFor(row)` adds the row's hidden ID beside its first control. `FieldsFor(row.Form)`
 doesn't, for a page that writes its own.
 
 For a table whose rows aren't records, use one struct of your own for both types. It

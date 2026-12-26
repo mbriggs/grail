@@ -93,8 +93,20 @@ func (c Control) HTML() (template.HTML, error) {
 }
 
 func (b FormBuilder) write(c Control) (template.HTML, error) {
-	if b.renderer == nil {
-		return c.HTML()
+	render := b.renderer
+	if render == nil {
+		render = Control.HTML
 	}
-	return b.renderer(c)
+	out, err := render(c)
+	switch c.Kind {
+	case "label", "hint", "error", "errors", "row", "submit":
+		return out, err
+	}
+	return b.identified(out), err
+}
+
+func (b FormBuilder) identified(control template.HTML) template.HTML {
+	control = *b.identity + control
+	*b.identity = ""
+	return control
 }

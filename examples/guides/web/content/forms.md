@@ -148,8 +148,8 @@ Someone walks the shelves and counts every product. They type the counts into on
 Follow Stockroom's [stock count](https://github.com/mbriggs/grail/blob/main/examples/store/web/controllers/stock_count_controller.go). Each row is a struct that the page owns.
 
 1. Give `ChildRecordForm` that struct twice, as in `ChildRecordForm[stockRow, stockRow]`. It needs an integer `ID`. Only fields with a `form` tag can be sent, so the product's name is safe to show. Set `EditOnly` so that a row without an ID gets a 400 and can't add a product.
-2. Load the rows and call `Parse`. When saving, do both inside the transaction, with `ForUpdate`, so the stock can't change between the check and the save.
-3. In the [template](https://github.com/mbriggs/grail/blob/main/examples/store/web/views/stock_count/edit.html.grail), write each row with `FieldsFor(row)`. That adds the hidden ID, which says which product the row is.
+2. Load the rows and call `Parse`. Pass it a `*model.Errors`, or a mistake in any row comes back as an error with status 422 and no page. When saving, do both inside the transaction, with `ForUpdate`, so the stock can't change between the check and the save.
+3. In the [template](https://github.com/mbriggs/grail/blob/main/examples/store/web/views/stock_count/edit.html.grail), write each row with `FieldsFor(row)`. That adds a hidden ID beside the first control, which says which product the row is. The block can go around the whole `<tr>`.
 4. Put a message on the row it's about with `row.Form.AddErrors`. If any row has one, save nothing and show the page again with status 422. Every row keeps what was typed.
 
 The page sends back the stock it showed beside each count. A row where the two match wasn't touched, so the sale stands. If someone did type a count, the row asks them to check it against the new stock.

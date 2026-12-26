@@ -66,6 +66,11 @@ func (codes ClientErrors) Respond(err error) (Response, error) {
 	return nil, err
 }
 
+func isError[E error](err error) bool {
+	_, ok := errors.AsType[E](err)
+	return ok
+}
+
 // The caller has established that err is a single failure.
 func clientStatus(err error) int {
 	switch {
@@ -73,10 +78,12 @@ func clientStatus(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, params.ErrRowConflict):
 		return http.StatusConflict
+	case isError[invalidRows](err):
+		return http.StatusUnprocessableEntity
 	case errors.Is(err, errUnsupportedMediaType):
 		return http.StatusUnsupportedMediaType
 	}
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+	if isError[*http.MaxBytesError](err) {
 		return http.StatusRequestEntityTooLarge
 	}
 	if errors.Is(err, sql.ErrNoRows) {

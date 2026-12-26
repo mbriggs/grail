@@ -113,8 +113,11 @@ func reservedBinding(name string) bool {
 }
 
 func (s scope) declare(name string, v value) {
-	if !token.IsIdentifier(name) || reservedBinding(name) || s.names[name].typ != nil {
+	if !token.IsIdentifier(name) || reservedBinding(name) {
 		reject("invalid binding %q", name)
+	}
+	if s.names[name].typ != nil {
+		reject("the name %q is already in use here. Choose another", name)
 	}
 	s.names[name] = v
 }

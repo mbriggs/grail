@@ -138,12 +138,34 @@ func TestRowWritesItsID(t *testing.T) {
 	if out := write(c.Helpers().FieldsForBlock(rows[1], web.FieldsOptions{}, web.FormBuilder.Rows)); !strings.Contains(out, `name="rows[1][id]"`) || !strings.Contains(out, `name="rows[1][sold]"`) {
 		t.Error("lost a declared field", out)
 	}
-	added, err := newRows.Parse("new", nil, posted("new[0][name]", "Watch"), nil)
+	added, err := newRows.Parse("new", nil, posted("new[0][name]", "Watch", "new[0][price]", "3", "new[0][sold]", "0"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out := write(c.Helpers().FieldsForBlock(added[0], web.FieldsOptions{}, body)); strings.Contains(out, "hidden") {
 		t.Error("a new row has an ID", out)
+	}
+	id := `<input type="hidden" name="rows[1][id]" value="5">`
+	for name, block := range map[string]func(web.FormBuilder) (template.HTML, error){
+		// Only a cell can hold an input. A browser moves others out of the table.
+		"table row": func(f web.FormBuilder) (template.HTML, error) {
+			label, labelErr := f.Label("name")
+			field, fieldErr := f.TextField("name")
+			return "<tr><td>" + label + "</td><td>" + field + "</td></tr>", errors.Join(labelErr, fieldErr)
+		},
+		"hidden first": func(f web.FormBuilder) (template.HTML, error) { return f.HiddenField("price") },
+		"dropped": func(f web.FormBuilder) (template.HTML, error) {
+			_, dropped := f.TextField("name")
+			return "<p>Sold</p>", dropped
+		},
+	} {
+		out := write(c.Helpers().FieldsForBlock(rows[1], web.FieldsOptions{}, block))
+		if strings.Count(out, id) != 1 || name == "table row" && !strings.Contains(out, "</td><td>"+id+"<input") {
+			t.Error(name, out)
+		}
+	}
+	if _, err := c.Helpers().FieldsForBlock(rows[1], web.FieldsOptions{}, func(f web.FormBuilder) (template.HTML, error) { return f.HiddenField("sold") }); err == nil || !strings.Contains(err.Error(), "needs CheckBox") {
+		t.Error("wrote a hidden field that the server refuses", err)
 	}
 	if _, err := c.Helpers().FieldsForBlock(rows[0], web.FieldsOptions{}, func(web.FormBuilder) (template.HTML, error) { return "", errors.ErrUnsupported }); !errors.Is(err, errors.ErrUnsupported) {
 		t.Error(err)
@@ -189,9 +211,17 @@ func TestOwnRowDefinition(t *testing.T) {
 	if len(problems) != 3 || !strings.Contains(problems[0], "Validate on web_test.wrongValidate must return") || !strings.Contains(problems[1], "mismatch for name") || problems[1] != problems[2] {
 		t.Error(strings.Join(problems, "\n"))
 	}
-	rows, err := web.ChildRecordForm[checkedRow, checkedRow](options).Parse("rows", []checkedRow{{1, "Tea"}}, posted("rows[0][id]", "1", "rows[0][name]", "  "), nil)
-	if err != nil {
-		t.Fatal(err)
+	var issues model.Errors[checkedRow]
+	blank := posted("rows[0][id]", "1", "rows[0][name]", "  ", "rows[1][id]", "9")
+	checked := web.ChildRecordForm[checkedRow, checkedRow](options)
+	rows, err := checked.Parse("rows", []checkedRow{{1, "Tea"}}, blank, &issues)
+	if !errors.Is(err, params.ErrRowConflict) || issues.Len() != 1 {
+		t.Fatal(err, issues)
+	}
+	// Without issues, a mistake is an error even for a caller that ignores conflicts.
+	_, err = checked.Parse("rows", []checkedRow{{1, "Tea"}}, blank, nil)
+	if invalid, ok := errors.AsType[model.Errors[checkedRow]](err); !ok || invalid.Len() != 1 || errors.Is(err, params.ErrRowConflict) || web.ErrorStatus(err) != 422 {
+		t.Fatal("hid a mistake", err)
 	}
 	if field, fieldErr := rows[0].Field("name"); fieldErr != nil || field.Error != "Enter a name." {
 		t.Error("didn't check the row", field, fieldErr)

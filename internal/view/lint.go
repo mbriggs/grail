@@ -59,8 +59,12 @@ func LintFile(name, src, filename string, check func(ast.Node, func(token.Pos, s
 		if t.open {
 			var locals []string
 			for _, name := range t.names {
-				if names[name] || reservedBinding(name) {
+				if reservedBinding(name) {
 					report(fmt.Sprintf("invalid binding %q", name))
+					continue
+				}
+				if names[name] {
+					report(fmt.Sprintf("the name %q is already in use here. Choose another", name))
 					continue
 				}
 				names[name] = true

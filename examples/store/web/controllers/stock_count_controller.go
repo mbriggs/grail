@@ -65,7 +65,8 @@ func (*StockCountController) load(ctx context.Context, db record.DB, query recor
 	for i, p := range products {
 		saved[i] = stockRow{ID: p.ID, Name: p.Name, Version: p.LockVersion, Shown: p.InventoryCount, Units: p.InventoryCount}
 	}
-	return stockRows.Parse("products", saved, r, nil)
+	var issues model.Errors[stockRow] // Update reads each row's own.
+	return stockRows.Parse("products", saved, r, &issues)
 }
 
 // Update saves every row or none. The rows stay locked from the check until the save.

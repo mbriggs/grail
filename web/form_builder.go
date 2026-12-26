@@ -37,7 +37,7 @@ func (h RequestHelpers) builder(form formFields, renderer ControlRenderer) FormB
 	if renderer == nil {
 		renderer = h.renderer
 	}
-	return FormBuilder{form: form, renderer: renderer, rows: map[string]fieldRow{}}
+	return FormBuilder{form: form, renderer: renderer, rows: map[string]fieldRow{}, identity: new(template.HTML)}
 }
 
 // PageHelper is every helper Grail supplies to a page.
@@ -192,15 +192,25 @@ func (h RequestHelpers) FieldsForBlock(form formFields, options FieldsOptions, b
 	if options.Scope != "" {
 		return "", errors.New("web: scope: cannot rename the fields of a form")
 	}
-	fields, err := body(h.builder(form, options.Renderer))
-	if err != nil {
-		return "", err
-	}
+	b := h.builder(form, options.Renderer)
+	var identity template.HTML
 	if row, ok := form.(interface{ identity() (name, id string) }); ok {
 		if name, id := row.identity(); id != "" {
 			hidden, err := helper.Element("input", "", helper.Attrs{}, "type", "hidden", "name", name, "value", id)
-			return hidden + fields, err
+			if err != nil {
+				return "", err
+			}
+			identity = hidden
 		}
+	}
+	// It goes beside the first control, since a block around a <tr> can't start with one.
+	*b.identity = identity
+	fields, err := body(b)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(string(fields), string(identity)) {
+		fields = identity + fields // The block wrote no control, or dropped the first one.
 	}
 	return fields, nil
 }
@@ -305,6 +315,7 @@ type FormBuilder struct {
 	form     formFields
 	renderer ControlRenderer
 	rows     map[string]fieldRow // The rows being written, by field.
+	identity *template.HTML      // The hidden ID that the first control brings along.
 }
 
 type fieldRow struct {
@@ -457,14 +468,19 @@ func (b FormBuilder) ColorField(name string, options ...InputOptions) (template.
 
 // HiddenField writes a hidden input. A visitor can still change its value.
 // It has no ID unless you set one, since a page often repeats the form around it.
-// Nobody sees it, so a ControlRenderer does not receive it.
+// Nobody sees it, so a ControlRenderer does not receive it. A true or false field needs
+// CheckBox, which sends two values.
 func (b FormBuilder) HiddenField(name string, options ...InputOptions) (template.HTML, error) {
 	o := option(options)
 	field, err := b.field(name, o.Value)
 	if err != nil {
 		return "", err
 	}
-	return helper.Element("input", "", o.Attrs, "type", "hidden", "name", field.Name, "value", field.Value)
+	if field.Kind == "checkbox" {
+		return "", fmt.Errorf("web: %q is true or false, so it needs CheckBox. For a hidden 0 or 1, make it a string", name)
+	}
+	hidden, err := helper.Element("input", "", o.Attrs, "type", "hidden", "name", field.Name, "value", field.Value)
+	return b.identified(hidden), err
 }
 
 // NumberField writes a number input, or a text input when the browser would
