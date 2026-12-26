@@ -4,12 +4,14 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/view"
 )
 
 const (
 	HTML        = "text/html"
 	JSON        = "application/json"
-	TurboStream = "text/vnd.turbo-stream.html"
+	TurboStream = view.TurboStreamType
 )
 
 // HTMLOnly adds Vary: Accept and returns 406 before dispatch when
@@ -78,6 +80,32 @@ func negotiate(r *http.Request, offers ...string) string {
 	if len(offers) > len(common) {
 		matches = make([]preference, len(offers))
 	}
+	rankOffers(lines, offers, matches)
+	var best preference
+	var selected string
+	for i, offer := range offers {
+		match := matches[i]
+		if match.rank > 0 && match.q > 0 && match.precedes(best) {
+			best, selected = match, offer
+		}
+	}
+	return selected
+}
+
+// WantsTurboStream reports whether Turbo sent this request, so that the answer can
+// change parts of the page. It stages Vary: Accept. Accepting anything at all doesn't
+// count, so other clients get the whole page or a redirect.
+func (c *Controller) WantsTurboStream() bool {
+	if h := c.Header(); h != nil {
+		vary(h, "Accept")
+	}
+	var match [1]preference
+	rankOffers(c.Request.Header.Values("Accept"), []string{TurboStream}, match[:])
+	return match[0].rank == exactMedia && match[0].q > 0
+}
+
+// rankOffers finds the range in Accept that governs each offer.
+func rankOffers(lines, offers []string, matches []preference) {
 	position := 0
 	for _, line := range lines {
 		for line != "" {
@@ -96,16 +124,10 @@ func negotiate(r *http.Request, offers ...string) string {
 			}
 		}
 	}
-	var best preference
-	var selected string
-	for i, offer := range offers {
-		match := matches[i]
-		if match.rank > 0 && match.q > 0 && match.precedes(best) {
-			best, selected = match, offer
-		}
-	}
-	return selected
 }
+
+// exactMedia is the rank of a range that names an offer without a wildcard.
+const exactMedia = 3
 
 type preference struct{ rank, q, position int }
 
@@ -124,7 +146,7 @@ func specificity(media, offer string) int {
 	case media == "*/*":
 		return 1
 	case strings.EqualFold(media, offer):
-		return 3
+		return exactMedia
 	case strings.HasSuffix(media, "/*"):
 		group, _, _ := strings.Cut(offer, "/")
 		if strings.EqualFold(group, strings.TrimSuffix(media, "/*")) {

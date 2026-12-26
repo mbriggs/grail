@@ -502,6 +502,37 @@ func (c *ProductsController) invalid(form ProductForm) web.Response {
 }
 ```
 
+### Change part of a page
+
+A form or button can change parts of the page and leave the rest, such as unsaved
+edits, alone. Declare a view of Turbo Streams, load it with the others, and answer with
+it when Turbo asks. Everyone else gets the redirect.
+
+```go
+const statusChange web.TurboStreamView[*CollectionsController, Collection] = "collections/status_change"
+
+func (c *CollectionsController) answer(row Collection) web.Response {
+    if c.WantsTurboStream() {
+        return statusChange.Render(c, row, http.StatusOK)
+    }
+    return c.Redirect(c.Paths.Show(row.ID))
+}
+```
+
+```grail
+{% TurboStream("replace", "collection-status") do %}{% render "collections/status", data %}{% end %}
+{{ TurboStream("remove", DomID("suggestion", data.ID)) }}
+```
+
+The template has no layout and can use every helper of the page. The other actions are
+`append`, `prepend`, `before`, `after`, `update` and `refresh`. `targets:` takes a CSS
+selector instead of an ID, as in `TurboStream("remove", "", targets: ".old")`, and
+`method: "morph"` keeps focus. Never build a selector from what a visitor sent. Send a
+refused change with status 422. Turbo still applies the streams, and a script can tell that nothing was saved.
+A notice that is waiting stays for the next whole page.
+
+To change pages that other people have open, use [package turbo](../turbo/README.md).
+
 ### Template handlers
 
 Register trusted source translations on the view set. Keep user content

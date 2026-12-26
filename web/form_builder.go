@@ -58,8 +58,7 @@ func (c *Controller) RequestHelpers() RequestHelpers { return RequestHelpers{con
 // with this name on the application controller to add or replace helpers.
 func (c *Controller) Helpers() PageHelper { return PageHelper{RequestHelpers: c.RequestHelpers()} }
 
-// ButtonOptions choose a button's method and attributes. FormClass styles the
-// form around it.
+// ButtonOptions choose a button's method, extra values and attributes.
 type ButtonOptions = helper.ButtonOptions
 
 // ButtonTo writes a form with one button. The method defaults to POST.
@@ -89,11 +88,7 @@ func (h RequestHelpers) buttonTo(body template.HTML, action string, o ButtonOpti
 	if err != nil {
 		return "", err
 	}
-	control, err := helper.Element("button", body, o.Attrs, "type", "submit")
-	if err != nil {
-		return "", err
-	}
-	return helper.Element("form", submit.Hidden+control, helper.Attrs{Class: o.FormClass}, "action", submit.Action, "method", submit.Method)
+	return helper.ButtonForm(body, submit.Hidden, o, "action", submit.Action, "method", submit.Method)
 }
 
 func methodName(method string) string {

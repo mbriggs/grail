@@ -2,17 +2,53 @@ package helper
 
 import (
 	"errors"
+	"fmt"
 	"html/template"
+	"net/url"
 	"slices"
 	"strings"
 )
 
-// ButtonOptions choose a button's method and attributes. FormClass styles the
-// form around it.
+// ButtonOptions choose a button's method and attributes. Code that decides a whole
+// button can return one of these for a template to pass on.
 type ButtonOptions struct {
-	Method    string
+	Method string
+	// Params are sent with the button, as hidden fields. Nil sends nothing, and a list
+	// repeats its name. A visitor can still change them.
+	Params map[string]any
+	// Content is HTML from another helper to put before the label, such as an icon.
+	Content template.HTML
+	// Form holds the attributes of the form around the button. FormClass is short for
+	// its class.
+	Form      Attrs
 	FormClass Tokens
 	Attrs
+}
+
+// ButtonForm writes a button and the form around it, for a helper in Go. Hidden holds
+// the form's own fields. Body and hidden must be escaped HTML, and the caller checks the
+// action.
+func ButtonForm(body, hidden template.HTML, o ButtonOptions, own ...string) (template.HTML, error) {
+	values := url.Values{}
+	for name, v := range o.Params {
+		if name == "" || slices.Contains(formControls, name) {
+			return "", fmt.Errorf("helper: a button can't send %q in params", name)
+		}
+		list, err := fieldValues(name, v)
+		if err != nil {
+			return "", err
+		}
+		values[name] = list
+	}
+	fields, err := hiddenFields(values, Attrs{})
+	if err != nil {
+		return "", err
+	}
+	button, err := Element("button", o.Content+body, o.Attrs, "type", "submit")
+	if err != nil {
+		return "", err
+	}
+	return Element("form", hidden+fields+button, o.Form.WithDefaults(Attrs{Class: o.FormClass}), own...)
 }
 
 // TurboButtonTo writes a form with one button for HTML that many visitors
@@ -52,10 +88,6 @@ func sharedButton(body template.HTML, action string, o ButtonOptions) (template.
 		}
 		hidden = override
 	}
-	button, err := Element("button", body, o.Attrs, "type", "submit")
-	if err != nil {
-		return "", err
-	}
 	// Turbo must handle this form even where Drive is off.
-	return Element("form", hidden+button, Attrs{Class: o.FormClass}, "action", action, "method", "post", "data-turbo", "true")
+	return ButtonForm(body, hidden, o, "action", action, "method", "post", "data-turbo", "true")
 }

@@ -206,14 +206,19 @@ func signatureOf(m reflect.Method, end int, given []ast.Expr, options *ast.Compo
 		params = append(params, m.Type.In(i))
 	}
 	sig := signature{params: params}
-	last := len(params) - 1
-	if m.Type.IsVariadic() {
-		sig.params, sig.rest = params[:last], params[last].Elem()
-		if isOptions(sig.rest) {
-			sig.rest, sig.optional = nil, sig.rest
+	if last := len(params) - 1; last >= 0 {
+		want := params[last]
+		if m.Type.IsVariadic() {
+			want = want.Elem()
 		}
-	} else if last >= 0 && isOptions(params[last]) && (options != nil || len(given) <= last || isWritten(given[last])) {
-		sig.params, sig.optional = params[:last], params[last]
+		switch {
+		case isOptions(want) && options == nil && len(given) == len(params) && !isWritten(given[last]):
+			params[last] = want // A value built in Go fills the options as a whole.
+		case isOptions(want):
+			sig.params, sig.optional = params[:last], want
+		case m.Type.IsVariadic():
+			sig.params, sig.rest = params[:last], want
+		}
 	}
 	if options != nil && sig.optional == nil {
 		reject("%s takes no named options", m.Name)
@@ -315,7 +320,7 @@ func engineArgument(x ast.Expr, want reflect.Type) bool {
 	case *ast.UnaryExpr, *ast.CompositeLit:
 		return false
 	case *ast.Ident:
-		return n.Name != "true" && n.Name != "false" && want.Kind() != reflect.Pointer
+		return n.Name != "true" && n.Name != "false" && n.Name != "nil" && want.Kind() != reflect.Pointer
 	}
 	return want.Kind() != reflect.Pointer
 }
@@ -400,6 +405,12 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 		return s.dict(lit, want, dynamic, what), false
 	case listNode:
 		return s.list(lit, want, dynamic, what), false
+	}
+	if name, ok := x.(*ast.Ident); ok && name.Name == "nil" {
+		if !slices.Contains([]reflect.Kind{reflect.Interface, reflect.Pointer, reflect.Map, reflect.Slice}, want.Kind()) {
+			reject("%s expects %v, got nil", what, want)
+		}
+		return func([]any) reflect.Value { return reflect.Zero(want) }, false
 	}
 	if c := literal(x); c != nil {
 		v, ok := convertConstant(c, want)

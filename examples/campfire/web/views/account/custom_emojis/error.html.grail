@@ -1,3 +1,1 @@
-<turbo-stream action="replace" target="custom_emoji_errors">
-	<template>{% render "account/custom_emojis/errors", data %}</template>
-</turbo-stream>
+{% TurboStream("replace", "custom_emoji_errors") do %}{% render "account/custom_emojis/errors", data %}{% end %}

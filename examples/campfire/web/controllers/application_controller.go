@@ -78,15 +78,6 @@ func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
 	c.Views = web.MustLoadApplicationViews(c.Files, c.ViewDir, entries...)
 }
 
-// TurboError renders a message in the stream template for the failing action.
-func TurboError[H ~struct{}](c web.PinnedViews, entry web.View[H, string], message string, status int) (web.Response, error) {
-	body, err := web.Renderer(c, entry)(message)
-	if err != nil {
-		return nil, err
-	}
-	return web.RenderTurboStream(body, status), nil
-}
-
 const SessionCookie web.SessionCookie = "session_token"
 
 // Filters requires sign-in for controllers inheriting ApplicationController.

@@ -21,13 +21,13 @@ event handlers such as `onclick`.
 
 | Need | Helpers |
 | --- | --- |
-| Links and classes | `LinkTo`, `LinkToIf`, `LinkToUnless`, `MailTo`, `PhoneTo`, `SMSTo`, `ClassNames` |
+| Links and classes | `LinkTo`, `LinkToIf`, `LinkToUnless`, `PathWith`, `MailTo`, `PhoneTo`, `SMSTo`, `ClassNames` |
 | Images | `ImageTag`. Off a page it takes a path or an HTTPS URL, not an asset name |
 | Files, on pages | `VideoTag`, `AudioTag`, `StylesheetLinkTag`, `JavascriptIncludeTag`, `FaviconLinkTag`, `PreloadLinkTag`, `AssetPath` |
 | Numbers | `NumberToCurrency`, `NumberWithPrecision`, `NumberWithDelimiter`, `NumberToPercentage`, `NumberToHuman`, `NumberToHumanSize`, `NumberToPhone` |
 | Text and lists | `SimpleFormat`, `Highlight`, `Truncate`, `Excerpt`, `WordWrap`, `TextOr`, `Pluralize`, `SafeJoin`, `ToSentence` |
-| On pages | `FormWith`, `FormTag`, `FieldsFor`, `Fields`, `HiddenFieldTag`, `ButtonTo`, `CurrentPage`, `LinkToUnlessCurrent`, `CSRFMetaTags`, `ImportmapTags` |
-| Live updates | `TurboStreamFrom`, `TurboButtonTo` |
+| On pages | `FormWith`, `FormTag`, `FieldsFor`, `Fields`, `HiddenFieldTag`, `HiddenFields`, `ButtonTo`, `CurrentPage`, `LinkToUnlessCurrent`, `CSRFMetaTags`, `ImportmapTags` |
+| Live updates | `TurboStream`, `TurboStreamFrom`, `TurboButtonTo` |
 | Untrusted HTML | `Sanitize`, `StripTags` |
 | Tags and frames | `ContentTag`, `DomID`, `TurboFrameTag` |
 | Time | `TimeTag`, `DistanceOfTimeInWords`, `TimeAgoInWords`, `RelativeTimeInWords` |
@@ -42,8 +42,8 @@ hold a URL or code are rejected there. `LinkTo` accepts local paths and `http`,
 Join text and numbers with `+`, as in `title: "Edit " + data.Name`. The result is
 escaped like any other text. A condition can be a value, as in
 `required: data.ID == 0`. Joining text after `?q=` stops the template from
-loading, because an `&` in it would change the URL. Build that path in Go with
-`url.Values`.
+loading, because an `&` in it would change the URL. Use `PathWith` instead.
+[Keep a list's filters](#keep-a-lists-filters) shows it.
 
 A field that can be null needs no method of its own. Pass it to a helper as it is. Nil
 text counts as blank. For another positional argument, check it first, because
@@ -230,6 +230,65 @@ does this, and any application can import such a package. These templates hold n
 request, so pass in what they need. The development server rebuilds after an edit
 inside the application. Restart it after editing a module elsewhere on disk.
 
+## Send values with a button
+
+`params:` become hidden fields. A list repeats its name, nil sends nothing, and `form:`
+sets attributes on the form around the button.
+
+```grail
+{{ ButtonTo("Take out", view.Paths.Show(data.ID), method: "patch", params: {featured: "0", place: data.Place}) }}
+{{ ButtonTo("Delete", path, method: "delete", data: {turbo_confirm: "Sure?"}, form: {data: {keeps_edits: true}}) }}
+```
+
+A visitor can change these values, so check them as you would any other form field. When Go decides the
+whole button, return `helper.ButtonOptions` and pass it on, as in
+`ButtonTo(data.Label, data.Path, data.Options)`. Its `Content` puts an icon before the label.
+
+## Keep a list's filters
+
+A search form drops every filter that it has no control for. Repeat them from the
+list's own address, and change that address for the page links.
+
+```grail
+{% FormTag(view.Paths, method: "get") do |f| %}
+	{{ HiddenFields(data.Path(), except: ["q", "page"]) }}
+	{{ f.SearchField("q", value: data.Search) }}
+{% end %}
+{{ LinkTo("Next", PathWith(data.Path(), {page: data.Next})) }}
+```
+
+Here `data.Path()` builds the address from filters the action has already checked. Nil in
+`PathWith` removes a value.
+
+To search while someone types, load the results in a frame and submit the form after a
+short pause. The form keeps working without the script.
+
+```js
+// web/assets/controllers/search_controller.js
+import { Controller } from "@hotwired/stimulus"
+
+export default class extends Controller {
+  submit() {
+    clearTimeout(this.waiting)
+    this.waiting = setTimeout(() => this.element.requestSubmit(), 200)
+  }
+
+  disconnect() {
+    clearTimeout(this.waiting)
+  }
+}
+```
+
+```grail
+{% FormTag(view.Paths, method: "get", data: {controller: "search", action: "input->search#submit", turbo_frame: "results"}) do |f| %}
+	{{ HiddenFields(data.Path(), except: ["q", "page"]) }}
+	{{ f.SearchField("q", value: data.Search) }}
+{% end %}
+{% TurboFrameTag("results") do %}...{% end %}
+```
+
+Keep the form outside the frame, or a reply would replace the field while someone types in it.
+
 ## Change a helper
 
 Embed `helper.Base` and declare a method with the same name. A page finds its
@@ -316,6 +375,8 @@ Most other names match after a change of case, so `number_to_phone` is
 | `render` | `{% render "shared/row", data %}` |
 | `javascript_importmap_tags` | `ImportmapTags` |
 | `javascript_include_tag "room"` | `JavascriptIncludeTag("room.js")`, which loads a module |
+| `turbo_stream.replace "status"` | `TurboStream("replace", "status") do`, as [change part of a page](../web/README.md#change-part-of-a-page) shows |
+| `button_to ..., params:, form:` | `ButtonTo(..., params: {place: 2}, form: {class: "inline"})` |
 | `broadcasts_to`, `turbo_stream_from` | [Package turbo](../turbo/README.md), `TurboStreamFrom` |
 
 These have no equivalent:

@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"net/http"
 	"path"
 	"reflect"
 	"strings"
@@ -45,6 +46,31 @@ func (e Entry[C, D]) filename() string {
 
 func (e Entry[C, D]) key() key {
 	return key{name: e.filename(), receiver: reflect.TypeFor[C](), data: reflect.TypeFor[D](), plain: false}
+}
+
+// TurboStreamType is the media type of an answer that changes parts of a page.
+const TurboStreamType = "text/vnd.turbo-stream.html"
+
+// TurboStream is an entry whose content is Turbo Streams. It never has a layout.
+type TurboStream[C Pinned, D any] string
+
+func (e TurboStream[C, D]) key() key { return Entry[C, D](e).key() }
+
+// Render answers with the changes in the template. Refuse a change with status 422,
+// since Turbo applies the streams for that status too. No cache may store the answer
+// unless the action set its own Cache-Control.
+func (e TurboStream[C, D]) Render(c C, data D, status int) func(http.ResponseWriter) error {
+	snapshot := c.ViewSnapshot()
+	return func(w http.ResponseWriter) error {
+		h := w.Header()
+		h.Del("Content-Length")
+		h.Set("Content-Type", TurboStreamType+"; charset=utf-8")
+		if h.Get("Cache-Control") == "" {
+			h.Set("Cache-Control", "private, no-store")
+		}
+		w.WriteHeader(status)
+		return ExecuteHTML(snapshot, w, Entry[C, D](e), c, data, false)
+	}
 }
 
 // Text has a distinct key so HTML callers cannot retrieve unescaped text.

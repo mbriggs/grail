@@ -17,9 +17,10 @@ type Handler struct {
 	Translate func(path, source string) (string, error)
 }
 
-func (Handler) binding()     {}
-func (Entry[C, D]) binding() {}
-func (Text[C, D]) binding()  {}
+func (Handler) binding()           {}
+func (Entry[C, D]) binding()       {}
+func (Text[C, D]) binding()        {}
+func (TurboStream[C, D]) binding() {}
 
 type entryBinding interface {
 	Binding

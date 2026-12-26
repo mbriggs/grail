@@ -53,7 +53,7 @@ func readMessage(r *http.Request) (messageInput[*multipart.FileHeader], bool, er
 var messageList = web.View[*MessagesController, []chat.Post]("messages/index")
 
 const missingRoom web.View[*MessagesController, string] = "messages/unavailable.html.grail"
-const missingRoomStream web.View[helpers.MessageHelper, string] = "messages/unavailable_stream.html.grail"
+const missingRoomStream web.TurboStreamView[*MessagesController, string] = "messages/unavailable_stream"
 
 var editMessage = web.Page("messages/edit", (*MessagesController).editor).InFrame(func(detail chat.MessageDetail) string {
 	return helpers.MessageHelper{}.EditMessageFrame(detail.Post.ID)
@@ -198,7 +198,7 @@ func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web
 func (c *MessagesController) unavailable() (web.Response, error) {
 	const notice = "This room was deleted or you no longer have access."
 	if c.format == web.TurboStream {
-		return controllers.TurboError(c, missingRoomStream, notice, 404)
+		return missingRoomStream.Render(c, notice, 404), nil
 	}
 	return web.Render(c, missingRoom, notice, 404), nil
 }

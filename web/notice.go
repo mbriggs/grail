@@ -98,7 +98,8 @@ func (c *Controller) takeNotice() {
 
 // settleNotice keeps a response to a request with a notice out of every cache, since
 // any part of it may hold text the visitor chose. It removes the cookie with a page
-// that could show the message. A redirect, an error or a stream leaves it for later.
+// that could show the message. A redirect, an error, a stream or a change to part
+// of the page leaves it for later.
 func (b *buffer) settleNotice() {
 	if b.notice == "" {
 		return
@@ -107,7 +108,7 @@ func (b *buffer) settleNotice() {
 		b.frozen.Del(name)
 	}
 	b.frozen.Set("Cache-Control", "private, no-store")
-	if b.stream == nil && b.status < 300 {
+	if b.stream == nil && b.status < 300 && !strings.HasPrefix(b.frozen.Get("Content-Type"), TurboStream) {
 		b.frozen.Add("Set-Cookie", b.notice)
 	}
 }

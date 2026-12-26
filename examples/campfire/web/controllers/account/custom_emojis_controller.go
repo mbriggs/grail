@@ -6,7 +6,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -19,7 +18,8 @@ type CustomEmojisController struct {
 }
 
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
-var emojiFailure = web.View[helpers.EmojiHelper, string]("account/custom_emojis/error.html.grail")
+
+const emojiFailure web.TurboStreamView[*CustomEmojisController, string] = "account/custom_emojis/error"
 
 var emojiIndex = web.Page("account/custom_emojis/index", (*CustomEmojisController).Index)
 
@@ -85,7 +85,7 @@ func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, erro
 	}
 	if message, ok := web.ValidationMessage(err, chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken); ok {
 		if format == web.TurboStream {
-			return controllers.TurboError(c, emojiFailure, message, 422)
+			return emojiFailure.Render(c, message, 422), nil
 		}
 		page, loadErr := c.Index(ctx)
 		if loadErr != nil {

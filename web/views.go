@@ -16,6 +16,11 @@ import (
 // View is a typed entry for a standalone render or a helper called from Go.
 // Use a logical name such as products/_card or its full .html.grail path.
 type View[C, D any] = view.Entry[C, D]
+
+// TurboStreamView is a typed entry whose template changes parts of the current page.
+// Register it with LoadViews, and answer with its Render method when WantsTurboStream
+// is true.
+type TurboStreamView[C view.Pinned, D any] = view.TurboStream[C, D]
 type ViewSet = view.Set
 type ViewSnapshot = view.Snapshot
 
@@ -164,7 +169,8 @@ func Renderer[H, D any](from PinnedViews, entry View[H, D]) func(D) ([]byte, err
 }
 
 // RenderTurboStream returns already rendered Turbo Stream HTML, for example
-// the same bytes published in a transaction. Only pass trusted markup.
+// the same bytes published in a transaction. Only pass trusted markup. To answer
+// from a template, declare a TurboStreamView.
 func RenderTurboStream(body []byte, status int) Response {
 	return func(w http.ResponseWriter) error {
 		turboHeader(w, status)
