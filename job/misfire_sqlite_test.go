@@ -1,6 +1,7 @@
 package job
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,7 +12,9 @@ import (
 func TestSQLiteRecurringCoalescesDowntime(t *testing.T) {
 	t.Parallel()
 	db, _ := openQueue(t)
-	s := Scheduler{Static: []Task{scheduleTask(t, "minute", "* * * * *", 1, Options{})}}
+	// Run hourly, half an hour from now, so that no run comes due during the test.
+	hourly := fmt.Sprintf("%d * * * *", (time.Now().Minute()+30)%60)
+	s := Scheduler{Static: []Task{scheduleTask(t, "hourly", hourly, 1, Options{})}}
 	mustOK(t, s.Sync(t.Context(), sqlite.Wrap(db)))
 	setDue(t, db, time.Now().Add(-365*24*time.Hour))
 	before := time.Now()

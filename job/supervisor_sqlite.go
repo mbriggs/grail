@@ -126,6 +126,11 @@ func (db sqliteProcesses) prepareChildren(ctx context.Context, children []Proces
 	return nil
 }
 
+func (db sqliteProcesses) clear(ctx context.Context, group string) error {
+	_, err := db.pool.ExecContext(ctx, "DELETE FROM grail_jobs_processes WHERE supervisor=?", group)
+	return err
+}
+
 func (db sqliteProcesses) reap(ctx context.Context, group, name string, pid int) error {
 	_, err := db.pool.ExecContext(ctx, "DELETE FROM grail_jobs_processes WHERE supervisor=? AND name=? AND pid=?", group, name, pid)
 	return err

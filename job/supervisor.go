@@ -88,6 +88,7 @@ type processStore interface {
 	renew(context.Context, *registration, time.Duration) error
 	prepareChildren(context.Context, []Process, *Scheduler) error
 	reap(context.Context, string, string, int) error
+	clear(ctx context.Context, group string) error
 }
 
 // Run registers the entire group before starting any child. The pool

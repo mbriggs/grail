@@ -71,7 +71,18 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 	}
 	s.maintain(ctx, db)
 	wg.Wait()
+	clearGroup(ctx, db, group)
 	return nil
+}
+
+// clearGroup removes any registration that is left once every child has exited.
+// PostgreSQL can still commit one that a killed child had sent, after watch reaped it.
+func clearGroup(ctx context.Context, db processStore, group string) {
+	clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := db.clear(clean, group); err != nil {
+		threadError(operationContext(clean), "deregister", Event{Err: err})
+	}
 }
 
 func (s ExecSupervisor) runChild(ctx context.Context, db processStore, children []Process, marker string) error {

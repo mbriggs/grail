@@ -102,6 +102,11 @@ func (db postgresProcesses) prepareChildren(ctx context.Context, _ []Process, sc
 	return nil
 }
 
+func (db postgresProcesses) clear(ctx context.Context, group string) error {
+	_, err := db.pool.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE supervisor=$1", group)
+	return err
+}
+
 func (db postgresProcesses) reap(ctx context.Context, group, name string, pid int) error {
 	_, err := db.pool.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE supervisor=$1 AND name=$2 AND pid=$3", group, name, pid)
 	return err

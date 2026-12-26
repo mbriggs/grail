@@ -98,11 +98,11 @@ func TestExecHelper(t *testing.T) {
 		if mode == "childstartup" {
 			<-ctx.Done()
 		}
-		if mode == "boot" || mode == "early" {
+		if mode == "boot" || mode == "early" || mode == "late" {
 			f, err := root.OpenFile("first", os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
 			if err == nil {
 				testcases.Close(t, f)
-				if mode == "early" {
+				if mode != "boot" {
 					os.Exit(23)
 				}
 				time.Sleep(15 * time.Second)
@@ -142,8 +142,17 @@ func TestExecHelper(t *testing.T) {
 		check(t, s.runExec(ctx, startup, children))
 		return
 	}
+	if mode == "late" {
+		check(t, s.runExec(ctx, lateRegistration{postgresProcesses{pg.Wrap(db)}}, children))
+		return
+	}
 	check(t, s.Run(ctx, pg.Wrap(db), children...))
 }
+
+// lateRegistration reaps a killed child just before its registration commits.
+type lateRegistration struct{ postgresProcesses }
+
+func (lateRegistration) reap(context.Context, string, string, int) error { return nil }
 
 // Pause exactly after the real startup transaction and before any fork.
 // Cancellation before prepareChildren would only test the database error.
@@ -303,7 +312,7 @@ func TestExecSupervisor(t *testing.T) {
 			t.Fatal(stats, jobs, pids, old, restarted)
 		}
 	})
-	for _, mode := range []string{"early", "boot"} {
+	for _, mode := range []string{"early", "boot", "late"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			f := startExec(t, mode)
