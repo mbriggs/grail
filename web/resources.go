@@ -30,7 +30,7 @@ func WithIDs[P controller, D any](parent, child string, action func(c P, ctx con
 	if parent == "" || child == "" || parent == child || action == nil {
 		panic("web: WithIDs requires two different path names and an action")
 	}
-	return func(c P, ctx context.Context) (D, error) {
+	return nameMethod(func(c P, ctx context.Context) (D, error) {
 		var zero D
 		outer, err := routeID(c.currentRequest(), parent)
 		if err != nil {
@@ -44,7 +44,7 @@ func WithIDs[P controller, D any](parent, child string, action func(c P, ctx con
 		out, err := action(c, ctx, outer, inner)
 		noteReturn(c.currentRequest(), err, action)
 		return out, err
-	}
+	}, action)
 }
 
 // routeID reads one path ID and reports a route that has no such parameter.
@@ -71,7 +71,7 @@ func WithPathID[P controller, D any, K recordID](name string, action func(P, con
 	if name == "" || action == nil {
 		panic("web: WithPathID requires a path name and action")
 	}
-	return func(c P, ctx context.Context) (D, error) {
+	return nameMethod(func(c P, ctx context.Context) (D, error) {
 		id, err := narrowID[K](c.currentRequest(), name)
 		if err != nil {
 			var zero D
@@ -81,7 +81,7 @@ func WithPathID[P controller, D any, K recordID](name string, action func(P, con
 		out, err := action(c, ctx, id)
 		noteReturn(c.currentRequest(), err, action)
 		return out, err
-	}
+	}, action)
 }
 
 // A test can call an action directly, without a pattern to check.

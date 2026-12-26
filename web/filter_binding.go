@@ -80,20 +80,28 @@ func controllerFilters[C any](actions []string) (map[string][]Filter[any], error
 			return nil, fmt.Errorf("web: invalid Filters owner %v on %v", owner, ptr)
 		}
 		inherited = ptr
-		path, err := filterPath(chain[:i+1])
-		if err != nil {
-			return nil, err
+		path, pathErr := filterPath(chain[:i+1])
+		if pathErr != nil {
+			return nil, pathErr
 		}
 		set := m.Func.Call([]reflect.Value{reflect.New(chain[i])})[0].Interface().(filterSource)
 		groups[len(chain)-1-i] = set.bind(path)
 		if i != 0 {
 			inherits[len(chain)-1-i] = func(name string) bool {
+				// Only the parent's own BindActions knows its routes. This controller may bind others.
+				if routeKeyProblem(name) == "" {
+					return true
+				}
 				m, found := ptr.MethodByName(name)
 				return found && actionShaped(m.Type) || slices.Contains(standardActions, name)
 			}
 		}
 	}
-	return compileFilters(actions, inherits, groups...)
+	chains, err := compileFilters(actions, inherits, groups...)
+	if err != nil { // Name the controller, since a filter often has no name.
+		return nil, fmt.Errorf("%w on %v", err, reflect.TypeFor[C]())
+	}
+	return chains, nil
 }
 
 // actionShaped keeps a selector from naming a helper such as Redirect by mistake. An

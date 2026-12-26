@@ -144,7 +144,7 @@ func WithVersion[P controller, K, V recordID](action func(P, context.Context, K,
 	if action == nil {
 		panic("web: nil versioned action")
 	}
-	return WithID(func(c P, ctx context.Context, id K) (Response, error) {
+	return WithID(nameMethod(func(c P, ctx context.Context, id K) (Response, error) {
 		r := c.currentRequest()
 		v, err := params.Scalar[V](r.PostForm["version"])
 		if err != nil || v < 0 || r.MultipartForm != nil && len(r.MultipartForm.File["version"]) > 0 {
@@ -155,5 +155,5 @@ func WithVersion[P controller, K, V recordID](action func(P, context.Context, K,
 		response, err := action(c, ctx, id, v)
 		noteReturn(c.currentRequest(), err, action)
 		return response, err
-	})
+	}, action))
 }

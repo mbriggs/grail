@@ -24,9 +24,11 @@ func patternsOf(routes []deverror.Route) []string {
 
 type namedController struct{ Controller }
 
-func (*namedController) Show(context.Context) (Response, error)    { return nil, nil }
-func (*namedController) Welcome(context.Context) (Response, error) { return nil, nil }
-func namedHandler(http.ResponseWriter, *http.Request)              {}
+func (*namedController) Show(context.Context) (Response, error)               { return nil, nil }
+func (*namedController) Remove(context.Context, int64) (Response, error)      { return nil, nil }
+func (*namedController) Swap(context.Context, int64, int64) (Response, error) { return nil, nil }
+func (*namedController) Welcome(context.Context) (Response, error)            { return nil, nil }
+func namedHandler(http.ResponseWriter, *http.Request)                         {}
 
 // This cannot run in parallel because it sets the environment.
 func TestHandlerNames(t *testing.T) {
@@ -36,6 +38,10 @@ func TestHandlerNames(t *testing.T) {
 		return BindActions(namedController{}, Methods[*namedController]{
 			Show: (*namedController).Show, Edit: hidden,
 			Custom: map[string]func(*namedController, context.Context) (Response, error){"Hello": (*namedController).Welcome},
+			Member: map[string]func(*namedController, context.Context) (Response, error){
+				"DELETE seats/{seat}": WithPathID("seat", (*namedController).Remove), "POST seats": WithIDs("room", "seat", (*namedController).Swap),
+				"PATCH seats": WithVersion((*namedController).Swap), "GET hidden": hidden,
+			},
 		}, wrap...)
 	}
 	unnamed := bind(HTMLOnly)
@@ -72,6 +78,10 @@ func TestHandlerNames(t *testing.T) {
 		{Pattern: "GET /rooms/{room}", Handler: pkg + "(*namedController).Show"},
 		{Pattern: "GET /rooms/{room}/@{message}", Handler: pkg + "(*namedController).Show"},
 		{Pattern: "GET /rooms/{room}/edit", Handler: pkg + "(*namedController)#Edit"},
+		{Pattern: "DELETE /rooms/{room}/seats/{seat}", Handler: pkg + "(*namedController).Remove"},
+		{Pattern: "POST /rooms/{room}/seats", Handler: pkg + "(*namedController).Swap"},
+		{Pattern: "PATCH /rooms/{room}/seats", Handler: pkg + "(*namedController).Swap"},
+		{Pattern: "GET /rooms/{room}/hidden", Handler: pkg + "(*namedController)"},
 		{Pattern: "GET /shared"},
 		{Pattern: "GET /sub/", Handler: pkg + "(*namedController)#Edit"},
 		{Pattern: "GET /sub/{$}", Handler: pkg + "(*namedController).Show"},

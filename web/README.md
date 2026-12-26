@@ -338,6 +338,8 @@ return web.BindActions(c, web.Methods[*ProductsController]{
 ```
 
 Filters select these actions by the same key, as in `Only: []string{"POST archive"}`.
+A filter in an embedded controller can name a route that only the parent has. Startup
+checks that name when the parent itself is bound.
 A singular `Resource` takes only `Member`. If you copy single handlers into
 `web.Actions`, these actions aren't registered. For a route outside the
 resource, name the action in `Custom` and pass `actions.Custom("Name")` to the router.

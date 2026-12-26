@@ -65,7 +65,9 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 	names = slices.AppendSeq(names, maps.Keys(methods.Custom))
 	for _, routed := range []Custom[P]{methods.Member, methods.Collection} {
 		for key := range routed {
-			checkRouteKey(key)
+			if problem := routeKeyProblem(key); problem != "" {
+				panic("web: action " + strconv.Quote(key) + problem)
+			}
 			names = append(names, key)
 		}
 	}
@@ -101,11 +103,12 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 	return actions
 }
 
-func checkRouteKey(key string) {
+func routeKeyProblem(key string) string {
 	method, path, _ := strings.Cut(key, " ")
 	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE"}, method) || path == "" || strings.ContainsAny(path, " \t") || path[0] == '/' {
-		panic("web: action " + strconv.Quote(key) + " needs a method and a relative path, such as \"POST archive\"")
+		return " needs a method and a relative path, such as \"POST archive\""
 	}
+	return ""
 }
 
 // noted tells the development server when an action returns an error.

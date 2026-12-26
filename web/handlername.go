@@ -50,7 +50,7 @@ var packageName = reflect.TypeFor[App]().PkgPath()
 
 // handlerKey tells two closures from the same function apart. Their code
 // pointers are equal. The map keeps the closure, so its address stays unique.
-func handlerKey(h http.HandlerFunc) unsafe.Pointer {
+func handlerKey[F any](h F) unsafe.Pointer {
 	return *(*unsafe.Pointer)(unsafe.Pointer(&h)) // #nosec G103 -- Reads the address and never follows it.
 }
 
@@ -60,13 +60,34 @@ func nameAction[C any, P controllerPointer[C]](h http.HandlerFunc, action string
 	}
 	t := reflect.TypeFor[C]()
 	receiver := t.PkgPath() + ".(*" + t.Name() + ")"
-	// A helper such as WithVersion hides the method, so # marks a name that
-	// only says which action this is.
+	// A page or an app's own helper hides the method, so # marks a name that
+	// only says which action this is. A route such as "POST archive" says nothing new.
 	name := receiver + "#" + action
-	if method := funcName(fn); strings.HasPrefix(method, receiver+".") || strings.HasPrefix(method, t.PkgPath()+"."+t.Name()+".") {
+	if strings.Contains(action, " ") {
+		name = receiver
+	}
+	if method := methodUnder(fn); strings.HasPrefix(method, receiver+".") || strings.HasPrefix(method, t.PkgPath()+"."+t.Name()+".") {
 		name = method
 	}
 	setActionName(h, name)
+}
+
+// methodNames maps what WithID and its kin return to the method inside. It fills like
+// actionNames.
+var methodNames sync.Map
+
+func nameMethod[F, M any](wrapper F, method M) F {
+	if os.Getenv(deverror.Env) != "" {
+		methodNames.Store(handlerKey(wrapper), methodUnder(method))
+	}
+	return wrapper
+}
+
+func methodUnder[F any](fn F) string {
+	if name, ok := methodNames.Load(handlerKey(fn)); ok {
+		return name.(string)
+	}
+	return funcName(fn)
 }
 
 func setActionName(h http.HandlerFunc, name string) {

@@ -9,32 +9,32 @@ import (
 	"testing"
 )
 
-type parcelActions struct {
+type ParcelActions struct {
 	Controller
 	filtered string
 }
 
-func (*parcelActions) Filters() Filters[*parcelActions] {
-	return Filters[*parcelActions]{{
+func (*ParcelActions) Filters() Filters[*ParcelActions] {
+	return Filters[*ParcelActions]{{
 		Only:   []string{"DELETE archive", "GET export"},
-		Before: func(c *parcelActions, _ context.Context) (Response, error) { c.filtered = "filtered "; return nil, nil },
+		Before: func(c *ParcelActions, _ context.Context) (Response, error) { c.filtered = "filtered "; return nil, nil },
 	}}
 }
 
-func (c *parcelActions) say(name string) func(*parcelActions, context.Context) (Response, error) {
-	return func(c *parcelActions, _ context.Context) (Response, error) {
+func (c *ParcelActions) say(name string) func(*ParcelActions, context.Context) (Response, error) {
+	return func(c *ParcelActions, _ context.Context) (Response, error) {
 		return RenderText(c.filtered+name+" "+c.Request.PathValue("id")+c.Request.PathValue("option"), 200), nil
 	}
 }
 
 func TestMemberActions(t *testing.T) {
-	var c *parcelActions
-	actions := BindActions(parcelActions{}, Methods[*parcelActions]{
+	var c *ParcelActions
+	actions := BindActions(ParcelActions{}, Methods[*ParcelActions]{
 		Show: c.say("show"),
-		Member: Custom[*parcelActions]{
+		Member: Custom[*ParcelActions]{
 			"POST archive": c.say("archive"), "DELETE archive": c.say("restore"), "PATCH options/{option}": c.say("rename"),
 		},
-		Collection: Custom[*parcelActions]{"GET export": c.say("export")},
+		Collection: Custom[*ParcelActions]{"GET export": c.say("export")},
 	})
 	mux := http.NewServeMux()
 	NewRoutes(mux).Scope("shops/{shop}").Resources("parcels", "id", actions)
@@ -53,7 +53,7 @@ func TestMemberActions(t *testing.T) {
 		}
 	}
 
-	only := BindActions(parcelActions{}, Methods[*parcelActions]{Member: Custom[*parcelActions]{"DELETE archive": c.say("restore")}, Custom: Custom[*parcelActions]{"GET export": c.say("export")}})
+	only := BindActions(ParcelActions{}, Methods[*ParcelActions]{Member: Custom[*ParcelActions]{"DELETE archive": c.say("restore")}, Custom: Custom[*ParcelActions]{"GET export": c.say("export")}})
 	single := http.NewServeMux()
 	NewRoutes(single).Resource("parcel", only)
 	w := httptest.NewRecorder()
@@ -63,12 +63,26 @@ func TestMemberActions(t *testing.T) {
 	}
 }
 
+type parcelPhotos struct{ ParcelActions }
+
+// A parent's filter can select routes that only the parent has.
+func TestInheritedMemberFilter(t *testing.T) {
+	chains, err := controllerFilters[parcelPhotos]([]string{"Show", "GET export"})
+	if err != nil || len(chains["Show"]) != 0 || len(chains["GET export"]) != 1 {
+		t.Error(chains, err)
+	}
+	// The parent itself still has to have them.
+	if _, err := controllerFilters[ParcelActions]([]string{"Show"}); err == nil || err.Error() != `web: filter "" selects unknown action "DELETE archive" on web.ParcelActions` {
+		t.Error(err)
+	}
+}
+
 func TestMemberActionMistakes(t *testing.T) {
-	var c *parcelActions
+	var c *ParcelActions
 	bind := func(member, collection string) Actions {
-		methods := Methods[*parcelActions]{Member: Custom[*parcelActions]{"DELETE archive": c.say("")}, Collection: Custom[*parcelActions]{"GET export": c.say("")}}
+		methods := Methods[*ParcelActions]{Member: Custom[*ParcelActions]{"DELETE archive": c.say("")}, Collection: Custom[*ParcelActions]{"GET export": c.say("")}}
 		methods.Member[member], methods.Collection[collection] = c.say(""), c.say("")
-		return BindActions(parcelActions{}, methods)
+		return BindActions(ParcelActions{}, methods)
 	}
 	problem := func(register func()) (message string) {
 		defer func() { message = fmt.Sprint(recover()) }()
@@ -84,7 +98,7 @@ func TestMemberActionMistakes(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	// A filter couldn't tell these two apart.
-	if got := problem(func() { bind("POST archive", "POST archive") }); got != `web: invalid or duplicate action "POST archive"` {
+	if got := problem(func() { bind("POST archive", "POST archive") }); got != `web: invalid or duplicate action "POST archive" on web.ParcelActions` {
 		t.Error(got)
 	}
 	if got := problem(func() { NewRoutes(http.NewServeMux()).Resource("parcel", bind("POST archive", "GET export")) }); got != "web: singular resource has no Collection. Put its actions in Member" {
