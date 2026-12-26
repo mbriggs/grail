@@ -22,6 +22,17 @@ import (
 // Base holds no state, so one value can serve every request.
 type Base struct{}
 
+// Funcs lists plain Go functions that templates can call by name. Return it from a
+// method named Funcs on the application's helper:
+//
+//	func (ApplicationHelper) Funcs() helper.Funcs {
+//		return helper.Funcs{"ArtistName": catalog.ArtistName}
+//	}
+//
+// Templates check each call's arguments when they load, as they do for a method. The
+// list is read then, from an empty helper, so it can't depend on the request.
+type Funcs map[string]any
+
 // Number accepts any integer, float, decimal text or decimal type, including
 // pgtype.Numeric. Templates check the argument's type when they load.
 type Number any

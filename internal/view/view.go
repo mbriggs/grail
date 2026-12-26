@@ -152,7 +152,11 @@ func bind(body *template.Template, method reflect.Method, captures int, build bu
 			}
 			return []reflect.Value{reflect.ValueOf(result), reflect.Zero(errorType)}
 		})
-		in := append([]reflect.Value{reflect.ValueOf(receiver)}, build(args)...)
+		given, err := build(args)
+		if err != nil {
+			return "", err
+		}
+		in := append([]reflect.Value{reflect.ValueOf(receiver)}, given...)
 		result := method.Func.Call(append(in, yield))
 		if !result[1].IsNil() {
 			return "", result[1].Interface().(error)

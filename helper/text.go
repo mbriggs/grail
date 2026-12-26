@@ -18,6 +18,15 @@ type TruncateOptions struct {
 	Separator string
 }
 
+// TextOr returns fallback when the value is nil or blank, as in
+// TextOr(data.Nickname, "No nickname").
+func (Base) TextOr(value Content, fallback string) string {
+	if text := Text(value); strings.TrimSpace(text) != "" {
+		return text
+	}
+	return fallback
+}
+
 // Truncate shortens text to 30 characters by default. A separator such as " "
 // moves the cut back to the end of a word.
 func (Base) Truncate(text string, options ...TruncateOptions) string {

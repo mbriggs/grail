@@ -421,3 +421,104 @@ func TestNestedCalls(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+type artistRow struct{ Name *string }
+
+type nullablePage struct {
+	Name, Blank  *string
+	Section      *section
+	Artist, Lost *artistRow
+	ID, NoID     *int32
+}
+
+type nullableReceiver struct{ helpers.Base }
+
+func (nullableReceiver) ArtistPath(id int64) string { return "/artists/" + strconv.FormatInt(id, 10) }
+func (nullableReceiver) Credit(a artistRow) string  { return "by " + *a.Name }
+func (nullableReceiver) CreditBlock(a artistRow, body func() (template.HTML, error)) (template.HTML, error) {
+	text, err := body()
+	return template.HTML(*a.Name) + text, err //nolint:gosec // The test's own text.
+}
+
+func TestPointerArgument(t *testing.T) {
+	t.Parallel()
+	name, path, id := "Ana", section("/a"), int32(7)
+	page := nullablePage{Name: &name, Section: &path, Artist: &artistRow{Name: &name}, ID: &id}
+	for src, want := range map[string]string{ //nolint:gosec // Templates, not credentials.
+		`{{ Truncate(data.Name, length: 10) }}|{{ Truncate(data.Blank) }}`:        "Ana|",
+		`{{ LinkTo(data.Name, data.Section) }}`:                                   `<a href="/a">Ana</a>`,
+		`{{ LinkTo("x", "/x", title: data.Blank) }}`:                              `<a href="/x">x</a>`,
+		`{{ Credit(data.Artist) }}, {{ ArtistPath(data.ID) }}`:                    "by Ana, /artists/7",
+		`{% Credit(data.Artist) do %}!{% end %}`:                                  "Ana!",
+		`{{ "Edit " + data.Name + data.Blank }}`:                                  "Edit Ana",
+		`{{ TextOr(data.Blank, "Artist") }} {{ TextOr(data.Artist.Name, "x") }}`:  "Artist Ana",
+		`{% if data.Lost != nil %}{{ Credit(data.Lost) }}{% else %}none{% end %}`: "none",
+		`{{ Credit(data.Lost) }}`:                                                 "Credit argument 1 is nil",
+		`{% Credit(data.Lost) do %}!{% end %}`:                                    "CreditBlock argument 1 is nil",
+		`{{ ArtistPath(data.NoID) }}`:                                             "ArtistPath argument 1 is nil",
+		`{{ "/artists/" + data.ID }}`:                                             "+ joins text and numbers, got *int32",
+		`{{ "/?q=" + data.Name }}`:                                                "is not escaped for a URL",
+		`{{ Truncate(data.ID) }}`:                                                 "Truncate argument 1 expects string, got *int32",
+	} {
+		v, err := Compile("page.html.grail", src, reflect.TypeOf(page), reflect.TypeFor[nullableReceiver]())
+		var out template.HTML
+		if err == nil {
+			out, err = v.Render(page, nullableReceiver{})
+		}
+		if err != nil && !strings.Contains(err.Error(), want) || err == nil && string(out) != want {
+			t.Errorf("%s: %s %v, want %s", src, out, err, want)
+		}
+	}
+}
+
+type listedHelper struct {
+	helpers.Base
+	prefix string
+}
+
+func (listedHelper) Funcs() helpers.Funcs {
+	return helpers.Funcs{
+		"Credit":     func(a artistRow) string { return "by " + *a.Name },
+		"Path":       func(id int64) (string, error) { return "/artists/" + strconv.FormatInt(id, 10), nil },
+		"Plain":      strings.ToUpper,
+		"Joined":     func(sep string, parts ...string) string { return strings.Join(parts, sep) },
+		"Badge":      func(text string, o helpers.LinkOptions) string { return text + " " + o.Title },
+		"PanelBlock": func(title string, body func() (template.HTML, error)) (template.HTML, error) { return body() },
+		"LinkTo":     strings.ToUpper,
+		"Broken":     "text",
+	}
+}
+
+type listedReceiver struct{}
+
+func (listedReceiver) Helpers() listedHelper { return listedHelper{prefix: "x"} }
+
+func TestListedFunctions(t *testing.T) {
+	t.Parallel()
+	name, id := "Ana", int32(7)
+	page := nullablePage{Name: &name, Artist: &artistRow{Name: &name}, ID: &id}
+	for src, want := range map[string]string{ //nolint:gosec // Templates and their output, not credentials.
+		`{{ Credit(data.Artist) }} {{ Path(data.ID) }}`:        "by Ana /artists/7",
+		`{{ Plain("a") }}{{ Plain(data.Artist.Name) }}`:        "AANA",
+		`{{ Joined("-", "a", data.Name) }} {{ Joined("-") }}`:  "a-Ana ",
+		`{{ Badge("a", title: "b") }}`:                         "a b",
+		`{% Panel("a") do %}<b>{{ Plain("in") }}</b>{% end %}`: "<b>IN</b>",
+		`{{ LinkTo("a", "/a") }}`:                              "LinkTo is in Funcs, but view.listedHelper already has a helper with that name",
+		`{{ Broken("a") }}`:                                    "Broken in Funcs isn't a function",
+		`{{ Credit(data.Name) }}`:                              "Credit argument 1 expects view.artistRow, got *string",
+		`{{ Plain() }}`:                                        "wrong argument count for Plain",
+		`{{ Missing() }}`:                                      "unknown helper Missing",
+	} {
+		// A mail template's receiver is the helper itself.
+		for _, receiver := range []any{listedReceiver{}, listedHelper{}} {
+			v, err := Compile("page.html.grail", src, reflect.TypeOf(page), reflect.TypeOf(receiver))
+			var out template.HTML
+			if err == nil {
+				out, err = v.Render(page, receiver)
+			}
+			if err != nil && !strings.Contains(err.Error(), want) || err == nil && string(out) != want {
+				t.Errorf("%T %s: %s %v, want %s", receiver, src, out, err, want)
+			}
+		}
+	}
+}

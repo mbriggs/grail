@@ -227,7 +227,8 @@ func (t *tag) group(prefix string, values map[string]any, format func(any) (stri
 			t.fail(fmt.Errorf("helper: attribute %q: %w", name, err))
 			return
 		}
-		if ok {
+		// Turbo asks an empty question, so a blank one means don't ask.
+		if ok && (value != "" || !strings.EqualFold(name, "data-turbo-confirm")) {
 			t.set(name, value)
 		}
 	}

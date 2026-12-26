@@ -224,3 +224,26 @@ func TestNilPointers(t *testing.T) {
 		t.Error(got, err)
 	}
 }
+
+func TestBlankConfirmation(t *testing.T) {
+	t.Parallel()
+	var question *string
+	for _, test := range []struct {
+		data map[string]any
+		want string
+	}{
+		{map[string]any{"turbo_confirm": "Sure?"}, `<p data-turbo-confirm="Sure?"></p>`},
+		{map[string]any{"turbo_confirm": ""}, `<p></p>`},
+		{map[string]any{"turbo-confirm": question}, `<p></p>`},
+		{map[string]any{"list_filter_value": "", "missing": question}, `<p data-list-filter-value=""></p>`}, // Stimulus reads blank text.
+	} {
+		if got, err := (helper.Base{}).ContentTag("p", "", helper.TagOptions{Attrs: helper.Attrs{Data: test.data}}); err != nil || string(got) != test.want {
+			t.Errorf("%v: %s %v", test.data, got, err)
+		}
+	}
+	// A page can turn off a component's question.
+	asked := helper.Attrs{Data: map[string]any{"turbo_confirm": ""}}.WithDefaults(helper.Attrs{Data: map[string]any{"turbo_confirm": "Sure?"}})
+	if got, err := (helper.Base{}).ContentTag("p", "", helper.TagOptions{Attrs: asked}); err != nil || got != "<p></p>" {
+		t.Error(got, err)
+	}
+}

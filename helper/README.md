@@ -25,7 +25,7 @@ event handlers such as `onclick`.
 | Images | `ImageTag`. Off a page it takes a path or an HTTPS URL, not an asset name |
 | Files, on pages | `VideoTag`, `AudioTag`, `StylesheetLinkTag`, `JavascriptIncludeTag`, `FaviconLinkTag`, `PreloadLinkTag`, `AssetPath` |
 | Numbers | `NumberToCurrency`, `NumberWithPrecision`, `NumberWithDelimiter`, `NumberToPercentage`, `NumberToHuman`, `NumberToHumanSize`, `NumberToPhone` |
-| Text and lists | `SimpleFormat`, `Highlight`, `Truncate`, `Excerpt`, `WordWrap`, `Pluralize`, `SafeJoin`, `ToSentence` |
+| Text and lists | `SimpleFormat`, `Highlight`, `Truncate`, `Excerpt`, `WordWrap`, `TextOr`, `Pluralize`, `SafeJoin`, `ToSentence` |
 | On pages | `FormWith`, `FormTag`, `FieldsFor`, `Fields`, `HiddenFieldTag`, `ButtonTo`, `CurrentPage`, `LinkToUnlessCurrent`, `CSRFMetaTags`, `ImportmapTags` |
 | Live updates | `TurboStreamFrom`, `TurboButtonTo` |
 | Untrusted HTML | `Sanitize`, `StripTags` |
@@ -33,7 +33,8 @@ event handlers such as `onclick`.
 | Time | `TimeTag`, `DistanceOfTimeInWords`, `TimeAgoInWords`, `RelativeTimeInWords` |
 
 `data:` and `aria:` names use underscores or dashes. A list, group, number or
-boolean in `data:` is written as JSON, which Stimulus values expect. Put a rare
+boolean in `data:` is written as JSON, which Stimulus values expect. Nil writes nothing,
+and neither does a blank `turbo_confirm`, so one button can ask only when it has a question. Put a rare
 attribute in `attrs:`, as in `attrs: {popovertarget: "menu"}`. Attributes that
 hold a URL or code are rejected there. `LinkTo` accepts local paths and `http`,
 `https`, `mailto`, `tel`, `sms` and `ftp` URLs.
@@ -43,6 +44,18 @@ escaped like any other text. A condition can be a value, as in
 `required: data.ID == 0`. Joining text after `?q=` stops the template from
 loading, because an `&` in it would change the URL. Build that path in Go with
 `url.Values`.
+
+A field that can be null needs no method of its own. Pass it to a helper as it is. Nil
+text counts as blank. For another positional argument, check it first, because
+nil there fails the page and says which argument it was. `TextOr` supplies words for a
+missing value.
+
+```grail
+{{ TextOr(data.SKU, "No SKU") }}
+{% if data.Artist != nil %}{{ LinkTo(TextOr(data.Artist.Name, "Artist"), ArtistPath(data.Artist)) }}{% end %}
+```
+
+Here `ArtistPath` takes a `domain.Artist`, and `data.Artist` is a pointer to one.
 
 Templates have no loop index. To put something between the items of a list, build the
 items in Go and join them. `SafeJoin` escapes text and keeps HTML from other helpers.
@@ -244,6 +257,18 @@ func (c *ApplicationController) Helpers() PageHelper {
 	return PageHelper{RequestHelpers: c.RequestHelpers()}
 }
 ```
+
+If other Go code already calls a plain function, list it instead of writing a method
+that calls it.
+
+```go
+func (ApplicationHelper) Funcs() helper.Funcs {
+	return helper.Funcs{"ArtistName": catalog.ArtistName, "ArtistPath": paths.Artist}
+}
+```
+
+Templates check their arguments like any other helper's. A name that Grail or your
+helper already uses stops the template from loading, so replace a helper with a method.
 
 A method that takes named options ends with a struct whose type name ends in
 `Options`. Go cannot overload a name, so the form that accepts a `do` block has

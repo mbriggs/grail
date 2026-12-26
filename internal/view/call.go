@@ -18,8 +18,9 @@ import (
 )
 
 // builder turns the evaluated dynamic arguments of one call into the values
-// its method expects. Constants and options were checked and converted once.
-type builder func([]any) []reflect.Value
+// its method expects. Constants and options were checked and converted once. It
+// fails when an argument that needs a value is nil.
+type builder func([]any) ([]reflect.Value, error)
 
 type operand func([]any) reflect.Value
 
@@ -37,7 +38,11 @@ func (s scope) call(n *ast.CallExpr) value {
 		return value{code: "(" + strings.Join(append([]string{r.code + "." + m.Name}, args...), " ") + ")", typ: result}
 	}
 	run := func(receiver any, args ...any) (any, error) {
-		out := m.Func.Call(append([]reflect.Value{reflect.ValueOf(receiver)}, build(args)...))
+		in, err := build(args)
+		if err != nil {
+			return nil, err
+		}
+		out := m.Func.Call(append([]reflect.Value{reflect.ValueOf(receiver)}, in...))
 		if len(out) == 2 && !out[1].IsNil() {
 			return nil, out[1].Interface().(error)
 		}
@@ -118,13 +123,62 @@ func (s scope) helper(name string, block bool) (reflect.Method, value) {
 	if hasView {
 		sources = append(sources, view)
 	}
+	fn, owner, isListed := listedFunc(sources, name, block)
 	for _, source := range sources {
 		if m, ok := findMethod(source.typ, name, block); ok {
+			if isListed {
+				reject("%s is in Funcs, but %v already has a helper with that name", name, source.typ)
+			}
 			return m, source
 		}
 	}
-	reject("unknown helper %s", name)
-	return reflect.Method{}, value{}
+	if !isListed {
+		reject("unknown helper %s", name)
+	}
+	return fn, owner
+}
+
+// listedFunc finds a plain function in the Funcs of an application's helper.
+func listedFunc(sources []value, name string, block bool) (reflect.Method, value, bool) {
+	for _, source := range sources {
+		helper, ok := reflect.Zero(source.typ).Interface().(interface{ Funcs() helpers.Funcs })
+		if !ok || source.typ.Kind() != reflect.Struct {
+			continue
+		}
+		funcs := helper.Funcs()
+		if fn := funcs[name+"Block"]; block && fn != nil {
+			return asMethod(source.typ, name+"Block", fn), source, true
+		}
+		if fn, ok := funcs[name]; ok {
+			return asMethod(source.typ, name, fn), source, true
+		}
+	}
+	return reflect.Method{}, value{}, false
+}
+
+// listed marks a method that the template engine can't find by itself.
+const listed = -1
+
+// asMethod gives a function the receiver that every helper has, and ignores it.
+func asMethod(receiver reflect.Type, name string, fn any) reflect.Method {
+	f := reflect.ValueOf(fn)
+	if f.Kind() != reflect.Func || f.IsNil() {
+		reject("%s in Funcs isn't a function", name)
+	}
+	in := []reflect.Type{receiver}
+	for i := range f.Type().NumIn() {
+		in = append(in, f.Type().In(i))
+	}
+	var out []reflect.Type
+	for i := range f.Type().NumOut() {
+		out = append(out, f.Type().Out(i))
+	}
+	typ := reflect.FuncOf(in, out, f.Type().IsVariadic())
+	call := f.Call
+	if typ.IsVariadic() {
+		call = f.CallSlice // The last value already holds the rest.
+	}
+	return reflect.Method{Name: name, Type: typ, Index: listed, Func: reflect.MakeFunc(typ, func(args []reflect.Value) []reflect.Value { return call(args[1:]) })}
 }
 
 // isHelper recognizes a standalone receiver that supplies its own helpers.
@@ -185,12 +239,17 @@ func (s scope) arguments(call *ast.CallExpr, m reflect.Method, end int) (builder
 	var dynamic []string
 	var operands []operand
 	var written []string
-	simple := !m.Type.IsVariadic() && sig.optional == nil && end == m.Type.NumIn()
+	needed := map[int]string{}
+	simple := m.Index != listed && !m.Type.IsVariadic() && sig.optional == nil && end == m.Type.NumIn()
 	for i, x := range given {
 		want := sig.want(i)
 		simple = simple && engineArgument(x, want)
 		before := len(dynamic)
-		get, renamed := s.operand(x, want, &dynamic, fmt.Sprintf("%s argument %d", m.Name, i+1))
+		what := fmt.Sprintf("%s argument %d", m.Name, i+1)
+		get, renamed := s.operand(x, want, &dynamic, what)
+		if renamed && want.Kind() != reflect.String {
+			needed[before] = what
+		}
 		operands = append(operands, get)
 		simple = simple && !renamed
 		if len(dynamic) > before {
@@ -205,12 +264,17 @@ func (s scope) arguments(call *ast.CallExpr, m reflect.Method, end int) (builder
 	if options != nil || sig.optional != nil && !m.Type.IsVariadic() {
 		operands = append(operands, s.options(options, sig.optional, &dynamic, m.Name))
 	}
-	return func(args []any) []reflect.Value {
+	return func(args []any) ([]reflect.Value, error) {
+		for i, what := range needed {
+			if v := reflect.ValueOf(args[i]); v.Kind() == reflect.Pointer && v.IsNil() {
+				return nil, fmt.Errorf("%s is nil. Check it first, as in {%% if value != nil %%}", what)
+			}
+		}
 		in := make([]reflect.Value, len(operands))
 		for i, get := range operands {
 			in[i] = get(args)
 		}
-		return in
+		return in, nil
 	}, dynamic
 }
 
@@ -221,7 +285,18 @@ func isNamedText(want, got reflect.Type) bool {
 }
 
 // converts reports a value that becomes the wanted type without losing anything.
-func converts(want, got reflect.Type) bool { return isNamedText(want, got) || widens(want, got) }
+func converts(want, got reflect.Type) bool {
+	return isNamedText(want, got) || widens(want, got) || pointsTo(want, got)
+}
+
+// pointsTo reports a pointer to the wanted type, such as a nullable column or a
+// record that may be missing.
+func pointsTo(want, got reflect.Type) bool {
+	if got.Kind() != reflect.Pointer || want.Kind() == reflect.Pointer || want.Kind() == reflect.Interface {
+		return false
+	}
+	return got.Elem() == want || isNamedText(want, got.Elem()) || widens(want, got.Elem())
+}
 
 // widens reports a smaller integer, such as a 32-bit ID given to a path. A named type
 // can mean something else, such as cents.
@@ -350,7 +425,13 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 			return reflect.Zero(want)
 		}
 		got := reflect.ValueOf(args[index])
-		if converts(want, got.Type()) {
+		if pointsTo(want, got.Type()) {
+			if got.IsNil() {
+				return reflect.Zero(want)
+			}
+			got = got.Elem()
+		}
+		if got.Type() != want && converts(want, got.Type()) {
 			return got.Convert(want)
 		}
 		if want.Kind() == reflect.Pointer && got.Type() != want && got.Type().AssignableTo(want.Elem()) {

@@ -93,7 +93,7 @@ func (s scope) truth(x ast.Expr) value {
 // is ordinary text, so it is escaped like any other.
 func (s scope) join(n *ast.BinaryExpr) value {
 	parts := s.joined(n)
-	if !slices.ContainsFunc(parts, func(v value) bool { return v.typ.Kind() == reflect.String }) {
+	if !slices.ContainsFunc(parts, func(v value) bool { return joinsText(v.typ) }) {
 		reject("+ joins text. Do arithmetic in Go")
 	}
 	codes := make([]string, len(parts))
@@ -104,7 +104,7 @@ func (s scope) join(n *ast.BinaryExpr) value {
 		switch {
 		case err == nil:
 			before += literal
-		case part.typ.Kind() == reflect.String && queryValue.MatchString(before):
+		case joinsText(part.typ) && queryValue.MatchString(before):
 			reject("text after %q is not escaped for a URL. Build the query in Go with url.Values", before)
 		default:
 			before += "0"
@@ -125,10 +125,16 @@ func (s scope) joined(x ast.Expr) []value {
 		return append(s.joined(n.X), s.joined(n.Y)...)
 	}
 	v := s.expr(x)
-	if v.typ == htmlType || v.typ.Kind() == reflect.Pointer || !isText(v.typ) {
+	if v.typ == htmlType || v.typ.Kind() == reflect.Pointer && !joinsText(v.typ) || !isText(v.typ) {
 		reject("+ joins text and numbers, got %v", v.typ)
 	}
 	return []value{v}
+}
+
+// joinsText includes nullable text, which joins as nothing when it is nil. A nil
+// number is refused, since "/artists/" + data.ArtistID would name another page.
+func joinsText(t reflect.Type) bool {
+	return t.Kind() == reflect.String || t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.String
 }
 
 func joinText(parts ...any) string {
