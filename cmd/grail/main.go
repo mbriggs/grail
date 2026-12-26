@@ -447,6 +447,12 @@ func (o dbOptions) refreshSnapshot(ctx context.Context, schema string) error {
 		return nil
 	}
 	if err := o.refreshRecords(ctx, r); err != nil {
+		if o.op == "db:rollback" || o.op == "db:migrate:down" {
+			// Queries for the table that just went away can't be checked. That is
+			// expected while someone edits its migration.
+			fmt.Fprintf(os.Stderr, "The rollback worked. The generated Go files are unchanged, because they can't be generated from the database as it is now:\n\n  %v\n\nEdit the migration and run db:migrate. To roll back and migrate in one step, use db:migrate:redo. If the table is gone for good, remove its queries and run db:generate.\n", err)
+			return nil
+		}
 		return fmt.Errorf("database updated, record generation failed: %w", err)
 	}
 	return nil

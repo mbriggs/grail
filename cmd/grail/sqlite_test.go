@@ -232,11 +232,39 @@ func TestSQLiteCLI(t *testing.T) {
 	grail("db:rollback")
 	grail("db:migrate:status")
 	grail("db:version")
-	if err := app.run(ctx, []string{"db:check", "--sqlite", file}); err == nil {
+	if err = app.run(ctx, []string{"db:check", "--sqlite", file}); err == nil {
 		t.Fatal("missing pending migration")
 	}
 	grail("db:forward")
 	grail("db:migrate:redo", "--step", "1")
+	// A query for the column that a rollback drops must not make the rollback fail.
+	queries := filepath.Join(dir, "domain/queries.sql")
+	if err = os.WriteFile(queries, []byte("-- name: Stocked :many\n-- result: name string\nSELECT name FROM products WHERE stock > 0;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	grail("db:generate")
+	written, err := readSource(dir, "domain/records.gen.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, undo := range [][]string{{"db:rollback"}, {"db:migrate:down", "--version", latestVersion(t, app)}} {
+		grail(undo...)
+		if after, readErr := readSource(dir, "domain/records.gen.go"); readErr != nil || !bytes.Equal(written, after) {
+			t.Fatal(undo, "changed the records", readErr)
+		}
+		grail("db:migrate")
+	}
+	grail("db:migrate:redo")
+	if err = os.WriteFile(queries, []byte("-- name: Broken :many\nSELECT missing FROM products;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = app.run(ctx, []string{"db:migrate:redo", "--sqlite", file}); err == nil || !strings.Contains(err.Error(), "record generation failed") {
+		t.Fatal(err)
+	}
+	if err = os.Remove(queries); err != nil {
+		t.Fatal(err)
+	}
+	grail("db:generate")
 	grail("db:schema:dump")
 	file = "restored.db"
 	grail("db:schema:load")
@@ -404,4 +432,11 @@ func TestSQLiteLauncherEnvironment(t *testing.T) {
 			t.Errorf("env %q: %v", env, err)
 		}
 	}
+}
+
+func latestVersion(t *testing.T, app cli) string {
+	t.Helper()
+	names := migrationNames(t, app)
+	version, _, _ := strings.Cut(filepath.Base(names[len(names)-1]), "_")
+	return version
 }
