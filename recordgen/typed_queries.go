@@ -298,8 +298,11 @@ func (q *namedQuery) parse(lines []string) (map[string]string, error) {
 			continue
 		}
 		params := strings.HasPrefix(line, "-- params:")
-		if line != "" && !params && !strings.HasPrefix(line, "-- result:") {
-			break
+		if line != "" && !headerLine(line) {
+			if !strings.HasPrefix(line, "--") || !slices.ContainsFunc(leadingComments(lines), headerLine) {
+				break // The statement, or a comment that belongs to it.
+			}
+			line = ""
 		}
 		lines = lines[1:]
 		if line == "" {
@@ -310,7 +313,28 @@ func (q *namedQuery) parse(lines []string) (map[string]string, error) {
 			return nil, err
 		}
 	}
+	if i := slices.IndexFunc(lines, headerLine); i >= 0 {
+		return nil, fmt.Errorf("%q has to come before the SQL", strings.TrimSpace(lines[i]))
+	}
 	return results, q.statement(lines)
+}
+
+// headerLine recognizes a declaration that belongs between -- name: and the SQL.
+func headerLine(line string) bool {
+	line = strings.TrimSpace(line)
+	return slices.ContainsFunc([]string{"-- params:", "-- result:", "-- into:"}, func(prefix string) bool { return strings.HasPrefix(line, prefix) })
+}
+
+// leadingComments are the lines before the SQL.
+func leadingComments(lines []string) []string {
+	end := slices.IndexFunc(lines, func(line string) bool {
+		line = strings.TrimSpace(line)
+		return line != "" && !strings.HasPrefix(line, "--")
+	})
+	if end < 0 {
+		return lines
+	}
+	return lines[:end]
 }
 func (q *namedQuery) parseFields(fields string, params bool, results map[string]string) error {
 	if params && strings.TrimSpace(fields) == "" {

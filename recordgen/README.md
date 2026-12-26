@@ -41,7 +41,7 @@ and the error names both places. Other `.sql` files are left alone.
 
 Start each statement with a separate `-- name:` line, a Go function
 name and one of these modes. Lowercase names keep queries private. Put optional parameter and result lines
-immediately below it. Give computed columns stable aliases and select
+below it, before the SQL. A comment can sit between them. Give computed columns stable aliases and select
 columns in the order you want them in the result.
 
 | Mode | Return values |
