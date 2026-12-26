@@ -75,10 +75,11 @@ func TestMissingOperands(t *testing.T) {
 
 func TestEmptyMembershipDiscardsBinds(t *testing.T) {
 	id := arel.Column[post, int]("id")
-	for _, dialect := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
+	// On SQLite the words TRUE and FALSE can name columns.
+	for dialect, want := range map[arel.Dialect]string{arel.PostgreSQL: "WHERE FALSE AND TRUE AND", arel.SQLite: "WHERE 1 = 0 AND 1 = 1 AND"} {
 		q := arel.From[post]("", "posts").Where(id.Expr().Add(2).In(), id.Expr().Add(3).NotIn(), id.Eq(7))
 		sql, args, err := q.BuildFor(dialect)
-		if err != nil || len(args) != 1 || args[0] != 7 || !strings.Contains(sql, "WHERE FALSE AND TRUE AND") {
+		if err != nil || len(args) != 1 || args[0] != 7 || !strings.Contains(sql, want) {
 			t.Errorf("%v: %s %v %v", dialect, sql, args, err)
 		}
 	}

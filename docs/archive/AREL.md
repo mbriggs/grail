@@ -223,6 +223,8 @@ more, err := Posts.Order(Posts.ID.Asc()).Offset(20).Many(ctx, db)
 
 Here `more` means at least two rows remain after skipping twenty. For a single check that distinguishes zero, one and many, use `record.Pick(ctx, db, arel.LimitedCount(scope, 2))` or its SQLite equivalent. The count wraps the original select and caps its limit. It counts groups for a grouped projection and includes a distinct NULL in the result of `SELECT DISTINCT`. Sorting or grouping can still require the database to examine the full input.
 
+To count several conditions over the same rows, use [Counts and Matches](../../record/README.md#count-several-conditions-at-once).
+
 ## Ordering by a list of values
 
 `InOrderOf` filters to the listed values and appends a sort key after any existing order. Missing values are ignored. Repeated values take their earliest rank. An empty list produces an [empty scope](#empty-scopes). Use [FindMany](#finding-several-records-by-key) when every requested key on the page must exist.

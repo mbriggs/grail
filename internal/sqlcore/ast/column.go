@@ -89,7 +89,7 @@ func (p PredCore) rowFilter() Node {
 
 //go:noinline
 func ColumnNode(name string) Node {
-	return func(c *Compiler, s string) { c.qualified(s, name) }
+	return func(c *Compiler, s string) { c.reference(s); c.qualified(s, name) }
 }
 
 func InParamsPred(left Node, negated bool, params []Node) PredCore {
@@ -158,11 +158,7 @@ func emptyMembership(left Node, negated bool) Node {
 			c.err = probe.err
 			return
 		}
-		if negated {
-			c.writeString("TRUE")
-		} else {
-			c.writeString("FALSE")
-		}
+		c.truth(negated)
 	}
 }
 

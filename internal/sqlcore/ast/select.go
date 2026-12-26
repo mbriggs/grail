@@ -35,7 +35,7 @@ func (q SelectCore) Qualifier() string {
 	return q.From.Name
 }
 
-func falseNode(c *Compiler, _ string) { c.writeString("FALSE") }
+func falseNode(c *Compiler, _ string) { c.truth(false) }
 
 //go:noinline
 func (q SelectCore) MarkNone() SelectCore {
@@ -93,6 +93,9 @@ func (q SelectCore) AppendSQL(c *Compiler) {
 	if (q.Limit != nil && *q.Limit < 0) || (q.Offset != nil && *q.Offset < 0) {
 		c.err = errors.New("arel: negative limit or offset")
 		return
+	}
+	if c.rowOnly || len(c.levels) > 0 {
+		defer c.subquery(q)()
 	}
 	s := q.Qualifier()
 	q.appendSource(c, s)

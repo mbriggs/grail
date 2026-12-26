@@ -6,14 +6,16 @@ func AggregateNode(name string, arg Node) Node {
 		return nil
 	}
 	return func(c *Compiler, s string) {
-		c.writeString(name)
-		c.writeByte('(')
-		arg(c, s)
-		c.writeByte(')')
+		c.aggregate(func() {
+			c.writeString(name)
+			c.writeByte('(')
+			arg(c, s)
+			c.writeByte(')')
+		})
 	}
 }
 
-func CountStarNode(c *Compiler, _ string) { c.writeString("COUNT(*)") }
+func CountStarNode(c *Compiler, _ string) { c.aggregate(func() { c.writeString("COUNT(*)") }) }
 
 //go:noinline
 func DistinctArg(n Node) Node {

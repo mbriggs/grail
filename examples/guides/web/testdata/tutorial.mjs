@@ -379,13 +379,13 @@ function checkSearch(app,index,view,test,command) {
   const template=join(app,"web/views/products/index.html.grail")
   const [before,page]=[controller,template].map(file=>readFileSync(file,"utf8"))
   const edited=before.replace(/func \(c \*ProductsController\) Index[^]*?\n}\n/,()=>index)
-    .replace("import (",'import (\n"net/url"\n"strconv"\n"strings"')
+    .replace("import (",'import (\n"net/url"\n"strconv"\n"strings"\n"github.com/mbriggs/grail/arel"\n"github.com/mbriggs/grail/record"')
   assert.ok(edited.includes("ContainsFold"),"Index was not replaced")
   try {
     writeFileSync(controller,edited)
     writeFileSync(template,view)
     checkTestEdit(app,"web/product_search_test.go",[test,command],
-      s=>s.replace('q=plate"','q=Plate_"'),/Fatal|FAIL/)
+      s=>s.replace('q=plate&stock=low"','q=Plate_&stock=low"'),/Fatal|FAIL/)
     run(app,"go test -count=1 -v ./web -run '^TestProducts$'",shopEnv(app))
   } finally {
     writeFileSync(controller,before)

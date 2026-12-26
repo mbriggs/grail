@@ -40,7 +40,8 @@ func (j JoinCore) write(c *Compiler, s string) {
 	c.writeString(j.Kind)
 	j.source.render(c, j.alias)
 	if len(j.Conditions) == 0 {
-		c.writeString(" ON TRUE")
+		c.writeString(" ON ")
+		c.truth(true)
 		return
 	}
 	conditions(c, s, " ON ", j.Conditions)

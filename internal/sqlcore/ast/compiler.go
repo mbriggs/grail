@@ -61,12 +61,30 @@ type Compiler struct {
 	args    []any
 	highest int
 	dialect Dialect
+	rowOnly bool                      // inside an expression about one row
+	levels  []func(alias string) bool // sources of the subqueries around it, outermost first
+	reads   []aggregateReads
 }
 
 // strings.Builder only writes to memory. Its write methods always succeed.
 func (c *Compiler) writeString(s string) { _, _ = c.sql.WriteString(s) }
 
 func (c *Compiler) writeByte(b byte) { _ = c.sql.WriteByte(b) }
+
+// truth writes a constant condition. On SQLite the words TRUE and FALSE can
+// name columns.
+func (c *Compiler) truth(value bool) {
+	switch {
+	case c.dialect == SQLite && value:
+		c.writeString("1 = 1")
+	case c.dialect == SQLite:
+		c.writeString("1 = 0")
+	case value:
+		c.writeString("TRUE")
+	default:
+		c.writeString("FALSE")
+	}
+}
 
 func (c *Compiler) bind(value any) {
 	if c.dialect == SQLite {

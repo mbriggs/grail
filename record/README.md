@@ -206,6 +206,50 @@ people, err := People.Order(People.ID.Asc()).Limit(25).Offset(int(page.Offset)).
 `page.Offset` as a parameter. If a query returns IDs in an order of its own,
 [InOrderOf](../docs/archive/AREL.md#ordering-by-a-list-of-values) loads the records in it.
 
+### Count several conditions at once
+
+Tabs, filters and dashboards often need several numbers from the same rows. `Counts`
+takes named conditions, which the program can build while it runs, and sends one query.
+
+```go
+counts, err := record.Counts(ctx, db, Posts.Where(Posts.PersonID.Eq(author.ID)),
+    map[string]arel.Predicate[*Post]{
+        "all":       arel.True[*Post](),
+        "published": Posts.Published.Eq(true),
+        "discussed": arel.Exists[*Post](Comments.Where(
+            arel.ColumnOf(Comments.PostID).Expr().EqExpr(arel.Ref[*Comment]("posts", Posts.ID)))),
+    })
+```
+
+Every name is in the result, also at zero. The counts cover the whole scope, so count
+before you add a page. A limit, offset, group, `Distinct` or row lock is an error. A join
+counts joined rows, as `Count` does.
+
+Use `Matches` when you also need to know which rows. It reads each key once, with a yes
+or no for every condition.
+
+```go
+people, err := record.Matches(ctx, db, People, People.ID, conditions)
+if err != nil {
+    return err
+}
+both, err := people.Count("active", "invited") // rows that meet both
+ids, err := people.All("active")               // in query order
+yes, err := people.Has(person.ID, "invited")
+```
+
+Here a limit and offset are allowed, and the answers cover only the rows they choose.
+A group, `Distinct` or row lock is an error. Test a child table with `arel.Exists`. A
+join would repeat the key.
+
+Without names, these three cover every row that was read. A name that isn't in the
+conditions is an error, even when no row matched. So is a key that is NULL or comes
+back twice. `Matches` keeps every key in memory, so use `Counts` when the numbers are enough.
+
+SQL's rules for NULL still hold. A person without an age meets neither `Age.Lt(18)` nor
+`Age.Lt(18).Not()`. A condition on an aggregate, such as `arel.Count`, belongs in a
+subquery that reads its own table. The numbers from one call agree with each other. Another query can see newer data.
+
 ## Composing queries
 
 Run `grail db:generate` to get specialized numeric, text, array, JSONB, range and text search columns. Generated tsvector fields use pgtype.TSVector from pgx v5.13.0. The following examples use the store tables above. Import `github.com/mbriggs/grail/arel` for joins and `github.com/mbriggs/grail/record` for reusable model scopes.

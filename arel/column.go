@@ -18,6 +18,11 @@ func (Column[T, V]) literalEncoder() func(V) ast.Node { return nil }
 // Predicate is a typed boolean expression for a single source.
 type Predicate[T any] ast.Handle[ast.PredCore]
 
+// True is met by every row. Use it to count all of them beside other conditions.
+func True[T any]() Predicate[T] {
+	return ast.Wrap[Predicate[T]](ast.PredCore{Write: ast.TrueNode, Local: true})
+}
+
 func (p Predicate[T]) And(right Predicate[T]) Predicate[T] {
 	return ast.Wrap[Predicate[T]](ast.Read(p).And(ast.Read(right)))
 }

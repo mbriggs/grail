@@ -200,7 +200,7 @@ Try changing the batch size from two to three in the call to `WalkLowStock`. The
 
 ## Search and page the index {#search-box}
 
-The catalog has outgrown one page. Give it a search box and show 20 products at a time. In the products controller, import `net/url`, `strconv` and `strings`, then replace `Index`.
+The catalog has outgrown one page. Give it a search box and tabs for low stock and sold out, and show 20 products at a time. In the products controller, import `net/url`, `strconv`, `strings`, `github.com/mbriggs/grail/arel` and `github.com/mbriggs/grail/record`, then replace `Index`.
 
 ```go
 const (
@@ -208,14 +208,30 @@ const (
 	maxPage = 500
 )
 
+var stockFilters = map[string]arel.Predicate[*domain.Product]{
+	"":     arel.True[*domain.Product](),
+	"low":  domain.Products.InventoryCount.Between(1, 4),
+	"gone": domain.Products.InventoryCount.Eq(0),
+}
+
+type stockTab struct {
+	Stock, Label, Path string
+	Count              int64
+	Current            bool
+}
+
 type productList struct {
 	Products       []domain.Product
-	Search         string
+	Tabs           []stockTab
+	Search, Stock  string
 	Previous, Next string
 }
 
 func (c *ProductsController) Index(ctx context.Context) (productList, error) {
-	list := productList{Search: strings.TrimSpace(c.Query.Get("q"))}
+	list := productList{Search: strings.TrimSpace(c.Query.Get("q")), Stock: c.Query.Get("stock")}
+	if _, ok := stockFilters[list.Stock]; !ok {
+		list.Stock = ""
+	}
 	page, err := strconv.Atoi(c.Query.Get("page"))
 	if err != nil || page < 1 || page > maxPage {
 		page = 1
@@ -224,22 +240,31 @@ func (c *ProductsController) Index(ctx context.Context) (productList, error) {
 	if list.Search != "" {
 		rows = rows.Where(domain.Products.Name.ContainsFold(list.Search))
 	}
-	// One extra row says whether there is a next page.
-	list.Products, err = rows.Offset((page-1)*perPage).Limit(perPage+1).All(ctx, c.DB)
+	link := func(stock string, page int) string {
+		return string(c.Paths) + "?" + url.Values{"q": {list.Search}, "stock": {stock}, "page": {strconv.Itoa(page)}}.Encode()
+	}
+	counts, err := record.Counts(ctx, c.DB, rows, stockFilters)
 	if err != nil {
 		return productList{}, err
 	}
-	link := func(page int) string {
-		return string(c.Paths) + "?" + url.Values{"q": {list.Search}, "page": {strconv.Itoa(page)}}.Encode()
+	list.Tabs = []stockTab{{Label: "All"}, {Stock: "low", Label: "Low stock"}, {Stock: "gone", Label: "Sold out"}}
+	for i := range list.Tabs {
+		tab := &list.Tabs[i]
+		tab.Path, tab.Count, tab.Current = link(tab.Stock, 1), counts[tab.Stock], tab.Stock == list.Stock
+	}
+	// One extra row says whether there is a next page.
+	list.Products, err = rows.Where(stockFilters[list.Stock]).Offset((page-1)*perPage).Limit(perPage+1).All(ctx, c.DB)
+	if err != nil {
+		return productList{}, err
 	}
 	if len(list.Products) > perPage {
 		list.Products = list.Products[:perPage]
 		if page < maxPage {
-			list.Next = link(page + 1)
+			list.Next = link(list.Stock, page+1)
 		}
 	}
 	if page > 1 {
-		list.Previous = link(page - 1)
+		list.Previous = link(list.Stock, page-1)
 	}
 	return list, nil
 }
@@ -247,15 +272,21 @@ func (c *ProductsController) Index(ctx context.Context) (productList, error) {
 
 `ContainsFold` finds the text anywhere in the name, whatever its case. It treats `%` and `_` as ordinary characters, so a search for **50%** finds that sale and leaves **500** alone. SQLite ignores case only for the letters A to Z. PostgreSQL follows the database’s locale.
 
-Both links carry the search, or **Next** would drop it. Ordering by ID after the name keeps two products with one name from trading places between pages.
+`record.Counts` counts every tab in one query, over the products that match the search. Call it before you add the tab's own filter, or every tab would count only the products in that one. A limit is an error, because it would apply after counting. `arel.True` counts them all. The list is a second query, so a product sold in between can make a tab's number differ from its list. If a column can be empty, a product without a value fits neither `Lt(5)` nor `Lt(5).Not()`.
+
+Every link carries the search and the tab, or **Next** would drop them. Ordering by ID after the name keeps two products with one name from trading places between pages.
 
 Replace `web/views/products/index.html.grail`.
 
 ```grail
 {% FormTag(view.Paths, method: "get") do |f| %}
 	{{ f.SearchField("q", value: data.Search, aria: {label: "Search products"}) }}
+	{{ f.HiddenField("stock", value: data.Stock) }}
 	{{ f.Submit("Search") }}
 {% end %}
+<nav aria-label="Stock">
+	{% for tab in data.Tabs %}{{ LinkTo(tab.Label, tab.Path, aria: {current: tab.Current}) }} {{ tab.Count }}{% end %}
+</nav>
 {{ LinkTo("New product", view.Paths.New()) }}
 <ul>
 	{% for row in data.Products %}<li>{{ LinkTo(row.Name, view.Paths.Show(row.ID)) }}</li>
@@ -265,7 +296,7 @@ Replace `web/views/products/index.html.grail`.
 {% if data.Next != "" %}{{ LinkTo("Next", data.Next, rel: "next") }}{% end %}
 ```
 
-Save this as `web/product_search_test.go`. It follows **Next** from a filtered page.
+Save this as `web/product_search_test.go`. It follows **Next** from a filtered page and checks the tabs.
 
 ```go
 package web_test
@@ -301,19 +332,31 @@ func TestProductSearch(t *testing.T) {
 	for i := range 21 {
 		add(fmt.Sprintf("Plate %02d", i))
 	}
+	if _, err := domain.Products.Create(t.Context(), db, domain.Products.Name.Set("Plate rack"), domain.Products.InventoryCount.Set(0)); err != nil {
+		t.Fatal(err)
+	}
 
 	sale := client.Get("/products?q=50%25+off", 200).Body.String()
 	if !strings.Contains(sale, "50% Off Mug") || strings.Contains(sale, "500 off") {
 		t.Fatal(sale)
 	}
-	first := client.Get("/products?q=plate", 200).Body.String()
+	first := client.Get("/products?q=plate&stock=low", 200).Body.String()
 	if !strings.Contains(first, "Plate 19") || strings.Contains(first, "Plate 20") || strings.Contains(first, "Previous") {
 		t.Fatal(first)
+	}
+	for _, tab := range []string{">All</a> 22", ">Low stock</a> 21", ">Sold out</a> 1", `aria-current="true"`} {
+		if !strings.Contains(first, tab) {
+			t.Fatalf("no %s in %s", tab, first)
+		}
+	}
+	gone := client.Get("/products?q=plate&stock=gone", 200).Body.String()
+	if !strings.Contains(gone, "Plate rack") || strings.Contains(gone, "Plate 00") {
+		t.Fatal(gone)
 	}
 	_, next, _ := strings.Cut(first, `href="/products?page=2`)
 	query, _, _ := strings.Cut(next, `"`)
 	last := client.Get("/products?page=2"+strings.ReplaceAll(query, "&amp;", "&"), 200).Body.String()
-	if !strings.Contains(last, "Plate 20") || strings.Contains(last, "Mug") || strings.Contains(last, ">Next<") {
+	if !strings.Contains(last, "Plate 20") || strings.Contains(last, "Plate rack") || strings.Contains(last, "Mug") || strings.Contains(last, ">Next<") {
 		t.Fatal(last)
 	}
 }

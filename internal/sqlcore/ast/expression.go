@@ -27,7 +27,7 @@ func (n Node) render(c *Compiler, source string) {
 
 //go:noinline
 func RefNode(alias, name string) Node {
-	return func(c *Compiler, _ string) { c.qualified(alias, name) }
+	return func(c *Compiler, _ string) { c.reference(alias); c.qualified(alias, name) }
 }
 
 func BindNode(v any) Node {
