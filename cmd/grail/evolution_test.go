@@ -79,10 +79,7 @@ var itemColumns = web.RecordForm`)
 	edit(ctrl, "func (c *ItemsController) Show(ctx context.Context, id int64) (domain.Item, error) {\n\trow, err := domain.Items.Where(domain.Items.ID.Eq(id)).Preload(domain.Items.Category).Take(ctx, c.DB)\n\tif err != nil {\n\t\treturn domain.Item{}, err\n\t}\n\treturn *row, nil\n}", methods)
 	edit(ctrl, `show := web.Page("items/show", web.WithID((*ItemsController).Show))`, "show := itemPage")
 	edit(ctrl, "web.Methods[*ItemsController]{", `web.Methods[*ItemsController]{
- Custom: web.Custom[*ItemsController]{"Restock":web.WithID((*ItemsController).Restock)},`)
-	edit("web/resources.go", webName+`.NewRoutes(mux).Resources(pathItems, "id", items.Actions(app, pathItems))`, `itemActions := items.Actions(app,pathItems)
- itemRoutes := `+webName+`.NewRoutes(mux).Resources(pathItems,"id",itemActions)
- itemRoutes.Member("POST","restock",itemActions.Custom("Restock"))`)
+ Member: web.Custom[*ItemsController]{"POST restock":web.WithID((*ItemsController).Restock)},`)
 	const view = "web/views/items/show.html.grail"
 	edit(view, "<dl>", `<turbo-frame id="stock"><dl>`)
 	edit(view, "</dl>", `</dl><ol>{% for delivery in data.Deliveries %}<li>{{ delivery.ID }}</li>{% end %}</ol>

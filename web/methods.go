@@ -2,19 +2,29 @@ package web
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 )
 
-// Custom names controller actions outside the standard resource routes.
+// Custom holds controller actions outside the standard resource routes.
 type Custom[P any] = map[string]func(P, context.Context) (Response, error)
 
 // Methods binds the controller's resource actions by name. A method can be
-// a method expression or a typed page's Run method. Other actions go in
-// Custom and require an explicit route.
+// a method expression or a typed page's Run method.
+//
+// Member and Collection hold a resource's other actions, each under its method and path,
+// such as "POST archive" or "DELETE options/{option}". Routes.Resources registers them
+// below one record or below the list. Routes.Resource takes only Member. Filters select
+// them by the same key.
+//
+// Custom holds actions by name, for a route anywhere else. Register each with
+// Actions.Custom.
 type Methods[P any] struct {
 	Index, New, Create, Show, Edit, Update, Destroy func(P, context.Context) (Response, error)
-	Custom                                          Custom[P]
+	Member, Collection, Custom                      Custom[P]
 }
 
 // BindActions prepares a controller's filters once for all its actions.
@@ -52,8 +62,12 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 			names = append(names, entry.name)
 		}
 	}
-	for name := range methods.Custom {
-		names = append(names, name)
+	names = slices.AppendSeq(names, maps.Keys(methods.Custom))
+	for _, routed := range []Custom[P]{methods.Member, methods.Collection} {
+		for key := range routed {
+			checkRouteKey(key)
+			names = append(names, key)
+		}
 	}
 	slices.Sort(names)
 	chains, err := controllerFilters[C](names)
@@ -76,13 +90,22 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 			*entry.dest = bind(entry.name, entry.method)
 		}
 	}
-	if len(methods.Custom) > 0 {
-		actions.custom = make(map[string]http.HandlerFunc, len(methods.Custom))
-		for name, fn := range methods.Custom {
-			actions.custom[name] = bind(name, fn)
+	bindAll := func(custom Custom[P]) map[string]http.HandlerFunc {
+		handlers := make(map[string]http.HandlerFunc, len(custom))
+		for name, fn := range custom {
+			handlers[name] = bind(name, fn)
 		}
+		return handlers
 	}
+	actions.custom, actions.inMember, actions.inCollection = bindAll(methods.Custom), bindAll(methods.Member), bindAll(methods.Collection)
 	return actions
+}
+
+func checkRouteKey(key string) {
+	method, path, _ := strings.Cut(key, " ")
+	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE"}, method) || path == "" || strings.ContainsAny(path, " \t") || path[0] == '/' {
+		panic("web: action " + strconv.Quote(key) + " needs a method and a relative path, such as \"POST archive\"")
+	}
 }
 
 // noted tells the development server when an action returns an error.

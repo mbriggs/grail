@@ -26,7 +26,7 @@ func (c ImportsController) actions() web.Actions {
 	c.LoadViews(newPage, importProgress)
 	return web.BindActions(c, web.Methods[*ImportsController]{
 		New: newPage.Run, Create: (*ImportsController).Create, Show: web.WithID((*ImportsController).Show),
-		Custom: web.Custom[*ImportsController]{"Retry": web.WithID((*ImportsController).Retry)},
+		Member: web.Custom[*ImportsController]{"POST retry": web.WithID((*ImportsController).Retry)},
 	}, web.HTMLOnly)
 }
 

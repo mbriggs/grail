@@ -100,17 +100,10 @@ func (c *ProductsController) Ask(ctx context.Context, id int64) (web.Response, e
 
 [Form.Save](https://pkg.go.dev/github.com/mbriggs/grail/web#Form.Save) runs the write only if the form has no mistakes. It returns false without an error when the customer has something to fix. A database failure comes back as an error instead.
 
-Name the new action at the top of the `web.Methods` list.
+Add the new action at the top of the `web.Methods` list. `Member` puts it below one product, at `POST /products/{id}/ask`. The route file doesn't change.
 
 ```go
-Custom: web.Custom[*ProductsController]{"Ask": web.WithID((*ProductsController).Ask)},
-```
-
-In `web/resources.go`, replace the line that registers the products. The nested questions keep theirs.
-
-```go
-shopProducts := products.Actions(app, pathProducts)
-web.NewRoutes(mux).Resources(pathProducts, "id", shopProducts).Member("POST", "ask", shopProducts.Custom("Ask"))
+Member: web.Custom[*ProductsController]{"POST ask": web.WithID((*ProductsController).Ask)},
 ```
 
 Deleting a question should lead back to the product too. In `web/controllers/questions/questions_controller.go`, replace `Destroy`.

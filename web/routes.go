@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 // Update accepts PATCH and PUT. Index belongs to plural resources only.
 type Actions struct {
 	Index, New, Create, Show, Edit, Update, Destroy http.HandlerFunc
-	custom                                          map[string]http.HandlerFunc
+	custom, inMember, inCollection                  map[string]http.HandlerFunc
 }
 
 // Paths builds links for forms and redirects from a resolved collection
@@ -91,6 +92,9 @@ func (r Routes) Resource(path string, a Actions) Routes {
 	if a.Index != nil {
 		panic("web: singular resource has no index")
 	}
+	if len(a.inCollection) != 0 {
+		panic("web: singular resource has no Collection. Put its actions in Member")
+	}
 	child := r.Scope(path)
 	child.register(a)
 	return child
@@ -111,6 +115,15 @@ func (r Routes) register(a Actions) {
 	add("PATCH", r.member, a.Update)
 	add("PUT", r.member, a.Update)
 	add("DELETE", r.member, a.Destroy)
+	routed(a.inMember, r.Member)
+	routed(a.inCollection, r.Collection)
+}
+
+func routed(actions map[string]http.HandlerFunc, add func(method, path string, h http.HandlerFunc)) {
+	for _, key := range slices.Sorted(maps.Keys(actions)) {
+		method, path, _ := strings.Cut(key, " ")
+		add(method, path, actions[key])
+	}
 }
 
 // Member registers a custom action relative to one member.

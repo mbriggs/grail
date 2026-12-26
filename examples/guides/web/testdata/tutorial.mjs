@@ -1510,8 +1510,8 @@ async function checkStockChannel(page,serve,password) {
 }
 
 async function checkQuestions(create,generate,serve) {
-  const [scaffold,cascade,migrate,pageData,declared,show,custom,routes,removing,list,test,verify,
-    live,field,declare,change,save,saveEdit,destroy,openFrame,closeFrame]=chapter("questions",21)
+  const [scaffold,cascade,migrate,pageData,declared,show,ask,removing,list,test,verify,
+    live,field,declare,change,save,saveEdit,destroy,openFrame,closeFrame]=chapter("questions",20)
   const app=join(workspace,"questions")
   run(root,create.replaceAll(" ../shop",' "$QUESTIONS"'),{...process.env,QUESTIONS:app})
   run(app,generate+scaffold)
@@ -1539,15 +1539,14 @@ async function checkQuestions(create,generate,serve) {
   edit(products,/\tshow := .*\n/,"")
   edit(products,/var productForms = .*\n/,line=>line+declared)
   edit(products,/func \(c \*ProductsController\) Show[^]*?\n}\n/,show)
-  edit(products,"web.Methods[*ProductsController]{\n",line=>line+custom)
-  edit("web/resources.go",/\tweb\.NewRoutes\(mux\)\.Resources\(pathProducts, .*\n/,routes)
+  edit(products,"web.Methods[*ProductsController]{\n",line=>line+ask)
   edit(controller,/func \(c \*QuestionsController\) Destroy[^]*?\n}\n/,removing)
   writeFileSync(join(app,template),readFileSync(join(app,template),"utf8")+list)
   writeFileSync(join(app,"web/product_questions_test.go"),test)
   checkTests()
   const page=await browser.newPage()
   page.setDefaultTimeout(6000)
-  const ask=async(page,author,body)=>{
+  const submit=async(page,author,body)=>{
     await page.getByLabel("Author").fill(author)
     await page.getByLabel("Body").fill(body)
     await page.getByRole("button",{name:"Ask"}).click()
@@ -1560,11 +1559,11 @@ async function checkQuestions(create,generate,serve) {
     await page.getByRole("button",{name:"Save Product"}).click()
     await page.getByText("No questions yet.").waitFor()
     path=new URL(page.url()).pathname
-    await ask(page,"Ann","")
+    await submit(page,"Ann","")
     await page.getByText("Body is required.").first().waitFor()
     assert.equal(await page.getByLabel("Author").inputValue(),"Ann")
     assert.equal(await page.getByRole("link",{name:"Edit Product"}).getAttribute("href"),path+"/edit")
-    await ask(page,"Ann","Dishwasher safe?")
+    await submit(page,"Ann","Dishwasher safe?")
     await page.waitForURL(address+path)
     await page.getByText("Dishwasher safe?").waitFor()
     await page.getByRole("status").filter({hasText:"Question posted."}).waitFor()
@@ -1588,13 +1587,13 @@ async function checkQuestions(create,generate,serve) {
   await withServer("exec "+serve,async address=>{
     // Ann's rejected page has to stay live, and her draft has to survive.
     await page.goto(address+path)
-    await ask(page,"Ann","")
+    await submit(page,"Ann","")
     await page.getByText("Body is required.").first().waitFor()
     await page.locator("turbo-cable-stream-source[connected]").waitFor({state:"attached"})
     await page.getByLabel("Body").fill("Half a question")
     const other=await browser.newPage()
     await other.goto(address+path)
-    await ask(other,"Bo","Oven safe?")
+    await submit(other,"Bo","Oven safe?")
     await page.getByText("Oven safe?").waitFor()
     assert.equal(await page.getByLabel("Body").inputValue(),"Half a question")
     const row=other.getByRole("listitem").filter({hasText:"Oven safe?"})

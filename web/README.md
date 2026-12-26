@@ -321,6 +321,27 @@ actions and let the route determine the parent IDs. Check the association
 in the query as well as the route. See
 [nested resources](../examples/guides/web/content/nested-routes.md).
 
+Give a resource more actions in its controller. `Resources` registers them, so the route
+file stays as it is.
+
+```go
+return web.BindActions(c, web.Methods[*ProductsController]{
+    Index: index.Run, Show: show.Run,
+    Member: web.Custom[*ProductsController]{
+        "POST archive":   web.WithID((*ProductsController).Archive), // POST /products/{id}/archive
+        "DELETE archive": web.WithID((*ProductsController).Restore),
+    },
+    Collection: web.Custom[*ProductsController]{
+        "GET export": (*ProductsController).Export, // GET /products/export
+    },
+})
+```
+
+Filters select these actions by the same key, as in `Only: []string{"POST archive"}`.
+A singular `Resource` takes only `Member`. If you copy single handlers into
+`web.Actions`, these actions aren't registered. For a route outside the
+resource, name the action in `Custom` and pass `actions.Custom("Name")` to the router.
+
 ## Finding a controller and its views
 
 Follow the route to its action, then the action's page binding to the

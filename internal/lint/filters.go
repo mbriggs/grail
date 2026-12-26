@@ -138,7 +138,7 @@ func (c *checker) collectActions(actions map[string]bool, list *ast.CompositeLit
 	for _, item := range list.Elts {
 		if kv, ok := item.(*ast.KeyValueExpr); ok {
 			name := kv.Key.(*ast.Ident).Name
-			if name != "Custom" {
+			if name != "Custom" && name != "Member" && name != "Collection" {
 				actions[name] = true
 				continue
 			}

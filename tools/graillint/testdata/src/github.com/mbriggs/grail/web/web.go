@@ -24,8 +24,8 @@ func Paths(segments ...string) string { return "/" }
 
 type Custom[P any] = map[string]func(P)
 type Methods[P any] struct {
-	Show   func(P)
-	Custom Custom[P]
+	Show                       func(P)
+	Member, Collection, Custom Custom[P]
 }
 type Filter[P any] struct {
 	Name, Skip   string

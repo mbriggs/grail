@@ -30,9 +30,9 @@ func (c SearchesController) actions() web.Actions {
 	index := web.Page("searches/index", (*SearchesController).Index).WithLayout("layouts/rooms")
 	c.LoadViews(index, searchCard)
 	return web.BindActions(c, web.Methods[*SearchesController]{
-		Index:  index.Run,
-		Create: (*SearchesController).Create,
-		Custom: web.Custom[*SearchesController]{"Clear": (*SearchesController).Clear},
+		Index:      index.Run,
+		Create:     (*SearchesController).Create,
+		Collection: web.Custom[*SearchesController]{"DELETE " + clearSearches: (*SearchesController).Clear},
 	}, web.HTMLOnly)
 }
 
@@ -87,9 +87,7 @@ const (
 )
 
 func (c SearchesController) Register(root web.Routes) {
-	actions := c.actions()
-	search := root.Resources(searchResource, "id", actions)
-	search.Collection("DELETE", clearSearches, actions.Custom("Clear"))
+	root.Resources(searchResource, "id", c.actions())
 }
 
 func (*SearchesController) ClearSearchesPath() string { return searchPath + "/" + clearSearches }

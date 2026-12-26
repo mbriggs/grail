@@ -54,13 +54,14 @@ func valid() model.Errors[Row] { return model.Errors[Row]{} }
 type Page struct{ web.Controller }
 
 func filters() {
-	_ = web.Methods[*Page]{Show: nil, Custom: web.Custom[*Page]{"Retry": nil}}
+	_ = web.Methods[*Page]{Show: nil, Custom: web.Custom[*Page]{"Retry": nil}, Member: web.Custom[*Page]{"POST archive": nil}}
 	_ = web.Filters[*Page]{
-		{Name: "known", Only: []string{"Show", "Retry"}},
+		{Name: "known", Only: []string{"Show", "Retry", "POST archive"}},
 		{Skip: "known", Except: []string{"Show"}},
-		{Only: []string{"Delte"}},  // want "filter-references"
-		{Except: []string{"Shwo"}}, // want "filter-references"
-		{Skip: "missing"},          // want "filter-references"
+		{Only: []string{"Delte"}},       // want "filter-references"
+		{Only: []string{"POST archve"}}, // want "filter-references"
+		{Except: []string{"Shwo"}},      // want "filter-references"
+		{Skip: "missing"},               // want "filter-references"
 	}
 }
 
