@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -58,7 +59,11 @@ func rescued[P any](rescues, chain []Filter[P], action controllerAction[P]) cont
 			if err == nil {
 				err = stage(ctx, out, response)
 			}
-			if err == nil || answered || !rescuable(ctx, err) {
+			if err == nil || answered {
+				return err
+			}
+			if !rescuable(ctx, err) {
+				reportSkippedRescue(ctx, err)
 				return err
 			}
 			return rescue(c, ctx, out, rescues, restore, err)
@@ -71,6 +76,15 @@ func rescued[P any](rescues, chain []Filter[P], action controllerAction[P]) cont
 // Only the original context says the request has ended. A filter can cancel its own.
 func rescuable(ctx context.Context, err error) bool {
 	return ctx.Err() == nil && errtree.Single(err, nil) && !errors.Is(err, errFilterNext)
+}
+
+// reportSkippedRescue explains why an expected error became a plain 500. Wrapping it and
+// its cause with %w twice is the usual reason. Its text may hold private data, so log
+// only the type, as the report of the error itself does.
+func reportSkippedRescue(ctx context.Context, err error) {
+	if ctx.Err() == nil && !errors.Is(err, errFilterNext) {
+		slog.WarnContext(ctx, "web: Rescue wasn't asked, because this error has several causes or a failed rollback. To rescue an error, wrap only that one with %w", "error_type", fmt.Sprintf("%T", err))
+	}
 }
 
 func rescue[P any](c P, ctx context.Context, out *buffer, rescues []Filter[P], restore func(), failure error) error {

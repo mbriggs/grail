@@ -464,7 +464,8 @@ there has rolled back. Headers and cookies that the action or its filters set ar
 gone. Set a header that every response needs, such as one for CORS, in middleware.
 
 A `Rescue` never sees a panic, a canceled request, a failed rollback or a failure
-with several causes. Nor does it see anything that fails once the action has
+with several causes, such as one built with two `%w`. Grail logs a warning for the last
+two, so you can see why the visitor got a plain 500. Nor does it see anything that fails once the action has
 succeeded or a `Before` has answered, such as the page or a commit, because
 something may already be saved. A request that form protection refuses never reaches the controller.
 
