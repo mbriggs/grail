@@ -1,5 +1,19 @@
-<%if not .EditOnly%>{{ LinkTo("New <%.Model%>", view.Paths.New()) }}
-<%end%><ul>
+<%if .Has "new"%>{{ LinkTo("New <%.ModelWords%>", view.Paths.New()) }}
+<%end%><%if .Has "show"%><ul>
 {% for row in data %}<li>{{ LinkTo(row.<%with .Heading%><%.Name%><%.Display%><%end%>, view.Paths.Show(row.ID)) }}</li>
 {% else %}<li>No records yet.</li>{% end %}
 </ul>
+<%else%><table>
+<thead><tr><%range .Fields%><th scope="col"><%.Label%></th><%end%><%if .OpensRecord%><td></td><%end%></tr></thead>
+<tbody>
+{% for row in data %}<tr>
+<%range .Fields%><td><%.Value "row"%></td>
+<%end%><%if .OpensRecord%><td>
+<%if .Has "edit"%>{{ LinkTo("Edit <%.ModelWords%>", view.Paths.Edit(row.ID)) }}
+<%end%><%if .Has "destroy"%><%.DeleteButton "row"%>
+<%end%></td>
+<%end%></tr>
+{% else %}<tr><td>No records yet.</td></tr>{% end %}
+</tbody>
+</table>
+<%end%>

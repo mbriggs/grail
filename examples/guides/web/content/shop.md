@@ -53,7 +53,7 @@ Start the development server from the shop directory. If the blog is still runni
 bin/grail server
 ```
 
-Open [the product list](http://127.0.0.1:3000/products). Choose **New Product**. Enter **Enamel mug** for the name and **3** for the inventory count. Choose **Save Product**. The browser should show the saved name and count, along with a link to edit them.
+Open [the product list](http://127.0.0.1:3000/products). Choose **New product**. Enter **Enamel mug** for the name and **3** for the inventory count. Choose **Save product**. The browser should show the saved name and count, along with a link to edit them.
 
 Follow that request through three files. The products controller in `web/controllers/products/products_controller.go` reads the submitted fields. The save method in `domain/product/input.go` checks the input and writes the row. The browser follows a redirect to the product page, which renders `web/views/products/show.html.grail`.
 
@@ -67,7 +67,7 @@ Leave the server running. In `web/views/products/show.html.grail`, insert this b
 {% end %}
 ```
 
-Reload the product page. You should see the warning. Choose **Edit Product**, set the count to **5** and save. The warning should disappear. The condition only changes the display. The database still stores the exact count.
+Reload the product page. You should see the warning. Choose **Edit product**, set the count to **5** and save. The warning should disappear. The condition only changes the display. The database still stores the exact count.
 
 ## Verify the change {#verify}
 

@@ -41,6 +41,8 @@ CREATE TABLE goods (
   created_on date NOT NULL
 );
 CREATE TABLE badges (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE shelves (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, category_id bigint REFERENCES categories (id), owner_id bigint, client_sku text, title text NOT NULL, photo bytea);
+CREATE TABLE regions (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, region_id bigint REFERENCES regions (id), name text NOT NULL);
 CREATE TABLE owners (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL);
 CREATE TABLE articles (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -109,7 +111,7 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 		}
 		return string(out)
 	}
-	if _, err = migrate.Create(app.path("db/migrate"), "create_club", ddl, "DROP TABLE venues; DROP TABLE maths; DROP TABLE articles; DROP TABLE owners; DROP TABLE badges; DROP TABLE goods; DROP TABLE categories; DROP TABLE seals; DROP TABLE parcels; DROP TABLE lines; DROP TABLE orders; DROP TABLE passkeys; DROP TABLE members;"); err != nil {
+	if _, err = migrate.Create(app.path("db/migrate"), "create_club", ddl, "DROP TABLE venues; DROP TABLE maths; DROP TABLE articles; DROP TABLE owners; DROP TABLE regions; DROP TABLE shelves; DROP TABLE badges; DROP TABLE goods; DROP TABLE categories; DROP TABLE seals; DROP TABLE parcels; DROP TABLE lines; DROP TABLE orders; DROP TABLE passkeys; DROP TABLE members;"); err != nil {
 		t.Fatal(err)
 	}
 	grail("g", "controller", "StockReports", "Index", "DailyTotals", "New")
@@ -136,6 +138,20 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	if strings.Contains(out, "no New") {
 		t.Error("dropped New for columns that have defaults", out)
 	}
+	grail("g", "controller", "Shelves", "--from", "shelves", "category_id", "client_sku", "title")
+	grail("g", "controller", "Regions", "--from", "regions", "region_id", "name")
+	// More controllers for tables that have one, each with only some of the actions.
+	grail("g", "controller", "ShelfList", "--from", "shelves", "--only", "index", "category_id", "client_sku", "title")
+	grail("g", "controller", "ShelfCards", "--from", "shelves", "--only=Index,Show", "category_id", "title")
+	grail("g", "controller", "OpenShelves", "--from", "shelves", "--only", "index,new,create,destroy", "category_id", "title")
+	grail("g", "controller", "NewGoods", "--from", "goods", "--only", "index,new,create", "category_id", "title", "enabled")
+	grail("g", "controller", "TitleIdeas", "--from", "categories", "--only", "index,new,create", "name")
+	grail("g", "controller", "SpareShelves", "--from", "shelves", "category_id", "title")
+	grail("g", "controller", "OrderLog", "--from", "orders", "--only", "index,show,destroy", "name")
+	grail("g", "controller", "OrderNames", "--from", "orders", "--only", "index,edit,update,destroy", "name")
+	grail("g", "controller", "LineLog", "--from", "lines", "--under", "order", "--only", "index", "title")
+	grail("g", "controller", "OpenLines", "--from", "lines", "--under", "order", "--only", "show,new,create", "title")
+	grail("g", "controller", "KeyList", "--from", "passkeys", "--only", "index,show,destroy", "name", "created_at", "last_used_at")
 	out = grail("routes")
 	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard", "/devices/test-delivery")
 	if strings.Contains(out, "/passkeys/new") {
@@ -228,16 +244,28 @@ type Venue struct {
 	Council *User ` + "`db:\"-\"`" + `
 	Owner *User ` + "`db:\"-\"`" + `
 	CityID *int64 ` + "`db:\"city_id\"`" + `
+	Price *any ` + "`db:\"price\"`" + `
 	Tags []string ` + "`db:\"tags\"`" + `
 	Slug string ` + "`db:\"slug\"`" + `
 	Save bool ` + "`db:\"save\"`" + `
 	ExternalID int64 ` + "`db:\"external_id\"`" + `
 }
 
-var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, Writable: []string{"title", "owner_id", "city_id", "tags", "save", "external_id", "rows_id", "badge_id", "council_id"}, Versioned: false, Indexes: []record.UniqueIndex{{Columns: []string{"title"}}, {Columns: []string{"tags", "slug"}}}})
+var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, Writable: []string{"title", "owner_id", "city_id", "price", "tags", "save", "external_id", "rows_id", "badge_id", "council_id"}, Versioned: false, Indexes: []record.UniqueIndex{{Columns: []string{"title"}}, {Columns: []string{"tags", "slug"}}}})
 
 func (opsVenue) Save() {}
 func (opsVenue) writePlan() {}
+
+type Seat struct {
+	ID int64 ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+	Price int64 ` + "`db:\"price\"`" + `
+}
+
+var storeSeat = record.NewTable(record.Definition[Seat]{Keys: []string{"id"}, Writable: []string{"title", "price"}})
+
+func (opsSeat) Save() {}
+func (opsSeat) writePlan() { record.AppendChange(&fields, Seats.Price, before.Price, row.Price, insert) }
 
 type City struct {
 	ID int64 ` + "`db:\"id\"`" + `
@@ -306,9 +334,15 @@ func TestControllerRefusals(t *testing.T) {
 		{"integer id column", "Badges", "--from", "badges", "title"}, {"integer id column", "Things", "--from", "tenant_items", "title"}, {"venues has no nope column", "Venues", "--from", "venues", "nope"},
 		{"no title:string column", "Venues", "--from", "venues", "title:string"}, {"refers to a User", "Venues", "--from", "venues", "owner_id"},
 		{"page with a form", "Devices", "--json", "New"}, {"usage:", "Devices", "--json"}, {"usage:", "Venues", "--json", "--from", "venues", "title"}, {"it changes data", "Devices", "Create"},
-		{"required reference", "Venues", "--from", "venues", "city_id"}, {"required reference", "Venues", "--from", "venues", "badge_id"}, {"refers to a User", "Venues", "--from", "venues", "council_id"}, {"the database fills it in", "Venues", "--from", "venues", "slug"}, {"method with that name", "Venues", "--from", "venues", "save"},
+		{"integer id of the same size", "Venues", "--from", "venues", "badge_id"},
+		{"--only needs a value", "Venues", "--from", "venues", "--only"}, {"usage:", "Venues", "Index", "--only", "index"}, {`not "list"`, "Venues", "--from", "venues", "--only", "list", "title"},
+		{"both or neither", "Venues", "--from", "venues", "--only", "index,new", "title"}, {"both or neither", "Venues", "--from", "venues", "--only", "index,update", "title"},
+		{"needs index", "Venues", "--from", "venues", "--only", "show,destroy", "title"}, {"needs index", "Venues", "--from", "venues", "--only", "edit,update", "title"},
+		{"can't show tags", "Venues", "--from", "venues", "--only", "index", "tags"}, {"to show, such as\n\n  bin/grail g controller Venues --from venues --only index,show title", "Venues", "--from", "venues", "--only", "index,show"},
+		{"SQLite can keep any type", "Venues", "--from", "venues", "price"}, {"create needs price", "Seats", "--from", "seats", "--only", "index,new,create", "title"},
+		{`web.Custom[*OrdersController]{"POST cancel": web.WithID((*OrdersController).Cancel)`, "Orders", "Create", "Cancel"}, {"refers to a User", "Venues", "--from", "venues", "council_id"}, {"the database fills it in", "Venues", "--from", "venues", "slug"}, {"method with that name", "Venues", "--from", "venues", "save"},
 		{"taken care of", "Venues", "--from", "venues", "title", "title"}, {"controllers already use that name", "Venues", "Heading"}, {"controllers already use that name", "Venues", "Notice"}, {"controllers already use that name", "Venues", "Header"},
-		{"no control for []string", "Venues", "--from", "venues", "tags"}, {"can't edit city_id", "Venues", "--from", "venues", "--under", "city", "title"}, {"isn't a required reference", "Venues", "--from", "venues", "--under", "external", "title"},
+		{"no control for []string", "Venues", "--from", "venues", "tags"}, {"isn't a required reference", "Venues", "--from", "venues", "--under", "city", "title"}, {"isn't a required reference", "Venues", "--from", "venues", "--under", "external", "title"},
 		{"taken care of", "Venues", "--from", "venues", "id"},
 		{"--from venues title\n\nThat leaves out\n", "Venues", "--from", "venues"},
 		{"usage:", "--from=venues"},
@@ -405,6 +439,16 @@ var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, 
 
 func (opsVenue) Save() {}
 func (opsVenue) writePlan() { record.AppendChange(&fields, Venues.Body, before.Body, row.Body, insert) }
+
+type Stall struct {
+	ID int64 ` + "`db:\"id\"`" + `
+	Title string ` + "`db:\"title\"`" + `
+	CityID int32 ` + "`db:\"city_id\"`" + `
+}
+
+var storeStall = record.NewTable(record.Definition[Stall]{Keys: []string{"id"}, Writable: []string{"title", "city_id"}})
+
+func (opsStall) Save() {}
 `
 	if err := os.Mkdir(app.path("domain"), 0750); err != nil {
 		t.Fatal(err)
@@ -417,7 +461,11 @@ func (opsVenue) writePlan() { record.AppendChange(&fields, Venues.Body, before.B
 	if err := app.run(t.Context(), []string{"g", "controller", "Venues", "--from", "venues", "--under", "city", "title"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := app.run(t.Context(), []string{"g", "controller", "Stalls", "--from", "stalls", "--only", "index,new,create", "city_id", "title"}); err != nil {
+		t.Fatal(err)
+	}
 	for path, parts := range map[string][]string{
+		"web/stalls_test.go":                          {"createStalls(t, db, client)", "strconv.FormatInt(exampleCity(t, db, client), 10)"},
 		"web/controllers/venues/venues_controller.go": {"id int32", "domain.Cities.Find(ctx, c.DB, id)"},
 		"web/venues_test.go":                          {"strconv.FormatInt(int64(row.CityID), 10)", "create a venue here"},
 		"web/resources.go":                            {`Scope("cities/{city_id}")`},

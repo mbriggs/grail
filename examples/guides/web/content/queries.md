@@ -256,7 +256,7 @@ Replace `web/views/products/index.html.grail`.
 	{{ f.SearchField("q", value: data.Search, aria: {label: "Search products"}) }}
 	{{ f.Submit("Search") }}
 {% end %}
-{{ LinkTo("New Product", view.Paths.New()) }}
+{{ LinkTo("New product", view.Paths.New()) }}
 <ul>
 	{% for row in data.Products %}<li>{{ LinkTo(row.Name, view.Paths.Show(row.ID)) }}</li>
 	{% else %}<li>No products found.</li>{% end %}

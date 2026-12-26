@@ -13,7 +13,7 @@ try {
   const text = '\nTea & </textarea><i>coffee</i>\n'
   async function submit(button, status, method) {
     const submitter = page.getByRole("button", {name: button})
-    if (button === "Save Review" && !method) {
+    if (button === "Save review" && !method) {
       const names = await submitter.evaluate(el => [...new FormData(el.form).keys()])
       assert.equal(names.filter(k => k === "authenticity_token").length, 1)
       assert.ok(!names.includes("_method"))
@@ -23,14 +23,14 @@ try {
       submitter.click()
     ])
     assert.equal(response.status(), status)
-    if (button === "Save Review" && !method) {
+    if (button === "Save review" && !method) {
       assert.match(response.request().headers()["content-type"], /^multipart\/form-data;/)
       return response
     }
     const fields = new URLSearchParams(response.request().postData())
     assert.equal(fields.getAll("authenticity_token").length, 1)
     assert.ok(fields.get("authenticity_token"))
-    if (button === "Save Person") {
+    if (button === "Save person") {
       assert.deepEqual(fields.getAll("person[active]"), method ? ["0"] : ["0", "1"])
     }
     assert.deepEqual(fields.getAll("_method"), method ? [method] : [])
@@ -53,13 +53,13 @@ try {
   })
   await page.locator('[data-controller="admin--stock-level"]', {hasText: "connected"}).waitFor()
   await page.reload()
-  await page.getByRole("link", {name: "New Person"}).click()
+  await page.getByRole("link", {name: "New person"}).click()
   assert.equal(await active.isChecked(), false)
   assert.equal(await day.getAttribute("type"), "date")
   assert.equal(await day.inputValue(), "")
   await active.check()
   await bio.fill(text)
-  await submit("Save Person", 422)
+  await submit("Save person", 422)
   assert.equal(await active.isChecked(), true)
   assert.equal(await email.getAttribute("aria-invalid"), "true")
   assert.equal(await bio.inputValue(), text)
@@ -67,11 +67,11 @@ try {
   assert.equal(await day.getAttribute("aria-invalid"), "true")
   await day.fill("2024-02-29")
   await email.fill("ada@example.org")
-  await submit("Save Person", 303)
+  await submit("Save person", 303)
   const show = page.url()
   assert.match(show, /\/people\/\d+$/)
   assert.equal(await page.locator("dd").last().textContent(), text)
-  await page.getByRole("link", {name: "Edit Person"}).click()
+  await page.getByRole("link", {name: "Edit person"}).click()
   assert.equal(await bio.inputValue(), text)
   assert.equal(await active.isChecked(), true)
   assert.equal(await day.inputValue(), "2024-02-29")
@@ -88,7 +88,7 @@ try {
   // Native controls sanitize impossible dates. Simulate a custom client.
   await day.evaluate(input => { input.type = "text" })
   await day.fill("2025-02-29")
-  await submit("Save Person", 422, "PATCH")
+  await submit("Save person", 422, "PATCH")
   assert.equal(await day.inputValue(), "2025-02-29")
   assert.equal(await day.getAttribute("aria-invalid"), "true")
   const saved = await context.newPage()
@@ -105,7 +105,7 @@ try {
   await stale.waitForURL(show)
   const deletion = await other.newPage()
   await deletion.goto(show)
-  await stale.getByRole("link", {name:"Edit Person"}).click()
+  await stale.getByRole("link", {name:"Edit person"}).click()
   const version = stale.locator('input[name="version"]')
   assert.equal(await version.inputValue(), "0")
   async function attempt(tab, button, status) {
@@ -117,16 +117,16 @@ try {
   }
   await day.fill("2025-03-01")
   await bio.fill("Updated")
-  await submit("Save Person", 303, "PATCH")
+  await submit("Save person", 303, "PATCH")
   assert.equal(await page.locator("dd").last().textContent(), "Updated")
   assert.equal(await page.locator("dd").first().textContent(), "false")
   assert.equal(await page.getByText("2025-03-01", {exact:true}).count(), 1)
   await stale.getByLabel("Email").fill("")
-  await attempt(stale, "Save Person", 422)
+  await attempt(stale, "Save person", 422)
   assert.equal(await version.inputValue(), "0")
   await stale.getByLabel("Email").fill("other@example.org")
-  await attempt(stale, "Save Person", 409)
-  await attempt(deletion, "Delete Person", 409)
+  await attempt(stale, "Save person", 409)
+  await attempt(deletion, "Delete person", 409)
   // Chromium may still be committing its error document for an empty
   // 409 response. Reload the editor in a fresh tab in the same session.
   const refreshed = await other.newPage()
@@ -134,8 +134,8 @@ try {
   assert.equal((await refreshed.goto(show + "/edit")).status(), 200)
   assert.equal(await refreshed.locator('input[name="version"]').inputValue(), "1")
   assert.equal(await refreshed.getByLabel("Bio").inputValue(), "Updated")
-  await submit("Delete Person", 303, "DELETE")
-  await attempt(refreshed, "Save Person", 404)
+  await submit("Delete person", 303, "DELETE")
+  await attempt(refreshed, "Save person", 404)
   await other.close()
   assert.equal(await page.getByText("No records yet.").count(), 1)
   assert.equal((await page.goto(show)).status(), 404)
@@ -145,10 +145,10 @@ try {
   const count = page.getByLabel("Inventory count")
   await name.fill("Tea")
   await count.fill("7")
-  await submit("Save Product", 303)
+  await submit("Save product", 303)
   const product = page.url()
   const reader = await context.newPage()
-  await page.getByRole("link", {name: "Edit Product"}).click()
+  await page.getByRole("link", {name: "Edit product"}).click()
   const proposed = 'Tea & "coffee"'
   await name.fill(proposed)
   for (const [raw, message] of [
@@ -157,7 +157,7 @@ try {
     ["-1", "Cannot have negative stock."]
   ]) {
     await count.fill(raw)
-    await submit("Save Product", 422, "PATCH")
+    await submit("Save product", 422, "PATCH")
     assert.equal(page.url(), product)
     assert.equal(await name.inputValue(), proposed)
     assert.equal(await count.inputValue(), raw)
@@ -168,7 +168,7 @@ try {
     assert.deepEqual(await reader.locator("dd").allTextContents(), ["Tea", "7"])
   }
   await count.fill("0")
-  await submit("Save Product", 303, "PATCH")
+  await submit("Save product", 303, "PATCH")
   assert.equal(page.url(), product)
   assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "0"])
 
@@ -195,14 +195,14 @@ try {
   ])
   assert.equal(scripted.status(), 303)
   assert.match(scripted.request().headers()["content-type"], /^multipart\/form-data;/)
-  await page.getByRole("link", {name: "Edit Review"}).waitFor()
+  await page.getByRole("link", {name: "Edit review"}).waitFor()
   assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Excellent"])
   await page.goto(base + "/reviews/new")
   for (const [id, credential] of [[productID, "wrong-import-key"], ["9223372036854775807", "demo-import-key"]]) {
     await choose(id)
     await draft.setInputFiles(file)
     await key.fill(credential)
-    const rejection = await submit("Save Review", 422)
+    const rejection = await submit("Save review", 422)
     const html = await rejection.text()
     assert.ok(!html.includes(credential) && !html.includes(file.name) && !html.includes("Excellent"))
     assert.equal(await parent.inputValue(), id)
@@ -214,21 +214,21 @@ try {
   await choose(productID)
   await draft.setInputFiles(file)
   await key.fill("demo-import-key")
-  await submit("Save Review", 303)
+  await submit("Save review", 303)
   const review = page.url()
   assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Excellent"])
-  await page.getByRole("link", {name: "Edit Review"}).click()
+  await page.getByRole("link", {name: "Edit review"}).click()
   assert.equal(await parent.inputValue(), productID)
   await choose("9223372036854775807")
-  await submit("Save Review", 422, "PATCH")
+  await submit("Save review", 422, "PATCH")
   assert.equal(await parent.getAttribute("aria-invalid"), "true")
   await reader.goto(review)
   assert.deepEqual(await reader.locator("dd").allTextContents(), [proposed, "Excellent"])
   await choose(productID)
   await page.getByLabel("Body").fill("Updated")
-  await submit("Save Review", 303, "PATCH")
+  await submit("Save review", 303, "PATCH")
   assert.deepEqual(await page.locator("dd").allTextContents(), [proposed, "Updated"])
-  await submit("Delete Review", 303, "DELETE")
+  await submit("Delete review", 303, "DELETE")
   assert.equal((await page.goto(review)).status(), 404)
 
   // This context is in Los Angeles. The form labels and values must stay UTC.
@@ -238,13 +238,13 @@ try {
   assert.equal(await startsAt.getAttribute("type"), "datetime-local")
   await startsAt.fill("2024-02-29T23:59:59.123")
   await expiresAt.fill("2024-03-01T00:05")
-  await submit("Save Appointment", 303)
+  await submit("Save appointment", 303)
   assert.deepEqual(await page.locator("dd").allTextContents(), ["2024-02-29T23:59:59.123Z", "2024-03-01T00:05:00Z"])
-  await page.getByRole("link", {name: "Edit Appointment"}).click()
+  await page.getByRole("link", {name: "Edit appointment"}).click()
   assert.equal(await startsAt.inputValue(), "2024-02-29T23:59:59.123")
   assert.equal(await expiresAt.inputValue(), "2024-03-01T00:05")
-  await submit("Save Appointment", 303, "PATCH")
-  await page.getByRole("link", {name: "Edit Appointment"}).click()
+  await submit("Save appointment", 303, "PATCH")
+  await page.getByRole("link", {name: "Edit appointment"}).click()
   assert.equal(await page.locator('input[name="version"]').inputValue(), "0")
 } finally {
   await browser.close()

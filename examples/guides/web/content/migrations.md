@@ -38,7 +38,7 @@ The migration should now say `up`. In development, `db:migrate` also refreshes t
 
 The check compares the generated code with what Grail would generate now. It leaves the files untouched. Commit the migration, snapshot and generated records together.
 
-Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit Product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone.
+Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone.
 
 ## Let a seller assign a shelf {#edit}
 
@@ -141,7 +141,7 @@ these values.
 | Scanned at (UTC) | December 18, 2026 at 14:30 | A `datetime` records the instant of the scan. |
 
 The parcel page shows `2026-12-18T14:30:00Z`. The final `Z` means UTC.
-Choose **Edit Parcel**. The [time field](/guides/forms#time) still shows
+Choose **Edit parcel**. The [time field](/guides/forms#time) still shows
 14:30, even if your computer uses a different time zone.
 
 Open the new parcel form again. Use the same values with a weight of
@@ -161,7 +161,7 @@ One packer corrects the weight while another changes the depot. Both
 opened the form when the parcel weighed `0.75` kg. What happens if the
 second packer sends that old weight back?
 
-1. Open **Edit Parcel** for `0072` in two tabs.
+1. Open **Edit parcel** for `0072` in two tabs.
 2. In the first tab, change the weight to `0.5` and save.
 3. In the second tab, change only the depot to `North` and save.
 
@@ -204,7 +204,7 @@ and test commands above.
 Restart [the server](/guides/shop#first-delivery) and open
 [/rates/new](http://127.0.0.1:3000/rates/new). Enter
 `10AC3268-A6AB-4D35-BD42-8BBC09D2E68F` and `0.0123456789012345678900`.
-Save the rate, then choose **Edit Rate**. The reference is lowercase.
+Save the rate, then choose **Edit rate**. The reference is lowercase.
 The price reads `0.01234567890123456789`. Only the trailing zeros have gone.
 
 Open the new rate form again. Use the lowercase reference and try `1e3`

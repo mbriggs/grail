@@ -147,7 +147,7 @@ async function tutorial(page) {
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("5",{exact:true}).waitFor()
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     await page.getByLabel("Name").waitFor()
     assert.equal(await page.getByLabel(/shelf/i).count(),0)
     const edit=new URL(page.url()).pathname
@@ -164,8 +164,8 @@ async function tutorial(page) {
     await page.goto(new URL(edit,address).href)
     for (const value of ["A7",""]) {
       await shelf.fill(value)
-      await page.getByText("Save Product").click()
-      await page.getByText("Edit Product").click()
+      await page.getByText("Save product").click()
+      await page.getByText("Edit product").click()
       assert.equal(await shelf.inputValue(),value)
     }
   })
@@ -500,21 +500,21 @@ async function checkRates(page,origin) {
   await page.goto(origin+"/rates/new")
   await reference.fill(id)
   await price.fill(amount+"00")
-  await saveResource(page,"Save Rate",303)
+  await saveResource(page,"Save rate",303)
   await page.getByText(id.toLowerCase(),{exact:true}).waitFor()
   await page.getByText(amount,{exact:true}).waitFor()
-  await page.getByRole("link",{name:"Edit Rate"}).click()
+  await page.getByRole("link",{name:"Edit rate"}).click()
   assert.equal(await reference.inputValue(),id.toLowerCase())
   assert.equal(await price.inputValue(),amount)
 
   await page.goto(origin+"/rates/new")
   await reference.fill(id.toLowerCase())
   await price.fill("1e3")
-  await saveResource(page,"Save Rate",422)
+  await saveResource(page,"Save rate",422)
   await page.getByText("Enter a decimal number without an exponent.",{exact:true}).waitFor()
   assert.equal(await price.inputValue(),"1e3")
   await price.fill("0.02")
-  await saveResource(page,"Save Rate",422)
+  await saveResource(page,"Save rate",422)
   await page.getByText("Reference is already in use.",{exact:true}).waitFor()
   assert.equal(await price.inputValue(),"0.02")
 }
@@ -530,12 +530,12 @@ async function checkParcels(page,origin) {
     assert.equal(await when.getAttribute("type"),"datetime-local")
     await when.fill("2026-12-18T14:30")
   }
-  const submit=status=>saveResource(page,"Save Parcel",status)
+  const submit=status=>saveResource(page,"Save parcel",status)
   await fill("0071","0.25")
   await submit(303)
   await page.getByText("4294967296",{exact:true}).waitFor()
   await page.getByText("2026-12-18T14:30:00Z",{exact:true}).waitFor()
-  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByRole("link",{name:"Edit parcel"}).click()
   const scanned=page.getByLabel("Scanned at (UTC)")
   assert.equal(await scanned.inputValue(),"2026-12-18T14:30")
   await fill("0071","0.75")
@@ -547,7 +547,7 @@ async function checkParcels(page,origin) {
   await submit(303)
   await page.getByText("0072",{exact:true}).waitFor()
   const saved=page.url()
-  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByRole("link",{name:"Edit parcel"}).click()
   await page.getByLabel("Barcode").fill("0071")
   await submit(422)
   await page.getByText("Barcode is already in use.",{exact:true}).waitFor()
@@ -557,13 +557,13 @@ async function checkParcels(page,origin) {
   await checkStaleParcel(page,saved)
 
   // A scanner can submit an offset and more precision than a native control accepts.
-  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByRole("link",{name:"Edit parcel"}).click()
   await scanned.evaluate(field=>field.type="text")
   await scanned.fill("2024-02-29T23:40:30.123456-04:00")
   await submit(303)
   const instant=page.getByText("2024-03-01T03:40:30.123456Z",{exact:true})
   await instant.waitFor()
-  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByRole("link",{name:"Edit parcel"}).click()
   assert.equal(await scanned.evaluate(field=>field.type),"text")
   assert.equal(await scanned.inputValue(),"2024-03-01T03:40:30.123456")
   await submit(303)
@@ -571,7 +571,7 @@ async function checkParcels(page,origin) {
 }
 
 async function checkStaleParcel(page,saved) {
-  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByRole("link",{name:"Edit parcel"}).click()
   const editor=page.url()
   const other=await page.context().newPage()
   try {
@@ -579,20 +579,20 @@ async function checkStaleParcel(page,saved) {
     const version=other.locator('input[name="version"]')
     assert.equal(await version.inputValue(),"0")
     await page.getByLabel("Weight").fill("0.5")
-    await saveResource(page,"Save Parcel",303)
+    await saveResource(page,"Save parcel",303)
     await page.getByText("0.5",{exact:true}).waitFor()
 
     const depot=other.getByLabel("Depot")
     const weight=other.getByLabel("Weight")
     await depot.fill("North")
-    await saveResource(other,"Save Parcel",409)
+    await saveResource(other,"Save parcel",409)
     assert.match(await other.getByRole("alert").innerText(),/Your changes were not saved/)
     assert.equal(await depot.inputValue(),"North")
     assert.equal(await weight.inputValue(),"0.75")
     assert.ok(await depot.isDisabled())
     assert.ok(await depot.evaluate(field=>field.form===null))
     assert.equal(await version.count(),0)
-    assert.equal(await other.getByRole("button",{name:"Save Parcel"}).count(),0)
+    assert.equal(await other.getByRole("button",{name:"Save parcel"}).count(),0)
 
     await other.getByRole("link",{name:"Review the latest version"}).click()
     assert.equal(other.url(),editor)
@@ -600,7 +600,7 @@ async function checkStaleParcel(page,saved) {
     assert.equal(await weight.inputValue(),"0.5")
     assert.equal(await depot.inputValue(),"West")
     await depot.fill("North")
-    await saveResource(other,"Save Parcel",303)
+    await saveResource(other,"Save parcel",303)
     await other.getByText("North",{exact:true}).waitFor()
   } finally {await other.close()}
   await page.goto(saved)
@@ -934,7 +934,7 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
     assert.deepEqual(await page.locator("form label").allTextContents(),["Inventory count","Name"])
     await page.getByLabel("Name").fill("Coffee")
     await page.getByLabel("Inventory count").fill("-1")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("Enter zero or more.").waitFor()
     assert.equal(await page.getByLabel("Name").inputValue(),"Coffee")
     writeFileSync(newView,stock)
@@ -949,18 +949,18 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
     products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     await page.getByLabel("Name").fill("New name")
     await page.getByLabel(/Inventory count/i).fill("-1")
     const response=page.waitForResponse(r=>r.request().method()==="POST")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     assert.equal((await response).status(),422)
     await page.getByText("Enter zero or more.").waitFor()
     assert.equal(await page.getByLabel("Name").inputValue(),"New name")
     assert.equal(await page.getByLabel(/Inventory count/i).inputValue(),"-1")
     await page.getByLabel("Name").fill("")
     await page.getByLabel(/Inventory count/i).fill("five")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("Name is required.").waitFor()
     await page.getByText("Enter a whole number.").waitFor()
     assert.equal(await page.getByLabel(/Inventory count/i).inputValue(),"five")
@@ -972,12 +972,12 @@ async function checkValidation(page,serve,validate,layout,model,translate) {
     products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     await page.getByLabel(/Inventory count/i).fill("-1")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("Saisissez zéro ou plus.").waitFor()
     await page.getByLabel("Name").fill("")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("Name is required.").waitFor()
     await page.getByText("Saisissez zéro ou plus.").waitFor()
   })
@@ -1030,8 +1030,8 @@ const Notices job.Queue[Notice] = "stock.notice"
     ["Products.Destroy(ctx, c.DB, id)","Products.Destroy(ctx, c.DB, id, version)"],
     ["domain.Product{}, c.Request","domain.Product{LockVersion: version}, c.Request"],
     ["row, err := in.Save(ctx, c.DB, id)\n",save])
-  writeFileSync(join(app,"web/views/products/edit.html.grail"),"<h2>Edit Product</h2>\n"+edit)
-  change("web/views/products/show.html.grail",['{{ ButtonTo("Delete Product", view.Paths.Show(data.ID), method: "delete") }}\n',remove])
+  writeFileSync(join(app,"web/views/products/edit.html.grail"),"<h2>Edit product</h2>\n"+edit)
+  change("web/views/products/show.html.grail",['{{ ButtonTo("Delete product", view.Paths.Show(data.ID), method: "delete") }}\n',remove])
   change("web/products_test.go",
     ['url.Values{"_method": {"PUT"}}','url.Values{"_method": {"PUT"}, "version": {"0"}}'],
     ['values.Set("_method", "PATCH")','values.Set("_method", "PATCH")\nvalues.Set("version", "0")'],
@@ -1072,7 +1072,7 @@ async function checkSessions(page,serve) {
     await withShop(serve,async products=>{
       await page.goto(products)
       await signIn()
-      await page.getByText("New Product").waitFor()
+      await page.getByText("New product").waitFor()
     },pgshop,env)
   }
   await withShop(serve,async (products,nextBuild)=>{
@@ -1084,12 +1084,12 @@ async function checkSessions(page,serve) {
     products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     await page.getByLabel("Email address").waitFor()
     assert.equal(new URL(page.url()).pathname,"/session/new")
     await signIn()
     await page.getByLabel(/Inventory count/i).fill("8")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("8",{exact:true}).waitFor()
     await page.goto(new URL("/session",products).href)
     await page.getByText("Signed in as seller@example.org").waitFor()
@@ -1097,7 +1097,7 @@ async function checkSessions(page,serve) {
     await page.getByLabel("Email address").waitFor()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     await page.getByLabel("Email address").waitFor()
   })
 }
@@ -1309,10 +1309,10 @@ async function checkPortrait(page,serve,app,password,blocks) {
 
 async function firstDelivery(page,products,app,edit) {
   await page.goto(products)
-  await page.getByText("New Product").click()
+  await page.getByText("New product").click()
   await page.getByLabel("Name").fill("Enamel mug")
   await page.getByLabel(/Inventory count/i).fill("3")
-  await page.getByText("Save Product").click()
+  await page.getByText("Save product").click()
   await page.getByText("Enamel mug").waitFor()
   const path=join(app,"web/views/products/show.html.grail")
   writeFileSync(path,readFileSync(path,"utf8").replace("</dl>","</dl>\n"+edit))
@@ -1321,9 +1321,9 @@ async function firstDelivery(page,products,app,edit) {
 }
 
 async function raiseStock(page) {
-  await page.getByText("Edit Product").click()
+  await page.getByText("Edit product").click()
   await page.getByLabel(/Inventory count/i).fill("5")
-  await page.getByText("Save Product").click()
+  await page.getByText("Save product").click()
   await page.getByText("5",{exact:true}).waitFor()
   assert.equal(await page.getByText(/Low stock/).count(),0)
 }
@@ -1332,11 +1332,11 @@ async function checkLayout(page,products) {
   const path=join(shop,"web/views/products/edit.html.grail")
   const edit=readFileSync(path,"utf8")
   try {
-    writeFileSync(path,edit.replace("Save Product","Save changes"))
-    await page.getByText("Edit Product").click()
+    writeFileSync(path,edit.replace("Save product","Save changes"))
+    await page.getByText("Edit product").click()
     await page.getByRole("button",{name:"Save changes"}).waitFor()
     await page.goto(products+"/new")
-    await page.getByRole("button",{name:"Save Product"}).waitFor()
+    await page.getByRole("button",{name:"Save product"}).waitFor()
   } finally {
     writeFileSync(path,edit)
   }
@@ -1415,14 +1415,14 @@ async function checkRecovery(page,serve,password) {
   await withShop(serve,async products=>{
     await checkCount(products,8)
     run(shop,backup)
-    await page.getByText("Edit Product").click()
+    await page.getByText("Edit product").click()
     if (new URL(page.url()).pathname==="/session/new") {
       await page.getByLabel("Email address").fill("seller@example.org")
       await page.getByLabel("Password").fill(password)
       await page.getByRole("button",{name:"Sign in"}).click()
     }
     await page.getByLabel(/Inventory count/i).fill("9")
-    await page.getByText("Save Product").click()
+    await page.getByText("Save product").click()
     await page.getByText("9",{exact:true}).waitFor()
   })
   for (const [script,count] of [[restore,8],[resume,9]]) {
@@ -1556,13 +1556,13 @@ async function checkQuestions(create,generate,serve) {
     await page.goto(address+"/products/new")
     await page.getByLabel("Name").fill("Enamel mug")
     await page.getByLabel("Inventory count").fill("5")
-    await page.getByRole("button",{name:"Save Product"}).click()
+    await page.getByRole("button",{name:"Save product"}).click()
     await page.getByText("No questions yet.").waitFor()
     path=new URL(page.url()).pathname
     await submit(page,"Ann","")
     await page.getByText("Body is required.").first().waitFor()
     assert.equal(await page.getByLabel("Author").inputValue(),"Ann")
-    assert.equal(await page.getByRole("link",{name:"Edit Product"}).getAttribute("href"),path+"/edit")
+    assert.equal(await page.getByRole("link",{name:"Edit product"}).getAttribute("href"),path+"/edit")
     await submit(page,"Ann","Dishwasher safe?")
     await page.waitForURL(address+path)
     await page.getByText("Dishwasher safe?").waitFor()
@@ -1602,7 +1602,7 @@ async function checkQuestions(create,generate,serve) {
     await other.getByLabel("Author").waitFor()
     assert.equal(new URL(other.url()).pathname,path)
     await other.close()
-    await page.getByRole("button",{name:"Delete Product"}).click()
+    await page.getByRole("button",{name:"Delete product"}).click()
     await page.waitForURL(address+"/products")
     await page.getByText("No records yet.").waitFor()
   },app,process.env)
@@ -1622,14 +1622,14 @@ async function buildBlog(guide) {
   page.setDefaultTimeout(6000)
   const title=page.getByLabel("Title")
   const body=page.getByLabel("Body")
-  const save=page.getByRole("button",{name:"Save Post"})
-  const edit=page.getByRole("link",{name:"Edit Post"})
+  const save=page.getByRole("button",{name:"Save post"})
+  const edit=page.getByRole("link",{name:"Edit post"})
   const heading=page.locator("article h2")
   let path
   await withServer("exec "+serve,async address=>{
     await page.goto(address+"/posts")
     await page.getByText("No records yet.").waitFor()
-    await page.getByText("New Post").click()
+    await page.getByText("New post").click()
     await body.fill("The herons are back.")
     await save.click()
     await page.getByText("Title is required.").first().waitFor()

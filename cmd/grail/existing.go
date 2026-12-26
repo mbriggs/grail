@@ -264,8 +264,8 @@ func (r existingRecord) control(c recordColumn) (kind, why string) {
 		return "", "the form's input has a method with that name"
 	case other != "" && (other != parent || c.parentID == ""):
 		return "", "it refers to a " + other + ", which a form can't find from that name"
-	case c.parentID != "" && c.typ != c.parentID:
-		return "", "a form can only check a required reference to an integer id of the same size"
+	case c.parentID != "" && strings.TrimPrefix(c.typ, "*") != c.parentID:
+		return "", "a form can only check a reference to an integer id of the same size"
 	case c.parentID != "":
 		return "references", ""
 	}
@@ -275,7 +275,30 @@ func (r existingRecord) control(c recordColumn) (kind, why string) {
 		}
 		return kind, ""
 	}
-	return "", "a form has no control for " + c.typ
+	return "", "a form has no control for " + c.unsupported()
+}
+
+// unsupported names a type that generated pages can't handle.
+func (c recordColumn) unsupported() string {
+	if strings.TrimPrefix(c.typ, "*") == "any" {
+		return "this column, because SQLite can keep any type in it. Declare it as TEXT for an exact decimal, or REAL for an approximate one"
+	}
+	return c.typ
+}
+
+// display names the kind of a column that a page only shows.
+func (r existingRecord) display(c recordColumn) (kind, why string) {
+	kind = controlKinds[strings.TrimPrefix(c.typ, "*")]
+	if kind == "" {
+		return "", "a generated page can't show " + c.unsupported()
+	}
+	if editable, _ := r.control(c); editable != "" {
+		kind = editable
+	}
+	if kind == "timestamp" && c.date {
+		kind = "date"
+	}
+	return kind, ""
 }
 
 var controlKinds = map[string]string{
@@ -300,11 +323,14 @@ func (c recordColumn) guarded() string {
 
 // suggest refuses to choose what a form can change. A column's name can't say whether
 // a visitor may set it, so print a command to trim.
-func (r existingRecord) suggest(name, table, parent string) error {
+func (r existingRecord) suggest(name, table, parent string, pages resource) error {
 	command := "bin/grail g controller " + name + " --from " + table
 	if parent != "" {
 		command += " --under " + parent
 		parent = parentColumn(parent)
+	}
+	if len(pages.Without) > 0 {
+		command += " --only " + strings.Join(pages.kept(), ",")
 	}
 	var kept []string
 	offered := false
@@ -312,7 +338,7 @@ func (r existingRecord) suggest(name, table, parent string) error {
 		if slices.Contains([]string{"id", "lock_version", "created_at", "updated_at", parent}, column.name) {
 			continue
 		}
-		_, why := r.control(column)
+		_, why := pages.fieldKind(r, column)
 		if why == "" {
 			why = column.guarded()
 		}
@@ -326,6 +352,9 @@ func (r existingRecord) suggest(name, table, parent string) error {
 		command += " COLUMN"
 	}
 	message := "name the columns that visitors can change, such as\n\n  " + command
+	if !pages.Forms() {
+		message = "name the columns to show, such as\n\n  " + command
+	}
 	if len(kept) > 0 {
 		message += "\n\nThat leaves out\n" + strings.Join(kept, "\n")
 	}

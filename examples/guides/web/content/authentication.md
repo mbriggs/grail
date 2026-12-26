@@ -60,7 +60,7 @@ func (*ProductsController) Filters() web.Filters[*ProductsController] {
 }
 ```
 
-Save the controller. Open `/products` and select the mug. The first request waits for the new build. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions require sign-in unless you add another exception.
+Save the controller. Open `/products` and select the mug. The first request waits for the new build. Both pages load. Choose **Edit product** and the browser should still ask you to sign in. New actions require sign-in unless you add another exception.
 
 The `session` filter still runs on public actions. `c.UserID` identifies a signed-in visitor and is zero for a guest, so check it before showing anything private.
 
@@ -72,7 +72,7 @@ Before signing in, look at the address bar. The `return_to` parameter holds the 
 
 Sign in with `seller@example.org` and the password you chose. On the edit form, change the count to **8** and save. Open `/session`, check the address and choose **Sign out**.
 
-Now open the mug again. You should still see **8**. Choose **Edit Product** and you should see the sign-in form. The same product has two access rules, one for reading and one for editing.
+Now open the mug again. You should still see **8**. Choose **Edit product** and you should see the sign-in form. The same product has two access rules, one for reading and one for editing.
 
 ## Decide who can write {#authorization}
 

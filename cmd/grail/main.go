@@ -38,7 +38,7 @@ grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate controller NAME ACTION ...
 grail generate controller NAME --json ACTION ...
-grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]
+grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox] [oauth]

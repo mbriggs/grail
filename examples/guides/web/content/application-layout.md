@@ -4,7 +4,7 @@ Follow an edit through the shop and learn which files you can change. If you bui
 
 ## Start with a URL {#url}
 
-Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit Product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
+Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
 
 Start in `web/resources.go`. Search for `pathProducts`. The call to `Resources` connects that address to `products.Actions`. Follow the function into `web/controllers/products/products_controller.go`.
 
@@ -23,7 +23,7 @@ Where you go next depends on what the seller wants to change.
 | Change the heading link on every page that uses the layout | `web/views/layouts/application.html.grail` |
 | Check what happens after a save | `web/products_test.go` |
 
-Try changing **Save Product** to **Save changes** in the edit template while `bin/grail server` is running. Reload the edit page, then open **New Product** from the list. Only the edit page should have the new label. Restore the button text before continuing.
+Try changing **Save product** to **Save changes** in the edit template while `bin/grail server` is running. Reload the edit page, then open **New product** from the list. Only the edit page should have the new label. Restore the button text before continuing.
 
 ## See a change in the browser {#reload}
 

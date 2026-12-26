@@ -22,7 +22,7 @@ import (
 
 const controllerUsage = `usage: grail generate controller NAME ACTION ...
        grail generate controller NAME --json ACTION ...
-       grail generate controller NAME --from TABLE [--under PARENT] COLUMN [COLUMN ...]`
+       grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]`
 
 // controller writes pages that need no new table, for named actions or for the rows
 // of a table that already has generated records.
@@ -31,17 +31,14 @@ func (c cli) controller(migrations string, args []string) error {
 	if sqlite {
 		args = args[1:]
 	}
-	table, args, err := cutFlag(args, "--from")
+	flags, args, err := cutFlags(args, "--from", "--under", "--only")
 	if err != nil {
 		return err
 	}
-	parent, args, err := cutFlag(args, "--under")
-	if err != nil {
-		return err
-	}
+	table, parent, only := flags[0], flags[1], flags[2]
 	script := slices.Contains(args, "--json")
 	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--json" })
-	if table == "" && (len(args) < 2 || parent != "") || table != "" && script {
+	if table == "" && (len(args) < 2 || parent+only != "") || table != "" && script {
 		return errors.New(controllerUsage)
 	}
 	name, err := controllerName(args)
@@ -54,6 +51,9 @@ func (c cli) controller(migrations string, args []string) error {
 	}
 	if table == "" {
 		return c.actionController(r, migrations, args[1:], script)
+	}
+	if err = r.keepOnly(only); err != nil {
+		return err
 	}
 	return c.tableController(r, migrations, table, parent, args[1:])
 }
@@ -74,6 +74,18 @@ func (c cli) inspectApplication(r *resource) (err error) {
 		return err
 	}
 	return c.checkBase(r)
+}
+
+// cutFlags takes the value of each named flag, or "" for one that is missing.
+func cutFlags(args []string, names ...string) (values, rest []string, err error) {
+	for _, name := range names {
+		var value string
+		if value, args, err = cutFlag(args, name); err != nil {
+			return nil, nil, err
+		}
+		values = append(values, value)
+	}
+	return values, args, nil
 }
 
 // cutFlag takes "--name value" or "--name=value" out of the arguments.
@@ -128,8 +140,20 @@ func (r resource) CustomActions() []pageAction {
 // Title is the controller's heading, such as Stock reports.
 func (r resource) Title() string { return sentence(naming.Snake(r.Controller)) }
 
+// sentence starts with a capital, as in Client product. words doesn't.
 func sentence(name string) string {
-	return strings.ToUpper(name[:1]) + strings.ReplaceAll(name[1:], "_", " ")
+	text := words(name)
+	return strings.ToUpper(text[:1]) + text[1:]
+}
+
+func words(name string) string {
+	parts := strings.Split(name, "_")
+	for i, part := range parts {
+		if upper := strings.ToUpper(part); len(part) > 1 && recordgen.GoName(part) == upper {
+			parts[i] = upper // Such as SKU.
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // takenAction says why a page can't use a name. A method on the controller would hide
@@ -149,13 +173,14 @@ func (r resource) takenAction(name string) string {
 }
 
 // bind gives an action its method and path, or says why it can't have one.
-func (a *pageAction) bind(root string, script bool) string {
+func (r resource) bindAction(a *pageAction, script bool) string {
+	root := r.Pages
 	writes := map[string]string{"Create": "POST", "Update": "PATCH", "Destroy": "DELETE"}[a.Name]
 	switch {
 	case a.Name == "Index" || a.Name == "Show":
 		a.Standard, a.Path = true, root
 	case writes != "" && !script:
-		return "it changes data, so it isn't a page"
+		return fmt.Sprintf("it changes data, so it isn't a page. Write the method yourself and bind it in Actions, as in\n\n  %[1]s: (*%[2]sController).%[1]s,\n\nOne that acts on a single record goes under Member, as in\n\n  Member: web.Custom[*%[2]sController]{\"POST cancel\": web.WithID((*%[2]sController).Cancel)},", a.Name, r.Controller)
 	case writes != "":
 		a.Standard, a.Path, a.Method = true, root, writes
 	case a.Name == "New" || a.Name == "Edit":
@@ -178,7 +203,7 @@ func (r *resource) bindActions(names []string, script bool) error {
 		action := pageAction{Name: recordgen.GoName(page), Page: page, Path: r.Pages + "/" + strings.ReplaceAll(page, "_", "-"), Method: "GET"}
 		why := r.takenAction(action.Name)
 		if why == "" {
-			why = action.bind(r.Pages, script)
+			why = r.bindAction(&action, script)
 		}
 		if why != "" {
 			return fmt.Errorf("can't generate %s: %s", action.Name, why)
@@ -310,13 +335,16 @@ func (c cli) tableController(r resource, migrations, table, parent string, colum
 		return err
 	}
 	if len(columns) == 0 {
-		return record.suggest(name, table, parent)
+		return record.suggest(name, table, parent, r)
 	}
 	if parent != "" {
 		parent = parentColumn(parent)
 	}
 	missing, err := r.bindRecord(record, parent, columns, cfg)
 	if err != nil {
+		return err
+	}
+	if r.InputName, err = c.spareInput(r); err != nil {
 		return err
 	}
 	input, controller, err := c.newSources(r, cfg)
@@ -326,15 +354,7 @@ func (c cli) tableController(r resource, migrations, table, parent string, colum
 	if err := c.checkParents(&r, migrations, cfg); err != nil {
 		return err
 	}
-	plans := map[string]string{input: "model", controller: "controller", "web/" + r.Pages + "_test.go": "test"}
-	for _, page := range []string{"index", "show", "new", "edit"} {
-		plans["web/views/"+r.Pages+"/"+page+".html.grail"] = page + ".html"
-	}
-	if r.EditOnly {
-		plans["web/"+r.Pages+"_test.go"] = "edit_test"
-		delete(plans, "web/views/"+r.Pages+"/new.html.grail")
-	}
-	if err := c.publishController(r, migrations, plans, nil, r.registration()); err != nil {
+	if err := c.publishController(r, migrations, r.plans(input, controller), nil, r.registration()); err != nil {
 		return err
 	}
 	r.report(missing)
@@ -445,16 +465,22 @@ func (r *resource) bindRecord(record existingRecord, parent string, names []stri
 			}
 			continue
 		}
-		kind, why := record.control(column)
+		kind, why := r.fieldKind(record, column)
 		if why != "" {
-			return nil, fmt.Errorf("can't edit %s: %s", column.name, why)
+			verb := "edit"
+			if !r.Forms() {
+				verb = "show"
+			}
+			return nil, fmt.Errorf("can't %s %s: %s", verb, column.name, why)
 		}
 		if err := r.addColumn(column, kind, cfg); err != nil {
 			return nil, err
 		}
 	}
-	r.EditOnly = len(missing) > 0
-	return missing, r.nestUnder(parent)
+	if err := r.nestUnder(parent); err != nil {
+		return nil, err
+	}
+	return r.leaveOutNew(missing)
 }
 
 // bindKey takes over the columns that every generated page handles itself.
@@ -474,7 +500,7 @@ func (r *resource) checkNames(record existingRecord, names []string) error {
 	for i, name := range names {
 		column := record.column(name)
 		if column == nil {
-			return fmt.Errorf("%s has no %s column to edit", r.Table, name)
+			return fmt.Errorf("%s has no %s column", r.Table, name)
 		}
 		if name == "id" || name == "lock_version" && record.versioned || slices.Contains(names[:i], name) {
 			return fmt.Errorf("%s is already taken care of, so leave it out", name)
@@ -487,7 +513,7 @@ func (r *resource) nestUnder(column string) error {
 	i := slices.IndexFunc(r.Fields, func(f resourceField) bool { return f.Column == column })
 	if i >= 0 {
 		under := r.Fields[i]
-		if under.Parent == "" {
+		if under.Parent == "" || under.Nullable {
 			return fmt.Errorf("%s isn't a required reference to another table", column)
 		}
 		r.Under, r.Fields = &under, slices.Delete(slices.Clone(r.Fields), i, i+1)
@@ -496,7 +522,7 @@ func (r *resource) nestUnder(column string) error {
 		r.References = slices.Insert(slices.Delete(r.References, j, j+1), 0, under)
 	}
 	if len(r.Fields) == 0 {
-		return fmt.Errorf("%s needs a column to edit, besides its ID, version and parent", r.Table)
+		return fmt.Errorf("%s needs a column, besides its ID, version and parent", r.Table)
 	}
 	return nil
 }
@@ -520,7 +546,7 @@ func (r *resource) addColumn(column recordColumn, kind string, cfg packages) err
 }
 
 func (r resource) report(missing []string) {
-	if r.EditOnly {
+	if len(missing) > 0 {
 		fmt.Printf("\nThe form leaves out %s, which a new row needs, so there are no New and Create actions.\n", strings.Join(missing, ", "))
 	}
 	if r.Under == nil {

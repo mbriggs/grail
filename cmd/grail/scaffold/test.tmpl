@@ -1,17 +1,17 @@
 package web_test
 
 import (
- "database/sql"
+ <%if not .HasExample%>"database/sql"
  "errors"
- "net/http/httptest"
+ <%end%> "net/http/httptest"
  "net/url"
  "strconv"
  <%if .FormReferences%>"strings"
  <%end%>"testing"
 
- domain "<%.Module%>/<%.Domain%>"
+ <%if not .HasExample%>domain "<%.Module%>/<%.Domain%>"
  "github.com/mbriggs/grail/record"
- "github.com/mbriggs/grail/web/webtest"
+ <%end%> "github.com/mbriggs/grail/web/webtest"
  "<%.Module%>/web"
 )
 
@@ -43,7 +43,7 @@ func Test<%.Controller%>(t *testing.T){
  <%end%><%end%> <%if .FormReferences%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
  <%end%>rejected:=post(base,values,422)
  <%range .FormReferences%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
- <%end%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%end%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",<%if .HasParent%>strconv.FormatInt(<%.Example%>(t,db,client),10)<%else%>""<%end%>)
  <%end%><%end%>path:=post(base,values,303).Header().Get("Location")
  <%if not .Repeatable%>post(base,values,422) // Duplicate submissions should leave the connection usable.
  <%end%>client.Get(base,200)
@@ -68,7 +68,7 @@ func Test<%.Controller%>(t *testing.T){
  client.Get(base+"/"+strconv.FormatInt(<%.Example%>(t,db,client),10),200)
 }
 
-// <%.Example%> returns the ID of the first <%.Scope%>, creating one if needed.
+<%if not .HasExample%>// <%.Example%> returns the ID of the first <%.Scope%>, creating one if needed.
 // Tests of resources that refer to a <%.Scope%> use it for a real parent.
 func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  t.Helper()
@@ -79,7 +79,7 @@ func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  <%end%>page:=client.Get(base+"/new",200)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
  <%range .Fields%><%if eq .Type "*bool"%>values.Set("<%$.Scope%>[<%.Column%>]","true")
- <%end%><%end%> <%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",strconv.FormatInt(<%.Example%>(t,db,client),10))
+ <%end%><%end%> <%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",<%if .Nullable%>""<%else%>strconv.FormatInt(<%.Example%>(t,db,client),10)<%end%>)
  <%end%>values.Set("authenticity_token",webtest.Token(t,page))
  client.Post(base,values,303)
  row,err=domain.<%.Relation%>.First(t.Context(),db)
@@ -87,10 +87,10 @@ func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  if err!=nil{t.Fatal(err)}
  return <%.Widen "row.ID"%>
 }
-<%range .References%><%if .Placeholder%>
+<%end%><%range .Placeholders%>
 func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  t.Helper()
  t.Fatal("create a record for <%.Column%> here and return its ID")
  return 0
 }
-<%end%><%end%>
+<%end%>

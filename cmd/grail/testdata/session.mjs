@@ -41,7 +41,7 @@ try {
   assert.equal(await page.locator('[name="return_to"]').inputValue(), orders)
   await signIn("secret phrase", 303)
   await page.waitForURL(base + orders)
-  await page.getByRole("link", {name: "New Order"}).waitFor()
+  await page.getByRole("link", {name: "New order"}).waitFor()
   assert.equal(await status("/products/export"), 204)
   assert.equal(await status("/export"), 204)
   assert.equal(await webhook(), 401)

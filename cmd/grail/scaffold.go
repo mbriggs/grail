@@ -45,7 +45,10 @@ type resource struct {
 	Scope, Table                string
 	Pages                       string // Its URL and view directory, usually the table.
 	Actions                     []pageAction
-	EditOnly                    bool              // The form can't fill in every required column.
+	Without                     map[string]bool   // Actions to leave out, such as new.
+	Chosen                      bool              // By --only.
+	InputName                   string            // The input package, if not the usual one.
+	HasExample                  bool              // Another test declares the example helper.
 	Associations                map[string]string // Those of an existing record.
 	BaseNames                   map[string]bool   // What the application controller declares.
 	Narrow                      bool              // Its ID is an int32.
@@ -131,7 +134,7 @@ func (r resource) sources(cfg packages) (string, string, error) {
 	controller := filepath.Join("web/controllers", r.ControllerPackage())
 	input := filepath.Join(filepath.FromSlash(r.Domain), r.InputPackage())
 	for _, other := range cfg.Records {
-		if dir := filepath.Dir(other.Output); dir == input || dir == controller {
+		if dir := filepath.Dir(other.Output); dir == input && r.Forms() || dir == controller {
 			return "", "", fmt.Errorf("scaffold needs %s, but it contains %s", dir, other.Output)
 		}
 	}
@@ -140,7 +143,7 @@ func (r resource) sources(cfg packages) (string, string, error) {
 
 // newSources returns the input and controller files once their packages can take them.
 func (c cli) newSources(r resource, cfg packages) (input, controller string, err error) {
-	if input, controller, err = r.sources(cfg); err == nil {
+	if input, controller, err = r.sources(cfg); err == nil && r.Forms() {
 		err = c.checkInputNames(r, input)
 	}
 	return input, controller, err
@@ -162,7 +165,7 @@ func (c cli) checkInputNames(r resource, input string) error {
 		if err != nil {
 			return err
 		}
-		for _, declared := range []string{"Input", r.Scope + "Result"} {
+		for _, declared := range []string{"Input", r.Variable() + "Result"} {
 			if src.Scope.Lookup(declared) != nil {
 				return fmt.Errorf("%s already declares %s, which %s would declare too. Rename yours first", name, declared, input)
 			}
@@ -186,7 +189,13 @@ func (r resource) Editable() *resourceField {
 	return nil
 }
 
-func (r resource) InputPackage() string { return resourcePackage(r.Model, "input") }
+func (r resource) InputPackage() string {
+	if r.InputName != "" {
+		return r.InputName
+	}
+	return resourcePackage(r.Model, "input")
+}
+
 func (r resource) ControllerPackage() string {
 	return resourcePackage(r.Controller, "actions")
 }
@@ -239,7 +248,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	if parentErr := c.checkParents(&r, dir, cfg); parentErr != nil {
+	if parentErr := c.checkNewTable(&r, dir, cfg); parentErr != nil {
 		return parentErr
 	}
 	r.Module, err = c.applicationModule()
@@ -657,7 +666,7 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 		if err != nil {
 			return err
 		}
-		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: strings.ToUpper(col[:1]) + strings.ReplaceAll(col[1:], "_", " ")}
+		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: sentence(col)}
 		if col[0] == '_' || fields[f.Name] || queries[f.Query] {
 			return fmt.Errorf("invalid or conflicting field %q", col)
 		}
@@ -715,7 +724,7 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		}
 		f.Type, f.Parent = "int64", relation
 		f.Example = exampleHelper(parent)
-		f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
+		f.Label = strings.TrimSuffix(f.Label, " ID") + " ID"
 		r.References = append(r.References, f)
 	case "text":
 		f.Type, f.Control = "string", "textarea"

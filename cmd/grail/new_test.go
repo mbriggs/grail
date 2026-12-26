@@ -276,7 +276,7 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(other,200),"4294967296")
  values.Set("_method","PATCH")
  values.Set("version","0")
- webtest.AssertText(t,post(path,values,422),"Sku is already in use.")
+ webtest.AssertText(t,post(path,values,422),"SKU is already in use.")
  webtest.AssertText(t,client.Get(path,200),"Example")
  values.Set("offer[quantity]","7")
  values.Set("offer[sku]","Example")`)
@@ -348,9 +348,9 @@ func TestNewApp(t *testing.T) {
 			copySource("upload", "upload_test.go")
 			copySource("review_import", "controllers/reviews/review_import.go")
 			edit("web/views/reviews/new.html.grail", "FormWith(data) do", "FormWith(data, multipart: true) do")
-			edit("web/views/reviews/new.html.grail", `{{ f.Submit("Save Review") }}`, `<label>Review file <input type="file" name="draft"></label>
+			edit("web/views/reviews/new.html.grail", `{{ f.Submit("Save review") }}`, `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
- {{ f.Submit("Save Review") }}`)
+ {{ f.Submit("Save review") }}`)
 			edit("web/controllers/reviews/reviews_controller.go", "f.AddErrors(in.Validate())", `ok,err:=importDraft(c.Request,&in.Body)
  if err!=nil{return nil,err}
  errs:=in.Validate()

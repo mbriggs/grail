@@ -63,13 +63,13 @@ Open [the list of posts](http://127.0.0.1:3000/posts). If you see the welcome pa
 
 If port 3000 is busy, run `bin/grail server --port 3001` and use `http://127.0.0.1:3001/posts`. Keep using the same port when you restart the server.
 
-Choose **New Post**. Leave the title blank, type **The herons are back.** in the body and choose **Save Post**. The form should keep your sentence and ask for a title. In `domain/post/input.go`, find the line in `Input.Validate` that supplies the message.
+Choose **New post**. Leave the title blank, type **The herons are back.** in the body and choose **Save post**. The form should keep your sentence and ask for a title. In `domain/post/input.go`, find the line in `Input.Validate` that supplies the message.
 
 Enter **Notes from the marsh** as the title and save again. This blog publishes every post as soon as you save it. Copy the address of the new page. You’ll use it later to check what readers can do.
 
 ## Follow the request {#request}
 
-Why does refreshing the page show the same post instead of publishing a second copy? Choose **Edit Post** and change the body. Open your browser’s Network panel and clear the list just before you save. Look for two requests.
+Why does refreshing the page show the same post instead of publishing a second copy? Choose **Edit post** and change the body. Open your browser’s Network panel and clear the list just before you save. Look for two requests.
 
 1. The browser submits a form to `/posts/1` if this is your first post. The form sends a POST with a hidden `_method` field set to PATCH. Grail uses that field to select the update action. After the write, the controller responds with **303 See Other** and the address of the post.
 2. The browser sends a GET to that address. Refreshing repeats this read.
@@ -145,7 +145,7 @@ Save the file. Open the saved post address in the signed-out window. The request
 go test -count=1 -v ./web -run '^TestPosts$'
 ```
 
-Open the post in a private browser window. You should see the article. Choose **Edit Post** and sign in as `author@example.org`. The browser should take you back to the edit form. Change the title and save.
+Open the post in a private browser window. You should see the article. Choose **Edit post** and sign in as `author@example.org`. The browser should take you back to the edit form. Change the title and save.
 
 Return to the original window and open the saved address again. The new title should appear at the same address. Try adding `/edit` to that address. The browser should ask you to sign in even if you never clicked the link.
 

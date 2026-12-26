@@ -190,7 +190,7 @@ func TestProductQuestions(t *testing.T) {
 			webtest.AssertControlValue(t, res, "question[author]", "Ann")
 			webtest.AssertText(t, res, "Mug")
 			webtest.AssertText(t, res, "Products") // from the layout
-			webtest.AssertText(t, res, "Edit Product")
+			webtest.AssertText(t, res, "Edit product")
 		}
 		return res.Header().Get("Location")
 	}

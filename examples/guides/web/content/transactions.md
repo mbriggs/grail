@@ -151,7 +151,7 @@ Replace the form in `web/views/products/edit.html.grail`.
 	{% FormWith(data) do |f| %}
 		{{ HiddenFieldTag("version", data.Version) }}
 		{{ f.Rows() }}
-		{{ f.Submit("Save Product") }}
+		{{ f.Submit("Save product") }}
 	{% end %}
 {% end %}
 ```
@@ -161,7 +161,7 @@ Replace the delete button in `show.html.grail` too.
 ```grail
 {% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}
 	{{ HiddenFieldTag("version", data.LockVersion) }}
-	{{ f.Submit("Delete Product") }}
+	{{ f.Submit("Delete product") }}
 {% end %}
 ```
 

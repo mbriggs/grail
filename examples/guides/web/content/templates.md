@@ -49,7 +49,7 @@ The new and edit pages write the same fields. `FormWith` supplies the action, me
 ```grail
 {% FormWith(data) do |f| %}
 	{{ f.Rows() }}
-	{{ f.Submit("Save Product") }}
+	{{ f.Submit("Save product") }}
 {% end %}
 ```
 

@@ -1,4 +1,4 @@
-<h2>Edit <%.Model%></h2>
+<h2>Edit <%.ModelWords%></h2>
 <%if .LockType%>{% if data.Stale %}
   <p class="error" role="alert">This record changed while you were editing. Your changes were not saved.</p>
   <p>{{ LinkTo("Review the latest version", data.EditorPath()) }}</p>
@@ -10,6 +10,6 @@
 <%end%>{% FormWith(data) do |f| %}
 <%if .LockType%>  {{ HiddenFieldTag("version", data.Version) }}
 <%end%>  {{ f.Rows() }}
-  {{ f.Submit("Save <%.Model%>") }}
+  {{ f.Submit("Save <%.ModelWords%>") }}
 {% end %}<%if .LockType%>
 {% end %}<%end%>

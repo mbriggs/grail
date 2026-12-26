@@ -179,18 +179,27 @@ writes nothing, but suggests some and says which it kept back.
 
 A duplicate in a unique column becomes a message beside it. `--under city` nests the
 pages. The primary key must be an integer `id`. A column named after another table,
-such as `city_id`, must be a required reference to it.
+such as `city_id`, must hold its ID. If the column can be null, the list of cities starts
+with a blank choice. For a table too long to list, remove its `Select` from `editor` and
+the form asks for an ID.
 
 If a new row needs a column that you left out, there are no New and Create actions,
 and the generated test asks you to create a row. The index lists every row, so if each
 belongs to someone, start the controller's queries from theirs.
 
+`bin/grail g controller Catalogue --from venues --only index,show title notes` writes
+those two pages, which show the columns you name, and no form. Choose from `index`,
+`show`, `new`, `create`, `edit`, `update` and `destroy`. Without `show`, the index is a
+table of those columns. A table can have several controllers. A second one with a form
+gets its own input package, such as `domain/catalogueform`.
+
 ### Pages without a table
 
 `bin/grail g controller Reports Overview DailyTotals` writes a page, an action and a
 route for each name, such as `/reports/daily-totals`. `Index` or `Show` answers at
-`/reports`. Each action returns what its page shows as `data`. For a write, add the
-action and its route by hand.
+`/reports`. Each action returns what its page shows as `data`. For a write, add a
+method to the controller and bind it in `Actions`. One such as Cancel, for a single
+record, is an entry in `Member`.
 
 `bin/grail g controller Devices --json Create TestDelivery` writes actions that only a
 script calls. They read and answer JSON, and have no page. `Create`, `Update` and

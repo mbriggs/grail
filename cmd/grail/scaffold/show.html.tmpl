@@ -1,8 +1,5 @@
 <dl>
-<%range .Fields%>  <dt><%.Label%></dt><dd><%if and .Nullable .Display%>{% if data.<%.Name%> != nil %}<%end%>{{ data.<%if .Association%><%.Association%>.<%.ChoiceName%><%else%><%.Name%><%.Display%><%end%> }}<%if and .Nullable .Display%>{% end %}<%end%></dd>
-<%end%></dl>
-{{ LinkTo("Edit <%.Model%>", view.Paths.Edit(data.ID)) }}
-<%if .LockType%>{% FormTag(view.Paths.Show(data.ID), method: "delete") do |f| %}
-  {{ HiddenFieldTag("version", data.LockVersion) }}
-  {{ f.Submit("Delete <%.Model%>") }}
-{% end %}<%else%>{{ ButtonTo("Delete <%.Model%>", view.Paths.Show(data.ID), method: "delete") }}<%end%>
+<%range .Fields%>  <dt><%.Label%></dt><dd><%.Value "data"%></dd>
+<%end%></dl><%if .Has "edit"%>
+{{ LinkTo("Edit <%.ModelWords%>", view.Paths.Edit(data.ID)) }}<%end%><%if .Has "destroy"%>
+<%.DeleteButton "data"%><%end%>

@@ -55,7 +55,7 @@ A valid ID says nothing about who can edit the product. If sellers have separate
 
 ## Submit a change {#write}
 
-Choose **Edit Product** on a product you created. Inspect the form in your browser. Its action points to the product itself. The `/edit` suffix belongs to the page that displays the form.
+Choose **Edit product** on a product you created. Inspect the form in your browser. Its action points to the product itself. The `/edit` suffix belongs to the page that displays the form.
 
 An HTML form sends a POST for this edit. The hidden `_method` field tells the forms middleware to dispatch it as PATCH. The hidden `authenticity_token` lets the middleware check the submission before calling the action. Keep the shared form around your fields if you change the template. If you lose the token, `bin/grail server` shows a page that says why it refused the form.
 
@@ -65,7 +65,7 @@ Save the product. In the Network panel, look for the 303 response and its `Locat
 
 Try this in a local shop before you share any links. With `bin/grail server` running, change the value of `pathProducts` in `web/resources.go` from `"products"` to `"catalog"`. Save the file and open `/catalog` after the server rebuilds.
 
-Select a product. Its link should start with `/catalog/`. Choose **Edit Product** and save. You should still be under `/catalog`. The database table remains `products`, and the controller still renders the templates in `web/views/products`.
+Select a product. Its link should start with `/catalog/`. Choose **Edit product** and save. You should still be under `/catalog`. The database table remains `products`, and the controller still renders the templates in `web/views/products`.
 
 The old `/products` address now returns 404. This is why the generated test uses a literal address in `web/products_test.go`. If the test took its expected address from the router, it would miss a broken bookmark. Restore `"products"` and check that the original link works again.
 

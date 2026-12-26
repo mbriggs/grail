@@ -55,27 +55,30 @@ func (in Input) apply(row <%$model%>) <%$model%>{
 <%end%>func (in Input) Save(ctx context.Context,db record.DB,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  if err:=in.Validate().Err();err!=nil{
  return <%$model%>{},err}
- <%if not (or .References .Unique .EditOnly)%>if id==0{
+ <%if not (or .References .Unique (not (.Has "new")))%>if id==0{
  return <%$table%>.Save(ctx,db,in.apply(<%$table%>.New()))
  }
  <%end%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
  <%if .References%>refs:=model.References[<%$model%>,record.DB]{
- <%range .References%><%$parent := .Parent%>{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
- <%end%>}
- if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
- <%end%><%if and (or .References .Unique) (not .EditOnly)%>if id==0{
- return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
+ <%range .References%><%if not .Nullable%><%$parent := .Parent%>{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
+ <%end%><%end%>}
+ <%range .References%><%if .Nullable%><%$parent := .Parent%>if in.<%.Name%>!=nil{
+ refs=append(refs,model.References[<%$model%>,record.DB]{{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(*in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists}}...)
+ }
+ <%end%><%end%> if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
+ <%end%><%if and (or .References .Unique) (.Has "new")%>if id==0{
+ return <%if .Unique%><%.Variable%>Result(<%end%><%$table%>.Save(ctx,tx,in.apply(<%$table%>.New()))<%if .Unique%>)<%end%>
  }
  <%end%>row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id)<%with .Under%>,<%$table%>.<%.Query%>.Eq(in.<%.Name%>)<%end%>)<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%$model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},record.ErrStale}
  <%end%>next:=in.apply(*row)
  if !<%$table%>.Changes(next).Any(){return *row,nil}
- return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,next)<%if .Unique%>)<%end%>
+ return <%if .Unique%><%.Variable%>Result(<%end%><%$table%>.Save(ctx,tx,next)<%if .Unique%>)<%end%>
  })
 }
 
-<%if .Unique%>func <%.Scope%>Result(row <%$model%>,err error)(<%$model%>,error){
+<%if .Unique%>func <%.Variable%>Result(row <%$model%>,err error)(<%$model%>,error){
  <%range .Unique%>if <%$table%>.IsUniqueConflict(err,<%$table%>.<%.Query%>){
   var issues model.Errors[<%$model%>]
   issues.AddCode(<%$table%>.<%.Query%>,"taken","<%.Label%> is already in use.")

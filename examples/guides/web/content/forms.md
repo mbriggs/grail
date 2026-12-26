@@ -24,7 +24,7 @@ The generated column identifies the field. The code `negative_stock` can stay th
 
 ## Try a rejected edit {#edit}
 
-Start `bin/grail server` if you stopped it after the tutorial. If it’s running, [wait for the new build](/guides/application-layout#reload). Open a saved product, choose **Edit Product** and enter a new name and a count of **-1**. Save. The form should retain both edits and show **Enter zero or more.** beside the count. The response has status 422. Return to the product list and open the original name. Its stored count has not changed.
+Start `bin/grail server` if you stopped it after the tutorial. If it’s running, [wait for the new build](/guides/application-layout#reload). Open a saved product, choose **Edit product** and enter a new name and a count of **-1**. Save. The form should retain both edits and show **Enter zero or more.** beside the count. The response has status 422. Return to the product list and open the original name. Its stored count has not changed.
 
 The controller checks the input to redisplay the submitted form. The save method checks the rule again because a command or worker can call it without a form. Keep validation free of writes and network calls. If other applications can modify this table directly, add a database constraint too.
 

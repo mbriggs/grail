@@ -26,13 +26,11 @@ func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
 	if err != nil {
 		return err
 	}
-	if helpers[r.Example()] && !r.OwnRoutes {
-		return fmt.Errorf("a test under web already declares %s. Delete it, since this scaffold writes its own", r.Example())
-	}
+	r.HasExample = helpers[r.Example()]
 	for i := range r.References {
 		ref := &r.References[i]
 		table := inflection.Plural(strings.TrimSuffix(ref.Column, "_id"))
-		if table == r.Table {
+		if table == r.Table && !ref.Nullable {
 			return fmt.Errorf("%s cannot require a parent of its own kind, add a nullable %s in a migration", r.Table, ref.Column)
 		}
 		found, err := c.hasTable(table, migrations, cfg)
@@ -42,7 +40,7 @@ func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
 		if !found {
 			return fmt.Errorf("%s refers to %s, but no migration creates that table. Generate it first", ref.Column, table)
 		}
-		ref.Placeholder = !helpers[ref.Example]
+		ref.Placeholder = !helpers[ref.Example] && table != r.Table
 		if err := c.nameParent(r, ref, table, migrations, cfg); err != nil {
 			return err
 		}
@@ -53,6 +51,17 @@ func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
 				r.Fields[i] = ref
 			}
 		}
+	}
+	return nil
+}
+
+// checkNewTable also refuses a test helper that the new table's own test declares.
+func (c cli) checkNewTable(r *resource, migrations string, cfg packages) error {
+	if err := c.checkParents(r, migrations, cfg); err != nil {
+		return err
+	}
+	if r.HasExample {
+		return fmt.Errorf("a test under web already declares %s. Delete it, since this scaffold writes its own", r.Example())
 	}
 	return nil
 }
@@ -268,6 +277,9 @@ func (f resourceField) ChoiceQuery() string { return recordgen.QueryField(f.Choi
 
 // Choices lists the parents that a visitor picks by name.
 func (r resource) Choices() []resourceField {
+	if !r.Forms() {
+		return nil
+	}
 	return slices.DeleteFunc(slices.Clone(r.FormReferences()), func(f resourceField) bool { return f.Choice == "" })
 }
 
@@ -296,8 +308,15 @@ func (r resource) ControllerImports() map[string]string {
 }
 
 // ModelLabel reads like the start of a sentence, such as Line item.
-func (r resource) ModelLabel() string {
-	return strings.ToUpper(r.Scope[:1]) + strings.ReplaceAll(r.Scope[1:], "_", " ")
+func (r resource) ModelLabel() string { return sentence(r.Scope) }
+
+// ModelWords goes inside a sentence, as in Save line item.
+func (r resource) ModelWords() string { return words(r.Scope) }
+
+// Variable starts the names of the controller's variables, such as lineItem.
+func (r resource) Variable() string {
+	first, rest, _ := strings.Cut(r.Scope, "_")
+	return first + recordgen.GoName(rest)
 }
 
 // Heading is the first field to list, or a parent's ID if there is no other.
