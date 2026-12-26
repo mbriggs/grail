@@ -795,6 +795,36 @@ func TestDisconnectAgainstSweep(t *testing.T) {
 	})
 }
 
+// A password change holds a user's connections one by one. Cleanup that waited for them
+// while holding others would deadlock.
+func TestSweepWaitsForNobody(t *testing.T) {
+	t.Parallel()
+	s := open(t, pgdb.Wrap(internaldb.Postgres(t, users, oauth.Migrations())), nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	client := s.registered()
+	for range 3 {
+		s.approve(client, ada)
+	}
+	later := s.now().Add(25 * time.Hour).Unix()
+	sweep := func(want int64) {
+		t.Helper()
+		if n, more, err := oauth.SweepAt(ctx, s.db, later); err != nil || n != want || more {
+			t.Fatalf("swept %d, want %d (%v)", n, want, err)
+		}
+	}
+	if err := s.db.Transaction(ctx, func(tx record.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE grail_oauth.connections SET used_at=used_at WHERE id=(SELECT min(id) FROM grail_oauth.connections)"); err != nil {
+			return err
+		}
+		sweep(2)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sweep(2) // The connection it left, then the client.
+}
+
 // Two resources can use one name for different things.
 func TestScopesOfEachResource(t *testing.T) {
 	t.Parallel()

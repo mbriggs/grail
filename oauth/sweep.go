@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -22,20 +23,26 @@ func Sweep(db record.DB) func(context.Context) (count int64, more bool, err erro
 }
 
 func sweep(ctx context.Context, db record.DB, now int64) (count int64, more bool, err error) {
+	unused := now - seconds(unusedLife)
 	for _, batch := range []struct {
-		query string
-		args  []any
+		table, dead string
+		before      int64
 	}{
-		{`DELETE FROM oauth.tokens WHERE id IN (SELECT id FROM oauth.tokens WHERE refresh_expires_at<=$1 ORDER BY refresh_expires_at LIMIT $2)`, []any{now, sweepSize}},
-		// A trade that wins the race changes used_at, which this checks again.
-		{`DELETE FROM oauth.connections WHERE id IN (SELECT n.id FROM oauth.connections n
- WHERE n.ended_at<=$1 OR coalesce(n.used_at,n.created_at)<=$1 AND NOT EXISTS (SELECT 1 FROM oauth.tokens t WHERE t.connection_id=n.id) ORDER BY n.id LIMIT $2)
- AND (ended_at<=$1 OR coalesce(used_at,created_at)<=$1)`, []any{now - seconds(unusedLife), sweepSize}},
-		// An approval that wins the race changes approved_at, which this checks again.
-		{`DELETE FROM oauth.clients WHERE id IN (SELECT k.id FROM oauth.clients k WHERE k.registered AND coalesce(k.approved_at,k.created_at)<=$1
- AND NOT EXISTS (SELECT 1 FROM oauth.connections n WHERE n.client_id=k.id) ORDER BY k.id LIMIT $2) AND coalesce(approved_at,created_at)<=$1`, []any{now - seconds(unusedLife), sweepSize}},
+		{"oauth.tokens", `SELECT d.id FROM oauth.tokens d WHERE d.refresh_expires_at<=$1 ORDER BY d.refresh_expires_at`, now},
+		{"oauth.connections", `SELECT d.id FROM oauth.connections d
+ WHERE d.ended_at<=$1 OR coalesce(d.used_at,d.created_at)<=$1 AND NOT EXISTS (SELECT 1 FROM oauth.tokens t WHERE t.connection_id=d.id) ORDER BY d.id`, unused},
+		{"oauth.clients", `SELECT d.id FROM oauth.clients d WHERE d.registered AND coalesce(d.approved_at,d.created_at)<=$1
+ AND NOT EXISTS (SELECT 1 FROM oauth.connections n WHERE n.client_id=d.id) ORDER BY d.id`, unused},
 	} {
-		n, err := exec(ctx, db, batch.query, batch.args...)
+		// PostgreSQL checks a row's own columns again once it holds the row, so a trade or
+		// an approval that got there first keeps it.
+		dead := locking(db, batch.dead+" LIMIT $2", "d")
+		if db.Dialect() != arel.SQLite {
+			// Waiting here while holding other rows would deadlock with a password change,
+			// which holds a user's connections one by one. The next run takes what this leaves.
+			dead += " SKIP LOCKED"
+		}
+		n, err := exec(ctx, db, `WITH dead AS MATERIALIZED (`+dead+`) DELETE FROM `+batch.table+` WHERE id IN (SELECT id FROM dead)`, batch.before, sweepSize)
 		if err != nil {
 			return count, false, err
 		}
