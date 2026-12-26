@@ -19,6 +19,10 @@ type App struct {
 	// request. Both muxes bypass form protection and must independently
 	// authenticate sensitive endpoints.
 	Public, API *http.ServeMux
+	// Wrap adds a handler around every browser route, such as a request limit. It
+	// runs inside form protection. Passing Handler a mux that is already wrapped
+	// hides its routes from grail routes and the development error page.
+	Wrap func(http.Handler) http.Handler
 	// NotFound and InternalServerError are trusted static HTML. Empty strings
 	// keep the plain text defaults.
 	NotFound, InternalServerError string
@@ -92,6 +96,11 @@ func (a App) routes(mux http.Handler, getenv func(string) string) (http.Handler,
 		mux = a.explainMisses(mux)
 		if routes, ok := mux.(orderedRoutes); ok {
 			list, explain = routes.list, routes.explainRefusal
+		}
+	}
+	if a.Wrap != nil {
+		if mux = a.Wrap(mux); mux == nil {
+			return nil, fmt.Errorf("web: Wrap returned no handler")
 		}
 	}
 	next, err := a.browserHandler(mux, explain)

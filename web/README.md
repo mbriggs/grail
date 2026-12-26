@@ -27,6 +27,10 @@ return web.App{
 }.Handler(mux)
 ```
 
+To run a handler around every browser route, such as a limit on requests, set
+`Wrap: slowDown` and pass the mux itself to `Handler`, so that `grail routes` can still
+list it. `Wrap` doesn't cover `Public` or `API`.
+
 The app assigns request IDs, reports errors and sets security headers
 for all routes. GET and HEAD on `/up` and `/up.json` run before deployment
 checks so local probes can omit forwarding headers. Set `GRAIL_ALLOWED_HOSTS`

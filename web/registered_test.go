@@ -210,3 +210,44 @@ func TestRouteMiss(t *testing.T) {
 		t.Error("did not limit the list", len(detail.Routes), detail.MoreRoutes)
 	}
 }
+
+func TestWrap(t *testing.T) {
+	t.Parallel()
+	mux, public := http.NewServeMux(), http.NewServeMux()
+	mux.HandleFunc("GET /rooms", func(http.ResponseWriter, *http.Request) {})
+	public.HandleFunc("GET /logo", func(http.ResponseWriter, *http.Request) {})
+	env := func(key string) string { return map[string]string{deverror.Env: "run"}[key] }
+	h, err := App{Env: env, Public: public, Wrap: func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Has("slow") {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}}.Handler(mux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
+		r.Header.Set("Accept", "text/html")
+		r.Header.Set(deverror.Token, "run")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for path, status := range map[string]int{"/rooms": 200, "/rooms?slow": 429, "/logo?slow": 200} {
+		if w := get(path); w.Code != status {
+			t.Errorf("%s: %d, want %d", path, w.Code, status)
+		}
+	}
+	for _, path := range []string{deverror.RoutesPath, "/missing"} {
+		if detail, ok := deverror.Take(get(path).Header()); !ok || !slices.Equal(patternsOf(detail.Routes), []string{"GET /logo", "GET /rooms"}) {
+			t.Errorf("%s: %+v", path, detail.Routes)
+		}
+	}
+	if _, err := (App{Wrap: func(http.Handler) http.Handler { return nil }}).Handler(mux); err == nil {
+		t.Error("accepted a missing wrapper")
+	}
+}
