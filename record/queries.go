@@ -3,9 +3,32 @@ package record
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
 
 	"github.com/mbriggs/grail/arel"
 )
+
+// lists sends a nil list to PostgreSQL as an empty array. As NULL it would make
+// id <> ALL($1) match nothing, without an error. A nullable list is a pointer. Bytes and
+// named types such as pgtype.Multirange, where nil can mean NULL, stay as they are.
+func lists(dialect arel.Dialect, args []any) []any {
+	if dialect != arel.PostgreSQL {
+		return args
+	}
+	bound := args
+	for i, arg := range args {
+		v := reflect.ValueOf(arg)
+		if v.Kind() != reflect.Slice || !v.IsNil() || v.Type().Name() != "" || v.Type().Elem().Kind() == reflect.Uint8 {
+			continue
+		}
+		if &bound[0] == &args[0] {
+			bound = slices.Clone(args)
+		}
+		bound[i] = reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
+	return bound
+}
 
 // Command describes checked SQL that returns no rows.
 type Command struct {
@@ -24,7 +47,7 @@ func (q Command) ExecRows(ctx context.Context, db DB, args ...any) (int64, error
 	if q.Dialect != db.Dialect() {
 		return 0, ErrDialectMismatch
 	}
-	return db.Exec(ctx, q.SQL, args...)
+	return db.Exec(ctx, q.SQL, lists(q.Dialect, args)...)
 }
 
 // Query maps checked SQL columns into a result in projection order.
@@ -52,7 +75,7 @@ func (q Query[T]) One(ctx context.Context, db DB, args ...any) (T, error) {
 	if err := q.check(db); err != nil {
 		return zero, err
 	}
-	if err := ScanRow(ctx, db, q.SQL, args, q.Dest(&result)...); err != nil {
+	if err := ScanRow(ctx, db, q.SQL, lists(q.Dialect, args), q.Dest(&result)...); err != nil {
 		return zero, err
 	}
 	if q.Snapshot != nil {
@@ -69,7 +92,7 @@ func (q Query[T]) Each(ctx context.Context, db DB, visit func(T) error, args ...
 	if visit == nil {
 		return errors.New("record: missing query visitor")
 	}
-	return VisitRows(ctx, db, q.SQL, args, func(row Scanner) error {
+	return VisitRows(ctx, db, q.SQL, lists(q.Dialect, args), func(row Scanner) error {
 		var result T
 		if err := row.Scan(q.Dest(&result)...); err != nil {
 			return err

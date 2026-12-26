@@ -97,6 +97,8 @@ generated function reads fields directly and passes nil pointers as NULL.
   generation. Declare parameters in Go argument order and repeat a name
   in SQL as needed. Grail infers types from PostgreSQL. See
   [Stockroom](../examples/store/inventory/queries.sql) for an example.
+- A nil list binds as an empty one, so `id <> ALL(@skip::bigint[])` skips nothing. To
+  pass NULL for a missing list, declare a pointer such as `*[]int64`.
 - For a list, declare `-- params: ids []int64`. Use
   `WHERE id = ANY(@ids::bigint[])` on PostgreSQL or
   `WHERE id IN (SELECT value FROM json_each(:ids))` on SQLite.
