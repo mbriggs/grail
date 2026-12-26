@@ -68,6 +68,10 @@ type PublicCache struct {
 // Bytes serves viewer-independent bytes with a strong ETag, conditional
 // requests and range support. Keep data unchanged through dispatch. Use a
 // trusted media type. An empty type defaults to application/octet-stream.
+//
+// Text, JSON and XML of a kilobyte or more are sent with gzip to a client that takes it.
+// That client gets the whole body even if it asks for a range. Private responses are
+// never compressed, since the size of one could give away a secret in it.
 func (p PublicCache) Bytes(r *http.Request, mediaType string, data []byte) Response {
 	if mediaType == "" {
 		mediaType = "application/octet-stream"
@@ -75,7 +79,17 @@ func (p PublicCache) Bytes(r *http.Request, mediaType string, data []byte) Respo
 	return p.Serve(r, data, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", mediaType)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		var body io.ReadSeeker = bytes.NewReader(data)
+		if compressible(mediaType, len(data)) {
+			vary(w.Header(), "Accept-Encoding")
+			if acceptedEncoding(r.Header.Values("Accept-Encoding")) == "gzip" {
+				// The tag follows from the data, so a 304 needs no compression.
+				w.Header().Set("ETag", strings.TrimSuffix(w.Header().Get("ETag"), `"`)+`-gzip"`)
+				w, r = gzipped(w, r)
+				body = &lazyBody{render: func(out io.Writer) error { return gzipTo(out, data) }}
+			}
+		}
+		http.ServeContent(w, r, "", time.Time{}, body)
 	})
 }
 

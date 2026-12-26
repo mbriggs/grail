@@ -488,7 +488,9 @@ the counter fails, the action doesn't run. Call `RateLimit.Allow` in the action 
 the key comes from a form that needs checking first. `memory.NewCounters` counts in
 one process. Set `Counter` on a limit to count it somewhere else than the others. A filter
 list can't see a counter that the controller holds, so call `RateLimit.Attempt` in a
-`Before` of your own. It counts and returns the `ThrottleError`.
+`Before` of your own. It counts and returns the `ThrottleError`. With
+`cache.Store{DB: tx}` a limit counts in the transaction that saves the work, and rolls back
+with it. Failed attempts then don't count, so that can't stop guessing.
 
 To count only work that was accepted, check before it and record after it. A request
 that failed or was refused then uses nothing up.
@@ -678,6 +680,18 @@ that can change the response in the version for `Controller.Revalidate`.
 
 Use `Controller.RevalidatePublic` only for representations every reader may receive. A modification
 date has second precision. Use a version validator for faster changes.
+
+`PublicCache` lets browsers and shared caches keep an answer for a while without asking.
+
+```go
+var brief = web.PublicCache{MaxAge: time.Minute, StaleWhileRevalidate: 5 * time.Minute}
+
+return brief.Bytes(c.Request, web.JSON, body), nil
+```
+
+It sets the ETag and answers a matching one with a 304. Text, JSON and XML of a kilobyte
+or more are compressed with gzip for clients that take it. Private answers never are,
+since their size could give away a secret.
 
 ## Response formats
 

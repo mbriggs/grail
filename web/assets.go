@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
@@ -11,7 +10,6 @@ import (
 	"net/url"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -51,7 +49,6 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 	}
 	a := &Assets{files: make(map[string]*asset, 2*len(names))}
 	manifest := sha256.New()
-	var compressor assetCompressor
 	for _, name := range names {
 		if fingerprinted.MatchString(name) {
 			return nil, fmt.Errorf("web: reserved fingerprinted asset name %q", name)
@@ -72,7 +69,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 			media = "application/octet-stream"
 		}
 		file := &asset{body: body, media: media, tag: `"` + digest + `"`, fingerprint: version}
-		if compressed := compressor.encode(media, body); compressed != nil {
+		if compressed := compressAsset(media, body); compressed != nil {
 			file.compressed = compressed
 			file.compressedTag = fmt.Sprintf(`"%x"`, sha256.Sum256(compressed))
 		}
@@ -131,15 +128,10 @@ func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	data, tag := file.body, file.tag
 	if file.compressed != nil {
 		vary(w.Header(), "Accept-Encoding")
-		switch assetEncoding(r.Header.Values("Accept-Encoding")) {
+		switch acceptedEncoding(r.Header.Values("Accept-Encoding")) {
 		case "gzip":
 			data, tag = file.compressed, file.compressedTag
-			w = gzipAssetWriter{w, len(data)}
-			// Serve the complete encoded file. A multipart range wrapper is not gzip.
-			if r.Header.Get("Range") != "" {
-				r = r.Clone(r.Context())
-				r.Header.Del("Range")
-			}
+			w, r = gzipped(w, r)
 		case "":
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
@@ -155,75 +147,4 @@ func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("ETag", tag)
 	http.ServeContent(w, r, "", time.Time{}, body)
-}
-
-// Set the encoding only after ServeContent accepts the preconditions.
-// A 412 has no compressed body and a 304 carries only the validator.
-type gzipAssetWriter struct {
-	http.ResponseWriter
-	size int
-}
-
-func (w gzipAssetWriter) WriteHeader(status int) {
-	if status == http.StatusOK {
-		w.Header().Del("Accept-Ranges")
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("Content-Length", strconv.Itoa(w.size))
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-// Reuse the encoder and scratch space only during snapshot construction.
-type assetCompressor struct {
-	writer *gzip.Writer
-	buf    bytes.Buffer
-}
-
-func (c *assetCompressor) encode(media string, body []byte) []byte {
-	kind, _, _ := strings.Cut(media, ";")
-	if len(body) < 1024 || !(strings.HasPrefix(kind, "text/") || kind == "application/javascript" || kind == "image/svg+xml") {
-		return nil
-	}
-	c.buf.Reset()
-	if c.writer == nil {
-		c.writer, _ = gzip.NewWriterLevel(&c.buf, gzip.BestSpeed)
-	} else {
-		c.writer.Reset(&c.buf)
-	}
-	// bytes.Buffer writes cannot fail.
-	_, _ = c.writer.Write(body)
-	_ = c.writer.Close()
-	if c.buf.Len() >= len(body) {
-		return nil
-	}
-	return bytes.Clone(c.buf.Bytes())
-}
-
-// An explicit coding overrides the wildcard. Identity remains a fallback
-// unless the client excludes it or gives it an explicit preference.
-func assetEncoding(lines []string) string {
-	gz, identity, star := -1, -1, -1
-	for _, line := range lines {
-		for item := range strings.SplitSeq(line, ",") {
-			name, q := parseRange(item)
-			switch strings.ToLower(name) {
-			case "gzip", "x-gzip":
-				gz = max(gz, q)
-			case "identity":
-				identity = max(identity, q)
-			case "*":
-				star = max(star, q)
-			}
-		}
-	}
-	if gz < 0 {
-		gz = star
-	}
-	if gz > 0 && gz >= identity {
-		return "gzip"
-	}
-	if identity == 0 || identity < 0 && star == 0 {
-		return ""
-	}
-	return "identity"
 }

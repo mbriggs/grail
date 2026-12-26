@@ -2,12 +2,15 @@ package web_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -355,6 +358,91 @@ func TestPublicCacheBytes(t *testing.T) {
 	}
 	if w := get("", "", ""); w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal(w)
+	}
+}
+
+func TestPublicCacheCompresses(t *testing.T) {
+	t.Parallel()
+	cache := web.PublicCache{MaxAge: time.Minute}
+	long := []byte(strings.Repeat(`{"device":"phone"},`, 200))
+	get := func(method, media string, data []byte, headers ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequestWithContext(t.Context(), method, "/", http.NoBody)
+		for i := 0; i < len(headers); i += 2 {
+			r.Header.Set(headers[i], headers[i+1])
+		}
+		w := httptest.NewRecorder()
+		w.Header().Set("Vary", "Origin")
+		if err := web.Send(r.Context(), w, cache.Bytes(r, media, data)); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	const accept = "Accept-Encoding"
+	plain := get("GET", web.JSON, long)
+	small := get("GET", web.JSON, long, accept, "gzip, br")
+	if plain.Header().Get("Content-Encoding") != "" || !bytes.Equal(plain.Body.Bytes(), long) {
+		t.Fatal(plain)
+	}
+	size := strconv.Itoa(small.Body.Len())
+	if h := small.Header(); small.Code != 200 || h.Get("Content-Encoding") != "gzip" || h.Get("Content-Length") != size || h.Get("Content-Type") != web.JSON || small.Body.Len() >= len(long)/5 {
+		t.Fatal(small.Code, h)
+	}
+	unpacked, err := gzip.NewReader(small.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body, readErr := io.ReadAll(unpacked); readErr != nil || !bytes.Equal(body, long) {
+		t.Fatal(readErr, len(body))
+	}
+	tag := small.Header().Get("ETag")
+	if tag == "" || tag == plain.Header().Get("ETag") {
+		t.Error("the two bodies share a tag", tag)
+	}
+	for _, w := range []*httptest.ResponseRecorder{plain, small, get("GET", web.JSON, long, accept, "gzip", "If-None-Match", tag)} {
+		if got := w.Header().Values("Vary"); !slices.Equal(got, []string{"Origin", accept}) {
+			t.Error("Vary", got)
+		}
+	}
+	if w := get("GET", web.JSON, long, accept, "gzip", "If-None-Match", tag); w.Code != 304 || w.Header().Get("ETag") != tag || w.Header().Get("Content-Encoding") != "" || w.Body.Len() != 0 {
+		t.Error("not modified", w.Code, w.Header())
+	}
+	if w := get("GET", web.JSON, long, "If-None-Match", tag); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), long) {
+		t.Error("another encoding's tag", w.Code)
+	}
+	if w := get("HEAD", web.JSON, long, accept, "gzip"); w.Header().Get("Content-Length") != size || w.Body.Len() != 0 {
+		t.Error("HEAD", w.Header())
+	}
+	if w := get("GET", web.JSON, long, accept, "gzip", "Range", "bytes=1-3"); w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" {
+		t.Error("range of a compressed body", w.Code)
+	}
+	if w := get("GET", web.JSON, long, "Range", "bytes=1-8"); w.Code != 206 || w.Body.String() != `"device"` {
+		t.Error("range of a plain body", w.Code)
+	}
+	for _, media := range []string{"text/csv", "application/feed+json; charset=utf-8", "application/atom+xml", "application/xml"} {
+		if w := get("GET", media, long, accept, "gzip"); w.Header().Get("Content-Encoding") != "gzip" {
+			t.Error(media, "sent as it is")
+		}
+	}
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"short": get("GET", web.JSON, long[:1000], accept, "gzip"), "picture": get("GET", "image/png", long, accept, "gzip"),
+		"refused": get("GET", web.JSON, long, accept, "gzip;q=0"), "nothing accepted": get("GET", web.JSON, long, accept, "identity;q=0"),
+	} {
+		if w.Code != 200 || w.Header().Get("Content-Encoding") != "" {
+			t.Error(name, w.Code, w.Header())
+		}
+	}
+}
+
+func BenchmarkPublicCacheGzip(b *testing.B) {
+	data := []byte(strings.Repeat(`{"device":"phone","width":71.5,"height":146.7},`, 180<<10/48))
+	r := httptest.NewRequestWithContext(b.Context(), "GET", "/", http.NoBody)
+	r.Header.Set("Accept-Encoding", "gzip")
+	b.SetBytes(int64(len(data)))
+	for b.Loop() {
+		if err := web.Send(r.Context(), httptest.NewRecorder(), web.PublicCache{MaxAge: time.Minute}.Bytes(r, web.JSON, data)); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
