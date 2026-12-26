@@ -23,6 +23,10 @@ WHERE a.attrelid IN (SELECT to_regclass(name) FROM unnest($1::text[]) AS name)
 // Seed runs SQL in a transaction, and an INSERT in it can leave out created_at and
 // updated_at. They become now. The columns have no default before or after, so the
 // application's own SQL still fails if it forgets them. The test ends if the SQL fails.
+//
+// It alters each such table, which locks it until the transaction ends. Parallel tests
+// that share a database then wait for each other. Give them SQL with both times, and run
+// it with db.Exec.
 func Seed(t testing.TB, db record.DB, sql string, args ...any) {
 	t.Helper()
 	var tables []string
