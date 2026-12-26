@@ -2,17 +2,13 @@ package web_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -22,7 +18,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -454,110 +449,6 @@ func TestMultipartLimit(t *testing.T) {
 			r.ContentLength = -1
 		}
 		check(r, 413)
-	}
-}
-
-func TestMultipartCleanupFailure(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(name, dir)
-	}
-	var reports []error
-	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) {
-		reports = append(reports, e.Err)
-	})
-	slots := web.NewUploadLimit(1)
-	r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, (1<<20)+1)})
-	release, halt := slots.Multipart(r.WithContext(ctx), 2<<20, nil)
-	if halt != nil {
-		t.Fatal("upload rejected")
-	}
-	// Replace the spooled file with a nonempty directory so removal fails
-	// even when the test runner can override directory permissions.
-	files, err := os.ReadDir(dir)
-	if err != nil || len(files) != 1 {
-		t.Fatal("expected one spooled upload", files, err)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer testcases.Close(t, root)
-	name := files[0].Name()
-	if err := root.Remove(name); err != nil {
-		t.Fatal(err)
-	}
-	if err := root.Mkdir(name, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := root.WriteFile(filepath.Join(name, "marker"), nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	release()
-	var pathErr *os.PathError
-	if len(reports) != 1 || !errors.As(reports[0], &pathErr) || filepath.Base(pathErr.Path) != name {
-		t.Fatalf("upload cleanup reports %v", reports)
-	}
-	free, busy := slots.Try()
-	if busy != nil {
-		t.Fatal("failed cleanup kept the upload slot")
-	}
-	free()
-}
-
-func TestMultipartAdmission(t *testing.T) {
-	slots := web.NewUploadLimit(1)
-	request := func() *http.Request {
-		return webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, (1<<20)+1)})
-	}
-	reject := func(r *http.Request, maxBytes int64, want int) {
-		t.Helper()
-		release, halt := slots.Multipart(r, maxBytes, web.Head(422))
-		if release != nil || halt == nil {
-			t.Fatal("unexpected admission")
-		}
-		w := httptest.NewRecorder()
-		if err := halt(w); err != nil || w.Code != want || want == 503 && w.Header().Get("Retry-After") != "1" {
-			t.Fatal(w.Code, w.Header(), err)
-		}
-	}
-	r := request()
-	reject(r, r.ContentLength-1, 422)
-	release, halt := slots.Multipart(r, r.ContentLength, nil)
-	if halt != nil {
-		t.Fatal("exact limit refused or oversized request consumed its body")
-	}
-	part, ok := web.SingleFile(r, "photo", 2<<20)
-	if !ok || part == nil {
-		t.Fatal("missing file")
-	}
-	next := request()
-	reject(next, next.ContentLength, 503)
-	release()
-	if _, err := web.ReadUpload(part); err == nil {
-		t.Fatal("spooled file survived release")
-	}
-	reject(r, r.ContentLength, 400)
-	limit := next.ContentLength
-	next.ContentLength = -1
-	next.Body = io.NopCloser(io.MultiReader(next.Body, strings.NewReader("x")))
-	reject(next, limit, 422)
-	part, ok = web.SingleFile(next, "photo", 2<<20)
-	if !ok || part == nil {
-		t.Fatal("expected overflow after file parsing")
-	}
-	if _, err := web.ReadUpload(part); err == nil {
-		t.Fatal("spooled file survived rejection")
-	}
-	w := httptest.NewRecorder()
-	if release, halt := slots.Multipart(request(), 1, nil); release != nil || halt == nil || halt(w) != nil || w.Code != 413 {
-		t.Fatal("missing default rejection for large requests")
-	}
-	reject(httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), 1024, 400)
-	if release, busy := slots.Try(); busy != nil {
-		t.Fatal("rejection leaked a slot")
-	} else {
-		release()
 	}
 }
 

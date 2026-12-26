@@ -63,7 +63,7 @@
   ["web/csrf.go", "web.TestMaskedSessionToken", "if !matches(token, r.PostForm.Get(\"authenticity_token\")) && !matches(token, r.Header.Get(\"X-CSRF-Token\")) {", "if false {", "POST got 204 want 403"],
   ["web/server.go", "web.TestServePublicListener", "server.IdleTimeout = time.Minute", "server.IdleTimeout = time.Second", "missing server deadlines"],
   ["web/session_cookie.go", "web.TestSessionCookie", "HttpOnly: true, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode", "HttpOnly: false, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode", "incorrect host cookie attributes"],
-  ["web/upload.go", "web.TestMultipartCleanupFailure", "defer free()", "if r.MultipartForm == nil { defer free() }", "failed cleanup kept the upload slot"],
+  ["web/receive.go", "web.TestReceiveUploadCleanupFailure", "defer leave()", "if r.MultipartForm == nil { defer leave() }", "a failed cleanup kept the place"],
   ["webpush/send.go", "webpush.TestProviderHandshakeCancellation", "transport.CloseIdleConnections()", "", "peer did not receive EOF after cancellation"],
   ["webpush/send.go", "webpush.TestDeliveryProtocols", "ResponseHeaderTimeout: 10", "ResponseHeaderTimeout: 0", "delivery can wait indefinitely for headers"]
 ]

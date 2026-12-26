@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/params"
@@ -193,14 +194,18 @@ func ReadUpload(header *multipart.FileHeader) (data []byte, failure error) {
 }
 
 // UploadLimit shares a bound on expensive file processing across handlers.
-type UploadLimit struct{ slots chan struct{} }
+type UploadLimit struct {
+	slots chan struct{}
+	mu    sync.Mutex
+	from  map[string]int // Uploads that ReceiveUpload holds, by address.
+}
 
 // NewUploadLimit allows n simultaneous uploads. The limit must be positive.
 func NewUploadLimit(n int) *UploadLimit {
 	if n < 1 {
 		panic("web: expected a positive upload limit")
 	}
-	return &UploadLimit{make(chan struct{}, n)}
+	return &UploadLimit{slots: make(chan struct{}, n), from: map[string]int{}}
 }
 
 // Try reserves one processing slot without waiting. Return the busy response
@@ -218,47 +223,6 @@ func uploadsBusy(w http.ResponseWriter) error {
 	w.Header().Set("Retry-After", "1")
 	http.Error(w, "Uploads busy. Try again.", http.StatusServiceUnavailable)
 	return nil
-}
-
-// Multipart admits an authenticated API request before reading its body.
-// Pass an unparsed request and a whole-request byte limit. Return halt when
-// non-nil (400 for malformed input, 503 when busy, tooLarge or 413 on
-// overflow). Otherwise defer release to remove temporary files and free
-// the slot. Browser forms use FormProtection and Handler instead.
-func (l *UploadLimit) Multipart(r *http.Request, maxBytes int64, tooLarge Response) (release func(), halt Response) {
-	if r.MultipartForm != nil {
-		return nil, Head(http.StatusBadRequest)
-	}
-	if tooLarge == nil {
-		tooLarge = Head(http.StatusRequestEntityTooLarge)
-	}
-	if r.ContentLength > maxBytes {
-		return nil, tooLarge
-	}
-	free, busy := l.Try()
-	if busy != nil {
-		return nil, busy
-	}
-	cleanup := func() {
-		defer free()
-		if r.MultipartForm != nil {
-			removeUploads(r, r.MultipartForm)
-		}
-	}
-	defer func() {
-		if release == nil {
-			cleanup()
-		}
-	}()
-	r.Body = http.MaxBytesReader(nil, r.Body, maxBytes)
-	if err := parseMultipart(r, maxBytes); err != nil {
-		var overflow *http.MaxBytesError
-		if errors.As(err, &overflow) {
-			return nil, tooLarge
-		}
-		return nil, Head(http.StatusBadRequest)
-	}
-	return cleanup, nil
 }
 
 func removeUploads(r *http.Request, form *multipart.Form) {

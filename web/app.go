@@ -19,6 +19,8 @@ type App struct {
 	// request. Both muxes bypass form protection and must independently
 	// authenticate sensitive endpoints.
 	Public, API *http.ServeMux
+	// CORS lets pages on other sites call some of the Public and API routes.
+	CORS []CORS
 	// Wrap adds a handler around every browser route, such as a request limit. It
 	// runs inside form protection. Passing Handler a mux that is already wrapped
 	// hides its routes from grail routes and the development error page.
@@ -112,6 +114,9 @@ func (a App) routes(mux http.Handler, getenv func(string) string) (http.Handler,
 	}
 	if a.Public != nil {
 		next = routeOutsideForms(a.Public, nil, next)
+	}
+	if next, err = a.allowSites(groups, next); err != nil {
+		return nil, err
 	}
 	return list(next), nil
 }

@@ -97,6 +97,9 @@ func rescue[P any](c P, ctx context.Context, out *buffer, rescues []Filter[P], r
 		if err == nil {
 			err = stage(filterContext(c, ctx), out, response)
 			if err == nil {
+				if refusal := throttled(failure); refusal != nil && (out.status == http.StatusTooManyRequests || out.status == http.StatusServiceUnavailable) {
+					refusal.addRetryAfter(out.frozen)
+				}
 				return nil
 			}
 			return errors.Join(failure, fmt.Errorf("web: rescue: %w", err))

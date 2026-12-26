@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"mime"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -72,11 +73,14 @@ func (c *MessagesController) withDraft(ctx context.Context, save controllers.Sav
 
 func (c *MessagesController) upload(ctx context.Context, save controllers.SaveDraft) (web.Response, error) {
 	r := c.Request
-	release, halt := c.uploads.Multipart(r, controllers.MessageFormLimit(c.limit, 0), controllers.AttachmentTooLarge(c.limit))
-	if halt != nil {
-		return halt, nil
+	done, err := web.ReceiveUpload(c, c.uploads, web.ReceiveOptions{MaxBytes: controllers.MessageFormLimit(c.limit, 0)})
+	if web.ErrorStatus(err) == http.StatusRequestEntityTooLarge {
+		return controllers.AttachmentTooLarge(c.limit), nil
 	}
-	defer release()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	part, ok := web.SingleFile(r, "attachment", math.MaxInt64)
 	if !ok {
 		return web.Head(400), nil

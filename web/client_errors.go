@@ -10,7 +10,7 @@ import (
 )
 
 // ErrorStatus returns the default HTTP status for a failed action. A nil
-// error returns zero. Unknown errors, multiple failures and failed
+// error returns zero. Only a ThrottleError can give a 503. Unknown errors, multiple failures and failed
 // rollbacks return 500.
 // Use it to customize a client response and return the original error for
 // anything else so Failure can report it.
@@ -73,8 +73,11 @@ func isError[E error](err error) bool {
 
 // The caller has established that err is a single failure.
 func clientStatus(err error) int {
+	if refusal := throttled(err); refusal != nil {
+		return refusal.Status
+	}
 	switch {
-	case errors.Is(err, errInvalidJSON), errors.Is(err, errUnexpectedFile), errors.Is(err, params.ErrIndexed), errors.Is(err, params.ErrScalar):
+	case errors.Is(err, errInvalidJSON), errors.Is(err, errUnexpectedFile), errors.Is(err, errInvalidForm), errors.Is(err, ErrNoFile), errors.Is(err, params.ErrIndexed), errors.Is(err, params.ErrScalar):
 		return http.StatusBadRequest
 	case errors.Is(err, params.ErrRowConflict):
 		return http.StatusConflict

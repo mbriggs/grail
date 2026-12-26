@@ -129,6 +129,10 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 		reportRequest(r, current, err)
 		return
 	}
+	if refusal := throttled(err); refusal != nil {
+		refusal.respond(w)
+		return
+	}
 	if single && clientError(w, r, clientStatus(err)) {
 		return
 	}

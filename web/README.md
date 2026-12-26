@@ -306,7 +306,7 @@ func (c *DevicesController) Create(ctx context.Context) (web.Response, error) {
 
 Malformed JSON becomes a 400, a body over the limit a 413 and another media type a
 415. `JSONErrors` answers those, and any other 4xx from `web.ErrorStatus`, with
-`{"error": "..."}`. A missing name leaves a zero value, so check what you need.
+`{"error": "..."}`, and a [`ThrottleError`](#say-when-to-try-again) too. A missing name leaves a zero value, so check what you need.
 Inside form protection, the script sends the page's token in `X-CSRF-Token`.
 `grail generate controller Devices --json Create` writes this shape.
 
@@ -317,6 +317,55 @@ the request returns. For raw uploads configure a positive per-route
 `StreamLimits` entry, send `application/octet-stream` and `X-CSRF-Token`,
 authorize before reading and handle read errors. See
 [private portraits](../examples/guides/web/content/portrait.md).
+
+`web.OpenFile(c.Request, "image", 25<<20)` opens the one file in a field. Return its
+error for a 400 or 413, or look for `web.ErrNoFile`. A large file is read from disk, not
+held in memory. `SingleFile` gives the sender's file name and type as well.
+
+Form protection reads browser forms. In a public or API action, call `ReceiveUpload`:
+
+```go
+func (c *PicturesController) Create(ctx context.Context) (web.Response, error) {
+    done, err := web.ReceiveUpload(c, c.Uploads, web.ReceiveOptions{MaxBytes: 26 << 20, Time: 10 * time.Minute, PerIP: 4})
+    if err != nil {
+        return nil, err
+    }
+    defer done()
+    file, err := web.OpenFile(c.Request, "image", 25<<20)
+    if err != nil {
+        return nil, err
+    }
+    defer file.Close()
+    return web.Head(http.StatusCreated), c.Pictures.Save(ctx, file)
+}
+```
+
+`Uploads` is a field of your own that holds one `web.NewUploadLimit(n)` for all requests. A full one answers 503 at
+once. `Time` lets a slow phone take longer than the server allows other requests, but a
+sender that is silent for 30 seconds is cut off. Once the file has arrived, the answer has
+the server's `WriteTimeout`. Slower work still finishes, but its answer is lost. `PerIP` counts an IPv6 `/64` network as one address.
+
+### Let other sites call an API
+
+A browser keeps the answers of Public and API routes from scripts on other sites. List
+the sites that may read them in `web.App`:
+
+```go
+CORS: []web.CORS{{
+    Paths:   []string{"/custom/"},
+    Origins: []string{"https://shop.example"},
+    Headers: []string{"Idempotency-Key"},
+    Expose:  []string{"X-Request-Id"},
+}},
+```
+
+A path covers everything below it if it ends with a slash, and only itself if not. An
+origin has no wildcard, path or final slash. Other paths keep their behavior, so another
+site can still send them a plain form. Browser routes are never opened. `Content-Type` can
+always be sent, and `Retry-After` always read. A write from a site that isn't listed gets
+a 403. A read still answers, since images and links need it, but that site's scripts
+can't see it. Cookies are never allowed. Programs that aren't browsers get through, so
+authenticate as before. `AllowOrigin` takes a function, such as one for development ports.
 
 ## Resource routes
 
@@ -428,14 +477,56 @@ a child that doesn't bind it. Any other name stops the application at startup.
 ```
 
 `tooMany` writes the response and can draw the form again with what was typed. Pass
-nil for a plain 429 with `Retry-After`. `web.LimitBy` takes a function that returns
+nil to return a [`ThrottleError`](#say-when-to-try-again), a plain 429 unless a Rescue
+answers it. Go then needs the controller's type: `web.Limit[*SessionsController](limit, nil)`.
+`web.LimitBy` takes a function that returns
 the key, such as a user's ID, and an empty key isn't counted. List several entries to
 put several limits on an action. Limits with the same `Scope` share a count.
 
 A limit runs in its place in the list, so a parent's sign-in filter runs first. If
 the counter fails, the action doesn't run. Call `RateLimit.Allow` in the action when
 the key comes from a form that needs checking first. `memory.NewCounters` counts in
-one process.
+one process. Set `Counter` on a limit to count it somewhere else than the others. A filter
+list can't see a counter that the controller holds, so call `RateLimit.Attempt` in a
+`Before` of your own. It counts and returns the `ThrottleError`.
+
+To count only work that was accepted, check before it and record after it. A request
+that failed or was refused then uses nothing up.
+
+```go
+var builds = web.RateLimit{Scope: "builds", Max: 240, Within: time.Hour}
+
+if err := builds.Check(ctx, c.Limits, web.Everyone); err != nil {
+    return nil, err
+}
+// Commit the work.
+if err := builds.Record(ctx, c.Limits, web.Everyone); err != nil {
+    slog.WarnContext(ctx, "accepted work wasn't counted", "error", err)
+}
+```
+
+`web.Everyone` is one count for all callers. Pass a user's ID for one each, or the digest
+of a secret, since keys are stored as they are. Requests
+that arrive together can all pass `Check` and go a little over, so use it to bound cost
+and `Allow` to stop guessing.
+
+### Say when to try again
+
+A limit without a response of its own, `Check` and a busy `ReceiveUpload` return a
+`*web.ThrottleError`. It holds the limit's `Scope`, a 429 or 503, and how long to wait.
+The Scope of a busy upload is `"uploads"`.
+`web.Failure` answers in plain text, `web.JSONErrors` in JSON, and neither reports it.
+One Rescue can word them all:
+
+```go
+if busy, ok := errors.AsType[*web.ThrottleError](err); ok {
+    return web.RenderText(messages[busy.Scope], busy.Status), nil
+}
+```
+
+Look for it before a case that takes every 4xx. Grail adds `Retry-After` if the answer
+is a 429 or 503 without one. That is the limit's whole window, so it can be too long
+near its end. Refusals by form protection don't reach a Rescue.
 
 ### Answer an error in one place
 

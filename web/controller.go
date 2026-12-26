@@ -37,6 +37,7 @@ type Controller struct {
 	Alert    string
 	snapshot *ViewSnapshot
 	out      *buffer
+	received []func() // Uploads to release when the action ends.
 }
 
 // HeaderWriter lets cookie helpers work with a controller or an HTTP writer.
@@ -88,7 +89,7 @@ type controller interface {
 	requestSetter
 	currentRequest() *http.Request
 	checkpoint(*buffer) func()
-	counter() Counter
+	base() *Controller
 	PinnedViews
 }
 type controllerPointer[C any] interface {
@@ -136,6 +137,7 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	}
 	out := newBuffer(w)
 	out.head = r.Method == http.MethodHead
+	defer controller.base().releaseUploads()
 	if ready, rejected := controller.setRequest(r, query, out); !ready {
 		// A broken development template must not allow an action to commit
 		// a change that cannot be rendered.
@@ -149,7 +151,18 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	if err != nil {
 		return err
 	}
-	return out.send(ctx, w, response)
+	return out.send(ctx, w, releasing(controller.base(), response))
+}
+
+// releasing gives up an upload's place before a slow client reads the answer.
+func releasing(c *Controller, response Response) Response {
+	if response == nil {
+		return nil
+	}
+	return func(w http.ResponseWriter) error {
+		defer c.releaseUploads()
+		return response(w)
+	}
 }
 
 // URL.Query silently drops malformed pairs. A partial query can turn
@@ -234,7 +247,7 @@ func Send(ctx context.Context, w http.ResponseWriter, response Response) error {
 func newBuffer(w http.ResponseWriter) *buffer {
 	// Stage middleware defaults too, so Set, Add and Del behave as they
 	// would on the original writer without leaking failed edits.
-	return &buffer{header: w.Header().Clone()}
+	return &buffer{header: w.Header().Clone(), conn: w}
 }
 
 func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Response) error {
@@ -297,6 +310,7 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
+	conn   http.ResponseWriter // For deadlines and size limits. Actions never see it.
 	err    error
 	stream func(http.ResponseWriter)
 	header http.Header

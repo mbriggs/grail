@@ -59,13 +59,13 @@ func holdsNUL(body []byte) bool {
 }
 
 // JSONErrors is a Rescue filter for actions that only a script calls. It answers an
-// error that ErrorStatus gives a 4xx with {"error": "..."} and that status. Other
+// error that ErrorStatus gives a 4xx, or a ThrottleError, with {"error": "..."} and that status. Other
 // errors pass on, and are reported as usual.
 //
 //	{Rescue: web.JSONErrors[*DevicesController], Only: []string{"Create"}}
 func JSONErrors[P controller](_ P, _ context.Context, err error) (Response, error) {
 	status := ErrorStatus(err)
-	if status < 400 || status > 499 {
+	if status < 400 || status == http.StatusInternalServerError {
 		return nil, err
 	}
 	message := http.StatusText(status)
@@ -76,6 +76,10 @@ func JSONErrors[P controller](_ P, _ context.Context, err error) (Response, erro
 		message = "The request is too large"
 	case http.StatusUnsupportedMediaType:
 		message = "Send the request as " + JSON
+	case http.StatusTooManyRequests:
+		message = "Too many requests. Try again later"
+	case http.StatusServiceUnavailable:
+		message = "Too busy. Try again soon"
 	}
 	return RenderJSON(map[string]string{"error": message + "."}, status), nil
 }
