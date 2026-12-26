@@ -136,6 +136,9 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 			return err
 		}
 		column, literal := g.queryColumn(c, tag, typ)
+		if plain := GoName(c.Name); field != plain {
+			fmt.Fprintf(&fields, "%s%s.%s queries the column %s, because the name %s is taken.\n", renamed, name, field, c.Name, plain)
+		}
 		fmt.Fprintf(&fields, "%s %s\n", field, column)
 		fmt.Fprintf(&values, "%s: %s,\n", field, literal)
 	}
@@ -385,6 +388,21 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		fmt.Fprintln(&g.body, "//go:noinline")
 		fmt.Fprintf(&g.body, "func (ops%s) %s(%s)(%s,error){\nreturn %s.%s(%s)\n}\n\n", model, fn, signature, model, store, op, call)
 	}
+}
+
+const renamed = "// Renamed: "
+
+// Renames lists the columns whose query field couldn't have the expected name, for
+// those that an earlier version of the generated file didn't mention.
+func Renames(before, after []byte) []string {
+	var added []string
+	for line := range strings.Lines(string(after)) {
+		note, ok := strings.CutPrefix(strings.TrimSpace(line), renamed)
+		if ok && !strings.Contains(string(before), renamed+note) {
+			added = append(added, note)
+		}
+	}
+	return added
 }
 
 // QueryField names a column on the generated table, avoiding relation methods.

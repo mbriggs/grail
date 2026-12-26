@@ -2,6 +2,7 @@ package recordgen
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,5 +50,35 @@ func TestTableOperationNames(t *testing.T) {
 				t.Fatalf("ambiguous field: %v", err)
 			}
 		})
+	}
+}
+
+func TestRenames(t *testing.T) {
+	table := func(names ...string) []byte {
+		items := schema.Table{Name: "items", PrimaryKey: []string{"id"}}
+		for _, name := range names {
+			items.Columns = append(items.Columns, schema.Column{Name: name, Type: "INTEGER"})
+		}
+		src, err := SQLite.Generate("models", []schema.Table{items}, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	const key = "Items.KeyColumn queries the column key, because the name Key is taken."
+	const save = "Items.SaveColumn queries the column save, because the name Save is taken."
+	before := table("id", "key")
+	for _, test := range []struct {
+		before, after []byte
+		want          []string
+	}{
+		{nil, before, []string{key}},
+		{before, table("id", "key", "name"), nil},
+		{before, table("id", "key", "save"), []string{save}},
+		{before, table("id"), nil},
+	} {
+		if got := Renames(test.before, test.after); !slices.Equal(got, test.want) {
+			t.Errorf("got %q, want %q", got, test.want)
+		}
 	}
 }

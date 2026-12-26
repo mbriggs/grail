@@ -12,6 +12,7 @@ Open `domain/product/input.go` in the [tutorial shop](/guides/shop). Replace the
 func (in Input) Validate() model.Errors[domain.Product] {
 	var errs model.Errors[domain.Product]
 	errs.Require(domain.Products.Name, in.Name, "Name is required.")
+	errs.MaxLength(domain.Products.Name, in.Name, 100, "Use at most 100 characters.")
 	if in.InventoryCount < 0 {
 		errs.AddCode(domain.Products.InventoryCount,
 			"negative_stock", "Enter zero or more.")
@@ -19,6 +20,8 @@ func (in Input) Validate() model.Errors[domain.Product] {
 	return errs
 }
 ```
+
+`MaxLength` counts characters, not bytes. [The other rules](https://pkg.go.dev/github.com/mbriggs/grail/model#Errors) check a minimum length, a pattern, a list of allowed values and a range. After `Require`, they add nothing to a field that already has a problem, so the seller reads one message at a time. For anything else, write an `if` and add the issue yourself, as with the count.
 
 The generated column identifies the field. The code `negative_stock` can stay the same if you change the wording. Return the whole collection here so the form can show both problems at once. When returning a Go error from a write, use `errs.Err()` so an empty collection becomes nil.
 

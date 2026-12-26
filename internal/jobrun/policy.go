@@ -30,23 +30,26 @@ func ValidateRules[R any](rules []R, policy func(R) Rule) error {
 	for i, v := range rules {
 		r := policy(v)
 		if r.Match == nil {
-			return fmt.Errorf("job: rule %d requires Match", i)
+			return fmt.Errorf("rule %d needs a Match", i)
 		}
 		if r.Discard {
 			if set := r.retryOptions(); len(set) > 0 {
-				return fmt.Errorf("job: rule %d discards the job, so it can't set %s", i, strings.Join(set, ", "))
+				return fmt.Errorf("rule %d discards the job, so it can't set %s", i, strings.Join(set, ", "))
 			}
 			continue
 		}
 		if !ValidOverride(r.Queue) {
-			return fmt.Errorf("job: invalid retry queue for rule %d", i)
+			return fmt.Errorf("rule %d has an invalid queue %q", i, r.Queue)
 		}
-		if r.Name == "" || !valid(r.Name) || r.Attempts < Unlimited {
-			return fmt.Errorf("job: invalid retry rule %d", i)
+		if r.Name == "" || !valid(r.Name) {
+			return fmt.Errorf("retry rule %d needs a Name, which counts its attempts", i)
+		}
+		if r.Attempts < Unlimited {
+			return fmt.Errorf("retry rule %q can't have %d attempts", r.Name, r.Attempts)
 		}
 		for _, prior := range rules[:i] {
 			if policy(prior).Name == r.Name {
-				return fmt.Errorf("job: duplicate retry rule %q", r.Name)
+				return fmt.Errorf("two retry rules are named %q", r.Name)
 			}
 		}
 	}

@@ -21,6 +21,62 @@ an `error` interface is non-nil. Copies can grow independently. Use
 `issues.AddBase("closed", "Shop closed.")` for an object-level issue
 and `issues.HasCode(nil, "closed")` to query it.
 
+## Common rules
+
+```go
+errs.Require(Artists.Name, name, "Enter a name.")
+errs.MaxLength(Artists.Name, name, 150, "Use at most 150 characters.")
+errs.Between(Artists.Position, position, 1, 100, "Choose 1 to 100.")
+if color != "" {
+    errs.OneOf(Artists.Color, color, colors, "Choose a color from the list.")
+}
+```
+
+| Rule | Refuses | Code |
+| --- | --- | --- |
+| `Require` | Text that is empty or only spaces | `blank` |
+| `MaxLength`, `MinLength` | Too many or too few characters | `too_long`, `too_short` |
+| `Match` | Text that a compiled `regexp` doesn't match | `invalid` |
+| `OneOf` | A value that isn't in the list | `not_allowed` |
+| `Between` | A number, or other ordered value, outside the range | `out_of_range` |
+
+Every rule but `Require` adds nothing to a field that already has an issue, so the first
+one is what a person reads. A blank name is then only blank, and not also too short. Call
+`Require` first, since it always adds its own.
+
+Text rules take a text column of the model, nullable or not. `OneOf` and `Between` take
+any of its columns, since the value can have a type of its own, such as `Color`. The
+compiler doesn't check there that the value belongs to the column.
+
+Empty text gets no special treatment, so it isn't one of the allowed values unless the
+list has it. Put the rules of an optional field in an `if`, as above. Validate the text
+that you save. If you trim it, trim it first.
+
+Characters are Unicode code points, as in PostgreSQL's `varchar(n)`. An accent typed as
+its own character counts, and so does each part of a joined emoji. For a limit in bytes,
+such as a password's 72, compare `len` yourself. Start a pattern with `\A` and end it
+with `\z`, or it also accepts longer text around a match. No rule checks that text is
+valid UTF-8.
+
+## Empty values
+
+A nullable column is a pointer. `model.Value(p)` reads one, with the zero value for nil.
+`model.Optional(text)` is nil for `""`, so it saves as NULL. Neither trims, and neither
+can tell a missing text from an empty one.
+
+```go
+if email := model.Value(artist.Email); email != "" {
+    errs.Match(Artists.Email, email, address, "Enter an email address.")
+}
+artist.Hometown = model.Optional(strings.TrimSpace(in.Hometown))
+```
+
+Don't use `Value` where a missing value means something else than an empty one, such as
+a field that a PATCH request left out. With `web.RecordForm`, a `*string` field is
+already nil when its control is empty.
+
+## Check parent IDs
+
 For parent IDs, bind each existence check to the scope this user can
 reference. Run the checks in the same transaction as the write. PostgreSQL
 can lock matching keys until commit. SQLite uses the write transaction

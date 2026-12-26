@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -35,7 +36,7 @@ func (input Registration) credentials() (string, string, error) {
 }
 
 func (input Registration) create(ctx context.Context, tx record.Tx, address, digest, role string) (User, error) {
-	user, err := Users.Create(ctx, tx, Users.Name.Set(input.Name), Users.EmailAddress.SetPtr(optionalEmail(address)), Users.PasswordDigest.Set(digest), Users.Role.Set(role))
+	user, err := Users.Create(ctx, tx, Users.Name.Set(input.Name), Users.EmailAddress.SetPtr(model.Optional(address)), Users.PasswordDigest.Set(digest), Users.Role.Set(role))
 	if err != nil {
 		return User{}, err
 	}

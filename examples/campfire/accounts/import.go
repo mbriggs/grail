@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/imports"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -36,7 +37,7 @@ func ImportPerson(ctx context.Context, tx record.Tx, source string, p imports.Pe
 		}
 	}
 	if p.Deactivated {
-		return Users.Create(ctx, tx, Users.Name.Set(p.Name), Users.EmailAddress.SetPtr(optionalEmail(address)), Users.PasswordDigest.Set(""), Users.Status.Set("deactivated"))
+		return Users.Create(ctx, tx, Users.Name.Set(p.Name), Users.EmailAddress.SetPtr(model.Optional(address)), Users.PasswordDigest.Set(""), Users.Status.Set("deactivated"))
 	}
 	return (Registration{Name: p.Name}).create(ctx, tx, address, "", "member")
 }

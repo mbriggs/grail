@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -68,7 +69,7 @@ func UpdateProfile(ctx context.Context, store events.Store, id int64, token stri
 			return "", ErrChallenge
 		}
 	}
-	user.EmailAddress = optionalEmail(email)
+	user.EmailAddress = model.Optional(email)
 	if edit.Password != "" {
 		hash, err := passwordDigest(edit.Password)
 		if err != nil {

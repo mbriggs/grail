@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 	"golang.org/x/crypto/bcrypt"
@@ -38,17 +39,7 @@ func NormalizeEmail(raw string) (string, error) {
 }
 
 func (u User) Email() string {
-	if u.EmailAddress == nil {
-		return ""
-	}
-	return *u.EmailAddress
-}
-
-func optionalEmail(address string) *string {
-	if address == "" {
-		return nil
-	}
-	return &address
+	return model.Value(u.EmailAddress)
 }
 
 func activePeople() record.Collection[User] {

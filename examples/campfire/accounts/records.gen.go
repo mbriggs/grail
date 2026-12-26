@@ -1263,8 +1263,9 @@ var storeSearch = record.NewTable(record.Definition[Search]{Dialect: arel.SQLite
 
 type tableSearch struct {
 	opsSearch
-	ID          arel.NumberField[*Search, int64, int64, float64]
-	UserID      arel.NumberField[*Search, int64, int64, float64]
+	ID     arel.NumberField[*Search, int64, int64, float64]
+	UserID arel.NumberField[*Search, int64, int64, float64]
+	// Renamed: Searches.QueryColumn queries the column query, because the name Query is taken.
 	QueryColumn arel.SQLiteStringField[*Search]
 }
 

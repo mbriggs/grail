@@ -78,7 +78,10 @@ func (r Runner[T]) validate() error {
 	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !jobrun.ValidOverride(string(p.Queue))) {
 		return errors.New("job: invalid resume policy")
 	}
-	return jobrun.ValidateRules(r.Rules, Rule[T].policy)
+	if err := jobrun.ValidateRules(r.Rules, Rule[T].policy); err != nil {
+		return fmt.Errorf("job: queue %q: %w", r.Queue, err)
+	}
+	return nil
 }
 
 func (r Rule[T]) policy() jobrun.Rule {

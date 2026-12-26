@@ -388,6 +388,7 @@ var storeImportOrigin = record.NewTable(record.Definition[ImportOrigin]{Dialect:
 
 type tableImportOrigin struct {
 	opsImportOrigin
+	// Renamed: ImportOrigins.KeyColumn queries the column key, because the name Key is taken.
 	KeyColumn arel.SQLiteStringField[*ImportOrigin]
 	UserID    arel.NumberField[*ImportOrigin, int64, int64, float64]
 	RoomID    arel.NumberField[*ImportOrigin, int64, int64, float64]

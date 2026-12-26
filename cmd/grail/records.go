@@ -121,8 +121,15 @@ func (c cli) writeRecords(cfg packages, pending [][]byte) (err error) {
 		if err = root.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
+		old, err := root.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		if err = replaceFile(root, path, data, 0644); err != nil {
 			return err
+		}
+		for _, note := range recordgen.Renames(old, data) {
+			fmt.Fprintf(os.Stderr, "%s: %s\n", path, note)
 		}
 	}
 	return nil
