@@ -27,7 +27,7 @@ type Connected struct {
 // was approved a moment ago counts, though it may not have a token yet.
 func (s *Server) Connections(ctx context.Context, user int64) (list []Connected, failure error) {
 	db := s.settings.DB
-	rows, err := db.Query(ctx, named(db, `SELECT k.public_id,k.name,k.redirect_uris,k.scopes,k.trusted,k.registered,k.created_at,n.resource,n.scopes,n.created_at,coalesce(n.used_at,0)
+	rows, err := db.Query(ctx, named(db, `SELECT k.public_id,k.name,k.redirect_uris,k.scopes,k.trusted,k.registered,k.confidential,k.machine,k.introspects,k.created_at,n.resource,n.scopes,n.created_at,coalesce(n.used_at,0)
  FROM oauth.connections n JOIN oauth.clients k ON k.id=n.client_id WHERE n.user_id=$1 AND n.ended_at IS NULL
  AND (EXISTS (SELECT 1 FROM oauth.tokens t WHERE t.connection_id=n.id AND t.refreshed_at IS NULL AND t.refresh_expires_at>$2)
  OR EXISTS (SELECT 1 FROM oauth.codes c WHERE c.connection_id=n.id AND c.used_at IS NULL AND c.expires_at>$2))
@@ -39,12 +39,13 @@ func (s *Server) Connections(ctx context.Context, user int64) (list []Connected,
 	at := map[string]int{}
 	for rows.Next() {
 		var c Client
-		var redirects, limits, resource, scopes string
+		var redirects, limits, introspects, resource, scopes string
 		var added, connected, used int64
-		if err := rows.Scan(&c.ID, &c.Name, &redirects, &limits, &c.Trusted, &c.Registered, &added, &resource, &scopes, &connected, &used); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &redirects, &limits, &c.Trusted, &c.Registered, &c.Confidential, &c.Machine, &introspects, &added, &resource, &scopes, &connected, &used); err != nil {
 			return nil, err
 		}
 		c.Redirects, c.Scopes, c.CreatedAt = strings.Fields(redirects), strings.Fields(limits), time.Unix(added, 0)
+		c.Introspects = strings.Fields(introspects)
 		i, seen := at[c.ID]
 		if !seen {
 			i = len(list)
@@ -66,44 +67,53 @@ func (s *Server) Connections(ctx context.Context, user int64) (list []Connected,
 // labels are the scopes of one resource, since another can use the same names.
 func (s *Server) labels(address string, names []string) []Scope {
 	resource, found := s.resource(address)
-	if !found {
+	if !found || resource.Machines {
 		return nil
 	}
 	return resource.scopes(names)
 }
 
 // Disconnect ends a client's access to a user, and any approval that the client
-// hasn't used yet. It returns sql.ErrNoRows if there was none. Check first that
-// whoever asks may do this for the user.
+// hasn't used yet, at the user's own request. It returns sql.ErrNoRows if there was none.
 func (s *Server) Disconnect(ctx context.Context, user int64, client string) error {
+	return s.settings.DB.Transaction(ctx, func(tx record.Tx) error { return s.DisconnectIn(ctx, tx, user, client, user) })
+}
+
+// DisconnectIn is Disconnect in the caller's transaction, for somebody who may do this
+// for the user, such as an admin. The event names them as its actor. Check that they may
+// in the same transaction. If that locks their row as well as the user's, lock both in the
+// order of their IDs first, or two admins can wait for each other.
+func (s *Server) DisconnectIn(ctx context.Context, tx record.Tx, user int64, client string, actor int64) error {
 	if !clientID.MatchString(client) {
 		return sql.ErrNoRows
 	}
-	return s.settings.DB.Transaction(ctx, func(tx record.Tx) error {
+	// Without it there is no resource for users, so no approval can slip in.
+	if s.settings.Lock != nil {
 		if err := s.settings.Lock(ctx, tx, user); err != nil {
 			return err
 		}
-		ids, err := liveConnections(ctx, tx, ` AND k.public_id=$2`, user, client)
+	}
+	ids, err := liveConnections(ctx, tx, ` AND k.public_id=$2`, user, client)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return sql.ErrNoRows
+	}
+	for _, id := range ids {
+		c, err := lockConnection(ctx, tx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // Sweep took one that was never used.
+		}
 		if err != nil {
 			return err
 		}
-		if len(ids) == 0 {
-			return sql.ErrNoRows
+		c.actor = actor
+		if err := s.end(ctx, tx, c, Revoked); err != nil {
+			return err
 		}
-		for _, id := range ids {
-			c, err := lockConnection(ctx, tx, id)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue // Sweep took one that was never used.
-			}
-			if err != nil {
-				return err
-			}
-			if err := s.end(ctx, tx, c, Revoked); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // liveConnections are in the order that everything locks them.

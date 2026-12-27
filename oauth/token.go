@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -33,7 +32,8 @@ type Tokens struct {
 	Access  string `json:"access_token"`
 	Type    string `json:"token_type"`
 	Seconds int64  `json:"expires_in"`
-	Refresh string `json:"refresh_token"`
+	// Refresh is empty for a program that acts for itself.
+	Refresh string `json:"refresh_token,omitzero"`
 	Scope   string `json:"scope"`
 }
 
@@ -43,10 +43,11 @@ type connection struct {
 	clientID, clientName string
 	resource, scopes     string
 	ended                bool
+	actor                int64
 }
 
 func (c connection) event(kind EventKind) Event {
-	return Event{Kind: kind, ClientID: c.clientID, ClientName: c.clientName, UserID: c.user, ConnectionID: c.id, Resource: c.resource, Scopes: strings.Fields(c.scopes)}
+	return Event{Kind: kind, ClientID: c.clientID, ClientName: c.clientName, UserID: c.user, ActorID: c.actor, ConnectionID: c.id, Resource: c.resource, Scopes: strings.Fields(c.scopes)}
 }
 
 func lockConnection(ctx context.Context, tx record.Tx, id int64) (connection, error) {
@@ -87,7 +88,7 @@ func findGrant(ctx context.Context, db record.DB, form url.Values) (grant, error
 	case "":
 		return grant{}, &Error{"invalid_request", "Send grant_type."}
 	default:
-		return grant{}, &Error{"unsupported_grant_type", "Send grant_type authorization_code or refresh_token."}
+		return grant{}, &Error{"unsupported_grant_type", "Send grant_type authorization_code, refresh_token or client_credentials."}
 	}
 	if given == "" {
 		return grant{}, &Error{"invalid_request", "Send the code or refresh_token."}
@@ -112,11 +113,23 @@ func single(form url.Values) error {
 
 // Trade gives a client tokens for a code or a refresh token, which works once. If one
 // comes back after that, somebody else may have a copy, so the connection ends. A
-// refresh token can be sent again for a minute, in case the reply got lost. It fails
-// with an Error for the client.
+// refresh token can be sent again for a minute, in case the reply got lost. A Machine
+// client gets one for itself. The form has the client's ID, and its secret if it has
+// one. Trade fails with an Error for the client.
 func (s *Server) Trade(ctx context.Context, form url.Values) (Tokens, error) {
 	if err := single(form); err != nil {
 		return Tokens{}, err
+	}
+	return s.tradeAs(ctx, formCredentials(form), form)
+}
+
+func (s *Server) tradeAs(ctx context.Context, who credentials, form url.Values) (Tokens, error) {
+	client, err := s.signIn(ctx, who)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if form.Get("grant_type") == "client_credentials" {
+		return s.machineTokens(ctx, client, form)
 	}
 	given, err := findGrant(ctx, s.settings.DB, form)
 	if err != nil {
@@ -125,7 +138,7 @@ func (s *Server) Trade(ctx context.Context, form url.Values) (Tokens, error) {
 	var tokens Tokens
 	var refusal *Error
 	err = s.settings.DB.Transaction(ctx, func(tx record.Tx) error {
-		tokens, err = s.trade(ctx, tx, given.connection, form)
+		tokens, err = s.trade(ctx, tx, client, given.connection, form)
 		// Commit what a refusal changed.
 		if errors.As(err, &refusal) {
 			return nil
@@ -138,7 +151,7 @@ func (s *Server) Trade(ctx context.Context, form url.Values) (Tokens, error) {
 	return tokens, err
 }
 
-func (s *Server) trade(ctx context.Context, tx record.Tx, id int64, form url.Values) (Tokens, error) {
+func (s *Server) trade(ctx context.Context, tx record.Tx, client Client, id int64, form url.Values) (Tokens, error) {
 	c, err := lockConnection(ctx, tx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Tokens{}, errUnknownGrant
@@ -151,11 +164,12 @@ func (s *Server) trade(ctx context.Context, tx record.Tx, id int64, form url.Val
 	if err != nil {
 		return Tokens{}, err
 	}
-	if c.ended {
+	// The application may have taken the resource away since, or given it to Machines.
+	if _, found := s.userResource(c.resource); c.ended || !found {
 		return Tokens{}, errUnknownGrant
 	}
 	// Check first, so that somebody who only saw an old code can't end the connection.
-	if err = g.check(c, form); err != nil {
+	if err = g.check(c, client, form); err != nil {
 		return Tokens{}, err
 	}
 	if err = s.once(ctx, tx, c, g); err != nil {
@@ -209,8 +223,8 @@ func (s *Server) once(ctx context.Context, tx record.Tx, c connection, g grant) 
 // verifiers are as long as RFC 7636 wants, so that nobody can guess one.
 var verifiers = regexp.MustCompile(`\A[A-Za-z0-9._~-]{43,128}\z`)
 
-func (g grant) check(c connection, form url.Values) error {
-	if form.Get("client_id") != c.clientID {
+func (g grant) check(c connection, client Client, form url.Values) error {
+	if client.key != c.clientKey {
 		return invalidGrant("It was given to another client.")
 	}
 	if !g.code {
@@ -242,22 +256,14 @@ func (s *Server) narrow(c connection, g grant, form url.Values) ([]string, error
 	if g.code || asked == "" {
 		return allowed, nil
 	}
-	names := scopeList(asked)
-	if len(names) == 0 {
-		return nil, &Error{"invalid_scope", "Separate scopes with one space."}
-	}
-	for _, name := range names {
-		if !slices.Contains(allowed, name) {
-			return nil, &Error{"invalid_scope", "The user didn't allow that."}
-		}
-	}
-	return s.offered(c.resource, names), nil
+	resource, _ := s.resource(c.resource)
+	return narrowed(resource, allowed, asked, "The user didn't allow that.")
 }
 
 // offered leaves out scopes that the application has taken away since.
 func (s *Server) offered(address string, names []string) []string {
 	resource, found := s.resource(address)
-	if !found {
+	if !found || resource.Machines {
 		return nil
 	}
 	return resource.offered(names)
@@ -296,31 +302,41 @@ func (s *Server) issue(ctx context.Context, tx record.Tx, c connection, g grant,
 	return made, nil
 }
 
-// Revoke ends a token at its client's request. A refresh token ends the connection, and
-// so any token that replaced it. It does nothing for a token that isn't the client's.
-func (s *Server) Revoke(ctx context.Context, client, token string) error {
-	if client == "" || token == "" {
-		return &Error{"invalid_request", "Send client_id and token."}
+// Revoke ends the token in a form, at its client's request. A refresh token ends the
+// connection, and so any token that replaced it. It does nothing for a token that isn't
+// the client's. The form has the client's ID, and its secret if it has one.
+func (s *Server) Revoke(ctx context.Context, form url.Values) error {
+	if err := single(form); err != nil {
+		return err
 	}
-	if !clientID.MatchString(client) {
-		return nil
+	return s.revokeAs(ctx, formCredentials(form), form)
+}
+
+func (s *Server) revokeAs(ctx context.Context, who credentials, form url.Values) error {
+	client, err := s.signIn(ctx, who)
+	if err != nil {
+		return err
 	}
-	var id int64
+	token := form.Get("token")
+	if token == "" {
+		return &Error{"invalid_request", "Send the token."}
+	}
+	var id *int64
 	var refresh bool
-	err := row(ctx, s.settings.DB, `SELECT t.connection_id,t.refresh_digest=$1 FROM oauth.tokens t JOIN oauth.clients k ON k.id=t.client_id
- WHERE k.public_id=$2 AND t.connection_id IS NOT NULL AND (t.refresh_digest=$1 OR t.access_digest=$1)`, []any{digest(token), client}, &id, &refresh)
+	err = row(ctx, s.settings.DB, `SELECT t.connection_id,coalesce(t.refresh_digest=$1,false) FROM oauth.tokens t
+ WHERE t.client_id=$2 AND (t.refresh_digest=$1 OR t.access_digest=$1)`, []any{digest(token), client.key}, &id, &refresh)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !refresh {
+	if id == nil || !refresh {
 		_, err := exec(ctx, s.settings.DB, `UPDATE oauth.tokens SET access_expires_at=$1 WHERE access_digest=$2 AND access_expires_at>$1`, s.now(), digest(token))
 		return err
 	}
 	return s.settings.DB.Transaction(ctx, func(tx record.Tx) error {
-		c, err := lockConnection(ctx, tx, id)
+		c, err := lockConnection(ctx, tx, *id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

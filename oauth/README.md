@@ -88,17 +88,75 @@ connection.
 
 | Call | Ends |
 | --- | --- |
-| `server.Disconnect(ctx, user, clientID)` | One app's access to a user |
+| `server.Disconnect(ctx, user, clientID)` | One app's access to a user, at their request |
+| `server.DisconnectIn(ctx, tx, user, clientID, actor)` | The same, by someone else, in your transaction |
 | `oauth.DisconnectUser(ctx, tx, user)` | Every app's access to a user |
 | `Settings.Active` returning false | Every app's access, for as long as it's false |
 
 Call `DisconnectUser` in the transaction that changes a password, after that write. The
-generated reset does. `server.Connections` lists what a user has connected, for a page
+generated reset does. Use `DisconnectIn` for an admin's page, and check in the same
+transaction that they still are an admin. The event names them in `ActorID`. Lock both
+people's rows in the order of their IDs. `server.Connections` lists what a user has connected, for a page
 of your own.
 
 Access tokens last an hour, and an app that goes unused for 30 days has to be approved
 again. Change these with `AccessLife` and `RefreshLife`. Ending a connection stops its
 access tokens at once, since each request looks its token up.
+
+## Give an app a secret
+
+An app that runs on its own server can prove who it is:
+
+```go
+client, err := server.AddClient(ctx, oauth.NewClient{Name: "Billing", Redirects: redirects, Confidential: true})
+secret, err := server.ReplaceSecret(ctx, client.ID, 0)
+```
+
+Show the secret now, because only its digest is saved. Without one the app can't sign in.
+To change it without an outage, call `ReplaceSecret(ctx, client.ID, 24*time.Hour)`: the
+old one works for a day beside the new one. Only one old secret is kept that way. If a
+secret leaked, pass zero, and end the access it was used for too, since tokens that were
+already given out stay.
+
+The app sends its secret in a Basic header or in the form. It still has to use PKCE.
+
+If you upgrade from a version without secrets, run the `client_secrets` migration, replace
+every process that serves OAuth, and only then add apps with a secret. An older process
+doesn't ask for it.
+
+## Let programs in without a user
+
+A nightly export acts for itself. Give such programs a resource of their own:
+
+```go
+Resources: []oauth.Resource{
+    {Path: "/api", Scopes: Scopes},
+    {Path: "/machine", Machines: true, Scopes: []oauth.Scope{{Name: "orders.export"}}},
+},
+```
+
+```go
+client, err := server.AddClient(ctx, oauth.NewClient{Name: "Nightly export", Machine: true, Scopes: []string{"orders.export"}})
+```
+
+Wrap the second API with `server.Protect("/machine", exports)`. A program's token works
+only there, and a user's doesn't, so `Access.UserID` is always a real user behind `/api`.
+If both need the same data, give each a route. The program sends
+`grant_type=client_credentials` with its secret, gets a token for an hour, and asks again
+when that ends.
+
+## Check tokens in another service
+
+If your API runs as a service of its own, set `Settings.Introspection` and add the service
+as a client that names the resources it serves:
+
+```go
+server.AddClient(ctx, oauth.NewClient{Name: "Search", Introspects: []string{"/api"}})
+```
+
+It has a secret, and posts each token to `/oauth/introspect`. The answer names the user,
+the app, the scopes and when the token ends. For anything else, such as a token of
+another resource, it is only `{"active": false}`.
 
 ## Let apps add themselves
 
@@ -112,14 +170,16 @@ redirect, so that nobody can use your site to send visitors elsewhere.
 | Path | Purpose |
 | --- | --- |
 | `GET /oauth/authorize` | Your approval page |
-| `POST /oauth/token` | Trade a code or refresh token (RFC 6749, with PKCE) |
+| `POST /oauth/token` | Trade a code, a refresh token or a program's secret (RFC 6749, with PKCE) |
 | `POST /oauth/revoke` | End a token (RFC 7009) |
+| `POST /oauth/introspect` | Check a token (RFC 7662), if you turn it on |
 | `POST /oauth/register` | Add an app (RFC 7591), if you turn it on |
 | `GET /.well-known/oauth-authorization-server` | What the server offers (RFC 8414) |
 | `GET /.well-known/oauth-protected-resource/api` | What the API needs (RFC 9728) |
 
 An address can call the token endpoint 60 times a minute, the revocation endpoint 60
-times a minute, and register 20 apps an hour. `Settings.Limits` does the counting. The generated
+times a minute, and register 20 apps an hour. It can check 3,000 tokens a minute, but
+after 60 failed sign-ins it has to wait. `Settings.Limits` does the counting. The generated
 counters live in one process, so pass a shared cache's counters if you run several.
 
 Codes and tokens are saved only as SHA-256 digests. `Settings.OnEvent` hears about
@@ -129,9 +189,9 @@ each one goes to the log.
 Many of the edge cases here come from [Doorkeeper](https://github.com/doorkeeper-gem/doorkeeper),
 whose changelog records what real apps got wrong.
 
-Only PKCE with S256 is offered. There is no implicit or password grant. Apps with
-secrets, client credentials, introspection and device codes aren't here yet, and neither
-is OpenID Connect.
+Only PKCE with S256 is offered. There is no implicit or password grant. Apps that add
+themselves never get a secret, even if they ask for one. Device codes aren't here yet, and
+neither is OpenID Connect.
 
 ## Test your API
 
@@ -139,6 +199,8 @@ is OpenID Connect.
 token := oauthtest.Token(t, server, db, "/api", user.ID, "orders.read")
 r.Header.Set("Authorization", "Bearer "+token)
 ```
+
+`oauthtest.MachineToken(t, server, "/machine", "orders.export")` gives a program's token.
 
 [The generated tests](../cmd/grail/scaffold/oauth_test.tmpl) go through the approval page
 too.

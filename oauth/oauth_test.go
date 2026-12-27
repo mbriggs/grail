@@ -139,7 +139,9 @@ func open(t *testing.T, db record.DB, change func(*oauth.Settings)) *site {
 	api, mux := http.NewServeMux(), http.NewServeMux()
 	index := (*orders).Index
 	web.NewRoutes(api).Resource("api/orders", web.BindActions(orders{}, web.Methods[*orders]{Show: index, Create: index, Destroy: index}))
-	mux.Handle("/api/", server.Protect("/api", api))
+	if slices.ContainsFunc(settings.Resources, func(r oauth.Resource) bool { return r.Path == "/api" }) {
+		mux.Handle("/api/", server.Protect("/api", api))
+	}
 	server.Mount(mux)
 	s.client = webtest.New(t, mux, origin)
 	return s
@@ -310,7 +312,7 @@ func TestRefusedTrades(t *testing.T) {
 		code := s.approve(client, ada)
 		for _, bad := range []struct{ field, value, code string }{
 			{"code_verifier", strings.Repeat("w", 43), "invalid_grant"}, {"code_verifier", "v", "invalid_grant"}, {"redirect_uri", "http://127.0.0.1:9/callback", "invalid_grant"},
-			{"client_id", stranger, "invalid_grant"}, {"client_id", "", "invalid_grant"}, {"code", "nothing", "invalid_grant"}, {"code", "", "invalid_request"}, {"grant_type", "", "invalid_request"}, {"resource", origin + "/other", "invalid_target"},
+			{"client_id", stranger, "invalid_grant"}, {"client_id", "", "invalid_request"}, {"client_id", "unknown", "invalid_client"}, {"code", "nothing", "invalid_grant"}, {"code", "", "invalid_request"}, {"grant_type", "", "invalid_request"}, {"resource", origin + "/other", "invalid_target"},
 			{"grant_type", "password", "unsupported_grant_type"},
 		} {
 			wants(t, s.form("/oauth/token", 400, trade(client, code, bad.field, bad.value)), bad.code)
@@ -322,7 +324,7 @@ func TestRefusedTrades(t *testing.T) {
 		wants(t, s.form("/oauth/token", 400, trade(client, code, "client_secret", "guess")), "invalid_client")
 		basic := httptest.NewRequestWithContext(t.Context(), "POST", "/oauth/token", strings.NewReader(trade(client, code).Encode()))
 		basic.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		basic.SetBasicAuth(client, "")
+		basic.SetBasicAuth(client, "guess")
 		if got := s.client.Do(basic, 401).Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Basic ") {
 			t.Error(got)
 		}
@@ -455,7 +457,7 @@ func TestRacingTrades(t *testing.T) {
 				t.Fatal(err)
 			}
 			token = made()
-			race("refresh and revoke", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.server.Revoke(ctx, client, token) })
+			race("refresh and revoke", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.server.Revoke(ctx, url.Values{"client_id": {client}, "token": {token}}) })
 			token = made()
 			race("refresh and disconnect", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.server.Disconnect(ctx, ada, client) })
 			token = made()
@@ -626,7 +628,7 @@ func TestRevoke(t *testing.T) {
 		}
 		give(stranger, token)
 		give(client, "unknown")
-		give("\x00", token)
+		wants(t, s.form("/oauth/revoke", 400, url.Values{"client_id": {"\x00"}, "token": {token}}), "invalid_client")
 		// Some clients send their access token along.
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/oauth/revoke", strings.NewReader(url.Values{"client_id": {client}, "token": {"unknown"}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

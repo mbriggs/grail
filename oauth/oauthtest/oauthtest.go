@@ -52,3 +52,23 @@ func Token(t testing.TB, server *oauth.Server, db record.DB, path string, user i
 	}
 	return tokens.Access
 }
+
+// MachineToken adds a program that acts for itself and returns its access token for the
+// resource for Machines at a path.
+func MachineToken(t testing.TB, server *oauth.Server, path string, scopes ...string) string {
+	t.Helper()
+	ctx := t.Context()
+	client, err := server.AddClient(ctx, oauth.NewClient{Name: "Test program", Machine: true, Scopes: scopes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := server.ReplaceSecret(ctx, client.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := server.Trade(ctx, url.Values{"grant_type": {"client_credentials"}, "client_id": {client.ID}, "client_secret": {secret}, "resource": {server.ResourceURL(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tokens.Access
+}

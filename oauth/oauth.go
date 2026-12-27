@@ -6,6 +6,7 @@
 package oauth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,14 +31,15 @@ type Settings struct {
 	// Issuer is the origin that people open, as in https://shop.example.
 	Issuer string
 	// Resources are what tokens are for. Each token works at one of them. A client that
-	// names none gets the first, so add new ones at the end.
+	// names none gets the first for users, so add new ones at the end.
 	Resources []Resource
 	// Active reports whether clients may still act for a user. It runs for every
-	// token that a client gets or uses.
+	// token that a client gets or uses. It isn't needed if every resource is for Machines.
 	Active func(ctx context.Context, db record.DB, user int64) (bool, error)
 	// Lock holds the user's row until tx ends, so that nothing else can hold it too. On
 	// PostgreSQL that takes FOR UPDATE, not FOR SHARE. Whatever ends a user's access has
-	// to hold the same row, or an approval can slip past it.
+	// to hold the same row, or an approval can slip past it. It isn't needed if every
+	// resource is for Machines.
 	Lock func(ctx context.Context, tx record.Tx, user int64) error
 	// Limits counts requests to the endpoints that anyone can call.
 	Limits web.Counter
@@ -46,6 +48,9 @@ type Settings struct {
 	OnEvent func(context.Context, Event)
 	// Registration lets any client add itself, as RFC 7591 describes.
 	Registration bool
+	// Introspection lets clients that name resources in Introspects ask about tokens, as
+	// RFC 7662 describes. An API that runs as another service needs it.
+	Introspection bool
 	// AuthorizePath is the application's page. It defaults to /oauth/authorize.
 	AuthorizePath string
 	// AccessLife defaults to an hour, and RefreshLife to 30 days. A client that goes
@@ -59,9 +64,14 @@ type Settings struct {
 type Resource struct {
 	Path   string
 	Scopes []Scope
+	// Machines makes it a resource for programs that act for themselves. Only their
+	// tokens work there, and theirs work nowhere else, so everywhere else Access has a
+	// user.
+	Machines bool
 }
 
-// Scope is something that a user can allow. Label says it to them.
+// Scope is something that a user can allow. Label says it to them, so a resource for
+// Machines needs none.
 type Scope struct {
 	Name, Label string
 	// Default scopes are asked for when a client names none.
@@ -78,7 +88,8 @@ type Server struct{ settings Settings }
 
 // New checks the settings.
 func New(s Settings) (*Server, error) {
-	if s.DB == nil || s.Active == nil || s.Lock == nil || s.Limits == nil {
+	people := slices.ContainsFunc(s.Resources, func(r Resource) bool { return !r.Machines })
+	if s.DB == nil || s.Limits == nil || people && (s.Active == nil || s.Lock == nil) {
 		return nil, errors.New("oauth: set DB, Active, Lock and Limits")
 	}
 	if err := checkIssuer(s.Issuer); err != nil {
@@ -87,25 +98,27 @@ func New(s Settings) (*Server, error) {
 	if err := checkResources(s.Resources); err != nil {
 		return nil, err
 	}
-	if s.AuthorizePath == "" {
-		s.AuthorizePath = "/oauth/authorize"
+	if s.Registration && !people {
+		return nil, errors.New("oauth: apps that add themselves act for users, so Registration needs a resource for them")
 	}
-	if s.AccessLife == 0 {
-		s.AccessLife = time.Hour
-	}
-	if s.RefreshLife == 0 {
-		s.RefreshLife = 30 * 24 * time.Hour
-	}
+	s = s.withDefaults()
 	if s.AccessLife < time.Second || s.RefreshLife < s.AccessLife {
 		return nil, errors.New("oauth: AccessLife must be at least a second, and RefreshLife no shorter")
 	}
+	return &Server{s}, nil
+}
+
+func (s Settings) withDefaults() Settings {
+	s.AuthorizePath = cmp.Or(s.AuthorizePath, "/oauth/authorize")
+	s.AccessLife = cmp.Or(s.AccessLife, time.Hour)
+	s.RefreshLife = cmp.Or(s.RefreshLife, 30*24*time.Hour)
 	if s.Now == nil {
 		s.Now = time.Now
 	}
 	if s.OnEvent == nil {
 		s.OnEvent = logEvent
 	}
-	return &Server{s}, nil
+	return s
 }
 
 func checkIssuer(issuer string) error {
@@ -128,7 +141,7 @@ func checkResources(resources []Resource) error {
 		paths[r.Path] = true
 		names := map[string]bool{}
 		for _, scope := range r.Scopes {
-			if !scopeName.MatchString(scope.Name) || scope.Label == "" || names[scope.Name] {
+			if !scopeName.MatchString(scope.Name) || scope.Label == "" && !r.Machines || names[scope.Name] {
 				return fmt.Errorf("oauth: the scope %q of %s needs a plain name, listed once, and a Label", scope.Name, r.Path)
 			}
 			names[scope.Name] = true
@@ -149,12 +162,20 @@ func (s *Server) ResourceURL(path string) string { return s.settings.Issuer + pa
 
 func (s *Server) resourceURL(r Resource) string { return s.settings.Issuer + r.Path }
 
-// resource finds one by its URL. Clients from before there was a choice send none, and
-// get the first.
-func (s *Server) resource(address string) (Resource, bool) {
-	if address == "" {
-		return s.settings.Resources[0], true
+// userResource finds what a client can ask a user for. Clients from before there was a
+// choice send none, and get the first.
+func (s *Server) userResource(address string) (Resource, bool) {
+	i := slices.IndexFunc(s.settings.Resources, func(r Resource) bool {
+		return !r.Machines && (address == "" || s.resourceURL(r) == address)
+	})
+	if i < 0 {
+		return Resource{}, false
 	}
+	return s.settings.Resources[i], true
+}
+
+// resource finds one by its URL.
+func (s *Server) resource(address string) (Resource, bool) {
 	i := slices.IndexFunc(s.settings.Resources, func(r Resource) bool { return s.resourceURL(r) == address })
 	if i < 0 {
 		return Resource{}, false
@@ -174,6 +195,8 @@ const (
 	// Reused ends a connection whose code or refresh token came back after use, which
 	// means that somebody else may have a copy.
 	Reused EventKind = "reused"
+	// SecretReplaced means that a client got a new secret.
+	SecretReplaced EventKind = "secret_replaced"
 )
 
 // Event is for an audit log. It never holds a code or a token.
@@ -181,13 +204,16 @@ type Event struct {
 	Kind                 EventKind
 	ClientID, ClientName string
 	UserID, ConnectionID int64
-	Resource             string
-	Scopes               []string
+	// ActorID is who disconnected a client: its user, or somebody who may do that for
+	// them. It is zero if the client did it, and for other events.
+	ActorID  int64
+	Resource string
+	Scopes   []string
 }
 
 func logEvent(ctx context.Context, e Event) {
 	slog.InfoContext(ctx, "oauth."+string(e.Kind), "client_id", e.ClientID, "client_name", e.ClientName, "user_id", e.UserID,
-		"connection_id", e.ConnectionID, "resource", e.Resource, "scopes", e.Scopes)
+		"actor_id", e.ActorID, "connection_id", e.ConnectionID, "resource", e.Resource, "scopes", e.Scopes)
 }
 
 // announce reports an event once tx commits. Inside a transaction that something else

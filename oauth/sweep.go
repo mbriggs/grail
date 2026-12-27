@@ -10,8 +10,8 @@ import (
 
 const sweepSize = 500
 
-// Sweep returns a job for the worker. Each run deletes one batch of what nobody can use: expired tokens, connections that
-// ended or can't be refreshed, and clients that added themselves and weren't approved
+// Sweep returns a job for the worker. Each run deletes one batch of what nobody can use: expired tokens and secrets,
+// connections that ended or can't be refreshed, and clients that added themselves and weren't approved
 // within a day.
 //
 //	job.MaintenancePoll(oauth.Sweep(db))
@@ -33,6 +33,8 @@ func sweep(ctx context.Context, db record.DB, now int64) (count int64, more bool
  WHERE d.ended_at<=$1 OR coalesce(d.used_at,d.created_at)<=$1 AND NOT EXISTS (SELECT 1 FROM oauth.tokens t WHERE t.connection_id=d.id) ORDER BY d.id`, unused},
 		{"oauth.clients", `SELECT d.id FROM oauth.clients d WHERE d.registered AND coalesce(d.approved_at,d.created_at)<=$1
  AND NOT EXISTS (SELECT 1 FROM oauth.connections n WHERE n.client_id=d.id) ORDER BY d.id`, unused},
+		{"oauth.tokens", `SELECT d.id FROM oauth.tokens d WHERE d.connection_id IS NULL AND d.access_expires_at<=$1 ORDER BY d.access_expires_at`, now},
+		{"oauth.client_secrets", `SELECT d.id FROM oauth.client_secrets d WHERE d.expires_at<=$1 ORDER BY d.expires_at`, now},
 	} {
 		// PostgreSQL checks a row's own columns again once it holds the row, so a trade or
 		// an approval that got there first keeps it.

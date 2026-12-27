@@ -15,12 +15,15 @@ import (
 
 // Access is who a request acts for, and what it may do.
 type Access struct {
+	// Both are zero at a resource for Machines, and only there.
 	UserID, ConnectionID int64
 	ClientID, ClientName string
 	Scopes               []string
 
 	resource Resource
 	metadata string
+
+	used, expires, issued int64
 }
 
 // Allows reports whether the user allowed a scope.
@@ -36,32 +39,51 @@ func (s *Server) Authenticate(ctx context.Context, path, token string) (Access, 
 	if !found {
 		return Access{}, errors.New("oauth: no resource is at " + path)
 	}
-	a := Access{resource: resource, metadata: s.metadataURL(resource)}
-	db, now := s.settings.DB, s.now()
-	var scopes string
-	var used int64
-	err := row(ctx, db, `SELECT n.id,n.user_id,k.public_id,k.name,t.scopes,coalesce(n.used_at,0)
- FROM oauth.tokens t JOIN oauth.connections n ON n.id=t.connection_id JOIN oauth.clients k ON k.id=n.client_id
- WHERE t.access_digest=$1 AND t.access_expires_at>$2 AND t.resource=$3 AND n.ended_at IS NULL`, []any{digest(token), now, s.resourceURL(resource)},
-		&a.ConnectionID, &a.UserID, &a.ClientID, &a.ClientName, &scopes, &used)
+	a, err := s.access(ctx, token)
+	if err != nil {
+		return Access{}, err
+	}
+	if a.resource.Path != resource.Path {
+		return Access{}, ErrToken
+	}
+	if now := s.now(); a.ConnectionID != 0 && a.used < now-60 {
+		if _, err := exec(ctx, s.settings.DB, `UPDATE oauth.connections SET used_at=$1 WHERE id=$2`, now, a.ConnectionID); err != nil {
+			return Access{}, err
+		}
+	}
+	return a, nil
+}
+
+// access finds what a token allows, wherever it works. A token for a user works only
+// where users go, and a program's own only where Machines do.
+func (s *Server) access(ctx context.Context, token string) (Access, error) {
+	var a Access
+	var address, scopes string
+	err := row(ctx, s.settings.DB, `SELECT coalesce(n.id,0),coalesce(n.user_id,0),k.public_id,k.name,t.resource,t.scopes,coalesce(n.used_at,0),t.access_expires_at,t.created_at
+ FROM oauth.tokens t JOIN oauth.clients k ON k.id=t.client_id LEFT JOIN oauth.connections n ON n.id=t.connection_id
+ WHERE t.access_digest=$1 AND t.access_expires_at>$2 AND n.ended_at IS NULL AND (t.connection_id IS NOT NULL OR k.machine)`, []any{digest(token), s.now()},
+		&a.ConnectionID, &a.UserID, &a.ClientID, &a.ClientName, &address, &scopes, &a.used, &a.expires, &a.issued)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Access{}, ErrToken
 	}
 	if err != nil {
 		return Access{}, err
 	}
+	resource, found := s.resource(address)
+	if !found || resource.Machines != (a.ConnectionID == 0) {
+		return Access{}, ErrToken
+	}
+	a.resource, a.metadata = resource, s.metadataURL(resource)
 	if a.Scopes = resource.offered(strings.Fields(scopes)); len(a.Scopes) == 0 {
 		return Access{}, ErrToken
 	}
-	if active, err := s.settings.Active(ctx, db, a.UserID); err != nil {
+	if resource.Machines {
+		return a, nil
+	}
+	if active, err := s.settings.Active(ctx, s.settings.DB, a.UserID); err != nil {
 		return Access{}, err
 	} else if !active {
 		return Access{}, ErrToken
-	}
-	if used < now-60 {
-		if _, err := exec(ctx, db, `UPDATE oauth.connections SET used_at=$1 WHERE id=$2`, now, a.ConnectionID); err != nil {
-			return Access{}, err
-		}
 	}
 	return a, nil
 }
@@ -164,9 +186,16 @@ func Require[P any](scopes ...string) func(P, context.Context) (web.Response, er
 		wanted := a.resource.offered(append(slices.Clone(a.Scopes), scopes...))
 		return func(w http.ResponseWriter) error {
 			challenge(w, a.metadata, "insufficient_scope", wanted)
-			return web.RenderJSON(&Error{"insufficient_scope", "The user has to allow " + strings.Join(scopes, ", ") + "."}, http.StatusForbidden)(w)
+			return web.RenderJSON(&Error{"insufficient_scope", a.lacks(scopes)}, http.StatusForbidden)(w)
 		}, nil
 	}
+}
+
+func (a Access) lacks(scopes []string) string {
+	if a.resource.Machines {
+		return "This client needs " + strings.Join(scopes, ", ") + "."
+	}
+	return "The user has to allow " + strings.Join(scopes, ", ") + "."
 }
 
 // Forbid answers a request behind Protect that lacks scopes, and names them so that the
@@ -178,8 +207,16 @@ func Forbid(w http.ResponseWriter, r *http.Request, scopes ...string) bool {
 		return false
 	}
 	challenge(w, a.metadata, "insufficient_scope", a.resource.offered(slices.Concat(a.Scopes, scopes)))
-	writeJSON(w, http.StatusForbidden, &Error{"insufficient_scope", "The user has to allow " + strings.Join(scopes, ", ") + "."})
+	writeJSON(w, http.StatusForbidden, &Error{"insufficient_scope", a.lacks(scopes)})
 	return true
+}
+
+// refuse answers a client. One that failed to sign in with the header learns how to.
+func refuse(w http.ResponseWriter, r *http.Request, who credentials, err error) {
+	if refusal, ok := errors.AsType[*Error](err); ok && refusal.Code == "invalid_client" && who.basic {
+		w.Header().Set("WWW-Authenticate", `Basic realm="oauth"`)
+	}
+	fail(w, r, err)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -193,7 +230,7 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	if refusal, ok := errors.AsType[*Error](err); ok {
 		status := http.StatusBadRequest
-		// A client that tried to sign in with the header learns that it can't.
+		// refuse sets it for a client that tried to sign in with the header.
 		if w.Header().Get("WWW-Authenticate") != "" {
 			status = http.StatusUnauthorized
 		}

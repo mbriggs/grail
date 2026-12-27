@@ -15,8 +15,8 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
-// Client is a program that can ask users to let it in. None has a
-// secret, so PKCE proves that whoever trades a code is who asked for it.
+// Client is a program that can ask users to let it in, or that acts for itself. PKCE
+// proves that whoever trades a code is who asked for it, with a secret or without.
 type Client struct {
 	key int64
 	// ID is what the client calls itself.
@@ -28,7 +28,13 @@ type Client struct {
 	Trusted bool
 	// Registered means that the client added itself, so its name proves nothing.
 	Registered bool
-	CreatedAt  time.Time
+	// Confidential clients sign in with a secret. ReplaceSecret makes it.
+	Confidential bool
+	// Machine clients act for themselves, at resources for Machines.
+	Machine bool
+	// Introspects are the paths of the resources whose tokens it can ask about.
+	Introspects []string
+	CreatedAt   time.Time
 }
 
 // NewClient is a client that the application adds.
@@ -36,6 +42,15 @@ type NewClient struct {
 	Name              string
 	Redirects, Scopes []string
 	Trusted           bool
+	// Confidential is for a client that can keep a secret, such as another server. It
+	// can't sign in until ReplaceSecret gives it one.
+	Confidential bool
+	// Machine is for a program without a user, such as a nightly export. It has a secret,
+	// no Redirects, and names every scope that it can have.
+	Machine bool
+	// Introspects are the paths of resources that the client serves, such as /api, so
+	// that it can check the tokens it gets. It has a secret, and needs no Redirects.
+	Introspects []string
 }
 
 // ErrName means that a client's name can't be used.
@@ -43,19 +58,41 @@ var ErrName = errors.New("the name must be at most 100 characters")
 
 // AddClient saves a client and gives it an ID.
 func (s *Server) AddClient(ctx context.Context, c NewClient) (Client, error) {
+	if err := s.checkClient(c); err != nil {
+		return Client{}, err
+	}
+	return s.addClient(ctx, Client{Name: c.Name, Redirects: c.Redirects, Scopes: c.Scopes, Trusted: c.Trusted,
+		Confidential: c.Confidential || c.Machine || len(c.Introspects) > 0, Machine: c.Machine, Introspects: c.Introspects})
+}
+
+func (s *Server) checkClient(c NewClient) error {
 	for _, name := range c.Scopes {
-		if !slices.ContainsFunc(s.settings.Resources, func(r Resource) bool { return slices.Contains(r.names(), name) }) {
-			return Client{}, errors.New("oauth: no resource has the scope " + name)
+		if !slices.ContainsFunc(s.settings.Resources, func(r Resource) bool { return r.Machines == c.Machine && slices.Contains(r.names(), name) }) {
+			return errors.New("oauth: no resource for this kind of client has the scope " + name)
 		}
 	}
-	return s.addClient(ctx, Client{Name: c.Name, Redirects: c.Redirects, Scopes: c.Scopes, Trusted: c.Trusted})
+	if c.Machine && (len(c.Scopes) == 0 || len(c.Redirects) > 0 || c.Trusted) {
+		return errors.New("oauth: a Machine client names its scopes, and no user approves it, so it has no Redirects and isn't Trusted")
+	}
+	if len(c.Introspects) > 0 && !s.settings.Introspection {
+		return errors.New("oauth: set Settings.Introspection, so that a client can use Introspects")
+	}
+	for _, path := range c.Introspects {
+		if !slices.ContainsFunc(s.settings.Resources, func(r Resource) bool { return r.Path == path }) {
+			return errors.New("oauth: no resource is at " + path)
+		}
+	}
+	return nil
 }
+
+// asksUsers reports whether a client needs somewhere to send people back to.
+func (c Client) asksUsers() bool { return !c.Machine && len(c.Introspects) == 0 }
 
 func (s *Server) addClient(ctx context.Context, c Client) (Client, error) {
 	if c.Name = plainName(c.Name); utf8.RuneCountInString(c.Name) > 100 {
 		return Client{}, ErrName
 	}
-	if len(c.Redirects) == 0 || len(c.Redirects) > maxRedirects {
+	if len(c.Redirects) == 0 && c.asksUsers() || len(c.Redirects) > maxRedirects {
 		return Client{}, ErrRedirect
 	}
 	for _, redirect := range c.Redirects {
@@ -68,9 +105,9 @@ func (s *Server) addClient(ctx context.Context, c Client) (Client, error) {
 		}
 	}
 	c.ID, c.CreatedAt = secret(), time.Unix(s.now(), 0)
-	err := row(ctx, s.settings.DB, `INSERT INTO oauth.clients(public_id,name,redirect_uris,scopes,trusted,registered,created_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-		[]any{c.ID, c.Name, strings.Join(c.Redirects, "\n"), strings.Join(c.Scopes, " "), c.Trusted, c.Registered, s.now()}, &c.key)
+	err := row(ctx, s.settings.DB, `INSERT INTO oauth.clients(public_id,name,redirect_uris,scopes,trusted,registered,confidential,machine,introspects,created_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+		[]any{c.ID, c.Name, strings.Join(c.Redirects, "\n"), strings.Join(c.Scopes, " "), c.Trusted, c.Registered, c.Confidential, c.Machine, strings.Join(c.Introspects, " "), s.now()}, &c.key)
 	return c, err
 }
 
@@ -124,10 +161,11 @@ func findClient(ctx context.Context, db record.DB, id string) (Client, error) {
 		return Client{}, sql.ErrNoRows
 	}
 	c := Client{ID: id}
-	var redirects, scopes string
+	var redirects, scopes, introspects string
 	var created int64
-	err := row(ctx, db, `SELECT id,name,redirect_uris,scopes,trusted,registered,created_at FROM oauth.clients WHERE public_id=$1`, []any{id},
-		&c.key, &c.Name, &redirects, &scopes, &c.Trusted, &c.Registered, &created)
+	err := row(ctx, db, `SELECT id,name,redirect_uris,scopes,trusted,registered,confidential,machine,introspects,created_at FROM oauth.clients WHERE public_id=$1`, []any{id},
+		&c.key, &c.Name, &redirects, &scopes, &c.Trusted, &c.Registered, &c.Confidential, &c.Machine, &introspects, &created)
 	c.Redirects, c.Scopes, c.CreatedAt = strings.Fields(redirects), strings.Fields(scopes), time.Unix(created, 0)
+	c.Introspects = strings.Fields(introspects)
 	return c, err
 }

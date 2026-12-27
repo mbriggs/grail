@@ -80,7 +80,7 @@ func (s *Server) examine(r *Request, query url.Values) *Refusal {
 		return &Refusal{Code: "invalid_request", Reason: "The app has to use PKCE with S256."}
 	}
 	found := false
-	if r.Resource, found = s.resource(query.Get("resource")); !found {
+	if r.Resource, found = s.userResource(query.Get("resource")); !found {
 		return &Refusal{Code: "invalid_target", Reason: "The app asked for something that isn't here."}
 	}
 	if r.Scopes = r.Resource.scopes(r.Resource.asked(query.Get("scope"), r.Client)); len(r.Scopes) == 0 {

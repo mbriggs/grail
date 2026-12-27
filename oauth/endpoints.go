@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/web"
@@ -24,7 +23,8 @@ const (
 
 var (
 	grantTypes  = []string{"authorization_code", "refresh_token"}
-	noSecret    = []string{"none"}
+	withSecret  = []string{"client_secret_basic", "client_secret_post"}
+	signIns     = append([]string{"none"}, withSecret...)
 	tokenLimit  = web.RateLimit{Scope: "oauth-token", Max: 60, Within: time.Minute}
 	revokeLimit = web.RateLimit{Scope: "oauth-revoke", Max: 60, Within: time.Minute}
 	clientLimit = web.RateLimit{Scope: "oauth-register", Max: 20, Within: time.Hour}
@@ -37,9 +37,16 @@ func (s *Server) Mount(public *http.ServeMux) {
 	for _, r := range s.settings.Resources {
 		public.HandleFunc("GET "+resourcePath+r.Path, s.resourceMetadata(r))
 	}
-	public.HandleFunc("GET "+resourcePath, s.resourceMetadata(s.settings.Resources[0]))
+	first, people := s.userResource("")
+	if !people {
+		first = s.settings.Resources[0]
+	}
+	public.HandleFunc("GET "+resourcePath, s.resourceMetadata(first))
 	public.HandleFunc("POST "+tokenPath, s.limited(tokenLimit, s.token))
 	public.HandleFunc("POST "+revokePath, s.limited(revokeLimit, s.revoke))
+	if s.settings.Introspection {
+		public.HandleFunc("POST "+introspectPath, s.limited(introspectLimit, s.introspect))
+	}
 	if s.settings.Registration {
 		public.HandleFunc("POST "+registerPath, s.limited(clientLimit, s.register))
 	}
@@ -65,10 +72,21 @@ func (s *Server) serverMetadata(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	at := s.settings.Issuer
-	fields := map[string]any{"issuer": at, "authorization_endpoint": at + s.settings.AuthorizePath, "token_endpoint": at + tokenPath, "revocation_endpoint": at + revokePath,
-		"scopes_supported": scopes, "response_types_supported": []string{"code"}, "response_modes_supported": []string{"query"}, "grant_types_supported": grantTypes,
-		"token_endpoint_auth_methods_supported": noSecret, "revocation_endpoint_auth_methods_supported": noSecret,
-		"code_challenge_methods_supported": []string{"S256"}, "authorization_response_iss_parameter_supported": true}
+	fields := map[string]any{"issuer": at, "token_endpoint": at + tokenPath, "revocation_endpoint": at + revokePath, "scopes_supported": scopes}
+	methods, grants, responses := withSecret, []string{}, []string{}
+	if _, people := s.userResource(""); people {
+		methods, grants, responses = signIns, grantTypes, []string{"code"}
+		fields["authorization_endpoint"], fields["response_modes_supported"] = at+s.settings.AuthorizePath, []string{"query"}
+		fields["code_challenge_methods_supported"], fields["authorization_response_iss_parameter_supported"] = []string{"S256"}, true
+	}
+	if slices.ContainsFunc(s.settings.Resources, func(r Resource) bool { return r.Machines }) {
+		grants = append(slices.Clone(grants), "client_credentials")
+	}
+	fields["grant_types_supported"], fields["response_types_supported"] = grants, responses
+	fields["token_endpoint_auth_methods_supported"], fields["revocation_endpoint_auth_methods_supported"] = methods, methods
+	if s.settings.Introspection {
+		fields["introspection_endpoint"], fields["introspection_endpoint_auth_methods_supported"] = at+introspectPath, withSecret
+	}
 	if s.settings.Registration {
 		fields["registration_endpoint"] = at + registerPath
 	}
@@ -91,44 +109,43 @@ func (s *Server) limited(limit web.RateLimit, next http.HandlerFunc) http.Handle
 			return
 		}
 		if !allowed {
-			w.Header().Set("Retry-After", strconv.FormatInt(seconds(limit.Within), 10))
-			writeJSON(w, http.StatusTooManyRequests, &Error{"too_many_requests", "Too many requests. Try again later."})
+			tooMany(w, limit)
 			return
 		}
 		next(w, r)
 	}
 }
 
-// readForm takes fields from the body alone, since addresses are logged.
-func readForm(w http.ResponseWriter, r *http.Request) error {
+func tooMany(w http.ResponseWriter, limit web.RateLimit) {
+	w.Header().Set("Retry-After", strconv.FormatInt(seconds(limit.Within), 10))
+	writeJSON(w, http.StatusTooManyRequests, &Error{"too_many_requests", "Too many requests. Try again later."})
+}
+
+// readForm takes fields from the body alone, since addresses are logged, and says who
+// sent them.
+func readForm(w http.ResponseWriter, r *http.Request) (credentials, error) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/x-www-form-urlencoded" || r.URL.RawQuery != "" {
-		return &Error{"invalid_request", "Send the fields as a form, in the body."}
+		return credentials{}, &Error{"invalid_request", "Send the fields as a form, in the body."}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if r.ParseForm() != nil {
-		return &Error{"invalid_request", "The form is malformed or too large."}
+		return credentials{}, &Error{"invalid_request", "The form is malformed or too large."}
 	}
-	// No client has a secret yet, so one that sends a secret is confused about who it is.
-	// Some libraries send an empty one, or the access token that they are revoking.
-	if scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " "); scheme != "" && !strings.EqualFold(scheme, "Bearer") {
-		w.Header().Set("WWW-Authenticate", `Basic realm="oauth"`)
-		return &Error{"invalid_client", "This client has no secret. Send client_id alone."}
+	if err := single(r.PostForm); err != nil {
+		return credentials{}, err
 	}
-	if r.PostForm.Get("client_secret") != "" {
-		return &Error{"invalid_client", "This client has no secret. Send client_id alone."}
-	}
-	return single(r.PostForm)
+	return readCredentials(r)
 }
 
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
-	if err := readForm(w, r); err != nil {
-		fail(w, r, err)
-		return
+	who, err := readForm(w, r)
+	var tokens Tokens
+	if err == nil {
+		tokens, err = s.tradeAs(r.Context(), who, r.PostForm)
 	}
-	tokens, err := s.Trade(r.Context(), r.PostForm)
 	if err != nil {
-		fail(w, r, err)
+		refuse(w, r, who, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, tokens)
@@ -136,12 +153,12 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 
 // revoke says nothing about a token that it doesn't know, as RFC 7009 asks.
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
-	err := readForm(w, r)
+	who, err := readForm(w, r)
 	if err == nil {
-		err = s.Revoke(r.Context(), r.PostForm.Get("client_id"), r.PostForm.Get("token"))
+		err = s.revokeAs(r.Context(), who, r.PostForm)
 	}
 	if err != nil {
-		fail(w, r, err)
+		refuse(w, r, who, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
