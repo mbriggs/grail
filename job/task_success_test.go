@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -484,9 +485,11 @@ func TestTaskSuccessContention(t *testing.T) {
 	poll, err := lanes.HandleTx(func(context.Context, record.Tx, int64, string) error { return nil }).Poll(db)
 	check(t, err)
 	const each = 40
-	var group sync.WaitGroup
+	var group, producers sync.WaitGroup
+	queued := make(chan struct{})
+	var worked atomic.Int64
 	for range 2 {
-		group.Go(func() {
+		producers.Go(func() {
 			for range each {
 				if _, ok, err := s.RunNow(ctx, db, "busy"); !ok || err != nil {
 					t.Error(ok, err)
@@ -502,14 +505,32 @@ func TestTaskSuccessContention(t *testing.T) {
 	}
 	for range 4 {
 		group.Go(func() {
-			for range each {
-				if _, err := poll(ctx); err != nil {
+			// Work until nothing is left, however late the first job comes.
+			for ctx.Err() == nil {
+				var done bool
+				select {
+				case <-queued:
+					done = true
+				default:
+				}
+				ok, err := poll(ctx)
+				if err != nil {
 					t.Error(err)
+				}
+				if ok {
+					worked.Add(1)
+				} else if done {
+					return
 				}
 			}
 		})
 	}
+	producers.Wait()
+	close(queued)
 	group.Wait()
+	if n := worked.Load(); n < 2*each {
+		t.Errorf("worked %d jobs of at least %d", n, 2*each)
+	}
 	var kept int
 	check(t, record.ScanRow(ctx, db, "SELECT count(*) FROM grail_jobs.task_successes", nil, &kept))
 	if kept == 0 || kept > 8 {
