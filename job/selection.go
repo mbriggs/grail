@@ -24,6 +24,9 @@ type Handler struct {
 	sqliteErr error
 }
 
+// Queue is the queue that it takes jobs from.
+func (h Handler) Queue() string { return h.name }
+
 // Handle registers external work with the default retry policy. The handler
 // runs outside any transaction and may run again after process loss. Use the
 // job ID to deduplicate external effects.

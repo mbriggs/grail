@@ -59,7 +59,7 @@ func controllerFilters[C any](actions []string) (map[string][]Filter[any], error
 	if chain == nil {
 		return nil, fmt.Errorf("web: %v must embed Controller by value", reflect.TypeFor[C]())
 	}
-	groups, inherits := make([][]Filter[any], len(chain)), make([]func(string) bool, len(chain))
+	groups, parents := make([][]Filter[any], len(chain)), make([]filterParent, max(0, len(chain)-1))
 	var inherited reflect.Type
 	for i := len(chain) - 1; i >= 0; i-- {
 		ptr := reflect.PointerTo(chain[i])
@@ -87,17 +87,17 @@ func controllerFilters[C any](actions []string) (map[string][]Filter[any], error
 		set := m.Func.Call([]reflect.Value{reflect.New(chain[i])})[0].Interface().(filterSource)
 		groups[len(chain)-1-i] = set.bind(path)
 		if i != 0 {
-			inherits[len(chain)-1-i] = func(name string) bool {
+			parents[len(chain)-1-i] = filterParent{name: chain[i].String(), acts: func(name string) bool {
 				// Only the parent's own BindActions knows its routes. This controller may bind others.
 				if routeKeyProblem(name) == "" {
 					return true
 				}
 				m, found := ptr.MethodByName(name)
 				return found && actionShaped(m.Type) || slices.Contains(standardActions, name)
-			}
+			}}
 		}
 	}
-	chains, err := compileFilters(actions, inherits, groups...)
+	chains, err := compileFilters(actions, parents, groups...)
 	if err != nil { // Name the controller, since a filter often has no name.
 		return nil, fmt.Errorf("%w on %v", err, reflect.TypeFor[C]())
 	}

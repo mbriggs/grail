@@ -53,8 +53,10 @@ func TestPackageController(t *testing.T) {
 	mentions(t, grail("g", "controller", "billing/exports", "--collection", "nightly:post"), "no page here can send these", "POST   /billing/exports/nightly")
 	mentions(t, grail("g", "controller", "billing/totals", "index", "destroy"), "leaves out DELETE /billing/totals/1")
 	grail("g", "controller", "billing/refunds", "new", "create", "edit", "update", "destroy", "--collection", "preview:post", "--collection=reach:get", "--member", "re-send:put")
+	grail("g", "controller", "billing/overview", "--root", "show", "create", "update", "destroy", "--member", "refresh:post", "--member", "status:get")
+	mentions(t, read("web/billing_overview_test.go"), `client.Get("/billing", 200)`, `client.Get("/billing/status", 200)`, `client.Press("/billing", "Create overview", nil, 501)`, `client.Press("/billing", "Save overview", nil, 501)`, `client.Press("/billing", "Refresh overview", nil, 501)`)
 	const billing = "web/controllers/billing/billing_controller.go"
-	mentions(t, read(billing), "\tregisterInvoices(root, base)\n\tregisterExports(root, base)\n\tregisterTotals(root, base)\n\tregisterRefunds(root, base)\n\t// grail:controllers\n")
+	mentions(t, read(billing), "\tregisterInvoices(root, base)\n\tregisterExports(root, base)\n\tregisterTotals(root, base)\n\tregisterRefunds(root, base)\n\tregisterOverview(root, base)\n\t// grail:controllers\n")
 	mentions(t, read("web/billing_refunds_test.go"), `client.Press("/billing/refunds/new", "Preview refund", nil, 501)`, `client.Get("/billing/refunds/0/edit", 404)`)
 	test()
 
@@ -89,8 +91,11 @@ func TestPackageController(t *testing.T) {
 		"without underscores":                   {"back_office/x", "index"},
 		"name of the package's base":            {"sales/sales", "index"},
 		"Leave out --base":                      {"sales/orders", "index", "--base", "Sales"},
-		"--from can't yet":                      {"audience/x", "index", "--from", "users"},
-		"isn't a controller name":               {"../x", "index"},
+		"billing/overview_controller.go already has the page at /billing": {"billing/dashboard", "show", "--root"},
+		"Use show instead of index":                                       {"audience/x", "index", "--root"},
+		"Use --member instead":                                            {"audience/x", "show", "--root", "--collection", "x:post"},
+		"--from can't yet":                                                {"audience/x", "index", "--from", "users"},
+		"isn't a controller name":                                         {"../x", "index"},
 	} {
 		before := read(audience)
 		if _, runErr := shop.grail(append([]string{"g", "controller"}, args...)...); runErr == nil || !strings.Contains(runErr.Error(), want) {

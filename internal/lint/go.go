@@ -90,6 +90,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 		c.generated(src.Filename)
 		c.engine()
 		c.validation()
+		c.fieldNames()
 		c.filters()
 		c.filterMethods()
 		c.views()

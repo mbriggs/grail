@@ -477,7 +477,7 @@ func TestPerson(t *testing.T) {
 			t.Fatal(asked)
 		}
 		// What they agreed to changed meanwhile, so they are asked again.
-		if r := person("accept", func() { s.exec(t, `UPDATE items SET name='renamed' WHERE id=1`) }); r.IsError || !strings.HasPrefix(asked, "Close renamed?") || s.runs.Load() != 1 {
+		if r := person("accept", func() { s.exec(t, `UPDATE items SET name='renamed' WHERE id=1`) }); r.IsError || !strings.HasPrefix(asked, "What this would change has moved since you were asked, so please read it again.\nClose renamed?") || s.runs.Load() != 1 {
 			t.Fatal(r, asked)
 		}
 	})
@@ -485,9 +485,10 @@ func TestPerson(t *testing.T) {
 
 func TestPersonState(t *testing.T) {
 	both(t, nil, func(t *testing.T, s *store) {
+		can := `{"elicitation":{"form":{}}}`
 		ask := func(extra string) answer {
 			return send(t, s, editor, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"close","arguments":{"item":"item:1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
-				"io.modelcontextprotocol/clientInfo":{"name":"x","version":"1"},"io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{}}}}`+extra+`}}`,
+				"io.modelcontextprotocol/clientInfo":{"name":"x","version":"1"},"io.modelcontextprotocol/clientCapabilities":`+can+`}`+extra+`}}`,
 				"Mcp-Protocol-Version", "2026-07-28", "Mcp-Method", "tools/call", "Mcp-Name", "close")
 		}
 		first := ask("")
@@ -501,6 +502,14 @@ func TestPersonState(t *testing.T) {
 		}
 		if a := ask(`,"requestState":"` + state[1] + `"`); a.Text["code"] != "invalid_params" || s.runs.Load() != 0 {
 			t.Fatal(a.Body)
+		}
+		// If something moved, the person is asked again, and the agent gets nothing that it
+		// could confirm by itself.
+		s.exec(t, `UPDATE items SET name='renamed' WHERE id=1`)
+		can = `{}`
+		again := ask(`,"requestState":"` + state[1] + `","inputResponses":{"confirm":{"action":"accept","content":{}}}`)
+		if !strings.Contains(again.Body, `"requestState"`) || !strings.Contains(again.Body, "has moved since you were asked") || strings.Contains(again.Body, `"expires_at"`) || s.runs.Load() != 0 {
+			t.Fatal(again.Body)
 		}
 	})
 }

@@ -15,6 +15,9 @@ type Task struct {
 	priority         int32
 }
 
+// Key is the name that identifies the task in the database.
+func (t Task) Key() string { return t.key }
+
 // Next returns the first scheduled instant strictly after the argument.
 func (t Task) Next(after time.Time) (time.Time, error) { return jobrun.NextRun(t.spec, after) }
 

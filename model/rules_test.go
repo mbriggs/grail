@@ -87,6 +87,19 @@ func TestRulesKeepTheFirstIssue(t *testing.T) {
 	}
 }
 
+func TestRequireValue(t *testing.T) {
+	const shelf = model.Field[item, int32]("shelf_id")
+	var e model.Errors[item]
+	e.RequireValue(shelf, new(int32), "Choose a shelf.")
+	if e.Len() != 0 {
+		t.Error("zero is a value")
+	}
+	e.RequireValue(shelf, nil, "Choose a shelf.")
+	if e.Len() != 1 || !e.HasCode(shelf, "blank") {
+		t.Errorf("got %v", e)
+	}
+}
+
 func TestCheck(t *testing.T) {
 	const name = model.Field[item, string]("name")
 	var e model.Errors[item]

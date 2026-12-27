@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/mbriggs/grail/record"
 )
@@ -12,6 +13,9 @@ import (
 // recurring tasks and Callbacks for batch producers. A zero Scheduler starts
 // none. Worker.Queues may include additional application pollers.
 type Runtime struct {
+	// Name tells this runtime from others in job/admin and in events. Its processes are then
+	// called "wraps worker" and so on, instead of "worker", "dispatcher" and "scheduler".
+	Name       string
 	Handlers   []Handler
 	Queues     []string
 	Callbacks  []CallbackProducer
@@ -55,9 +59,13 @@ func (r *Runtime) plan(db record.DB) ([]Process, error) {
 	if err := r.bindWorker(db); err != nil {
 		return nil, err
 	}
-	children := []Process{r.Worker.Process("worker"), r.Dispatcher.Process("dispatcher")}
+	prefix := ""
+	if name := strings.TrimSpace(r.Name); name != "" {
+		prefix = name + " "
+	}
+	children := []Process{r.Worker.Process(prefix + "worker"), r.Dispatcher.Process(prefix + "dispatcher")}
 	if r.Scheduler.enabled() {
-		children = append(children, r.Scheduler.Process("scheduler"))
+		children = append(children, r.Scheduler.Process(prefix+"scheduler"))
 	}
 	supervisor := r.Supervisor
 	_, err := supervisor.configure(bindProcesses(store.sqlite(), children))

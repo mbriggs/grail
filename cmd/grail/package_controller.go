@@ -22,7 +22,7 @@ import (
 	"github.com/mbriggs/grail/recordgen"
 )
 
-const packageControllerUsage = `usage: grail generate controller PACKAGE/NAME [--base BASE] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
+const packageControllerUsage = `usage: grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
 
 const applicationBase = "ApplicationController"
 
@@ -57,6 +57,9 @@ func (a routedAction) Button(p packageController) string {
 	if a.Custom || a.Name == "Destroy" {
 		return sentence(naming.Snake(strings.Replace(a.Name, "Destroy", "Delete", 1))) + " " + words(p.Scope())
 	}
+	if p.Root && a.Name == "Create" { // Without an ID, one page can have both.
+		return "Create " + words(p.Scope())
+	}
 	return "Save " + words(p.Scope())
 }
 
@@ -68,6 +71,7 @@ type packageController struct {
 	Base                 string // Such as OutreachController.
 	Actions              []routedAction
 	NewPackage           bool
+	Root                 bool // Its pages answer at the package's own address, about no record.
 	Public               bool // Its base lets visitors in without signing in.
 	resource             resource
 }
@@ -77,8 +81,16 @@ func (p packageController) Type() string { return p.Controller + "Controller" }
 // Register names the function that adds the routes.
 func (p packageController) Register() string { return "register" + p.Controller }
 
-// Path is where its pages answer and its views are.
+// Path is where its views are, and its pages answer unless it is the Root.
 func (p packageController) Path() string { return p.Dir + "/" + p.Name }
+
+// Site is where its pages answer.
+func (p packageController) Site() string {
+	if p.Root {
+		return p.Dir
+	}
+	return p.Path()
+}
 
 func (p packageController) Scope() string { return inflection.Singular(p.Name) }
 
@@ -115,10 +127,10 @@ func (p packageController) Standard() []routedAction {
 	return p.pick(func(a routedAction) bool { return !a.Custom })
 }
 func (p packageController) Member() []routedAction {
-	return p.pick(func(a routedAction) bool { return a.Custom && a.ID })
+	return p.pick(func(a routedAction) bool { return a.Custom && (a.ID || p.Root) })
 }
 func (p packageController) Collection() []routedAction {
-	return p.pick(func(a routedAction) bool { return a.Custom && !a.ID })
+	return p.pick(func(a routedAction) bool { return a.Custom && !a.ID && !p.Root })
 }
 
 // HasRow reports whether a page is about one record.
@@ -128,7 +140,7 @@ func (p packageController) HasRow() bool {
 
 // Address is an action's path, for the record with the ID 1.
 func (p packageController) Address(a routedAction) string {
-	at := "/" + p.Path()
+	at := "/" + p.Site()
 	if a.ID {
 		at += "/1"
 	}
@@ -214,6 +226,9 @@ func (c cli) packagedController(migrations string, args []string, sqlite bool) e
 	if slices.ContainsFunc(args, func(arg string) bool { return arg == "--from" || strings.HasPrefix(arg, "--from=") }) {
 		return errors.New("--from can't yet write a controller that shares its package. Generate it without PACKAGE/, or name its actions here")
 	}
+	named := len(args)
+	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--root" })
+	root := len(args) < named
 	members, args, err := cutRoutes(args, "--member")
 	if err != nil {
 		return err
@@ -229,7 +244,7 @@ func (c cli) packagedController(migrations string, args []string, sqlite bool) e
 	if err != nil {
 		return err
 	}
-	p.resource.SQLite = sqlite
+	p.resource.SQLite, p.Root = sqlite, root
 	if err = c.inspectApplication(&p.resource); err != nil {
 		return err
 	}
@@ -239,6 +254,9 @@ func (c cli) packagedController(migrations string, args []string, sqlite bool) e
 		return err
 	}
 	if err = p.chooseBase(pkg, base); err != nil {
+		return err
+	}
+	if err = p.checkRoot(pkg, collections); err != nil {
 		return err
 	}
 	if err = p.addActions(args[1:], members, collections, pkg); err != nil {
@@ -271,7 +289,7 @@ func namePackageController(arg string) (packageController, error) {
 	last := len(parts) - 1
 	name := parts[last]
 	if last == 0 {
-		return packageController{}, fmt.Errorf("--base, --member and --collection need a package, such as audience/%s\n%s", name, packageControllerUsage)
+		return packageController{}, fmt.Errorf("--base, --root, --member and --collection need a package, such as audience/%s\n%s", name, packageControllerUsage)
 	}
 	for _, dir := range parts[:last] {
 		if resourcePackage(dir, "_") != dir || strings.Contains(dir, "_") {
@@ -351,6 +369,30 @@ func (p *packageController) addActions(names, members, collections []string, pkg
 	return p.checkNames(pkg)
 }
 
+// checkRoot refuses a second page at the package's address, whose routes would clash.
+func (p packageController) checkRoot(pkg controllerPackage, collections []string) error {
+	if !p.Root {
+		return nil
+	}
+	if len(collections) > 0 {
+		return errors.New("a page at the package's own address has no list. Use --member instead of --collection")
+	}
+	for _, file := range pkg.files {
+		for node := range ast.Preorder(file.ast) {
+			call, ok := node.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				continue
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			at, literal := call.Args[0].(*ast.BasicLit)
+			if ok && literal && sel.Sel.Name == "Resource" && at.Value == strconv.Quote(p.Dir) {
+				return fmt.Errorf("%s already has the page at /%s. Add your action there", file.path, p.Dir)
+			}
+		}
+	}
+	return nil
+}
+
 // checkNames refuses to declare anything twice in the package.
 func (p packageController) checkNames(pkg controllerPackage) error {
 	for _, name := range []string{p.Type(), p.Register(), p.Row()} {
@@ -398,6 +440,10 @@ func (p *packageController) add(action routedAction) error {
 	if why := p.resource.takenAction(action.Name); why != "" {
 		return fmt.Errorf("can't generate %s: %s", action.Name, why)
 	}
+	if p.Root && action.Name == "Index" {
+		return errors.New("a page at the package's own address has no list. Use show instead of index")
+	}
+	action.ID = action.ID && !p.Root
 	if slices.ContainsFunc(p.Actions, func(a routedAction) bool { return a.Name == action.Name }) {
 		return fmt.Errorf("%s is listed twice", action.Name)
 	}

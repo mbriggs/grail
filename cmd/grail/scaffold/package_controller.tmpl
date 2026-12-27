@@ -14,13 +14,13 @@ type <%.Type%> struct {
 <%end%>}
 
 func <%.Register%>(root web.Routes, base <%.BaseType%>) {
- const path="<%.Path%>"
- c:=<%.Type%>{<%.Base%>:base}
- c.Paths="/"+path
+<%if or (not .Root) .Pages%> const path="<%.Path%>"
+<%end%> c:=<%.Type%>{<%.Base%>:base}
+ c.Paths="/<%if .Root%><%.Dir%>"<%else%>"+path<%end%>
 <%if .Heading%> c.Heading="<%.Title%>"
 <%end%> <%range .Pages%><%.Variable%>:=web.Page(path+"/<%.Page%>",<%.Handler $p.Type%>)
  <%end%><%if .Pages%>c.LoadViews(<%range $i,$a:=.Pages%><%if $i%>,<%end%><%.Variable%><%end%>)
- <%end%>root.Resources(path,"id",web.BindActions(c,web.Methods[*<%.Type%>]{
+ <%end%>root.<%if .Root%>Resource("<%.Dir%>",<%else%>Resources(path,"id",<%end%>web.BindActions(c,web.Methods[*<%.Type%>]{
  <%range .Standard%><%.Name%>:<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $p.Type%><%end%>,
  <%end%><%if .Member%>Member:web.Custom[*<%.Type%>]{
  <%range .Member%>"<%.Method%> <%.Route%>":<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $p.Type%><%end%>,

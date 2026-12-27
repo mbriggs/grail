@@ -35,15 +35,18 @@ if color != "" {
 | Rule | Refuses | Code |
 | --- | --- | --- |
 | `Require` | Text that is empty or only spaces | `blank` |
+| `RequireValue` | A nil pointer, such as a choice that nobody made. Zero is a value | `blank` |
 | `MaxLength`, `MinLength` | Too many or too few characters | `too_long`, `too_short` |
 | `Match` | Text that a compiled `regexp` doesn't match | `invalid` |
 | `OneOf` | A value that isn't in the list | `not_allowed` |
 | `Between` | A number, or other ordered value, outside the range | `out_of_range` |
 | `Check` | Whatever you decide, such as a name that is taken | your own |
 
-Every rule but `Require` adds nothing to a field that already has an issue, so the first
+Every rule but `Require` and `RequireValue` adds nothing to a field that already has an issue, so the first
 one is what a person reads. A blank name is then only blank, and not also too short. Call
 `Require` first, since it always adds its own.
+
+Use `Require` for text. An empty field is sent as empty text, which `RequireValue` accepts.
 
 `Check` is for a condition of your own, and `AddCode` for an issue to add whatever else
 the field has:

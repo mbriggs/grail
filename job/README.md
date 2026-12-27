@@ -60,7 +60,8 @@ Use `Check(db)` for validation without writes,
 `Drain(ctx, db)` to process available work and `RunProcesses(ctx, db)`
 to supervise separate Unix processes. Configure `Scheduler` for recurring
 tasks. A zero `Scheduler` starts none. If you run several Runtimes, such as one with its
-own `Concurrency` for slow jobs, put every static task in one Scheduler. A second one
+own `Concurrency` for slow jobs, give each a `Name` to tell them apart in
+[job/admin](admin/), and put every static task in one Scheduler. A second one
 would replace the first one's tasks. Use `Callbacks` for batch producers and `Worker.Concurrency` to
 set local capacity.
 

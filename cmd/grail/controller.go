@@ -23,7 +23,7 @@ import (
 const controllerUsage = `usage: grail generate controller NAME ACTION ...
        grail generate controller NAME --json ACTION ...
        grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
-       grail generate controller PACKAGE/NAME [--base BASE] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
+       grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
 
 // controller writes pages that need no new table, for named actions or for the rows
 // of a table that already has generated records.
@@ -65,7 +65,7 @@ func (c cli) controller(migrations string, args []string) error {
 // packaged reports an argument that only a controller in a package has.
 func packaged(arg string) bool {
 	flag, _, _ := strings.Cut(arg, "=")
-	return strings.Contains(arg, "/") || slices.Contains([]string{"--base", "--member", "--collection"}, flag)
+	return strings.Contains(arg, "/") || slices.Contains([]string{"--base", "--root", "--member", "--collection"}, flag)
 }
 
 func controllerName(args []string) (string, error) {

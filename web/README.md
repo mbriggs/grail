@@ -319,7 +319,14 @@ grail generate controller billing/invoices index show --member approve:post
 grail generate controller billing/refunds new create --collection preview:post
 ```
 
-The first command makes the `billing` package, with a `BillingController` and a
+`--root` makes a page at the package's own address, such as `/billing`. It is about no
+one record, so it has no index and its routes have no ID:
+
+```sh
+grail generate controller billing/overview --root show --member refresh:post
+```
+
+The first command above makes the `billing` package, with a `BillingController` and a
 `Register` that the application's routes call. Both controllers start from that base, so
 give it the services and filters that they share. The pages answer below
 `/billing/invoices` and `/billing/refunds`.

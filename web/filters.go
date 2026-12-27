@@ -45,8 +45,8 @@ type Filter[P any] struct {
 //
 // The last group belongs to the controller being bound, so it can select only actions
 // bound here. An inherited one can also name an action that this child leaves out.
-// inherits reports, for each earlier group, whether a name is one of its actions.
-func compileFilters[P any](actions []string, inherits []func(string) bool, groups ...[]Filter[P]) (map[string][]Filter[P], error) {
+// parents describes, for each earlier group, the controller that it comes from.
+func compileFilters[P any](actions []string, parents []filterParent, groups ...[]Filter[P]) (map[string][]Filter[P], error) {
 	chains := make(map[string][]Filter[P], len(actions))
 	for _, name := range actions {
 		if _, exists := chains[name]; exists || name == "" {
@@ -54,17 +54,20 @@ func compileFilters[P any](actions []string, inherits []func(string) bool, group
 		}
 		chains[name] = nil
 	}
-	seen := make(map[string]bool)
+	seen := make(map[string]int)
 	for i, group := range groups {
 		known := func(name string) bool {
-			return slices.Contains(actions, name) || i < len(inherits) && inherits[i] != nil && inherits[i](name)
+			return slices.Contains(actions, name) || i < len(parents) && parents[i].acts != nil && parents[i].acts(name)
 		}
 		for _, f := range group {
-			if err := f.validate(known, seen); err != nil {
+			if err := f.validate(known); err != nil {
+				return nil, err
+			}
+			if err := f.checkName(seen, i, parents); err != nil {
 				return nil, err
 			}
 			if f.Name != "" {
-				seen[f.Name] = true
+				seen[f.Name] = i
 			}
 			for name, chain := range chains {
 				if f.Only != nil && !slices.Contains(f.Only, name) || slices.Contains(f.Except, name) {
@@ -81,15 +84,37 @@ func compileFilters[P any](actions []string, inherits []func(string) bool, group
 	return chains, nil
 }
 
-func (f Filter[P]) validate(known func(string) bool, seen map[string]bool) error {
+// checkName compares a filter with the earlier ones, whose groups seen holds by name.
+func (f Filter[P]) checkName(seen map[string]int, group int, parents []filterParent) error {
+	if at, taken := seen[f.Name]; taken && at < group && at < len(parents) {
+		return fmt.Errorf("web: filter %q already comes from %s, whose filters also run", f.Name, parents[at].name)
+	} else if taken {
+		return fmt.Errorf("web: two filters are named %q", f.Name)
+	}
+	if _, ok := seen[f.Skip]; f.Skip != "" && !ok {
+		return fmt.Errorf("web: can't skip %q, because no earlier filter has that name", f.Skip)
+	}
+	return nil
+}
+
+// filterParent is a controller whose filters a child inherits.
+type filterParent struct {
+	name string
+	acts func(string) bool // Reports whether a name is one of its actions.
+}
+
+func (f Filter[P]) validate(known func(string) bool) error {
 	n := 0
 	for _, set := range []bool{f.Before != nil, f.After != nil, f.Around != nil, f.Rescue != nil, f.Skip != ""} {
 		if set {
 			n++
 		}
 	}
-	if n != 1 || seen[f.Name] || f.Skip != "" && (f.Name != "" || !seen[f.Skip]) {
-		return fmt.Errorf("web: invalid filter name %q or skip %q", f.Name, f.Skip)
+	if n != 1 {
+		return fmt.Errorf("web: filter %q needs exactly one of Before, After, Around, Rescue and Skip", f.Name)
+	}
+	if f.Skip != "" && f.Name != "" {
+		return fmt.Errorf("web: filter %q can't have a name and skip %q", f.Name, f.Skip)
 	}
 	if f.Only != nil && f.Except != nil {
 		return fmt.Errorf("web: conflicting selectors for %q", f.Name)

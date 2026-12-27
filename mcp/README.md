@@ -101,6 +101,33 @@ person, and sends back their answer. Otherwise the agent gets a token to go on w
 lasts half an hour, and using it again within two days returns the first answer. The
 preview is worked out again before the change, and the agent starts over if it differs.
 
+If the write searches for what it changes, return what the preview found and act on that:
+
+```go
+Preview: func(ctx context.Context, db record.DB, who User, _ mcp.None, a selection) (mcp.Preview, error) {
+    ids, err := products.Matching(ctx, db, a) // Sorted, or the order alone starts it over.
+    return mcp.Preview{
+        Summary: "Archive these products?", Counts: map[string]any{"products": len(ids)},
+        Targets: ids,
+        Run: func(ctx context.Context, tx record.Tx) (map[string]any, error) {
+            return nil, products.Archive(ctx, tx, ids)
+        },
+    }, err
+},
+```
+
+Such a write has no `Run` of its own. For a preview without `Targets`, only the text and
+the counts are compared, and a product that takes another's place goes unnoticed.
+
+If nothing matches, return an `*mcp.Error` with the code `GuardFailed`, or empty `Targets`
+and a `Run`.
+
+`Targets` fixes which rows, not what they hold. If it matters that a product hasn't
+changed owner since the person looked, put the owner or a version beside its ID, in a
+struct with exported fields. Then read the rows with `ForUpdate` in the preview. The
+preview that counts is made in the transaction of the change, so its locks last until
+that is done. A lock taken in `Run` comes too late, unless you check the rows again there.
+
 The client says whether the person agreed. That isn't proof that anyone clicked, so ask
 in your own page when you need proof. `RequirePerson` refuses clients that can't ask.
 

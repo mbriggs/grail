@@ -2,7 +2,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,7 +49,11 @@ func (p *pending[C, T, A]) confirmed(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return p.preview(ctx, db, row)
+	preview, sum, err := p.look(ctx, db, row)
+	if err != nil {
+		return nil, err
+	}
+	return p.offer(row, preview, sum, p.in.canAsk)
 }
 
 func (p *pending[C, T, A]) look(ctx context.Context, db record.DB, row T) (preview Preview, sum string, err error) {
@@ -58,25 +66,62 @@ func (p *pending[C, T, A]) look(ctx context.Context, db record.DB, row T) (previ
 	if preview.Summary == "" {
 		preview.Summary = p.w.Description
 	}
-	sum, err = p.s.digest(preview)
+	if (p.w.Run == nil) == (preview.Run == nil) {
+		return preview, "", fmt.Errorf("mcp: %s needs a Run in the Write or in the Preview it returns, and not in both", p.w.Tool)
+	}
+	if preview.Run != nil && preview.Targets == nil {
+		return preview, "", fmt.Errorf("mcp: the Preview of %s returns a Run, so it needs Targets that say what that changes", p.w.Tool)
+	}
+	var shown any = preview
+	if preview.Targets != nil {
+		if err = identify(preview.Targets); err != nil {
+			return preview, "", fmt.Errorf("mcp: the Targets of %s %w", p.w.Tool, err)
+		}
+		shown = []any{preview, preview.Targets}
+	}
+	sum, err = p.s.digest(shown)
 	return preview, sum, err
 }
 
-// preview returns what the write would do, with a token that does it.
-func (p *pending[C, T, A]) preview(ctx context.Context, db record.DB, row T) (any, error) {
-	preview, sum, err := p.look(ctx, db, row)
-	if err != nil {
-		return nil, err
-	}
+// offer returns what the write would do, with a token that does it. A token for a
+// person is no use to an agent alone.
+func (p *pending[C, T, A]) offer(row T, preview Preview, sum string, person bool) (any, error) {
 	expires := p.s.settings.Now().Add(confirmLife)
-	token, err := p.s.confirms.Sign(confirmation{p.who.Actor(), p.w.Tool, p.ref(row), p.asked, sum, newID(), p.in.canAsk}, expires)
+	token, err := p.s.confirms.Sign(confirmation{p.who.Actor(), p.w.Tool, p.ref(row), p.asked, sum, newID(), person}, expires)
 	if err != nil {
 		return nil, err
 	}
-	if p.in.canAsk {
+	if person {
 		return question{preview.text(), token}, nil
 	}
 	return map[string]any{"preview": preview, "confirm": token, "expires_at": expires.UTC().Format(time.RFC3339)}, nil
+}
+
+// identify refuses targets that would look the same whatever they are.
+func identify(targets any) error {
+	raw, err := encode(targets)
+	if err != nil {
+		return fmt.Errorf("can't be written as JSON: %w", err)
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	if value == nil || blank(value) {
+		return errors.New("have nothing to compare. They are compared as JSON, which leaves out unexported fields")
+	}
+	return nil
+}
+
+// blank reports an object without fields anywhere inside.
+func blank(value any) bool {
+	switch v := value.(type) {
+	case []any:
+		return slices.ContainsFunc(v, blank)
+	case map[string]any:
+		return len(v) == 0 || slices.ContainsFunc(slices.Collect(maps.Values(v)), blank)
+	}
+	return false
 }
 
 // text is a preview for a person to read.
@@ -133,17 +178,22 @@ func (p *pending[C, T, A]) carryOut(ctx context.Context, token string, person bo
 			name, _ := p.ask[p.on.kind].(string)
 			return p.again(strconv.Quote(name) + " names another record now")
 		}
-		_, sum, err := p.look(ctx, tx, row)
+		preview, sum, err := p.look(ctx, tx, row)
 		if err != nil {
 			return err
 		}
 		if sum != given.Preview {
-			if other, err = p.preview(ctx, tx, row); err != nil {
+			if other, err = p.offer(row, preview, sum, person || p.in.canAsk); err != nil {
 				return err
 			}
 			return errMoved
 		}
-		if done, err = p.run(ctx, tx, row, func() (map[string]any, error) { return p.w.Run(ctx, tx, p.who, row, p.args) }); err != nil {
+		if done, err = p.run(ctx, tx, row, func() (map[string]any, error) {
+			if preview.Run != nil {
+				return preview.Run(ctx, tx)
+			}
+			return p.w.Run(ctx, tx, p.who, row, p.args)
+		}); err != nil {
 			return err
 		}
 		return c.save(ctx, tx, done.answer)
@@ -162,9 +212,11 @@ var errMoved = &Error{Code: PreviewChanged}
 
 // moved shows the new preview. A person who can be asked is asked about that one.
 func (p *pending[C, T, A]) moved(fresh any) (any, error) {
-	details, ok := fresh.(map[string]any)
-	if !ok {
-		return fresh, nil
+	if asked, person := fresh.(question); person {
+		// What moved may not show in the text, so the same question could look like a slip.
+		asked.text = "What this would change has moved since you were asked, so please read it again.\n" + asked.text
+		return asked, nil
 	}
+	details, _ := fresh.(map[string]any)
 	return nil, &Error{Code: PreviewChanged, Message: "what " + p.w.Tool + " would change has moved since the preview; read the new one and confirm that", Details: details}
 }

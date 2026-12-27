@@ -190,3 +190,11 @@ func (e *Errors[T]) Require(field TypedField[T, string], value, message string) 
 		e.AddCode(field, "blank", message)
 	}
 }
+
+// RequireValue adds "blank" for nil, such as a choice that nobody made. Zero is a value.
+// Use Require for text, since a field that was sent empty isn't nil.
+func (e *Errors[T]) RequireValue[V any](field TypedField[T, V], value *V, message string) {
+	if value == nil {
+		e.AddCode(field, "blank", message)
+	}
+}

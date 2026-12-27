@@ -218,6 +218,56 @@ func lintLayout(t *testing.T, dir string, files map[string]string) error {
 	return lintGo(sources, overlay)
 }
 
+func TestLintFieldNames(t *testing.T) {
+	t.Parallel()
+	err := lintLayout(t, "controllers", map[string]string{"fields.go": `package controllers
+import (
+	"mime/multipart"
+	"example.org/none"
+	"github.com/mbriggs/grail/model"
+)
+type shared struct { Note string ` + "`form:\"note\"`" + ` }
+type chosen int64
+type input struct {
+	shared
+	Name *string ` + "`db:\"name\" form:\"title\"`" + `
+	Shelf chosen ` + "`form:\"shelf_id\" json:\"shelf,omitempty\"`" + `
+	Tags []string ` + "`form:\"tags\"`" + `
+	Next *input ` + "`form:\"next\"`" + `
+}
+type untagged struct { Name string }
+type note struct { Title string ` + "`json:\"title\"`" + `; Body string }
+type nested struct { shared ` + "`json:\"shared\"`" + ` }
+type unknown struct { none.Row; Name string ` + "`form:\"name\"`" + ` }
+type words = model.Field[input, string]
+
+const typo = words("titel")
+var kind = model.Field[input, bool]("shelf_id")
+var far = model.Field[input, string]("something_else")
+
+var fine = []any{words("name"), words("title"), words("note"), model.Field[input, *string]("name"), model.Field[input, chosen]("shelf_id"),
+	model.Field[untagged, string]("anything"), model.Field[nested, string]("note"), model.Field[input, bool]("_destroy"),
+	model.Field[input, int64]("shelf"), model.Field[input, any]("shelf_id"), model.Field[input, string]("tags"),
+	model.Field[note, string]("Body"), model.Field[input, *multipart.FileHeader]("photo"), model.Field[unknown, string]("from_row")}
+var unfinished = model.Field("x")
+func helper[T any](name string) any { return []any{model.Field[T, string]("anything"), words(name)} }
+//grail:ignore unknown-field The page draws this one itself.
+var drawn = words("drawn")
+`})
+	if err == nil || strings.Count(err.Error(), "[unknown-field]") != 3 {
+		t.Fatal("expected three unknown fields, got", err)
+	}
+	for _, want := range []string{
+		`controllers.input has no field tagged "titel". Did you mean "title"?`,
+		`"shelf_id" of controllers.input is controllers.chosen, not bool`,
+		`controllers.input has no field tagged "something_else"` + "\n",
+	} {
+		if !strings.Contains(err.Error()+"\n", want) {
+			t.Errorf("no %q in %v", want, err)
+		}
+	}
+}
+
 func TestLintControllerLayout(t *testing.T) {
 	t.Parallel()
 	// Overlay a small application in this module so controller identity

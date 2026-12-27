@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,6 +111,34 @@ func TestRuntimeRun(t *testing.T) {
 	if remaining != 0 {
 		t.Fatalf("left %d registrations after shutdown", remaining)
 	}
+}
+
+func TestRuntimeName(t *testing.T) {
+	t.Parallel()
+	eachEngine(t, func(t *testing.T, _ engine, db record.DB) {
+		const q Queue[int] = "wraps"
+		task, err := Recurring("hourly", "@every 1h", q, 1, Options{})
+		check(t, err)
+		handler := q.Handle(func(context.Context, int64, int) error { return nil })
+		if handler.Queue() != "wraps" || task.Key() != "hourly" {
+			t.Fatal(handler.Queue(), task.Key())
+		}
+		for name, want := range map[string][]string{
+			"":      {"worker", "dispatcher", "scheduler"},
+			"wraps": {"wraps worker", "wraps dispatcher", "wraps scheduler"},
+		} {
+			r := Runtime{Name: name, Handlers: []Handler{handler}, Scheduler: Scheduler{Static: []Task{task}}}
+			processes, planErr := r.plan(db)
+			check(t, planErr)
+			var got []string
+			for _, p := range processes {
+				got = append(got, p.name)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+	})
 }
 
 func TestRuntimeInvalidRegistration(t *testing.T) {

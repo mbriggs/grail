@@ -211,7 +211,7 @@ func applyFormMethod(r *http.Request) bool {
 	if len(r.PostForm["_method"]) > 1 || r.MultipartForm != nil && len(r.MultipartForm.File["_method"]) != 0 {
 		return false
 	}
-	switch method := r.PostForm.Get("_method"); method {
+	switch method := strings.ToUpper(r.PostForm.Get("_method")); method {
 	case "PATCH", "PUT", "DELETE":
 		r.Method = method
 	case "":

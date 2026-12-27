@@ -187,6 +187,23 @@ func TestFilterSelectors(t *testing.T) {
 	}
 }
 
+// Each mistake says what to change, and where an inherited name comes from.
+func TestFilterMistakes(t *testing.T) {
+	parents := []filterParent{{name: "desk.BaseController"}}
+	for want, group := range map[string][]testFilter{
+		`"parent" already comes from desk.BaseController`: {beforeStep("parent")},
+		`two filters are named "own"`:                     {beforeStep("own"), beforeStep("own")},
+		`can't skip "missing"`:                            {{Skip: "missing"}},
+		`"parent" can't have a name and skip "parent"`:    {{Name: "parent", Skip: "parent"}},
+		`"x" needs exactly one of Before, After, Around,`: {{Name: "x"}},
+	} {
+		_, err := compileFilters([]string{"show"}, parents, []testFilter{beforeStep("parent")}, group)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+}
+
 func TestFilterPrefix(t *testing.T) {
 	for _, stop := range []string{"auth", "cancel", "failure", ""} {
 		t.Run(stop, func(t *testing.T) {

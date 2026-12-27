@@ -89,7 +89,7 @@ func TestMaskedSessionToken(t *testing.T) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		send(r, cookie, "a", 400)
 	}
-	for _, method := range []string{"PUT", "PATCH", "DELETE", "GET", "OPTIONS"} {
+	for _, method := range []string{"PUT", "PATCH", "DELETE", "delete", "Patch", "GET", "OPTIONS"} {
 		form := url.Values{"_method": {method}, "authenticity_token": {token}}
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -97,7 +97,7 @@ func TestMaskedSessionToken(t *testing.T) {
 			send(r, cookie, "a", 400)
 			continue
 		}
-		if w := send(r, cookie, "a", 204); w.Header().Get("Method") != method {
+		if w := send(r, cookie, "a", 204); w.Header().Get("Method") != strings.ToUpper(method) {
 			t.Fatal(method)
 		}
 	}
@@ -162,7 +162,7 @@ func FuzzFormProtection(f *testing.F) {
 			}
 			return hmac.Equal(b[:32], mac.Sum(nil))
 		}
-		want := form.Get("_method")
+		want := strings.ToUpper(form.Get("_method"))
 		if err != nil || len(body) > 1024 || len(form["_method"]) > 1 || !valid(header) && !valid(form.Get("authenticity_token")) {
 			want = ""
 		} else {

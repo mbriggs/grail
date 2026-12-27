@@ -33,7 +33,7 @@ const (
 // except the ref of the record, which Write adds under its kind. The
 // names request_id, confirm and expect are taken.
 //
-// It has one of Run, NoTransaction and Prepare. Run is one transaction, so a write that
+// It has one of Run, NoTransaction and Prepare, or a Preview that returns a Run. Run is one transaction, so a write that
 // fails changes nothing.
 type Write[C Caller, T, A any] struct {
 	Tool, Description string
@@ -59,7 +59,8 @@ type Write[C Caller, T, A any] struct {
 	// Lock holds the record until the write is done. Expects and Destructive need it, so
 	// that what they checked is still true.
 	Lock func(ctx context.Context, tx record.Tx, who C, row T) error
-	// Preview is what Destructive would do.
+	// Preview is what Destructive would do. If it searches for what to change, return that
+	// as Targets with a Run, or something that nobody saw could be changed.
 	Preview func(ctx context.Context, db record.DB, who C, row T, args A) (Preview, error)
 	// Run makes the change. Its answer can have more fields, and an outcome if comparing
 	// the record's fields wouldn't tell.
@@ -93,6 +94,13 @@ type Preview struct {
 	Summary      string         `json:"summary"`
 	Counts       map[string]any `json:"counts,omitempty"`
 	Irreversible []string       `json:"irreversible"`
+	// Targets are what the write acts on, such as the sorted IDs that a filter found. They
+	// are compared as JSON, so a struct needs exported fields. The agent doesn't see them. If they differ once the person has agreed, it starts over.
+	Targets any `json:"-"`
+	// Run makes the change in place of the write's own Run, on just what this preview found.
+	// It needs Targets.
+	// The one that runs comes from a preview made in the same transaction.
+	Run func(ctx context.Context, tx record.Tx) (map[string]any, error) `json:"-"`
 }
 
 // Action is a Write on a T, with arguments of any type.
@@ -187,7 +195,7 @@ func (w Write[C, T, A]) mistake(on target[C, T]) string {
 	}{
 		{w.Tool == "" || w.Description == "" || w.Scope == "", "needs a Tool, a Description and a Scope"},
 		{!slices.Contains([]Safety{Repeatable, Expects, Once, Destructive}, w.Safety), "needs a Safety"},
-		{ways != 1, "needs one of Run, NoTransaction and Prepare"},
+		{ways > 1 || ways == 0 && w.Safety != Destructive, "needs one of Run, NoTransaction and Prepare"},
 		{w.NoTransaction != nil && (w.Safety != Repeatable || w.Lock != nil), "can use NoTransaction only if it is Repeatable, without Lock"},
 		{(w.Prepare != nil) && w.Safety != Once, "can use Prepare only if it is Once"},
 		{(w.Preview != nil) != (w.Safety == Destructive), "needs a Preview exactly if it is Destructive"},
