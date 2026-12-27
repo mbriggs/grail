@@ -19,6 +19,10 @@ type Poll func(context.Context) (bool, error)
 // Worker rotates across queues after each job, including failures.
 // Zero values select one goroutine, 100ms idle polls and a 30s shutdown grace.
 //
+// A queue that can't be polled is left alone for Interval, and then for longer, up to 5
+// seconds. If a job's result can't be saved, the goroutine that ran it skips that queue for
+// one Interval. The other queues go on.
+//
 // While there is nothing to do, one goroutine looks for work every Interval, however high
 // Concurrency is. A claimed job wakes the next one, so a burst fills them all at once. A
 // Poll of your own can't tell the worker that it found something before it returns, so
@@ -114,6 +118,10 @@ func (w Worker) Run(ctx context.Context) error {
 	work = context.WithValue(work, stoppingKey{}, ctx.Done())
 	defer cancel(nil)
 	idlers := newIdlers(w.Interval)
+	queues := make([]*source, len(w.Queues))
+	for i, poll := range w.Queues {
+		queues[i] = &source{poll: poll, interval: w.Interval}
+	}
 	var group sync.WaitGroup
 	failures := make([]error, w.Concurrency)
 	for i := range failures {
@@ -125,33 +133,7 @@ func (w Worker) Run(ctx context.Context) error {
 					stop()
 				}
 			}()
-			idle, failed, looking := 0, false, w.Concurrency > 1
-			for next := i % len(w.Queues); ctx.Err() == nil; next = (next + 1) % len(w.Queues) {
-				poll := work
-				if looking {
-					// One poll wakes at most one goroutine, however much it does.
-					poll = context.WithValue(work, claimedKey{}, sync.OnceFunc(idlers.wake))
-				}
-				worked, err := runPoll(poll, w.Queues[next])
-				if err != nil {
-					w.OnError(err)
-				}
-				if worked && (err == nil || recordedFailure(err)) {
-					// The first job woke the next goroutine, and so on until one found
-					// nothing. Waking them for each later job would only add polls.
-					idle, failed, looking = 0, false, false
-					continue
-				}
-				idle++
-				failed = failed || err != nil
-				if idle < len(w.Queues) {
-					continue
-				}
-				if !idlers.wait(ctx, failed) {
-					return
-				}
-				idle, failed, looking = 0, false, w.Concurrency > 1
-			}
+			w.work(ctx, work, queues, i%len(queues), idlers)
 		})
 	}
 	<-ctx.Done()
@@ -159,6 +141,57 @@ func (w Worker) Run(ctx context.Context) error {
 	defer timer.Stop()
 	group.Wait()
 	return errors.Join(failures...)
+}
+
+// work polls the queues in turn until ctx ends. Its jobs run with the context work.
+func (w Worker) work(ctx, work context.Context, queues []*source, next int, idlers *idlers) {
+	idle, looking := 0, true
+	// A job whose result was refused is there again at once, often first in line. Only the
+	// goroutine that ran it waits, since other jobs in the queue may be fine.
+	skip := make([]time.Time, len(queues))
+	var rest time.Time
+	for ; ctx.Err() == nil; next = (next + 1) % len(queues) {
+		wake := func() {}
+		if looking && w.Concurrency > 1 {
+			wake = idlers.wake
+		}
+		var worked bool
+		var err error
+		if !time.Now().Before(skip[next]) {
+			worked, err = queues[next].run(work, wake)
+		}
+		if err != nil {
+			w.OnError(reported(work, err))
+			if !recordedFailure(err) {
+				rest = time.Now().Add(w.Interval)
+				skip[next] = rest
+			}
+		}
+		if worked && (err == nil || recordedFailure(err)) {
+			// The first job woke the next goroutine, and so on until one found
+			// nothing. Waking them for each later job would only add polls.
+			idle, looking = 0, false
+			continue
+		}
+		idle++
+		if idle < len(queues) {
+			continue
+		}
+		// Don't take the turn while skipping a queue, or nobody looks at that one.
+		if wait := time.Until(rest); wait > 0 {
+			sleep(ctx, wait)
+		} else {
+			idlers.wait(ctx)
+		}
+		idle, looking = 0, true
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
 }
 
 // idlers are the goroutines of a worker that found nothing. One at a time waits for the
@@ -175,25 +208,14 @@ func newIdlers(interval time.Duration) *idlers {
 	return &idlers{turn: make(chan struct{}, 1), found: make(chan struct{}, 1), interval: interval}
 }
 
-// wait returns when it's time to look again, or false once the worker stops. The turn ends
+// wait returns when it's time to look again, or once the worker stops. The turn ends
 // before the caller looks, since a poll runs the job that it finds and can take hours.
-//
-// After a failure it always waits for the interval. The failed poll may have claimed a job
-// and lost the claim, and its own wake would run that job again and again without a pause.
-func (i *idlers) wait(ctx context.Context, failed bool) bool {
-	if failed {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(i.interval):
-			return true
-		}
-	}
+func (i *idlers) wait(ctx context.Context) {
 	select {
 	case <-ctx.Done():
-		return false
+		return
 	case <-i.found:
-		return true
+		return
 	case i.turn <- struct{}{}:
 	}
 	defer func() { <-i.turn }()
@@ -202,11 +224,8 @@ func (i *idlers) wait(ctx context.Context, failed bool) bool {
 	}
 	select {
 	case <-ctx.Done():
-		return false
 	case <-i.found:
-		return true
 	case <-time.After(time.Until(i.due)):
-		return true
 	}
 }
 

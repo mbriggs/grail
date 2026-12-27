@@ -21,7 +21,7 @@ func operationContext(ctx context.Context) context.Context {
 // Like SolidQueue::AppExecutor, emit instrumentation before notifying the
 // reporter. Normal cancellation is part of stopping a service.
 func threadError(ctx context.Context, operation string, e Event) {
-	if e.Err == nil || (ctx.Err() != nil && errtree.Only(e.Err, ctx.Err())) {
+	if e.Err == nil || canceled(ctx, e.Err) {
 		return
 	}
 	e.Kind = ThreadError
@@ -30,6 +30,19 @@ func threadError(ctx context.Context, operation string, e Event) {
 	if report.Enabled(ctx) {
 		report.Send(ctx, e.Err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
 	}
+}
+
+func canceled(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && errtree.Only(err, ctx.Err())
+}
+
+// reported marks an error for the default handler if threadError or its job's attempt has
+// sent it to a subscriber.
+func reported(ctx context.Context, err error) error {
+	if jobrun.Attempt(err) == nil && canceled(ctx, err) {
+		return err
+	}
+	return jobrun.Reported(ctx, err)
 }
 
 func processContext(ctx context.Context, p Process, r *registration) context.Context {

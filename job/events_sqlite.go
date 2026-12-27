@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
@@ -127,5 +128,5 @@ func sqliteServiceError(ctx context.Context, operation string, err error, notify
 		o(ctx, Event{Kind: ThreadError, Operation: operation, Err: err})
 	}
 	report.Send(ctx, err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
-	notify(err)
+	notify(jobrun.Reported(ctx, err))
 }

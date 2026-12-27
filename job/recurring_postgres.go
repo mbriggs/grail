@@ -303,11 +303,15 @@ func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
 	old := s.runClearer()
 	for ctx.Err() == nil {
 		if _, err := s.Tick(ctx, db); err != nil && ctx.Err() == nil {
+			// Tick reports its failures one by one, but not that it ran out of pages.
+			if !errors.Is(err, jobrun.ErrWorkLimit) {
+				err = reported(ctx, err)
+			}
 			s.OnError(err)
 		}
 		if err := old.tick(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "schedule_clear", Event{Err: err})
-			s.OnError(err)
+			s.OnError(reported(ctx, err))
 		}
 		select {
 		case <-ctx.Done():

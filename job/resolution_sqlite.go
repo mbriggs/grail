@@ -74,7 +74,7 @@ func (c sqliteLease) finish(ctx context.Context, d jobrun.Decision, storage erro
 		return nil
 	}
 	parked := d.Cause != nil && !released && !d.Retry && !d.Discard && d.Progress == nil
-	return jobrun.Finish(ctx, d.Cause, storage, parked)
+	return jobrun.Finish(ctx, d.Cause, storage, parked, d.Report)
 }
 
 func (r sqliteClaimRunner) resolve(ctx context.Context, db *sql.DB, c sqliteLease, failure error) error {

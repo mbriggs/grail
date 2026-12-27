@@ -33,6 +33,8 @@ func AttemptContext(ctx context.Context, queue string, id int64, attempt int, re
 type AttemptError struct {
 	error
 	Recorded bool
+	// Sent means that a report subscriber received the failure.
+	Sent bool
 }
 
 func (e *AttemptError) Unwrap() error { return e.error }
@@ -51,7 +53,8 @@ func Attempt(err error) *AttemptError {
 
 // Finish reports only durable terminal failures and failed acknowledgements.
 // A recorded retry or parked job allows the worker to poll again immediately.
-func Finish(ctx context.Context, cause, storage error, parked bool) error {
+// The caller has already reported a cause that is handled.
+func Finish(ctx context.Context, cause, storage error, parked, handled bool) error {
 	if cause == nil && storage == nil {
 		return nil
 	}
@@ -60,7 +63,7 @@ func Finish(ctx context.Context, cause, storage error, parked bool) error {
 	} else if parked {
 		report.Send(ctx, cause, report.Options{Unhandled: true, Source: "application.active_job"})
 	}
-	return &AttemptError{error: errors.Join(cause, storage), Recorded: storage == nil}
+	return &AttemptError{error: errors.Join(cause, storage), Recorded: storage == nil, Sent: report.Enabled(ctx) && (storage != nil || parked || handled)}
 }
 
 // ActiveKey holds the supervised worker's *atomic.Int32 attempt counter.

@@ -582,7 +582,7 @@ func (a *attemptResult) finish(ctx context.Context, storage error) error {
 	ctx = context.WithoutCancel(ctx)
 	var err error
 	if e.Kind != Discarded && e.Kind != ResumeScheduled {
-		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed)
+		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed, r.reportHandled)
 	}
 	o := observer(ctx)
 	if storage == nil && a.progress != nil {

@@ -176,7 +176,7 @@ func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db proc
 		if err != nil {
 			err = fmt.Errorf("job: %s (pid %d): %w", p.name, pid, err)
 			threadError(operationContext(context.WithoutCancel(ctx)), "child", Event{ProcessName: p.name, ChildPID: pid, Err: err})
-			s.OnError(err)
+			s.OnError(reported(ctx, err))
 		}
 		select {
 		case <-ctx.Done():

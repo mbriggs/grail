@@ -371,7 +371,7 @@ func (d Dispatcher) sweep(ctx context.Context, db record.DB, s DispatcherStatus)
 
 func (d Dispatcher) failure(ctx context.Context, operation string, err error) {
 	threadError(operationContext(ctx), operation, Event{Err: err})
-	d.OnError(err)
+	d.OnError(reported(ctx, err))
 }
 
 // Stats returns one statement snapshot. Latency measures the age of the

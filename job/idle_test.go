@@ -2,7 +2,6 @@ package job
 
 import (
 	"context"
-	"errors"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -124,10 +123,10 @@ func TestWakeKeepsTheNextLook(t *testing.T) {
 		})
 		i, start := newIdlers(100*time.Millisecond), time.Now()
 		go func() { time.Sleep(90 * time.Millisecond); i.wake() }()
-		if !i.wait(t.Context(), false) || time.Since(start) != 90*time.Millisecond {
+		if i.wait(t.Context()); time.Since(start) != 90*time.Millisecond {
 			t.Errorf("woken after %v", time.Since(start))
 		}
-		if !i.wait(t.Context(), false) || time.Since(start) != 100*time.Millisecond {
+		if i.wait(t.Context()); time.Since(start) != 100*time.Millisecond {
 			t.Errorf("the next look came after %v", time.Since(start))
 		}
 	})
@@ -150,28 +149,6 @@ func TestMaintenanceWakesPollers(t *testing.T) {
 		if _, err := poll(ctx); err != nil || told != 1 {
 			t.Errorf("told %d times, %v", told, err)
 		}
-	}
-}
-
-// A job whose claim is rolled back is there again at once. It has to wait all the same.
-func TestFailedClaimWaits(t *testing.T) {
-	t.Parallel()
-	for _, slots := range []int32{1, 7} {
-		synctest.Test(t, func(t *testing.T) {
-			var polls atomic.Int32
-			poll := func(ctx context.Context) (bool, error) {
-				polls.Add(1)
-				claimed(ctx)
-				return false, errors.New("the commit was refused")
-			}
-			while(t, Worker{Queues: []Poll{poll}, Concurrency: int(slots), Interval: 100 * time.Millisecond, OnError: func(error) {}}, func() {
-				time.Sleep(time.Second + time.Millisecond)
-				synctest.Wait()
-				if got := polls.Load(); got != 11*slots {
-					t.Errorf("%d goroutines polled %d times in a second, want once each at the start and every interval", slots, got)
-				}
-			})
-		})
 	}
 }
 

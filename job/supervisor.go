@@ -202,7 +202,7 @@ func (s Supervisor) maintain(ctx context.Context, db processStore) {
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "prune", Event{Err: err})
-			s.OnError(err)
+			s.OnError(reported(ctx, err))
 		}
 		if err == nil && n == 50 {
 			continue
@@ -239,7 +239,7 @@ func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, g
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(processContext(ctx, p, nil)), "register", Event{ProcessName: p.name, Err: err})
-			s.OnError(err)
+			s.OnError(reported(ctx, err))
 		}
 		r = nil
 		if err == nil {
@@ -282,7 +282,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 	removeErr := db.remove(cleanup, r)
 	if removeErr != nil {
 		threadError(operationContext(context.WithoutCancel(ctx)), "deregister", Event{ProcessName: p.name, Err: removeErr})
-		s.OnError(removeErr)
+		s.OnError(reported(ctx, removeErr))
 	}
 	observer(ctx).emit(ctx, Event{Kind: ProcessStopped, ProcessID: r.id, ProcessName: p.name, Err: errors.Join(err, removeErr)})
 	return err
@@ -332,7 +332,7 @@ func (s Supervisor) monitor(ctx context.Context, db processStore, r *registratio
 				return errors.Join(ErrRegistrationLost, err)
 			}
 			threadError(operationContext(ctx), "heartbeat", Event{Err: err})
-			s.OnError(err)
+			s.OnError(reported(ctx, err))
 			continue
 		}
 		r.last = started
