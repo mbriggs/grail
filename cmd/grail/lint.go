@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/lint"
 	"github.com/mbriggs/grail/internal/view"
+	"github.com/mbriggs/grail/internal/viewlint"
 	gopackages "golang.org/x/tools/go/packages"
 )
 
@@ -121,6 +122,10 @@ func lintGo(sources []lint.Source, overlay map[string][]byte) error {
 		if err := src.Check(domains[dir] || filepath.Base(dir) == "domain"); err != nil {
 			problems = append(problems, err)
 		}
+		viewlint.Check(src, func(d lint.Diagnostic) {
+			p := src.Files.PositionFor(d.Pos, false)
+			problems = append(problems, fmt.Errorf("%s:%d:%d: %s", src.Path, p.Line, p.Column, d.Message))
+		})
 	}
 	return errors.Join(problems...)
 }

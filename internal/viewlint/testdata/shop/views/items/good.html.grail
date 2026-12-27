@@ -1,0 +1,12 @@
+{% if data.Item.Slug != nil && data.Item.Name != "" %}a{% end %}
+{% for item in data.Items %}
+	{% if item.Kind == "book" || item.Count > 0 || item.Code == nil %}{{ item.Name }}{% else if item.Kind == data.Item.Kind %}b{% end %}
+	{% if item.Size == data.Item.Size && len(item.Tags) >= 2 && item.Label() != "" %}c{% end %}
+{% else %}
+	{% if data.Limit == len(data.Items) && data.Item.Owner().Price > data.Item.Price %}d{% end %}
+{% end %}
+{% for kind in data.Pair %}{% if kind != "" %}e{% end %}{% end %}
+{% for item in data.Item.Tags %}{% if item == "new" %}f{% end %}{% end %}
+{% FormTag("/items") do |f| %}{{ f.CheckBox("gift", checked: data.Item.Tags != nil) }}{% end %}
+{% render "row", data.Item %}
+{% if "book" == data.Item.Name || data.Item.Name+"s" == data.Item.Label() || (data.Limit > 1) == data.Item.Hidden %}g{% end %}

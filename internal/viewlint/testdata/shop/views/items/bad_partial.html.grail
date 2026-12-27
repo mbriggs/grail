@@ -1,0 +1,3 @@
+<p>
+	{% render "slug", data.Item %}
+</p>

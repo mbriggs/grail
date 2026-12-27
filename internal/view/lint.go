@@ -309,3 +309,26 @@ func (s lintScope) condition(x ast.Expr) {
 	}
 	s.value(x)
 }
+
+// Tag is one tag of a view, for checks that know the types of its data.
+type Tag struct {
+	Expr          ast.Expr
+	Kind, Partial string
+	Names         []string
+	Line, Column  int
+	Open, Close   bool
+}
+
+// Tags visits a view's tags in order. Close comes before Open in an else.
+func Tags(name, src string, visit func(Tag)) error {
+	c := compiler{name: name, src: src}
+	return c.walkTags(func(t syntaxTag) {
+		line, column := c.positionAt(c.start)
+		visit(Tag{Expr: t.expr, Kind: t.kind, Partial: t.partial, Names: t.names, Line: line, Column: column, Open: t.open, Close: t.close})
+	})
+}
+
+// PartialName is the file that a render in caller names.
+func PartialName(caller, name string) string {
+	return partialPath(caller, name, strings.HasSuffix(caller, textSuffix))
+}

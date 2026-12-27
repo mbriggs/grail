@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -435,6 +436,23 @@ func TestLintBrokenPackage(t *testing.T) {
 	}
 	if err := (cli{dir: root}).lint([]string{"."}, nil); err == nil || !strings.Contains(err.Error(), "missingName") {
 		t.Fatalf("missing type error: %v", err)
+	}
+}
+
+// The message has the place of the declaration, then the place in the view.
+func TestLintViewComparison(t *testing.T) {
+	t.Parallel()
+	name, err := filepath.Abs("../../internal/viewlint/testdata/shop/shop.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(name) //nolint:gosec // The path is this test's own.
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = lintGo([]lint.Source{{Path: "shop.go", Filename: name, Data: data}}, map[string][]byte{name: data})
+	if err == nil || !regexp.MustCompile(`(?m)^shop\.go:\d+:\d+: \[view-comparison\] views/items/bad_text\.html\.grail:1:1: can't compare \*string with ""`).MatchString(err.Error()) {
+		t.Error(err)
 	}
 }
 

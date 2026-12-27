@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/internal/lint"
+	"github.com/mbriggs/grail/internal/viewlint"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -43,6 +44,7 @@ func run(pass *analysis.Pass) (any, error) {
 		if err := source.Analyze(domains[dir], emit); err != nil {
 			return nil, err
 		}
+		viewlint.Check(source, emit)
 	}
 	return nil, nil //nolint:nilnil // This analyzer reports diagnostics without a result type.
 }

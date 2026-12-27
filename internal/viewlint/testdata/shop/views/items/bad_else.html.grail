@@ -1,0 +1,1 @@
+{% if data.Limit > 1 %}x{% else if data.Item.Price == 1 %}y{% end %}

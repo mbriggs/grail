@@ -63,8 +63,13 @@ func (c *compiler) location() string {
 }
 
 func (c *compiler) locationAt(start int) string {
+	line, column := c.positionAt(start)
+	return fmt.Sprintf("%s:%d:%d", c.name, line, column)
+}
+
+func (c *compiler) positionAt(start int) (line, column int) {
 	prefix := c.src[:start]
-	return fmt.Sprintf("%s:%d:%d", c.name, strings.Count(prefix, "\n")+1, utf8.RuneCountInString(prefix[strings.LastIndexByte(prefix, '\n')+1:])+1)
+	return strings.Count(prefix, "\n") + 1, utf8.RuneCountInString(prefix[strings.LastIndexByte(prefix, '\n')+1:]) + 1
 }
 
 func (c *compiler) tag(close string) string {
