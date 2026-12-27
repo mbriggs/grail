@@ -1,0 +1,46 @@
+<%$p := .%>package <%.Package%>
+
+import (
+ "context"
+ <%if .Writes%>"net/http"
+ <%end%>
+ <%if .Application%>"<%.Module%>/web/controllers"
+ <%end%>"github.com/mbriggs/grail/web"
+)
+
+type <%.Type%> struct {
+ <%.BaseType%>
+<%if .OwnPaths%> web.Paths
+<%end%>}
+
+func <%.Register%>(root web.Routes, base <%.BaseType%>) {
+ const path="<%.Path%>"
+ c:=<%.Type%>{<%.Base%>:base}
+ c.Paths="/"+path
+<%if .Heading%> c.Heading="<%.Title%>"
+<%end%> <%range .Pages%><%.Variable%>:=web.Page(path+"/<%.Page%>",<%.Handler $p.Type%>)
+ <%end%><%if .Pages%>c.LoadViews(<%range $i,$a:=.Pages%><%if $i%>,<%end%><%.Variable%><%end%>)
+ <%end%>root.Resources(path,"id",web.BindActions(c,web.Methods[*<%.Type%>]{
+ <%range .Standard%><%.Name%>:<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $p.Type%><%end%>,
+ <%end%><%if .Member%>Member:web.Custom[*<%.Type%>]{
+ <%range .Member%>"<%.Method%> <%.Route%>":<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $p.Type%><%end%>,
+ <%end%>},
+ <%end%><%if .Collection%>Collection:web.Custom[*<%.Type%>]{
+ <%range .Collection%>"<%.Method%> <%.Route%>":<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $p.Type%><%end%>,
+ <%end%>},
+ <%end%>},web.HTMLOnly))
+}
+<%if .HasRow%>
+// <%.Row%> is what the pages about one <%words .Scope%> show.
+type <%.Row%> struct{ ID int64 }
+<%end%><%range .Actions%>
+<%if and .Reads .ID%>func(c *<%$p.Type%>) <%.Name%>(ctx context.Context,id int64)(<%$p.Row%>,error){
+ return <%$p.Row%>{ID:id},nil
+}
+<%else if .Reads%>func(c *<%$p.Type%>) <%.Name%>(ctx context.Context)(struct{},error){
+ return struct{}{},nil
+}
+<%else%>func(c *<%$p.Type%>) <%.Name%>(ctx context.Context<%if .ID%>,id int64<%end%>)(web.Response,error){
+ return web.Head(http.StatusNotImplemented),nil
+}
+<%end%><%end%>

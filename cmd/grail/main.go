@@ -30,6 +30,7 @@ grail routes [--json] [FILTER ...]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate worker [--sqlite]
+grail generate job [--sqlite] PACKAGE NAME [ARGUMENT:TYPE ...] [--every SCHEDULE]
 grail generate javascript
 grail generate stimulus NAME
 grail generate live [--sqlite]
@@ -39,6 +40,7 @@ grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate controller NAME ACTION ...
 grail generate controller NAME --json ACTION ...
+grail generate controller PACKAGE/NAME [--base BASE] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]
 grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
@@ -75,11 +77,21 @@ func main() {
 
 type cli struct {
 	buildLog io.Writer                  // Receives compiler errors. Nil writes to stderr.
+	out      io.Writer                  // Receives what a generator says to do next. Nil writes to stdout.
 	scan     func() (sourceTree, error) // Overrides reading the source files.
 	env      map[string]string
 	dir      string
 	secret   string // Signs for a development app without its own key.
 	trust    proxyTrust
+}
+
+// say prints a generator's advice after a blank line.
+func (c cli) say(text string) {
+	out := c.out
+	if out == nil {
+		out = os.Stdout
+	}
+	_, _ = fmt.Fprintln(out, "\n"+text)
 }
 
 func (c cli) getenv(key string) string {
@@ -188,12 +200,12 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
-		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live", "oauth", "mcp":
+		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live", "oauth", "mcp", "job":
 			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
 	}
 	inApp := map[string]func(context.Context, string, []string) error{
-		"authentication": c.authentication, "worker": c.worker, "live": c.live, "oauth": c.oauth, "mcp": c.mcp,
+		"authentication": c.authentication, "worker": c.worker, "live": c.live, "oauth": c.oauth, "mcp": c.mcp, "job": c.job,
 	}
 	if len(args) > 0 {
 		if generate := inApp[args[0]]; generate != nil {

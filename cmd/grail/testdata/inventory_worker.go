@@ -31,9 +31,9 @@ func TestSharedWorker(t *testing.T) {
 	_, err = domain.CreateUser(ctx, db, email, "a long enough password")
 	check(err)
 	sent := 0
-	worker, err := queues(db, &mailer.Delivery{})
+	runtime, err := queues(db, &mailer.Delivery{})
 	check(err)
-	worker, err = withPasswordMail(worker, db, domain.PasswordMailer{Passwords: passwords, Origin: "https://shop.example", From: "staff@shop.example", Deliver: func(context.Context, mailer.Message) error { sent++; return nil }})
+	runtime, err = withPasswordMail(runtime, db, domain.PasswordMailer{Passwords: passwords, Origin: "https://shop.example", From: "staff@shop.example", Deliver: func(context.Context, mailer.Message) error { sent++; return nil }})
 	check(err)
 	cancelled := errors.New("cancel")
 	err = db.Transaction(ctx, func(tx record.Tx) error {
@@ -47,7 +47,7 @@ func TestSharedWorker(t *testing.T) {
 	}
 	verify := func(quantity, alerts int64) {
 		t.Helper()
-		check(worker.Drain(ctx))
+		check(runtime.Drain(ctx, db))
 		row, err := domain.Items.Find(ctx, db, item.ID)
 		check(err)
 		n, err := domain.Alerts.Where(domain.Alerts.ItemID.Eq(item.ID)).Count(ctx, db)

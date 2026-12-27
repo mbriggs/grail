@@ -6,8 +6,11 @@ import (
  "github.com/mbriggs/grail/record"
 )
 
-// Register application polls here. Both check and run use this worker. Give
-// mail.Send to a mailer that sends from a job.
-func queues(db record.DB,mail *mailer.Delivery)(job.Worker,error){
- return job.Worker{},nil
+// queues registers the application's jobs, for both check and run. Keep every recurring
+// task in this one Scheduler, because another would replace its tasks. Give mail.Send
+// to a mailer that sends from a job.
+func queues(db record.DB,mail *mailer.Delivery)(job.Runtime,error){
+ var runtime job.Runtime
+ // grail:jobs
+ return runtime,nil
 }

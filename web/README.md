@@ -310,6 +310,44 @@ Malformed JSON becomes a 400, a body over the limit a 413 and another media type
 Inside form protection, the script sends the page's token in `X-CSRF-Token`.
 `grail generate controller Devices --json Create` writes this shape.
 
+### Keep several controllers in one package
+
+Put the pages of one area in one package when they share a base controller.
+
+```sh
+grail generate controller billing/invoices index show --member approve:post
+grail generate controller billing/refunds new create --collection preview:post
+```
+
+The first command makes the `billing` package, with a `BillingController` and a
+`Register` that the application's routes call. Both controllers start from that base, so
+give it the services and filters that they share. The pages answer below
+`/billing/invoices` and `/billing/refunds`.
+
+A package can have more bases, each in a file of its own. Name another base with `--base Outreach`, or start from the application's own controller
+with `--base Application`. If the base
+needs a service, build it in `Register` and pass it to the function that the generator
+wrote:
+
+```go
+func Register(root web.Routes, app controllers.ApplicationController, desk outreach.Desk) {
+    b := AudienceController{ApplicationController: app}
+    registerPeople(root, b)
+    o := OutreachController{AudienceController: b, desk: desk}
+    registerLetters(root, o)
+    // grail:controllers
+}
+```
+
+The generator adds its line at `// grail:controllers`. Without that comment, or if the
+function has no such base, it prints the line instead.
+
+The actions are empty. A page shows a heading and the buttons for its writes, and a write
+answers 501 until you replace it. The generated test opens every page and presses every
+button. If the application has sign-in, it opens the pages signed out as well, unless
+their base skips `"sign_in"`. It isn't written if the routes
+still have to be connected by hand.
+
 ### Read an upload
 
 Check `SingleFile` or the permitted file header and finish reading before

@@ -27,7 +27,7 @@ import (
 
 //go:embed scaffold/*.tmpl
 var scaffoldFiles embed.FS
-var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
+var templates = template.Must(template.New("scaffold").Delims("<%", "%>").Funcs(template.FuncMap{"words": words}).ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
 
 type resourceField struct {
 	Column, Name, Query, Label, Type, Control, Parent string

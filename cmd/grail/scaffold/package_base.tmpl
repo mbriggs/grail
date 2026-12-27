@@ -1,0 +1,18 @@
+package <%.Package%>
+
+import (
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/web"
+)
+
+// <%.Base%> is what every controller here starts with.
+type <%.Base%> struct {
+ controllers.ApplicationController
+}
+
+// Register adds the pages of this package to the routes.
+func Register(root web.Routes, app controllers.ApplicationController) {
+ base:=<%.Base%>{ApplicationController:app}
+ <%.Register%>(root, base)
+ // grail:controllers
+}

@@ -77,6 +77,6 @@ func mcpEdits(root *os.Root, module string) (scaffoldUpdate, []string, error) {
 			oauthRoutesSource, "at the end of mountOAuth, return mountMCP(public, app, server)"},
 		{change("agents.Path", api, api+", "+agents, `"`+module+`/web/agents"`), oauthController, "after the API in NewOAuth's Resources, add\n  " + agents},
 		{func(src []byte) ([]byte, error) { return addMaintenance(src, "mcp", `"github.com/mbriggs/grail/mcp"`) }, workerQueues,
-			"to delete old requests, add " + queue + " to the worker's Queues"},
+			"to delete old requests, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"},
 	})
 }

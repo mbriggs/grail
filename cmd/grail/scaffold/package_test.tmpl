@@ -1,0 +1,26 @@
+<%$p := .%>package web_test
+
+import (
+ "testing"
+
+ "github.com/mbriggs/grail/web/webtest"
+ "<%.Module%>/web"
+)
+
+func Test<%.TestName%>(t *testing.T){
+ db:=requestDB(t)
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,"http://shop.example")
+ if resourceSession!=nil{
+ resourceSession(t,db,client)
+ <%if not .Public%>guest:=client.NewSession()
+ <%range .Pages%>guest.Get("<%$p.Address .%>",302)
+ <%end%><%end%>}
+ <%range .Pages%>client.Get("<%$p.Address .%>",200)
+ <%if .ID%>client.Get("<%$p.BadAddress .%>",404)
+ <%end%><%end%><%if .Tested%>
+ // Change each status, and add what the action should do, as you write it.
+ <%range .Tested%>client.Press("<%$p.Address ($p.ButtonPage .)%>","<%.Button $p%>",nil,501)
+ <%end%><%end%>
+}

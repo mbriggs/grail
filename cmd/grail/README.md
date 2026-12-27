@@ -550,9 +550,36 @@ Run `bin/grail generate worker` in a generated app, then `bin/grail db:prepare`.
 The generator installs missing job migrations and creates `cmd/worker`.
 Use `generate install job` if you only need the migrations.
 
-Register your polls in `cmd/worker/queues.go`. Run `go run ./cmd/worker check`
-to validate startup without processing jobs. An empty worker reports where
-to add a poll. Start it alongside the server with
+Then add a job, or start with this command, which makes the worker too:
+
+```sh
+bin/grail generate job domain SendWelcome user_id:bigint
+bin/grail generate job catalog/nightly Prune --every "0 4 * * * America/Toronto"
+```
+
+Run `bin/grail db:prepare` after the first job. Each writes the job in the package you
+name and adds it to `cmd/worker/queues.go` at the comment `// grail:jobs`. Write what it
+does in `Run`, which is empty at first. Give the struct a field for anything else it
+needs, and set it in `queues.go`. One test runs the job by itself. The other, in
+`cmd/worker`, fails if the worker doesn't know the job or its schedule. On PostgreSQL
+both are skipped until you set `GRAIL_APP_TEST_URL`.
+
+`queues` returns one `job.Runtime`. It runs the handlers, the jobs that wait for a time
+or a retry, and the schedule. Keep every recurring task in its `Scheduler`, because a
+second one would replace the first one's tasks.
+
+A worker from an earlier version returns a `job.Worker`, which runs no schedules.
+`generate job` updates it if you never edited its two files or added others beside them.
+Otherwise it changes neither and prints the lines to add.
+
+The runtime does more than that worker did, even if it only sends password mail. It looks
+for due jobs every second, and writes to the database every minute to record that its
+processes are alive. If a part of it stops with an error or a panic, the runtime logs that and
+starts the part again after a second. The earlier worker exited, and left the restart to
+whatever supervises it.
+
+Run `go run ./cmd/worker check` to validate startup without processing jobs. An empty
+worker reports where to add a job. Start it alongside the server with
 `bin/grail server --worker ./cmd/worker`.
 
 You can generate authentication first or later. It adds password mail to

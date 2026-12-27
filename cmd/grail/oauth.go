@@ -109,7 +109,7 @@ func oauthEdits(root *os.Root, domain string) (scaffoldUpdate, []string, error) 
 			"web/routes.go", "after app.Assets is set, add\n  if err = oauthRoutes(mux, public, app); err != nil { return nil, err }"},
 		{insertOnce("oauth.DisconnectUser(", "", "\t\t"+disconnect+"\n", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", frameworkOAuth),
 			domain + "/passwords.go", "end connected apps with the user's sessions. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return err }"},
-		{addSweep, workerQueues, "to delete expired tokens, add " + queue + " to the worker's Queues"},
+		{addSweep, workerQueues, "to delete expired tokens, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"},
 	} {
 		update, note, err := wirePages(root, []wiredPage{page})
 		if err != nil {
@@ -142,6 +142,29 @@ func addSweep(src []byte) ([]byte, error) { return addMaintenance(src, "oauth", 
 func addMaintenance(src []byte, name, imported string) ([]byte, error) {
 	if bytes.Contains(src, []byte(name+".Sweep(")) {
 		return src, nil
+	}
+	jobs, err := readJobs(src)
+	if err != nil {
+		return nil, err
+	}
+	if jobs.fn != nil {
+		pkg, err := namedImport(jobs.file, "github.com/mbriggs/grail/job")
+		if err != nil || pkg == "" {
+			return nil, err
+		}
+		// The application may import this package already, or use its name for another.
+		present, err := namedImport(jobs.file, strings.Trim(imported, `"`))
+		if err != nil {
+			return nil, err
+		}
+		if present != "" {
+			name, imported = present, ""
+		} else if availableName(jobs.file, name) != name {
+			return nil, nil
+		}
+		const marker = "\t// grail:jobs\n"
+		queues := jobs.runtime + ".Worker.Queues"
+		return replaceOnce(src, marker, fmt.Sprintf("\t%[1]s = append(%[1]s, %[4]s.MaintenancePoll(%[2]s.Sweep(%[3]s)))\n", queues, name, jobs.db, pkg)+marker, imported)
 	}
 	poll := "\t\tjob.MaintenancePoll(" + name + ".Sweep(db)),\n"
 	const list = "return job.Worker{Queues: []job.Poll{\n"

@@ -1,0 +1,37 @@
+package main
+
+import (
+ "context"
+ <%if not .SQLite%>"os"
+ <%end%><%if .Every%>"slices"
+ <%end%>"testing"
+
+ <%.Imported%>
+ "<%.Module%>/internal/testapp"
+ "github.com/mbriggs/grail/job"
+ <%if .Every%>"github.com/mbriggs/grail/job/admin"
+ <%end%>"github.com/mbriggs/grail/mailer"
+)
+
+// The worker has to know the job<%if .Every%> and its schedule<%end%>.
+func Test<%.TestName%>(t *testing.T){
+ <%if not .SQLite%>if os.Getenv("GRAIL_APP_TEST_URL")==""{t.Skip("set GRAIL_APP_TEST_URL to run jobs")}
+ <%end%>ctx,db:=t.Context(),testapp.Records(t)
+ runtime,err:=queues(db,&mailer.Delivery{})
+ if err!=nil{t.Fatal(err)}
+ if err:=runtime.Check(db);err!=nil{t.Fatal(err)}
+ <%if .Every%>if err:=runtime.Scheduler.Sync(ctx,db);err!=nil{t.Fatal(err)}
+ tasks,err:=admin.RecurringTasks(ctx,db)
+ if err!=nil{t.Fatal(err)}
+ if !slices.ContainsFunc(tasks,func(task admin.TaskStatus)bool{return task.Queue==string(<%.Alias%>.<%.Name%>Queue)}){
+ t.Error("the worker never schedules the job")
+ }
+ <%end%> // Give the job what it needs to succeed once Run does something.
+ if err:=<%.Alias%>.<%.Name%>Queue.Submit(ctx,db,<%.Alias%>.<%.Name%>Args{<%range $i,$a:=.Arguments%><%if $i%>,<%end%><%.Name%>:<%.Example%><%end%>});err!=nil{t.Fatal(err)}
+ done:=0
+ ctx=job.WithObserver(ctx,func(_ context.Context,e job.Event){
+ if e.Kind==job.Completed&&e.Queue==string(<%.Alias%>.<%.Name%>Queue){done++}
+ })
+ if err:=runtime.Drain(ctx,db);err!=nil{t.Fatal(err)}
+ if done==0{t.Error("the worker never ran the job")}
+}

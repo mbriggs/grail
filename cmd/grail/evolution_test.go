@@ -29,9 +29,13 @@ func startStock(t *testing.T, app, backend string, generate func(...string), edi
 	copySource("inventory", "../domain/inventory.go")
 	edit(workerQueues, "import (", `import (
  "example.com/shop/domain"`)
-	edit(workerQueues, "return job.Worker{}, nil", `stock, err := domain.LowStockPoll(db)
- if err != nil { return job.Worker{}, err }
- return job.Worker{Queues: []job.Poll{stock}}, nil`)
+	edit(workerQueues, "\t// grail:jobs\n", `stock, err := domain.LowStockPoll(db)
+ if err != nil { return runtime, err }
+ runtime.Worker.Queues = append(runtime.Worker.Queues, stock)
+ // grail:jobs
+`)
+	generate("g", "job", "domain", "Recount", "item_id:bigint")
+	generate("g", "job", "reports/daily", "Send", "--every", "0 7 * * * America/Toronto")
 }
 
 // The generated Item tests must still pass after authentication and another resource.

@@ -33,24 +33,24 @@ func run()(result error){
  if err!=nil{return err}
  defer func(){result=errors.Join(result,mail.Close())}()
  db:=boot.Wrap(pool)
- worker,err:=queues(db,mail)
+ runtime,err:=queues(db,mail)
  if err!=nil{return err}
  <%if .Domain%>if key:=os.Getenv("RESET_KEY");key!=""{
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{return errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
  delivery:=domain.PasswordMailer{Passwords:passwords,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:mail.Send}
- if worker,err=withPasswordMail(worker,db,delivery);err!=nil{return err}
+ if runtime,err=withPasswordMail(runtime,db,delivery);err!=nil{return err}
  }else{
  slog.Warn("password resets are off, set RESET_KEY here and on the web server to send them")
  }
- <%end%> if len(worker.Queues)==0{return errors.New("<%if .Domain%>set RESET_KEY or <%end%>register a queue in cmd/worker/queues.go")}
+ <%end%> if len(runtime.Handlers)==0&&len(runtime.Worker.Queues)==0{return errors.New("<%if .Domain%>set RESET_KEY or <%end%>register a job in cmd/worker/queues.go")}
  if check{
- if err:=worker.Check();err!=nil{return err}
+ if err:=runtime.Check(db);err!=nil{return err}
  fmt.Println("Worker configuration is valid.")
  return nil
  }
  ctx=report.WithEnvironment(ctx,os.Getenv)
- return worker.Run(job.WithLogging(ctx,nil))
+ return runtime.Run(job.WithLogging(ctx,nil),db)
 }
 
 // openMail reads MAIL_OUTBOX or SMTP_ADDRESS. A worker that sends no mail can leave
@@ -63,10 +63,10 @@ func openMail()(*mailer.Delivery,error){
  return mailer.OpenDelivery(os.Getenv,"MAIL_OUTBOX")
 }
 
-<%if .Domain%>func withPasswordMail(worker job.Worker,db record.DB,delivery domain.PasswordMailer)(job.Worker,error){
+<%if .Domain%>func withPasswordMail(runtime job.Runtime,db record.DB,delivery domain.PasswordMailer)(job.Runtime,error){
  resets,err:=delivery.Poll(db)
- if err!=nil{return job.Worker{},err}
- worker.Queues=append(worker.Queues,resets)
- return worker,nil
+ if err!=nil{return job.Runtime{},err}
+ runtime.Worker.Queues=append(runtime.Worker.Queues,resets)
+ return runtime,nil
 }
 <%end%>

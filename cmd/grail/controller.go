@@ -22,7 +22,8 @@ import (
 
 const controllerUsage = `usage: grail generate controller NAME ACTION ...
        grail generate controller NAME --json ACTION ...
-       grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]`
+       grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
+       grail generate controller PACKAGE/NAME [--base BASE] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
 
 // controller writes pages that need no new table, for named actions or for the rows
 // of a table that already has generated records.
@@ -30,6 +31,9 @@ func (c cli) controller(migrations string, args []string) error {
 	sqlite := len(args) > 0 && args[0] == "--sqlite"
 	if sqlite {
 		args = args[1:]
+	}
+	if slices.ContainsFunc(args, packaged) {
+		return c.packagedController(migrations, args, sqlite)
 	}
 	flags, args, err := cutFlags(args, "--from", "--under", "--only")
 	if err != nil {
@@ -56,6 +60,12 @@ func (c cli) controller(migrations string, args []string) error {
 		return err
 	}
 	return c.tableController(r, migrations, table, parent, args[1:])
+}
+
+// packaged reports an argument that only a controller in a package has.
+func packaged(arg string) bool {
+	flag, _, _ := strings.Cut(arg, "=")
+	return strings.Contains(arg, "/") || slices.Contains([]string{"--base", "--member", "--collection"}, flag)
 }
 
 func controllerName(args []string) (string, error) {

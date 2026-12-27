@@ -74,7 +74,7 @@ Only configure trusted proxies when a proxy actually controls access to the list
 
 ## Stop a busy worker {#drain}
 
-The generated [Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker) polls one queue with one goroutine. Measure time spent waiting for delivery before raising `Concurrency`. Each additional poll can use another database connection and another relay connection. Make the handler and error handler safe for concurrent calls.
+The generated [Runtime](https://pkg.go.dev/github.com/mbriggs/grail/job#Runtime) takes one job at a time. Measure time spent waiting for delivery before raising `runtime.Worker.Concurrency`. Each additional poll can use another database connection and another relay connection. Make the handler and error handler safe for concurrent calls.
 
 On shutdown the worker stops taking new work and gives active polls 30 seconds by default. It then cancels their contexts and waits for them to return. Give external calls deadlines and allow the supervisor time beyond the grace period. Test with a slow delivery before choosing a shorter limit.
 

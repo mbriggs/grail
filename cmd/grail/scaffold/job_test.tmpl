@@ -1,0 +1,23 @@
+package <%.Package%>_test
+
+import (
+ <%if not .SQLite%>"os"
+ <%end%>"testing"
+
+ <%.Imported%>
+ "<%.Module%>/internal/testapp"
+ "github.com/mbriggs/grail/job/jobtest"
+)
+
+func Test<%.Name%>Job(t *testing.T){
+ <%if .Every%>if _,err:=<%.Alias%>.<%.Name%>Schedule();err!=nil{t.Fatal(err)}
+ <%end%> <%if not .SQLite%>if os.Getenv("GRAIL_APP_TEST_URL")==""{t.Skip("set GRAIL_APP_TEST_URL to run jobs")}
+ <%end%>ctx,db:=t.Context(),testapp.Records(t)
+ args:=<%.Alias%>.<%.Name%>Args{<%range $i,$a:=.Arguments%><%if $i%>,<%end%><%.Name%>:<%.Example%><%end%>}
+ if err:=<%.Alias%>.<%.Name%>Queue.Submit(ctx,db,args);err!=nil{t.Fatal(err)}
+ poll,err:=<%.Alias%>.<%.Name%>Job{DB:db}.Handler().Poll(db)
+ if err!=nil{t.Fatal(err)}
+ jobtest.Work(t,poll)
+ // Check here what the job did.
+ jobtest.Idle(t,poll)
+}

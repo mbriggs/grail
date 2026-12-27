@@ -69,11 +69,20 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	if err != nil {
 		return err
 	}
+	beforeRuntime, err := bare.render("worker_before_runtime")
+	if err != nil {
+		return err
+	}
 	earlier, err := bare.render("worker_before_mail")
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(src, current) && !bytes.Equal(src, earlier) {
+	// An earlier entry point runs a job.Worker, which the application's queues return.
+	name := "worker_before_runtime"
+	switch {
+	case bytes.Equal(src, current):
+		name = "worker"
+	case !bytes.Equal(src, beforeRuntime) && !bytes.Equal(src, earlier):
 		return errors.New("authentication needs the generated cmd/worker/main.go; move application polls to cmd/worker/queues.go")
 	}
 	polls, err := readSource(c.path("."), workerQueues)
@@ -87,7 +96,7 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 		}
 		update.edits = append(update.edits, sourceEdit{path: workerQueues, before: polls, after: passed})
 	}
-	after, err := r.render("worker")
+	after, err := r.render(name)
 	if err != nil {
 		return err
 	}
@@ -95,7 +104,7 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	return nil
 }
 
-var errQueues = errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery), and cmd/worker/main.go to match a new application")
+var errQueues = errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery) and return a job.Runtime, and cmd/worker/main.go to match a new application")
 
 // acceptMail lets an earlier queues.go receive the mail delivery that main.go now
 // passes to it, and leaves the application's polls alone.

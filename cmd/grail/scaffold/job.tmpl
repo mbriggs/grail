@@ -1,0 +1,36 @@
+package <%.Package%>
+
+import (
+ "context"
+
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/record"
+)
+
+// The queue's name is stored with every job, so changing it leaves the waiting ones behind.
+const <%.Name%>Queue job.Queue[<%.Name%>Args]="<%.Queue%>"
+
+<%if .Arguments%>type <%.Name%>Args struct{
+ <%range .Arguments%><%.Name%> <%.Type%> `json:"<%.Column%>"`
+ <%end%>}
+<%else%>type <%.Name%>Args struct{}
+<%end%>
+// <%.Name%>Job holds what the job needs. Add fields here and set them in cmd/worker/queues.go.
+type <%.Name%>Job struct{
+ DB record.DB
+}
+
+// Run does nothing yet. It can run again with the same ID after a failure.
+func(j <%.Name%>Job) Run(ctx context.Context,id int64,args <%.Name%>Args)error{
+ return nil
+}
+
+// Handler also takes retry rules, in its Runner.
+func(j <%.Name%>Job) Handler()job.Handler{
+ return job.Runner[<%.Name%>Args]{Queue:<%.Name%>Queue}.Handle(j.Run)
+}
+<%if .Every%>
+func <%.Name%>Schedule()(job.Task,error){
+ return job.Recurring(string(<%.Name%>Queue),<%printf "%q" .Every%>,<%.Name%>Queue,<%.Name%>Args{},job.Options{})
+}
+<%end%>
