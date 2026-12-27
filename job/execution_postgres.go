@@ -533,7 +533,7 @@ type attemptResult struct {
 }
 
 func beginAttempt(ctx context.Context, queue string, c claim) (context.Context, attemptResult) {
-	ctx, err := restoreEnvironment(ctx, c.environment)
+	ctx, err := restoreEnvironment(claimed(ctx), c.environment)
 	// Nested queue polls must never operate on the outer handler's steps.
 	if ctx.Value(continuationKey{}) != nil {
 		ctx = context.WithValue(ctx, continuationKey{}, (*continuation)(nil))

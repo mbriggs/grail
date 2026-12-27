@@ -65,6 +65,12 @@ own `Concurrency` for slow jobs, give each a `Name` to tell them apart in
 would replace the first one's tasks. Use `Callbacks` for batch producers and `Worker.Concurrency` to
 set local capacity.
 
+An idle worker looks for jobs every `Worker.Interval`, 100 ms by default, whatever its
+`Concurrency`. Claiming a job wakes the next goroutine, so a burst fills them all. A `Poll`
+of your own can't say that it found a job until it returns, so there they join one interval
+apart. To start urgent jobs while slow ones hold every
+goroutine, give their queues a Runtime of their own.
+
 External handlers such as `sendNotice` receive a context, job ID and typed
 payload. For short database work, use `HandleTx`. Its second argument is
 a `record.Tx` on both engines. Its writes commit with the acknowledgement.

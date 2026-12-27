@@ -54,6 +54,7 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
 	shared := build(false)
 	return sqliteClaimHandler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c sqliteLease, polled time.Time) error {
+		ctx = claimed(ctx)
 		if active, _ := ctx.Value(jobrun.ActiveKey{}).(*atomic.Int32); active != nil {
 			active.Add(1)
 			defer active.Add(-1)

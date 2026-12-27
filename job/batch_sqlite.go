@@ -168,7 +168,7 @@ func sqliteFinishBatch(ctx context.Context, tx *sqlite.Tx, id BatchID, producers
 		outcome = specs[1]
 	}
 	err = sqliteTransactionFunc(ctx, tx, func(child *sqlite.Tx) error {
-		return sqliteEnqueuePair(ctx, child, b, env, producers, outcome, specs[2])
+		return sqliteEnqueuePair(claimed(ctx), child, b, env, producers, outcome, specs[2])
 	})
 	if err == nil {
 		return sqliteCompletion{finished: true}, sqliteObserveBatchFinish(ctx, tx, b, "")

@@ -412,7 +412,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 				}
 			}
 			failure, err = workSavepoint(ctx, tx, func(work record.Tx) error {
-				return finishWithProducers(ctx, work, id, registered)
+				return finishWithProducers(claimed(ctx), work, id, registered)
 			})
 			if err != nil {
 				return err
