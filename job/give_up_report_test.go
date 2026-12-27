@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
@@ -19,8 +20,9 @@ func TestGiveUpReports(t *testing.T) {
 		for name, runner := range map[string]Runner[string]{
 			"last attempt": {Queue: lanes, Attempts: 1},
 			"rule":         {Queue: lanes, Attempts: 5, Rules: []Rule[string]{{Name: "stop", Match: func(error) bool { return true }, Attempts: 1}}},
-			"retried":      {Queue: lanes, Attempts: 2},
-			"with OnStop":  {Queue: lanes, Attempts: 1, OnStop: func(context.Context, record.Tx, Stop) error { return nil }},
+			// The cases share a queue. After the default second, a later one would run this again.
+			"retried":     {Queue: lanes, Attempts: 2, Wait: time.Hour},
+			"with OnStop": {Queue: lanes, Attempts: 1, OnStop: func(context.Context, record.Tx, Stop) error { return nil }},
 		} {
 			for kind, handler := range map[string]Handler{
 				"outside":     runner.Handle(func(context.Context, int64, string) error { return broken }),
