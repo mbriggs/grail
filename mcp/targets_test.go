@@ -36,6 +36,30 @@ func sweep(after func(context.Context, record.DB) error) mcp.Write[caller, mcp.N
 		}}
 }
 
+// A search that finds nothing usually returns a nil slice, which is no mistake.
+func TestPreviewTargetsNothingFound(t *testing.T) {
+	both(t, nil, func(t *testing.T, s *store) {
+		for name, targets := range map[string]any{"nil": []int64(nil), "nil structs": []item(nil), "empty": []int64{}} {
+			set := settings()
+			set.DB, set.Now = s.db, s.now
+			w := sweep(nil)
+			w.Preview = func(context.Context, record.DB, caller, mcp.None, noArgs) (mcp.Preview, error) {
+				return mcp.Preview{Targets: targets, Run: func(context.Context, record.Tx) (map[string]any, error) { return map[string]any{"closed": 0}, nil }}, nil
+			}
+			s.server = serve(t, set, w)
+			first := call(t, s, editor, "sweep", `{}`)
+			token, _ := first.Text["confirm"].(string)
+			if token == "" {
+				t.Error(name, first.Body)
+				continue
+			}
+			if done := call(t, s, editor, "sweep", `{"confirm":"`+token+`"}`); done.Text["closed"] != 0.0 {
+				t.Error(name, done.Body)
+			}
+		}
+	})
+}
+
 // A write changes just what its preview found.
 func TestPreviewTargets(t *testing.T) {
 	both(t, nil, func(t *testing.T, s *store) {
