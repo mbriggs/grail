@@ -99,12 +99,24 @@ func (d Dispatcher) sqliteRun(ctx context.Context, handle record.DB) error {
 func (d Dispatcher) sqliteLoop(ctx context.Context, db *sql.DB) error {
 	notify := jobrun.ErrorHandler("dispatcher", d.OnError)
 	var next time.Time
+	var failures retries
 	for ctx.Err() == nil {
-		n, err := d.sqliteDispatchNext(ctx, sqlite.Wrap(db))
-		sqliteServiceError(ctx, "dispatch", err, notify)
+		var n int
+		err := serve(ctx, func(ctx context.Context) (err error) {
+			n, err = d.sqliteDispatchNext(ctx, sqlite.Wrap(db))
+			return err
+		}, func(err error) { sqliteServiceError(ctx, "dispatch", err, notify) })
+		wait := failures.wait(err != nil, d.Interval)
+		if err != nil {
+			sleep(ctx, wait)
+			continue
+		}
 		if !d.DisableBatchMaintenance && !time.Now().Before(next) && ctx.Err() == nil {
-			_, full, sweepErr := sweepSQLiteBatches(ctx, db, d.BatchSize)
-			sqliteServiceError(ctx, "sweep_batches", sweepErr, notify)
+			var full bool
+			sweepErr := serve(ctx, func(ctx context.Context) (err error) {
+				_, full, err = sweepSQLiteBatches(ctx, db, d.BatchSize)
+				return err
+			}, func(err error) { sqliteServiceError(ctx, "sweep_batches", err, notify) })
 			if sweepErr != nil || !full {
 				next = time.Now().Add(d.MaintenanceInterval)
 			} else {
@@ -114,15 +126,10 @@ func (d Dispatcher) sqliteLoop(ctx context.Context, db *sql.DB) error {
 		if n > 0 {
 			continue
 		}
-		wait := d.Interval
 		if !d.DisableBatchMaintenance {
 			wait = min(wait, time.Until(next))
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(wait):
-		}
+		sleep(ctx, wait)
 	}
 	return nil
 }

@@ -104,8 +104,8 @@ func TestSchedulerRunReports(t *testing.T) {
 	var events []report.Event
 	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
 	var callbacks int
-	// Clearing old runs fails by itself, then waits an hour, so an outage doesn't repeat it.
-	operations := []string{"schedule_read", "schedule_clear", "schedule_read", "schedule_read"}
+	// Old runs aren't cleared while the schedule can't be read.
+	operations := []string{"schedule_read", "schedule_read", "schedule_read", "schedule_read"}
 	scheduler := Scheduler{Interval: time.Millisecond, OnError: func(err error) {
 		callbacks++
 		if len(events) != callbacks || events[callbacks-1].Fields["operation"] != operations[callbacks-1] || !errors.Is(err, events[callbacks-1].Err) {
@@ -124,6 +124,22 @@ func TestSchedulerRunReports(t *testing.T) {
 	ctx = report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
 	if err := scheduler.Run(ctx, pg.Wrap(db)); err == nil || len(events) != 5 || events[4].Fields["operation"] != "schedule_sync" || callbacks != 4 {
 		t.Fatal(err, events)
+	}
+}
+
+// Clearing old runs can fail by itself. It then waits an hour, while the schedule goes on.
+func TestSchedulerReportsFailedClear(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	_, err := db.Exec(t.Context(), "ALTER TABLE grail_jobs.recurring_executions RENAME TO unavailable")
+	check(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	var operations []string
+	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { operations = append(operations, e.Fields["operation"]) })
+	check(t, Scheduler{Interval: time.Millisecond}.Run(ctx, pg.Wrap(db)))
+	if len(operations) != 1 || operations[0] != "schedule_clear" {
+		t.Fatal(operations)
 	}
 }
 

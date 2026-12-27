@@ -24,7 +24,7 @@ type sqliteOccurrence struct {
 // Tick tries each due task once. Each occurrence commits independently.
 // A failed occurrence stays due and does not prevent later tasks running.
 // With a managed transaction, each occurrence gets a savepoint and the count is provisional.
-func (s Scheduler) sqliteTick(ctx context.Context, handle record.DB) (int, error) {
+func (s Scheduler) sqliteTick(ctx context.Context, handle record.DB) (_ int, read bool, _ error) {
 	var db sqlite.DB
 	var err error
 	if tx, ok := handle.(record.Tx); ok {
@@ -33,7 +33,7 @@ func (s Scheduler) sqliteTick(ctx context.Context, handle record.DB) (int, error
 		db, err = sqlite.UnwrapPool(handle)
 	}
 	if err != nil {
-		return 0, err
+		return 0, true, err
 	}
 	return s.sqliteTickPages(ctx, db, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 		return sqliteTransaction(ctx, db, run)
@@ -42,9 +42,9 @@ func (s Scheduler) sqliteTick(ctx context.Context, handle record.DB) (int, error
 
 type sqliteCommit func(func(*sqlite.Tx) (int64, error)) (int64, error)
 
-func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sqliteCommit) (int, error) {
+func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sqliteCommit) (_ int, read bool, _ error) {
 	if err := s.sqliteValidate(); err != nil {
-		return 0, err
+		return 0, true, err
 	}
 	size := s.BatchSize
 	if size == 0 {
@@ -55,11 +55,11 @@ func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sql
 	var failures []error
 	for range jobrun.MaxPages {
 		if err := ctx.Err(); err != nil {
-			return count, errors.Join(append(failures, err)...)
+			return count, true, errors.Join(append(failures, err)...)
 		}
 		page, err := s.sqlitePage(ctx, db, after, end, cutoff, size)
 		if err != nil {
-			return count, errors.Join(append(failures, err)...)
+			return count, false, errors.Join(append(failures, err)...)
 		}
 		if after == 0 {
 			cutoff, end = page.cutoff, page.end
@@ -67,7 +67,7 @@ func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sql
 		pageStart := after
 		for _, o := range page.tasks {
 			if err := ctx.Err(); err != nil {
-				return count, errors.Join(append(failures, err)...)
+				return count, true, errors.Join(append(failures, err)...)
 			}
 			if !s.CatchUp {
 				o.cutoff = cutoff
@@ -83,10 +83,10 @@ func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sql
 		}
 		page.checkAdvance(pageStart, after)
 		if len(page.tasks) < size || after >= end {
-			return count, errors.Join(failures...)
+			return count, true, errors.Join(failures...)
 		}
 	}
-	return count, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
+	return count, true, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
 }
 
 type sqliteTaskPage struct {
@@ -230,18 +230,13 @@ func (s Scheduler) sqliteLoop(ctx context.Context, db *sql.DB) error {
 		s.Interval = 250 * time.Millisecond
 	}
 	notify := jobrun.ErrorHandler("scheduler", s.OnError)
-	ticker := time.NewTicker(s.Interval)
-	defer ticker.Stop()
 	old := s.runClearer()
-	for ctx.Err() == nil {
-		_, err := s.sqliteTick(ctx, sqlite.Wrap(db))
+	return s.everyInterval(ctx, func() bool {
+		_, read, err := s.sqliteTick(ctx, sqlite.Wrap(db))
 		sqliteServiceError(ctx, "schedule_tick", err, notify)
-		sqliteServiceError(ctx, "schedule_clear", old.tick(ctx, sqlite.Wrap(db), time.Now()), notify)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
+		if read {
+			sqliteServiceError(ctx, "schedule_clear", old.tick(ctx, sqlite.Wrap(db), time.Now()), notify)
 		}
-	}
-	return nil
+		return read
+	})
 }

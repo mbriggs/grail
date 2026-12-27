@@ -297,25 +297,43 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 	}
 	return s.runTicks(ctx, db)
 }
+
 func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
-	ticker := time.NewTicker(s.Interval)
-	defer ticker.Stop()
 	old := s.runClearer()
-	for ctx.Err() == nil {
-		if _, err := s.Tick(ctx, db); err != nil && ctx.Err() == nil {
-			// Tick reports its failures one by one, but not that it ran out of pages.
+	return s.everyInterval(ctx, func() bool {
+		_, read, err := s.postgresTick(ctx, db)
+		if err != nil && ctx.Err() == nil {
+			// A tick reports its failures one by one, but not that it ran out of pages.
 			if !errors.Is(err, jobrun.ErrWorkLimit) {
 				err = reported(ctx, err)
 			}
 			s.OnError(err)
 		}
+		if !read {
+			return false
+		}
 		if err := old.tick(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "schedule_clear", Event{Err: err})
 			s.OnError(reported(ctx, err))
 		}
+		return true
+	})
+}
+
+// everyInterval ticks until ctx ends, and less often while tick can't read the schedule.
+func (s Scheduler) everyInterval(ctx context.Context, tick func() bool) error {
+	ticker := time.NewTicker(s.Interval)
+	defer ticker.Stop()
+	var failures retries
+	for ctx.Err() == nil {
+		read := tick()
+		if wait := failures.wait(!read, s.Interval); !read {
+			sleep(ctx, wait)
+			ticker.Reset(s.Interval)
+			continue
+		}
 		select {
 		case <-ctx.Done():
-			return nil
 		case <-ticker.C:
 		}
 	}

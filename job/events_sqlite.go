@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/report"
 )
 
 func sqlitePromoter(ctx context.Context) func(sqlitePromotion) {
@@ -123,10 +122,6 @@ func sqliteServiceError(ctx context.Context, operation string, err error, notify
 	if err == nil || ctx.Err() != nil {
 		return
 	}
-	ctx = report.Scope(ctx)
-	if o := observer(ctx); o != nil {
-		o(ctx, Event{Kind: ThreadError, Operation: operation, Err: err})
-	}
-	report.Send(ctx, err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
+	threadError(operationContext(ctx), operation, Event{Err: err})
 	notify(jobrun.Reported(ctx, err))
 }

@@ -144,13 +144,16 @@ func (o Observer) emit(ctx context.Context, e Event) {
 	}
 }
 
+// recoverObserver is deferred around an observer, which mustn't stop the service.
+func recoverObserver(ctx context.Context, e Event) {
+	if v := recover(); v != nil {
+		assert.Rethrow(v)
+		slog.ErrorContext(ctx, "job observer panicked", "event", e.Kind, "queue", e.Queue)
+	}
+}
+
 func (o Observer) notify(ctx context.Context, e Event) {
-	defer func() {
-		if v := recover(); v != nil {
-			assert.Rethrow(v)
-			slog.ErrorContext(ctx, "job observer panicked", "event", e.Kind, "queue", e.Queue)
-		}
-	}()
+	defer recoverObserver(ctx, e)
 	if r, _ := ctx.Value(registrationKey{}).(*registration); r != nil {
 		e.ProcessID = r.id
 	}
@@ -158,19 +161,26 @@ func (o Observer) notify(ctx context.Context, e Event) {
 	if ctx.Value(continuationKey{}) != nil {
 		ctx = context.WithValue(ctx, continuationKey{}, (*continuation)(nil))
 	}
+	if line := held(ctx); line != nil && e.Kind == Claim && e.Err != nil {
+		line.claimFailed(e)
+	}
 	o(ctx, e)
 }
 
 // WithLogging sends job events and error reports to logger (defaulting to
 // slog.Default). It replaces the observer and the "log" report subscriber.
 // Extra fields extend the report allowlist for all reports on this context.
+//
+// A service that can't do its work, such as a worker without a database, writes one line for
+// each try: the report. An observer still gets all the events, and LogEvents writes those
+// with the same error at the debug level.
 func WithLogging(ctx context.Context, logger *slog.Logger, extraFields ...string) context.Context {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	// Match the numeric fields in LogEvents even though report.Fields is text.
 	numeric := []string{"attempt", "job_id", "process_id"}
-	fields := []string{"queue", "operation", "request_id"}
+	fields := []string{"queue", "operation", "process", "task", "request_id"}
 	for _, key := range extraFields {
 		if !slices.Contains(fields, key) && !slices.Contains(numeric, key) {
 			fields = append(fields, key)
@@ -184,6 +194,9 @@ func WithLogging(ctx context.Context, logger *slog.Logger, extraFields ...string
 			}
 		}
 		report.Log(logger.With(attrs...), fields...)(ctx, e)
+		if line := held(ctx); line != nil {
+			line.reportLogged(e.Err)
+		}
 	})
 	return WithObserver(ctx, LogEvents(logger))
 }
@@ -195,40 +208,55 @@ func LogEvents(logger *slog.Logger) Observer {
 		logger = slog.Default()
 	}
 	return func(ctx context.Context, e Event) {
-		level := e.logLevel()
-		if !logger.Enabled(ctx, level) {
+		line := held(ctx)
+		if line == nil || !e.logsElsewhere() {
+			logEvent(ctx, logger, e, e.logLevel())
 			return
 		}
-		attrs := []slog.Attr{slog.String("event", string(e.Kind))}
-		// Claim precedes decoding and may still have the polling caller’s environment.
-		if id := CurrentEnvironment(ctx).RequestID; id != "" && e.Kind != Claim {
-			attrs = append(attrs, slog.String("request_id", id))
-		}
-		if e.Operation != "" {
-			attrs = append(attrs, slog.String("operation", e.Operation))
-		}
-		if e.ChildPID != 0 {
-			attrs = append(attrs, slog.Int("pid", e.ChildPID))
-		}
-		if e.ProcessID != 0 {
-			attrs = append(attrs, slog.Int64("process_id", e.ProcessID))
-		}
-		if e.ProcessName != "" {
-			attrs = append(attrs, slog.String("process", e.ProcessName))
-		}
-		if e.Queue != "" {
-			attrs = append(attrs, slog.String("queue", e.Queue))
-		}
-		if e.Duration > 0 {
-			attrs = append(attrs, slog.Duration("duration", e.Duration))
-		}
-		if e.InTransaction {
-			attrs = append(attrs, slog.Bool("in_transaction", true))
-		}
-		attrs = e.appendBatchAttrs(attrs)
-		attrs = e.appendJobAttrs(attrs)
-		logger.LogAttrs(ctx, level, "job", attrs...)
+		line.keep(e.Err, func(elsewhere bool) {
+			defer recoverObserver(ctx, e)
+			level := e.logLevel()
+			if elsewhere {
+				level = slog.LevelDebug
+			}
+			logEvent(ctx, logger, e, level)
+		})
 	}
+}
+
+func logEvent(ctx context.Context, logger *slog.Logger, e Event, level slog.Level) {
+	if !logger.Enabled(ctx, level) {
+		return
+	}
+	attrs := []slog.Attr{slog.String("event", string(e.Kind))}
+	// Claim precedes decoding and may still have the polling caller’s environment.
+	if id := CurrentEnvironment(ctx).RequestID; id != "" && e.Kind != Claim {
+		attrs = append(attrs, slog.String("request_id", id))
+	}
+	if e.Operation != "" {
+		attrs = append(attrs, slog.String("operation", e.Operation))
+	}
+	if e.ChildPID != 0 {
+		attrs = append(attrs, slog.Int("pid", e.ChildPID))
+	}
+	if e.ProcessID != 0 {
+		attrs = append(attrs, slog.Int64("process_id", e.ProcessID))
+	}
+	if e.ProcessName != "" {
+		attrs = append(attrs, slog.String("process", e.ProcessName))
+	}
+	if e.Queue != "" {
+		attrs = append(attrs, slog.String("queue", e.Queue))
+	}
+	if e.Duration > 0 {
+		attrs = append(attrs, slog.Duration("duration", e.Duration))
+	}
+	if e.InTransaction {
+		attrs = append(attrs, slog.Bool("in_transaction", true))
+	}
+	attrs = e.appendBatchAttrs(attrs)
+	attrs = e.appendJobAttrs(attrs)
+	logger.LogAttrs(ctx, level, "job", attrs...)
 }
 
 func observeEnqueue(ctx context.Context, queue string, count int, kind EventKind, nested bool) func(*Options, *error) {
@@ -269,6 +297,9 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 		return poll(ctx)
 	}
 	ctx = operationContext(ctx)
+	inner, line := hold(ctx)
+	var sent error
+	defer func() { line.release(sent) }()
 	start := time.Now()
 	defer func() {
 		e := Event{Kind: Polling, Duration: time.Since(start), Err: err}
@@ -282,23 +313,48 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 			if cause, ok := v.(error); ok {
 				e.Err = cause
 			}
-			threadError(ctx, "poll", e)
+			pollFailed(ctx, line, e)
+			sent = e.Err
 			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 		o.emit(ctx, e)
 		if err != nil && jobrun.Attempt(err) == nil {
-			threadError(ctx, "poll", e)
+			pollFailed(ctx, line, e)
+			sent = err
 		}
 	}()
-	return poll(ctx)
+	return poll(inner)
+}
+
+// pollFailed names the queue whose claim failed, if the error came from one.
+func pollFailed(ctx context.Context, line *heldLine, e Event) {
+	if queue := line.queue(e.Err); queue != "" {
+		e.Queue = queue
+		if report.Enabled(ctx) {
+			ctx = report.WithFields(ctx, report.Fields{"queue": queue})
+		}
+	}
+	threadError(ctx, "poll", e)
+}
+
+// logsElsewhere reports whether another line may have the event's error. LogEvents holds the
+// event's line until that's certain.
+func (e Event) logsElsewhere() bool {
+	return e.Err != nil && slices.Contains([]EventKind{
+		ThreadError, Claim, DispatchScheduled, ReleaseManyBlocked, SweepStalledBatches,
+		ProcessesPruned, ClearFinishedBatches, EnqueueRecurring,
+	}, e.Kind)
 }
 
 func (e Event) logLevel() slog.Level {
 	level := slog.LevelInfo
-	if e.Kind == Failed || e.Kind == BatchProgressError || e.Err != nil || (e.Kind == StepFinished && e.Cause != nil) {
+	if e.Kind == Polling {
+		// A failed poll has a thread_error too, or the outcome of its job.
+		level = slog.LevelDebug
+	} else if e.Kind == Failed || e.Kind == BatchProgressError || e.Err != nil || (e.Kind == StepFinished && e.Cause != nil) {
 		level = slog.LevelError
-	} else if e.Kind == Polling || e.Kind == SweepStalledBatches && e.Count == 0 || e.Kind == ReleaseManyBlocked && e.Affected == 0 {
+	} else if e.Kind == SweepStalledBatches && e.Count == 0 || e.Kind == ReleaseManyBlocked && e.Affected == 0 {
 		level = slog.LevelDebug
 	} else if e.Kind == RetryScheduled || e.Kind == SweepStalledBatches && int64(e.Count) > e.Affected {
 		level = slog.LevelWarn

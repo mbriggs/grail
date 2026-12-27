@@ -372,6 +372,10 @@ func TestWorkerPollingEvents(t *testing.T) {
 		t.Fatal(e)
 	}
 	log(ctx, e)
+	if buf.Len() != 0 {
+		t.Fatal("a failed poll is logged beside its thread_error")
+	}
+	log(ctx, (*events)[1])
 	if !strings.Contains(buf.String(), `"level":"ERROR"`) || strings.Contains(buf.String(), "private") {
 		t.Fatal(buf.String())
 	}
@@ -411,10 +415,10 @@ func TestWithLogging(t *testing.T) {
 	observer(ctx).emit(ctx, Event{Kind: ThreadError, Err: errors.New("private event")})
 	report.Send(ctx, errors.New("private error"), report.Options{Fields: report.Fields{
 		"queue": "mail", "attempt": "1", "job_id": "2", "operation": "send", "process_id": "3",
-		"request_id": "4", "receipt_id": "5", "payload": "private payload",
+		"request_id": "4", "receipt_id": "5", "payload": "private payload", "process": "orders", "task": "nightly",
 	}})
 	got := logs.String()
-	for _, key := range []string{"event", "queue", "attempt", "job_id", "operation", "process_id", "request_id", "receipt_id"} {
+	for _, key := range []string{"event", "queue", "attempt", "job_id", "operation", "process_id", "request_id", "receipt_id", "process", "task"} {
 		if strings.Count(got, `"`+key+`":`) != 1 {
 			t.Errorf("expected one %s in %s", key, got)
 		}

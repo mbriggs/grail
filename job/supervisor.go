@@ -197,13 +197,16 @@ func (s Supervisor) maintain(ctx context.Context, db processStore) {
 	ticker := time.NewTicker(s.Timeout)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		prune, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
-		n, err := db.prune(prune, 50)
-		cancel()
-		if err != nil && ctx.Err() == nil {
+		var n int64
+		err := serve(ctx, func(ctx context.Context) (err error) {
+			ctx, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
+			defer cancel()
+			n, err = db.prune(ctx, 50)
+			return err
+		}, func(err error) {
 			threadError(operationContext(ctx), "prune", Event{Err: err})
 			s.OnError(reported(ctx, err))
-		}
+		})
 		if err == nil && n == 50 {
 			continue
 		}

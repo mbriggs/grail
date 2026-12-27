@@ -78,11 +78,19 @@ ORDER BY id`
 // for pagination prevents a late schedule advancing into the next page.
 func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 	if isSQLite(db) {
-		return s.sqliteTick(ctx, db)
+		count, _, err := s.sqliteTick(ctx, db)
+		return count, err
 	}
+	count, _, err := s.postgresTick(ctx, db)
+	return count, err
+}
+
+// postgresTick also reports whether it could read the schedule. Only an unreadable one
+// makes Run wait longer. A task that fails by itself mustn't delay the others.
+func (s Scheduler) postgresTick(ctx context.Context, db record.DB) (_ int, read bool, _ error) {
 	producers, err := s.validateRunner(db)
 	if err != nil {
-		return 0, err
+		return 0, true, err
 	}
 	var cutoff time.Time
 	var after, end int64
@@ -90,7 +98,7 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 	var failures []error
 	for range jobrun.MaxPages {
 		if err := ctx.Err(); err != nil {
-			return count, errors.Join(append(failures, err)...)
+			return count, true, errors.Join(append(failures, err)...)
 		}
 		var query string
 		var args []any
@@ -114,10 +122,10 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 		})
 		if err != nil {
 			threadError(operationContext(ctx), "schedule_read", Event{Err: err})
-			return count, errors.Join(append(failures, err)...)
+			return count, false, errors.Join(append(failures, err)...)
 		}
 		if len(tasks) == 0 {
-			return count, errors.Join(failures...)
+			return count, true, errors.Join(failures...)
 		}
 		if !s.CatchUp {
 			for i := range tasks {
@@ -130,14 +138,14 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 			failures = append(failures, err)
 		}
 		if err := ctx.Err(); err != nil {
-			return count, errors.Join(append(failures, err)...)
+			return count, true, errors.Join(append(failures, err)...)
 		}
 		after = tasks[len(tasks)-1].id
 		if len(tasks) < s.pageSize() || after >= end {
-			return count, errors.Join(failures...)
+			return count, true, errors.Join(failures...)
 		}
 	}
-	return count, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
+	return count, true, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
 }
 
 func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence, producers map[string]ScheduledProducer) (int, error) {
@@ -188,8 +196,10 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 			Execution: Execution{JobID: id, Queue: t.queue, ScheduledAt: t.at}, InTransaction: nested,
 			Skipped: id == 0 && err == nil, Err: err, Duration: time.Since(start),
 		}
-		observer(ctx).emit(ctx, event)
+		inner, line := hold(ctx)
+		observer(ctx).emit(inner, event)
 		threadError(ctx, "schedule_enqueue", event)
+		line.release(err)
 	}()
 	after := t.at
 	if t.cutoff.After(after) {

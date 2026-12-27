@@ -8,8 +8,8 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
-// maxBackoff limits how long a worker leaves an unreachable queue alone, and so how long it
-// takes to notice that the database is back.
+// maxBackoff limits how long a worker, scheduler or dispatcher leaves the database alone, and
+// so how long each takes to notice that it's back.
 const maxBackoff = 5 * time.Second
 
 // source is one Poll of a worker, shared by its goroutines. When it can't be polled, all of
@@ -109,4 +109,17 @@ func (s *source) run(ctx context.Context, wake func()) (worked bool, err error) 
 	worked, err = runPoll(ctx, s.poll)
 	s.leave(v, worked, err)
 	return worked, err
+}
+
+// retries counts the failures in a row of a scheduler or dispatcher.
+type retries int
+
+// wait returns how long to rest after a try.
+func (r *retries) wait(failed bool, interval time.Duration) time.Duration {
+	if !failed {
+		*r = 0
+		return interval
+	}
+	*r++
+	return backoff(int(*r), interval)
 }

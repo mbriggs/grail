@@ -72,7 +72,8 @@ apart. To start urgent jobs while slow ones hold every
 goroutine, give their queues a Runtime of their own.
 
 If a worker can't reach the database, one goroutine tries again after `Interval`, then after
-twice as long each time, up to 5 seconds. The first success lets the others back in. If a
+twice as long each time, up to 5 seconds. The first success lets the others back in. The
+scheduler and the dispatcher wait longer in the same way. If a
 job ran but its result couldn't be saved, the goroutine that ran it leaves the queue alone
 for one `Interval`.
 
@@ -317,6 +318,11 @@ job events. Subscribe on the context that you pass to the worker.
 Without a subscriber or an `OnError`, a failure is logged with its type only, such as
 `job worker error_type=*pgconn.ConnectError`. With a subscriber, the report takes the place
 of that line. An `OnError` of your own gets every failure either way.
+
+`job.WithLogging` installs a logger for both the events and the reports. A service that
+can't do its work then writes one line for each try, with its `operation` and `process`.
+The events with the same error, such as a failed claim, are logged at the debug level. An
+observer of your own gets them all.
 
 A job that gives up is reported once, as unhandled, with the source
 `application.active_job` and the fields `queue`, `job_id` and `attempt`. A failure that

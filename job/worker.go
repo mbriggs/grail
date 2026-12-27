@@ -243,6 +243,11 @@ type claimedKey struct{}
 // claimed tells the worker about a job before it runs, since there may be more. The job
 // gets the returned context, so that what it polls itself doesn't wake the worker.
 func claimed(ctx context.Context) context.Context {
+	// The job may run for long, and its own operations have no service that reports them.
+	if line := held(ctx); line != nil {
+		line.release(nil)
+		ctx = context.WithValue(ctx, heldKey{}, (*heldLine)(nil))
+	}
 	wake, _ := ctx.Value(claimedKey{}).(func())
 	if wake == nil {
 		return ctx
@@ -286,7 +291,11 @@ func MaintenancePoll(sweep func(context.Context) (count int64, more bool, err er
 		// Yield to the other queues after each page. Keep Drain running
 		// even if this page only attempted callbacks that failed.
 		paging = false
-		n, more, err := sweep(claimed(ctx))
+		inner := claimed(ctx)
+		if line := held(ctx); line != nil {
+			inner = context.WithValue(inner, heldKey{}, line) // A sweep isn't a job.
+		}
+		n, more, err := sweep(inner)
 		paging = more && err == nil
 		return n > 0 || paging, err
 	}

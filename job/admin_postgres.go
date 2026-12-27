@@ -315,19 +315,18 @@ func (d Dispatcher) Run(ctx context.Context, db record.DB) error {
 		}()
 		defer func() { cancel(); <-stopped }()
 	}
+	var failures retries
 	for ctx.Err() == nil {
-		n, err := d.DispatchNext(ctx, db)
-		if err != nil && ctx.Err() == nil {
-			d.failure(ctx, "dispatch", err)
-		}
+		var n int
+		err := serve(ctx, func(ctx context.Context) (err error) {
+			n, err = d.DispatchNext(ctx, db)
+			return err
+		}, func(err error) { d.failure(ctx, "dispatch", err) })
+		wait := failures.wait(err != nil, settings.Interval)
 		if n > 0 && err == nil {
 			continue
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(settings.Interval):
-		}
+		sleep(ctx, wait)
 	}
 	return nil
 }
@@ -353,16 +352,17 @@ func (d Dispatcher) sweep(ctx context.Context, db record.DB, s DispatcherStatus)
 		}
 	}()
 	if s.ConcurrencyMaintenance {
-		if _, err := d.SweepBlocked(ctx, db); err != nil && ctx.Err() == nil {
-			d.failure(ctx, "sweep_blocked", err)
-		}
+		_ = serve(ctx, func(ctx context.Context) error {
+			_, err := d.SweepBlocked(ctx, db)
+			return err
+		}, func(err error) { d.failure(ctx, "sweep_blocked", err) })
 	}
 	var batches batchSweep
 	for s.BatchMaintenance && ctx.Err() == nil {
-		_, err := batches.page(ctx, db, s.BatchSize)
-		if err != nil && ctx.Err() == nil {
-			d.failure(ctx, "sweep_batches", err)
-		}
+		err := serve(ctx, func(ctx context.Context) error {
+			_, err := batches.page(ctx, db, s.BatchSize)
+			return err
+		}, func(err error) { d.failure(ctx, "sweep_batches", err) })
 		if err != nil || batches.attempted < s.BatchSize {
 			return
 		}

@@ -285,7 +285,7 @@ func TestSQLiteConcurrentSchedulers(t *testing.T) {
 		_, err := pool.ExecContext(ctx, "PRAGMA busy_timeout=5000")
 		mustOK(t, err)
 		go func() {
-			n, err := s.sqliteTickPages(ctx, pool, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
+			n, _, err := s.sqliteTickPages(ctx, pool, func(run func(*sqlite.Tx) (int64, error)) (int64, error) {
 				ready <- struct{}{}
 				select {
 				case <-ctx.Done():

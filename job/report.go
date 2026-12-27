@@ -20,12 +20,16 @@ func operationContext(ctx context.Context) context.Context {
 
 // Like SolidQueue::AppExecutor, emit instrumentation before notifying the
 // reporter. Normal cancellation is part of stopping a service.
+//
+// LogEvents leaves the event to the report when WithLogging writes that.
 func threadError(ctx context.Context, operation string, e Event) {
 	if e.Err == nil || canceled(ctx, e.Err) {
 		return
 	}
 	e.Kind = ThreadError
 	e.Operation = operation
+	ctx, line := hold(ctx)
+	defer func() { line.release(line.loggedReport()) }()
 	observer(ctx).emit(ctx, e)
 	if report.Enabled(ctx) {
 		report.Send(ctx, e.Err, report.Options{Unhandled: true, Source: "application.solid_queue", Fields: report.Fields{"operation": operation}})
