@@ -399,6 +399,9 @@ func (g generatedJob) manual(queues []byte) string {
 // addTo registers the job at the marker in queues. It returns nil without one, or if
 // the function there builds no job.Runtime.
 func (g generatedJob) addTo(src []byte) ([]byte, error) {
+	if len(src) == 0 { // The worker builds its runtime in another file.
+		return nil, nil
+	}
 	jobs, err := readJobs(src)
 	if err != nil {
 		return nil, err

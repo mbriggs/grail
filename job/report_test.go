@@ -104,23 +104,25 @@ func TestSchedulerRunReports(t *testing.T) {
 	var events []report.Event
 	ctx = report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
 	var callbacks int
+	// Clearing old runs fails by itself, then waits an hour, so an outage doesn't repeat it.
+	operations := []string{"schedule_read", "schedule_clear", "schedule_read", "schedule_read"}
 	scheduler := Scheduler{Interval: time.Millisecond, OnError: func(err error) {
 		callbacks++
-		if len(events) != callbacks || events[callbacks-1].Fields["operation"] != "schedule_read" || !errors.Is(err, events[callbacks-1].Err) {
+		if len(events) != callbacks || events[callbacks-1].Fields["operation"] != operations[callbacks-1] || !errors.Is(err, events[callbacks-1].Err) {
 			t.Fatal(callbacks, err, events)
 		}
-		if callbacks == 2 {
+		if callbacks == len(operations) {
 			cancel()
 		}
 	}}
 	check(t, scheduler.Run(ctx, pg.Wrap(db)))
-	if callbacks != 2 {
+	if callbacks != len(operations) {
 		t.Fatal(callbacks)
 	}
 	// Startup errors are returned to the caller before the poll loop starts.
 	scheduler.Static = []Task{}
 	ctx = report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
-	if err := scheduler.Run(ctx, pg.Wrap(db)); err == nil || len(events) != 3 || events[2].Fields["operation"] != "schedule_sync" || callbacks != 2 {
+	if err := scheduler.Run(ctx, pg.Wrap(db)); err == nil || len(events) != 5 || events[4].Fields["operation"] != "schedule_sync" || callbacks != 4 {
 		t.Fatal(err, events)
 	}
 }

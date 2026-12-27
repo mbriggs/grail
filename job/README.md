@@ -173,6 +173,10 @@ per-job hooks. Bind perform hooks to the worker that executes the job.
 Register the same policies on every replica.
 
 For recurring jobs register `producer.Scheduled()` on the scheduler.
+The database keeps a record of each scheduled run, so that no run is queued twice.
+`Scheduler.Run` deletes those older than 30 days once their jobs are gone, one page at a
+time, and always keeps the newest one of each task. Set `KeepRuns` for a shorter or
+longer period, such as when you replay older runs. A negative value keeps everything.
 For batch notifications pass `job.ForCallbacks(producer)` to
 `job.BatchCallbacks`. Check its error before adding the poller to a
 worker. `queue.WithEnqueueHook(nil)` is rejected.

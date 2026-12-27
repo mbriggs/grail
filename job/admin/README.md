@@ -29,7 +29,11 @@ finished or was discarded is no longer there.
 - `Running` means that a worker has one of its jobs now, so a task that takes hours
   isn't reported as late. On SQLite, a `HandleTx` job stops showing after a minute.
 - `Next(after)` works out the schedule from any time. A task is late if it isn't running
-  and `Next(*LastSuccess)` is well past. Without a `LastSuccess`, say that you don't know.
+  and `Next(*LastSuccess)` is well past. Without a
+  `LastSuccess`, count from `RegisteredAt` instead, so that a task which fails every time
+  is noticed.
+- `RegisteredAt` is when the task was added. Tasks from before the `task_registered`
+  migration count from that migration.
 - `LastRun` is the scheduled time of the latest job that the scheduler queued, however
   it went. `RunNow` doesn't change it.
 
@@ -44,7 +48,12 @@ If the task discards conflicts and one of its jobs is in the way, `admitted` is 
 A task without that option waits its turn. Pass the producers that your scheduler has,
 because their hooks run here too. The next scheduled run stays as it was.
 
-These need the `task_success` migration. Run `grail generate install job` and
+A task that only wakes a queue which other work also fills can look late when it isn't.
+With `DiscardOnConflict`, its job is dropped while another one holds the key, so the task
+is neither running nor succeeding although the work gets done. Judge such a task by its
+queue instead.
+
+These need the `task_success` and `task_registered` migrations. Run `grail generate install job` and
 `db:migrate` before any process of this version starts, since workers, schedulers and
 this page use what it adds. Processes of an earlier version can keep running meanwhile.
 What they finish isn't counted, and most of what their schedulers queue isn't either,
@@ -63,7 +72,9 @@ current counts and callback error. For a dashboard, page through
 | Clear successful batch history | `admin.ClearBatches` |
 | Clear completed recurring executions | `admin.ClearRecurring` |
 
-Each call processes one bounded page. Keep recurring execution markers for
+Each call processes one bounded page. `Scheduler.Run` already deletes recurring
+executions after 30 days, or after its `KeepRuns`, and leaves the newest of each task.
+`ClearRecurring` removes that one too, which empties the task's `LastRun`. Keep them for
 the entire replay window.
 
 The dispatcher owns active recovery because a sweep can promote work or

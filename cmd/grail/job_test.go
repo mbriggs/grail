@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 )
@@ -62,6 +65,23 @@ func TestGenerateJob(t *testing.T) {
 }
 
 // A worker from before job.Runtime is updated only if nobody has edited it.
+// An application can build its runtime in main.go, without the generated queues.go.
+func TestGenerateJobWithOwnWorker(t *testing.T) {
+	t.Parallel()
+	shop := newGeneratedShop(t)
+	const worker = "package main\n\nfunc main() {}\n"
+	shop.write(workerMain, worker)
+	out := shop.generate("g", "job", "catalog/device", "CheckFiles", "--every", "*/10 * * * *")
+	mentions(t, out, "This application has a worker of its own", "CheckFilesJob{DB: db}.Handler()", "Keep every recurring task in one Scheduler")
+	mentions(t, shop.read("catalog/device/check_files_job.go"), "type CheckFilesJob struct")
+	if shop.read(workerMain) != worker {
+		t.Error("edited the application's worker")
+	}
+	if _, err := os.Stat(shop.app.path(workerQueues)); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("wrote a queues.go that nothing calls", err)
+	}
+}
+
 func TestGenerateJobForEarlierWorker(t *testing.T) {
 	t.Parallel()
 	shop := newGeneratedShop(t)

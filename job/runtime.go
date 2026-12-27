@@ -28,7 +28,7 @@ type Runtime struct {
 // Any setting asks for a scheduler, so an invalid one is still reported.
 func (s Scheduler) enabled() bool {
 	return s.OnError != nil || s.TimeZone != "" || s.Static != nil || s.Producers != nil ||
-		s.Interval != 0 || s.BatchSize != 0 || s.Concurrency != 0 || s.CatchUp || s.Dynamic
+		s.Interval != 0 || s.BatchSize != 0 || s.Concurrency != 0 || s.CatchUp || s.Dynamic || s.KeepRuns != 0
 }
 
 func (r *Runtime) bindWorker(db record.DB) error {

@@ -19,15 +19,18 @@ import (
 // stops showing. Neither knows about jobs from before the task_success migration, or
 // from a scheduler of an earlier version.
 type TaskStatus struct {
-	NextRun     time.Time
-	LastRun     *time.Time
-	LastSuccess *time.Time
-	Key         string
-	Schedule    string
-	Queue       string
-	Priority    int32
-	Dynamic     bool
-	Running     bool
+	NextRun time.Time
+	LastRun *time.Time
+	// RegisteredAt is when the task was added, or the task_registered migration if that
+	// is later. Count from it while there is no LastSuccess.
+	RegisteredAt time.Time
+	LastSuccess  *time.Time
+	Key          string
+	Schedule     string
+	Queue        string
+	Priority     int32
+	Dynamic      bool
+	Running      bool
 }
 
 // Next returns the first scheduled instant after the argument, however late the

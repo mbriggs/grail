@@ -241,6 +241,9 @@ type Scheduler struct {
 	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
 	CatchUp bool
 	Dynamic bool
+	// KeepRuns is how long Run keeps the record of each scheduled run, or 30 days if it is
+	// zero. The newest one of every task stays. A negative value keeps them all.
+	KeepRuns time.Duration
 }
 
 // Sync replaces the static configuration atomically. A nil slice leaves it
@@ -297,8 +300,13 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
+	old := s.runClearer()
 	for ctx.Err() == nil {
 		if _, err := s.Tick(ctx, db); err != nil && ctx.Err() == nil {
+			s.OnError(err)
+		}
+		if err := old.tick(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
+			threadError(operationContext(ctx), "schedule_clear", Event{Err: err})
 			s.OnError(err)
 		}
 		select {

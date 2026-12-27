@@ -232,9 +232,11 @@ func (s Scheduler) sqliteLoop(ctx context.Context, db *sql.DB) error {
 	notify := jobrun.ErrorHandler("scheduler", s.OnError)
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
+	old := s.runClearer()
 	for ctx.Err() == nil {
 		_, err := s.sqliteTick(ctx, sqlite.Wrap(db))
 		sqliteServiceError(ctx, "schedule_tick", err, notify)
+		sqliteServiceError(ctx, "schedule_clear", old.tick(ctx, sqlite.Wrap(db), time.Now()), notify)
 		select {
 		case <-ctx.Done():
 			return nil

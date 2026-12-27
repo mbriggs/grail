@@ -596,6 +596,8 @@ for delay, concurrency, replay and commit behavior.
 The database remembers each enqueued task key and UTC instant even
 after the job finishes. `admin.ClearRecurring(ctx, db, before, 500)`
 removes up to 500 markers older than the cutoff whose jobs are gone.
+The scheduler does this itself after 30 days, or `Scheduler.KeepRuns`, but leaves the
+newest of each task so that the admin page still knows its last run.
 Keep markers throughout any replay window. Removing them permits a
 replayed occurrence to enqueue again. Handlers still need to tolerate
 redelivery after a crash.

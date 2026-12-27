@@ -16,18 +16,18 @@ func sqliteQueues(ctx context.Context, db record.DB) ([]string, error) {
 }
 
 func sqliteRecurringTasks(ctx context.Context, db record.DB) ([]TaskStatus, error) {
-	return record.Collect(ctx, db, `SELECT task_key,dynamic,schedule,queue,priority,next_at,
+	return record.Collect(ctx, db, `SELECT task_key,dynamic,schedule,queue,priority,next_at,registered_at,
  (SELECT max(run_at) FROM grail_jobs_recurring_executions e WHERE e.task_key=t.task_key),
  (SELECT succeeded_at FROM grail_jobs_task_successes s WHERE s.task_id=t.id),
  EXISTS (SELECT 1 FROM grail_jobs_pending p WHERE p.task_id=t.id AND p.token IS NOT NULL AND p.available_at>`+jobrun.SQLiteNow+`)
  FROM grail_jobs_recurring_tasks t ORDER BY task_key`, nil, func(row record.Scanner) (TaskStatus, error) {
 		var t TaskStatus
-		var next int64
+		var next, registered int64
 		var last, succeeded *int64
-		if err := row.Scan(&t.Key, &t.Dynamic, &t.Schedule, &t.Queue, &t.Priority, &next, &last, &succeeded, &t.Running); err != nil {
+		if err := row.Scan(&t.Key, &t.Dynamic, &t.Schedule, &t.Queue, &t.Priority, &next, &registered, &last, &succeeded, &t.Running); err != nil {
 			return t, err
 		}
-		t.NextRun = time.UnixMilli(next).UTC()
+		t.NextRun, t.RegisteredAt = time.UnixMilli(next).UTC(), time.UnixMilli(registered).UTC()
 		t.LastRun, t.LastSuccess = batchTime(last), batchTime(succeeded)
 		return t, nil
 	})

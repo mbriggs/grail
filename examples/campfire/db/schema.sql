@@ -57,7 +57,7 @@ CREATE TABLE grail_jobs_recurring_tasks (
  capacity INTEGER,
  duration_ms INTEGER,
  discard_conflict INTEGER
-) STRICT
+, registered_at INTEGER) STRICT
 ;
 CREATE TABLE grail_jobs_recurring_executions (
  task_key TEXT NOT NULL,
@@ -580,6 +580,11 @@ CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_
   DELETE FROM grail_jobs_task_successes WHERE task_id=old.id;
  END
 ;
+CREATE TRIGGER grail_jobs_register_task AFTER INSERT ON grail_jobs_recurring_tasks
+ BEGIN
+  UPDATE grail_jobs_recurring_tasks SET registered_at=CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id=new.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -645,3 +650,4 @@ INSERT INTO schema_migrations(version) VALUES (20261220010000);
 INSERT INTO schema_migrations(version) VALUES (20261220150000);
 INSERT INTO schema_migrations(version) VALUES (20261223123000);
 INSERT INTO schema_migrations(version) VALUES (20261227003000);
+INSERT INTO schema_migrations(version) VALUES (20261227020000);
