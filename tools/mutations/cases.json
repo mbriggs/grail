@@ -44,7 +44,7 @@
   ["publichttp/address.go", "publichttp.TestAddressPolicy", "if !ip.IsGlobalUnicast() || ip.IsPrivate() ||", "if !ip.IsGlobalUnicast() ||", "admitted \"10.0.0.0\""],
   ["publichttp/transport.go", "publichttp.TestRequestHandshakeCancellation", "defer tr.CloseIdleConnections()", "", "peer did not receive EOF after cancellation"],
   ["publichttp/transport.go", "publichttp.TestPinnedProtocols", "DisableKeepAlives: true,", "DisableKeepAlives: false,", "expected two independent TLS dials"],
-  ["record/diff.go", "record.TestTemporalDiff", "return timeField[T, V]{field, sameDay}", "return timeField[T, V]{field, sameWallTime}", "clock changed a date"],
+  ["record/diff.go", "record.TestTemporalDiff", "return timeField[T, V]{field, sameDay}", "return timeField[T, V]{field, time.Time.Equal}", "clock changed a date"],
   ["record/write.go", "record/pg.TestEditorSchedule", "return row, ErrStale", "return row, err", "write: step"],
   ["record/relation.go", "record/pg.TestLookupScopeValidation", "q.query = q.query.ForShare(); return q", "return q", "missing read lock:"],
   ["record/sqlite/backup.go", "record/sqlite.TestBackupFaults", "errtree.Append(&failure, os.Remove", "errtree.Append(new(error), os.Remove", "lost backup failure or cleanup cause"],
