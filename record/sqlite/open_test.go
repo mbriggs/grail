@@ -119,7 +119,9 @@ func TestPassiveCheckpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Second)
+		// On fake time both pools checkpoint at the same instant. The worker may have found
+		// the server's in progress three times, and then it waits two seconds.
+		time.Sleep(3 * time.Second)
 		synctest.Wait()
 		progress(true)
 		if err := conn.Close(); err != nil {
