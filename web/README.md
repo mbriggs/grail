@@ -750,7 +750,9 @@ domain operations and jobs. See [reporting](../examples/guides/web/content/repor
 
 ## Request failures
 
-`App` installs `ReportErrors` to notify subscribers. Use `Failure` to map errors to
+`App` installs `ReportErrors`, which logs each error and notifies [subscribers](../report/README.md).
+Adding an error tracker keeps the log. To replace the log, register a subscriber named
+`log` on the server's base context, or pass nil under that name to turn it off. Use `Failure` to map errors to
 HTTP responses. Handle application validation failures before rendering.
 
 ### Browser error pages

@@ -95,25 +95,28 @@ func config(ctx context.Context) settings {
 }
 
 // WithSubscriber registers or replaces a named subscriber in this context.
-// Pass nil to disable that subscriber for a child operation.
+// Pass nil to disable that subscriber for a child operation, including one that
+// WithDefaultSubscriber would add.
 func WithSubscriber(ctx context.Context, name string, send Subscriber) context.Context {
 	cfg := config(ctx)
 	cfg.subscribers = slices.Clone(cfg.subscribers)
 	for i, r := range cfg.subscribers {
 		if r.name == name {
-			if send == nil {
-				cfg.subscribers = slices.Delete(cfg.subscribers, i, i+1)
-			} else {
-				cfg.subscribers[i].send = send
-			}
+			cfg.subscribers[i].send = send
 			return context.WithValue(ctx, configKey{}, cfg)
 		}
 	}
-	if send == nil {
-		return ctx
-	}
 	cfg.subscribers = append(cfg.subscribers, registration{name: name, send: send})
 	return context.WithValue(ctx, configKey{}, cfg)
+}
+
+// WithDefaultSubscriber registers a subscriber unless this context already has one of
+// that name, or has disabled it. Subscribers with other names don't matter.
+func WithDefaultSubscriber(ctx context.Context, name string, send Subscriber) context.Context {
+	if slices.ContainsFunc(config(ctx).subscribers, func(r registration) bool { return r.name == name }) {
+		return ctx
+	}
+	return WithSubscriber(ctx, name, send)
 }
 
 // WithMiddleware appends a field filter. A nil filter leaves the context
@@ -153,9 +156,13 @@ func merge(base, additional Fields) Fields {
 	return result
 }
 
+func (s settings) enabled() bool {
+	return slices.ContainsFunc(s.subscribers, func(r registration) bool { return r.send != nil })
+}
+
 // Enabled reports whether this context has a destination.
 func Enabled(ctx context.Context) bool {
-	return len(config(ctx).subscribers) > 0
+	return config(ctx).enabled()
 }
 
 type scope struct {
@@ -212,7 +219,7 @@ func Send(ctx context.Context, err error, opts Options) {
 		return
 	}
 	cfg := config(ctx)
-	if len(cfg.subscribers) == 0 {
+	if !cfg.enabled() {
 		return
 	}
 	defer func() {
@@ -249,6 +256,9 @@ func Send(ctx context.Context, err error, opts Options) {
 		e.Fields = m.apply(ctx, e)
 	}
 	for _, r := range cfg.subscribers {
+		if r.send == nil {
+			continue
+		}
 		copy := e
 		copy.Fields = maps.Clone(e.Fields)
 		for k, v := range copy.Fields {

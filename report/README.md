@@ -18,7 +18,8 @@ if err := refresh(ctx); err != nil {
 Use `return report.Record(ctx, err)` to report an unhandled error and return
 the same error. Nil errors and contexts without subscribers are ignored.
 A subscriber can be replaced by name or disabled in a child context by
-passing nil to `WithSubscriber`.
+passing nil to `WithSubscriber`. `WithDefaultSubscriber` adds one only if nothing has its
+name yet, and leaves it off if it was disabled.
 
 ## Scope and delivery
 

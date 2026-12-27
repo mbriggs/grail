@@ -319,12 +319,36 @@ func TestDirectReport(t *testing.T) {
 	if id == "" || !strings.Contains(logs.String(), "request_id="+id) || !strings.Contains(logs.String(), "source=app.download") || strings.Contains(logs.String(), "private") {
 		t.Fatalf("unexpected fallback log %q", logs.String())
 	}
-	logs.Reset()
+	// A tracker leaves the log alone. Only a subscriber called log replaces it.
 	calls := 0
-	ctx := report.WithSubscriber(r.Context(), "custom", func(context.Context, report.Event) { calls++ })
-	handler.ServeHTTP(httptest.NewRecorder(), r.WithContext(ctx))
-	if calls != 1 || logs.Len() != 0 {
-		t.Fatal(calls, logs.String())
+	count := func(context.Context, report.Event) { calls++ }
+	tracked := report.WithSubscriber(r.Context(), "tracker", count)
+	for name, test := range map[string]struct {
+		ctx          func() context.Context
+		calls, lines int
+	}{
+		"tracker":     {func() context.Context { return tracked }, 1, 1},
+		"own log":     {func() context.Context { return report.WithSubscriber(tracked, "log", count) }, 2, 0},
+		"no log":      {func() context.Context { return report.WithSubscriber(tracked, "log", nil) }, 1, 0},
+		"only no log": {func() context.Context { return report.WithSubscriber(r.Context(), "log", nil) }, 0, 0},
+	} {
+		logs.Reset()
+		calls = 0
+		handler.ServeHTTP(httptest.NewRecorder(), r.WithContext(test.ctx()))
+		if calls != test.calls || strings.Count(logs.String(), "\n") != test.lines {
+			t.Error(name, calls, logs.String())
+		}
+	}
+	// An error that a handler returns takes another path to the same subscribers.
+	logs.Reset()
+	fail := ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { Failure(w, r, errors.New("private failure")) }))
+	fail.ServeHTTP(httptest.NewRecorder(), r.WithContext(report.WithSubscriber(tracked, "log", nil)))
+	if logs.Len() != 0 {
+		t.Error("logged although that was turned off", logs.String())
+	}
+	fail.ServeHTTP(httptest.NewRecorder(), r.WithContext(tracked))
+	if strings.Count(logs.String(), "\n") != 1 || strings.Contains(logs.String(), "private") {
+		t.Error(logs.String())
 	}
 }
 

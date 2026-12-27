@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -300,5 +301,31 @@ func TestCredentialFields(t *testing.T) {
 	Send(ctx, errors.New("problem"), Options{Fields: fields})
 	if fields["Authorization"] != "private" {
 		t.Error("modified caller fields")
+	}
+}
+
+func TestDefaultSubscriber(t *testing.T) {
+	var got []string
+	to := func(name string) Subscriber {
+		return func(context.Context, Event) { got = append(got, name) }
+	}
+	for name, test := range map[string]struct {
+		ctx  func() context.Context
+		want []string
+	}{
+		"nothing yet": {func() context.Context { return t.Context() }, []string{"default"}},
+		"another":     {func() context.Context { return WithSubscriber(t.Context(), "tracker", to("tracker")) }, []string{"tracker", "default"}},
+		"replaced":    {func() context.Context { return WithSubscriber(t.Context(), "log", to("own")) }, []string{"own"}},
+		"disabled":    {func() context.Context { return WithSubscriber(t.Context(), "log", nil) }, nil},
+		"back again": {func() context.Context {
+			return WithSubscriber(WithSubscriber(t.Context(), "log", nil), "log", to("own"))
+		}, []string{"own"}},
+	} {
+		got = nil
+		ctx := WithDefaultSubscriber(test.ctx(), "log", to("default"))
+		Send(ctx, errors.New("failed"), Options{})
+		if !slices.Equal(got, test.want) || Enabled(ctx) != (len(test.want) > 0) {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }

@@ -301,7 +301,12 @@ schedule, retry delay or lease.
 ## Error reporting
 
 Use [report](../report/README.md) to correlate infrastructure failures and
-job events. Report the job identity, attempt and queue.
+job events. Subscribe on the context that you pass to the worker.
+
+A job that gives up is reported once, as unhandled, with the source
+`application.active_job` and the fields `queue`, `job_id` and `attempt`. A failure that
+will be tried again isn't reported, unless its rule sets `Report`. Don't report `Failed`
+events from an observer as well, or a tracker counts each of them twice.
 
 ### Supervisor and scheduler failures
 

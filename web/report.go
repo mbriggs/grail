@@ -173,11 +173,9 @@ func logRequest(ctx context.Context, e report.Event) {
 	report.Log(nil, fields...)(ctx, e)
 }
 
+// An error tracker doesn't replace the log. An application's own "log" does.
 func requestReports(ctx context.Context) context.Context {
-	if !report.Enabled(ctx) {
-		ctx = report.WithSubscriber(ctx, "log", logRequest)
-	}
-	return ctx
+	return report.WithDefaultSubscriber(ctx, "log", logRequest)
 }
 
 func reportRequest(r, current *http.Request, err error) {
