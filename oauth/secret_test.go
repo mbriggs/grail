@@ -283,7 +283,7 @@ func TestIntrospection(t *testing.T) {
 		if _, err := s.db.Exec(t.Context(), "UPDATE users SET active=true WHERE id=1"); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.server.Disconnect(t.Context(), ada, client); err != nil {
+		if _, err := s.server.Disconnect(t.Context(), ada, client); err != nil {
 			t.Fatal(err)
 		}
 		quiet("disconnected", service, secret, access)
@@ -337,7 +337,7 @@ func TestResourceForMachinesInstead(t *testing.T) {
 			if list, err := later.server.Connections(t.Context(), ada); err != nil || len(list) != 1 || len(list[0].Scopes) != 0 {
 				t.Error(name, list, err)
 			}
-			if err := later.server.Disconnect(t.Context(), grace, client); !errors.Is(err, sql.ErrNoRows) {
+			if _, err := later.server.Disconnect(t.Context(), grace, client); !errors.Is(err, sql.ErrNoRows) {
 				t.Error(name, err)
 			}
 		}
@@ -444,7 +444,11 @@ func TestDisconnectIn(t *testing.T) {
 		undo := errors.New("not an admin after all")
 		end := func(result error) error {
 			return s.db.Transaction(t.Context(), func(tx record.Tx) error {
-				return errors.Join(s.server.DisconnectIn(t.Context(), tx, ada, client, grace), result)
+				ended, err := s.server.DisconnectIn(t.Context(), tx, ada, client, grace)
+				if err == nil && ended.ID != client {
+					t.Error(ended)
+				}
+				return errors.Join(err, result)
 			})
 		}
 		if err := end(undo); !errors.Is(err, undo) {
@@ -466,8 +470,41 @@ func TestDisconnectIn(t *testing.T) {
 		}
 		s.connect(client, ada)
 		s.kinds()
-		if err := s.server.Disconnect(context.WithoutCancel(t.Context()), ada, client); err != nil || s.events[0].ActorID != ada {
+		if ended, err := s.server.Disconnect(context.WithoutCancel(t.Context()), ada, client); err != nil || ended.ID != client || ended.Name == "" || s.events[0].ActorID != ada {
 			t.Fatal(err, s.events)
 		}
 	})
+}
+
+// The client can end the last connection while somebody disconnects it. Whoever comes
+// second ended nothing, so they aren't told that they did, and no event names them.
+func TestDisconnectAfterRevoke(t *testing.T) {
+	t.Parallel()
+	pool := internaldb.Postgres(t, users, oauth.Migrations())
+	s := open(t, pgdb.Wrap(pool), nil)
+	client := s.registered()
+	s.connect(client, ada)
+	s.kinds()
+	ctx := t.Context()
+	first, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // Only for a failed test.
+	if _, err := first.Exec(ctx, `UPDATE grail_oauth.connections SET ended_at=1,end_reason='revoked' WHERE user_id=$1`, ada); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() { _, err := s.server.Disconnect(ctx, ada, client); second <- err }()
+	for waiting := false; !waiting; {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; !errors.Is(err, sql.ErrNoRows) || len(s.kinds()) != 0 {
+		t.Error(err, s.events)
+	}
 }

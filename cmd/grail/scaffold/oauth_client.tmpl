@@ -3,6 +3,7 @@ package main
 import (
  "context"
  "errors"
+ "flag"
  "fmt"
  "log/slog"
  "os"
@@ -14,20 +15,30 @@ import (
 )
 
 func main(){
- if err:=run();err!=nil{slog.Error("Could not create the client","error",err);os.Exit(1)}
+ if err:=run();err!=nil&&!errors.Is(err,flag.ErrHelp){slog.Error("Could not create the client","error",err);os.Exit(1)}
 }
 
 // run prints the ID that the other app sends as client_id.
 func run()(result error){
- if len(os.Args)<3{return errors.New("usage: create-oauth-client NAME REDIRECT_URI [REDIRECT_URI ...]")}
+ var app oauth.NewClient
+ list:=func(to *[]string)func(string)error{return func(value string)error{*to=append(*to,value);return nil}}
+ flags:=flag.NewFlagSet("create-oauth-client [flags] NAME [REDIRECT_URI ...]",flag.ContinueOnError)
+ flags.BoolVar(&app.Confidential,"confidential",false,"the app keeps a secret, as one on its own server can")
+ flags.BoolVar(&app.Machine,"machine",false,"a program without a user, which names each --scope")
+ flags.Func("scope","a `scope` that the app may ask for, or any without this flag (repeat for more)",list(&app.Scopes))
+ flags.Func("introspects","the `path` of an API that the app serves, to check its tokens (repeat for more)",list(&app.Introspects))
+ if err:=flags.Parse(os.Args[1:]);err!=nil{return err}
+ if flags.NArg()==0{flags.Usage();return errors.New("name the app")}
+ app.Name,app.Redirects=flags.Arg(0),flags.Args()[1:]
  ctx:=context.Background()
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
  <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
  server,err:=controllers.NewOAuth(boot.Wrap(pool),os.Getenv("OAUTH_ISSUER"),memory.NewCounters(1))
  if err!=nil{return err}
- client,err:=server.AddClient(ctx,oauth.NewClient{Name:os.Args[1],Redirects:os.Args[2:]})
+ client,err:=server.AddClient(ctx,app)
  if err!=nil{return err}
+ if client.Confidential{fmt.Fprintln(os.Stderr,"It can't sign in without a secret. To get one, run go run ./cmd/replace-oauth-secret --keep 0 "+client.ID)}
  _,err=fmt.Println(client.ID)
  return err
 }

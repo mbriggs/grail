@@ -1,0 +1,21 @@
+{% if len(data) == 0 %}
+<p>No apps can use your account.</p>
+{% else %}
+<p>These apps can use your account. Disconnecting one ends its access on every device.</p>
+{% for app in data %}
+<section>
+  <h2>{{ app.Client.Name }}</h2>
+  {% if app.Client.Registered %}<p>It chose its own name. Check where it sends you.</p>{% end %}
+  <dl>
+    <dt>Can</dt>
+    {% for scope in app.Scopes %}<dd>{{ scope.Label }}</dd>{% else %}<dd>Do nothing at the moment</dd>{% end %}
+    <dt>Sends you to</dt>
+    {% for host in app.Client.Hosts() %}<dd>{{ host }}</dd>{% end %}
+    <dt>Last used</dt>
+    <dd>{% if app.UsedAt.IsZero() %}Never{% else %}{{ TimeAgoInWords(app.UsedAt) }} ago{% end %}</dd>
+    {% if app.Count > 1 %}<dt>Connected</dt><dd>{{ app.Count }} times</dd>{% end %}
+  </dl>
+  {{ ButtonTo("Disconnect " + app.Client.Name, "/connected-apps/" + app.Client.ID, method: "delete") }}
+</section>
+{% end %}
+{% end %}

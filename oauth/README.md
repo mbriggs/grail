@@ -10,7 +10,8 @@ In an application with sign-in, run
 bin/grail generate oauth
 ```
 
-This writes the page, an API base controller, the cleanup job and their tests. The
+This writes the approval page, a page of connected apps, an API base controller, the
+cleanup job, two commands and their tests. The
 [generator guide](../cmd/grail/README.md#let-other-apps-in) lists the files.
 
 ## Add an API route
@@ -96,8 +97,19 @@ connection.
 Call `DisconnectUser` in the transaction that changes a password, after that write. The
 generated reset does. Use `DisconnectIn` for an admin's page, and check in the same
 transaction that they still are an admin. The event names them in `ActorID`. Lock both
-people's rows in the order of their IDs. `server.Connections` lists what a user has connected, for a page
-of your own.
+people's rows in the order of their IDs:
+
+```go
+app, err := record.Transaction(ctx, db, func(tx record.Tx) (oauth.Client, error) {
+    if err := domain.LockForAdmin(ctx, tx, admin, user); err != nil { // Yours: locks both, and checks the admin.
+        return oauth.Client{}, err
+    }
+    return server.DisconnectIn(ctx, tx, user, clientID, admin)
+})
+```
+
+Both calls return the app, so that a page can name it, and `sql.ErrNoRows` if it had no
+access. `server.Connections` lists what a user has connected, for a page of your own.
 
 Access tokens last an hour, and an app that goes unused for 30 days has to be approved
 again. Change these with `AccessLife` and `RefreshLife`. Ending a connection stops its
@@ -112,7 +124,8 @@ client, err := server.AddClient(ctx, oauth.NewClient{Name: "Billing", Redirects:
 secret, err := server.ReplaceSecret(ctx, client.ID, 0)
 ```
 
-Show the secret now, because only its digest is saved. Without one the app can't sign in.
+From a shell, use the generated `create-oauth-client --confidential` and
+`replace-oauth-secret`. Show the secret now, because only its digest is saved. Without one the app can't sign in.
 To change it without an outage, call `ReplaceSecret(ctx, client.ID, 24*time.Hour)`: the
 old one works for a day beside the new one. Only one old secret is kept that way. If a
 secret leaked, pass zero, and end the access it was used for too, since tokens that were

@@ -453,13 +453,13 @@ func TestRacingTrades(t *testing.T) {
 			}
 			token := made()
 			race("two refreshes", 1, func() error { return attempt(refresh(client, token)) }, func() error { return attempt(refresh(client, token)) })
-			if err := s.server.Disconnect(ctx, ada, client); err != nil {
+			if _, err := s.server.Disconnect(ctx, ada, client); err != nil {
 				t.Fatal(err)
 			}
 			token = made()
 			race("refresh and revoke", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.server.Revoke(ctx, url.Values{"client_id": {client}, "token": {token}}) })
 			token = made()
-			race("refresh and disconnect", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.server.Disconnect(ctx, ada, client) })
+			race("refresh and disconnect", 0, func() error { return attempt(refresh(client, token)) }, func() error { _, err := s.server.Disconnect(ctx, ada, client); return err })
 			token = made()
 			race("refresh and password change", 0, func() error { return attempt(refresh(client, token)) }, func() error { return s.changePassword(ctx, ada) })
 		}
@@ -503,7 +503,7 @@ func TestApprovalAgainstPasswordChange(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		if err := s.server.Disconnect(ctx, ada, client); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.server.Disconnect(ctx, ada, client); !errors.Is(err, sql.ErrNoRows) {
 			t.Error("an approval survived the change", err)
 		}
 	})
@@ -525,7 +525,7 @@ func TestAccessEnds(t *testing.T) {
 		} else if list, err := s.server.Connections(ctx, grace); err != nil || len(list) != 2 {
 			t.Errorf("left out a new approval: %+v %v", list, err)
 		}
-		if err := s.server.Disconnect(ctx, ada, client); err != nil {
+		if _, err := s.server.Disconnect(ctx, ada, client); err != nil {
 			t.Fatal(err)
 		}
 		s.call("GET", text(t, mine, "access_token"), 401)
@@ -533,7 +533,7 @@ func TestAccessEnds(t *testing.T) {
 		s.call("GET", text(t, hers, "access_token"), 200)
 		s.call("GET", text(t, another, "access_token"), 200)
 		wants(t, s.form("/oauth/token", 400, trade(client, pending)), "invalid_grant")
-		if err := s.server.Disconnect(ctx, ada, client); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.server.Disconnect(ctx, ada, client); !errors.Is(err, sql.ErrNoRows) {
 			t.Error(err)
 		}
 
@@ -546,7 +546,7 @@ func TestAccessEnds(t *testing.T) {
 		if _, err := s.tryApprove(client, grace); !errors.Is(err, oauth.ErrInactive) {
 			t.Error(err)
 		}
-		if err := s.server.Disconnect(ctx, ada, "\x00"); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.server.Disconnect(ctx, ada, "\x00"); !errors.Is(err, sql.ErrNoRows) {
 			t.Error(err)
 		}
 		if err := s.changePassword(ctx, ada); err != nil {

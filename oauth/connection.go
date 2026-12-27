@@ -17,7 +17,9 @@ import (
 type Connected struct {
 	Client Client
 	// Scopes are everything that its connections allow.
-	Scopes      []Scope
+	Scopes []Scope
+	// Count is how many connections it has.
+	Count       int
 	ConnectedAt time.Time
 	// UsedAt is when the client last got a token or called the application, to the minute.
 	UsedAt time.Time
@@ -52,6 +54,7 @@ func (s *Server) Connections(ctx context.Context, user int64) (list []Connected,
 			at[c.ID] = i
 			list = append(list, Connected{Client: c, ConnectedAt: time.Unix(connected, 0)})
 		}
+		list[i].Count++
 		if used > 0 && time.Unix(used, 0).After(list[i].UsedAt) {
 			list[i].UsedAt = time.Unix(used, 0)
 		}
@@ -74,46 +77,51 @@ func (s *Server) labels(address string, names []string) []Scope {
 }
 
 // Disconnect ends a client's access to a user, and any approval that the client
-// hasn't used yet, at the user's own request. It returns sql.ErrNoRows if there was none.
-func (s *Server) Disconnect(ctx context.Context, user int64, client string) error {
-	return s.settings.DB.Transaction(ctx, func(tx record.Tx) error { return s.DisconnectIn(ctx, tx, user, client, user) })
+// hasn't used yet, at the user's own request. It returns the client, so that a page can
+// name it, or sql.ErrNoRows if there was no access.
+func (s *Server) Disconnect(ctx context.Context, user int64, client string) (Client, error) {
+	return record.Transaction(ctx, s.settings.DB, func(tx record.Tx) (Client, error) {
+		return s.DisconnectIn(ctx, tx, user, client, user)
+	})
 }
 
 // DisconnectIn is Disconnect in the caller's transaction, for somebody who may do this
 // for the user, such as an admin. The event names them as its actor. Check that they may
 // in the same transaction. If that locks their row as well as the user's, lock both in the
 // order of their IDs first, or two admins can wait for each other.
-func (s *Server) DisconnectIn(ctx context.Context, tx record.Tx, user int64, client string, actor int64) error {
+func (s *Server) DisconnectIn(ctx context.Context, tx record.Tx, user int64, client string, actor int64) (Client, error) {
 	if !clientID.MatchString(client) {
-		return sql.ErrNoRows
+		return Client{}, sql.ErrNoRows
 	}
 	// Without it there is no resource for users, so no approval can slip in.
 	if s.settings.Lock != nil {
 		if err := s.settings.Lock(ctx, tx, user); err != nil {
-			return err
+			return Client{}, err
 		}
 	}
 	ids, err := liveConnections(ctx, tx, ` AND k.public_id=$2`, user, client)
 	if err != nil {
-		return err
+		return Client{}, err
 	}
-	if len(ids) == 0 {
-		return sql.ErrNoRows
-	}
+	ended := false
 	for _, id := range ids {
 		c, err := lockConnection(ctx, tx, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue // Sweep took one that was never used.
+		if c.ended || errors.Is(err, sql.ErrNoRows) {
+			continue // The client ended it meanwhile, or Sweep took one that was never used.
 		}
 		if err != nil {
-			return err
+			return Client{}, err
 		}
+		ended = true
 		c.actor = actor
 		if err := s.end(ctx, tx, c, Revoked); err != nil {
-			return err
+			return Client{}, err
 		}
 	}
-	return nil
+	if !ended {
+		return Client{}, sql.ErrNoRows
+	}
+	return findClient(ctx, tx, client)
 }
 
 // liveConnections are in the order that everything locks them.

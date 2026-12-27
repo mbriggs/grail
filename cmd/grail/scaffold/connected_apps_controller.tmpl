@@ -1,0 +1,52 @@
+package controllers
+
+import (
+ "context"
+ "database/sql"
+ "errors"
+ "os"
+
+ "github.com/mbriggs/grail/oauth"
+ "github.com/mbriggs/grail/web"
+)
+
+const connectedAppsPath="/connected-apps"
+
+// appsPath is empty without OAUTH_ISSUER, when no app can connect and the page isn't there.
+func appsPath()string{
+ if os.Getenv("OAUTH_ISSUER")==""{return ""}
+ return connectedAppsPath
+}
+
+// ConnectedAppsController shows users which apps can act for them, and ends that.
+type ConnectedAppsController struct{
+ ApplicationController
+ Server *oauth.Server
+}
+
+var connectedAppsPage=web.Page("connected_apps/index",(*ConnectedAppsController).Index)
+
+// ConnectedApps binds the page.
+func ConnectedApps(app ApplicationController,server *oauth.Server)web.Actions{
+ c:=ConnectedAppsController{ApplicationController:app,Server:server}
+ c.Heading="Connected apps"
+ c.Paths=web.Paths(connectedAppsPath)
+ c.LoadViews(connectedAppsPage)
+ return web.BindActions(c,web.Methods[*ConnectedAppsController]{
+ Index:connectedAppsPage.Run,
+ Destroy:(*ConnectedAppsController).Destroy,
+ },web.SensitiveHTML)
+}
+
+func(c *ConnectedAppsController) Index(ctx context.Context)([]oauth.Connected,error){
+ return c.Server.Connections(ctx,c.UserID)
+}
+
+// Destroy ends an app's access on every device. It asks for no password, so that taking
+// access away stays easy.
+func(c *ConnectedAppsController) Destroy(ctx context.Context)(web.Response,error){
+ app,err:=c.Server.Disconnect(ctx,c.UserID,c.Request.PathValue("id"))
+ if errors.Is(err,sql.ErrNoRows){return c.Redirect(connectedAppsPath),nil} // Someone clicked twice.
+ if err!=nil{return nil,err}
+ return c.RedirectWithNotice(connectedAppsPath,app.Name+" is disconnected."),nil
+}

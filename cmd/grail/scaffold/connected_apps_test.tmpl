@@ -1,0 +1,64 @@
+package web_test
+
+import (
+ "net/http/httptest"
+ "net/url"
+ "strings"
+ "testing"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "<%.Module%>/web"
+ "<%.Module%>/web/controllers"
+ "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/oauth/oauthtest"
+ "github.com/mbriggs/grail/web/webtest"
+)
+
+func TestConnectedApps(t *testing.T){
+ db:=requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test connected apps")}
+ <%end%>const origin="https://shop.example"
+ t.Setenv("OAUTH_ISSUER",origin)
+ ctx:=t.Context()
+ ada,err:=domain.CreateUser(ctx,db,"ada@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ grace,err:=domain.CreateUser(ctx,db,"grace@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ server,err:=controllers.NewOAuth(db,origin,memory.NewCounters(1))
+ if err!=nil{t.Fatal(err)}
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,origin)
+ client.Get("/connected-apps",302)
+ client.Submit("/session/new","/session",url.Values{"email_address":{"ada@example.org"},"password":{"secret phrase"}},303)
+ if body:=client.Get("/session",200).Body.String();!strings.Contains(body,`href="/connected-apps"`){t.Fatal(body)}
+ if body:=client.Get("/connected-apps",200).Body.String();!strings.Contains(body,"No apps can use your account"){t.Fatal(body)}
+
+ scope:=controllers.Scopes[0]
+ token:=oauthtest.Token(t,server,db,controllers.APIPath,ada.ID,scope.Name)
+ other:=oauthtest.Token(t,server,db,controllers.APIPath,grace.ID,scope.Name)
+ call:=func(token string,status int){
+ t.Helper()
+ r:=httptest.NewRequestWithContext(ctx,"GET",controllers.APIPath+"/unknown",nil)
+ r.Header.Set("Authorization","Bearer "+token)
+ client.Do(r,status)
+ }
+ call(token,404) // It is let in, though nothing is there.
+ page:=client.Get("/connected-apps",200)
+ if body:=page.Body.String();!strings.Contains(body,"Test client")||!strings.Contains(body,scope.Label)||!strings.Contains(body,"client.example")||strings.Count(body,"<section>")!=1{t.Fatal(body)}
+ if got:=page.Header().Get("Cache-Control");!strings.Contains(got,"no-store"){t.Fatal(got)}
+
+ list,err:=server.Connections(ctx,ada.ID)
+ if err!=nil||len(list)!=1{t.Fatal(list,err)}
+ theirs,err:=server.Connections(ctx,grace.ID)
+ if err!=nil||len(theirs)!=1{t.Fatal(theirs,err)}
+ // The page has no button for this one, so send what a changed page would.
+ forged:=webtest.Form(t,"POST","/connected-apps/"+theirs[0].Client.ID,url.Values{"_method":{"delete"},"authenticity_token":{webtest.Token(t,page)}})
+ webtest.AssertRedirect(t,client.Do(forged,303),"/connected-apps")
+ call(other,404) // Nobody can end someone else's access.
+ button:="/connected-apps/"+list[0].Client.ID
+ webtest.AssertRedirect(t,client.SubmitFrom(page,button,nil,303),"/connected-apps")
+ call(token,401)
+ if body:=client.Get("/connected-apps",200).Body.String();!strings.Contains(body,"Test client is disconnected."){t.Fatal(body)}
+ webtest.AssertRedirect(t,client.SubmitFrom(page,button,nil,303),"/connected-apps") // A second click.
+}

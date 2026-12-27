@@ -33,6 +33,7 @@ func oauthRoutes(mux,public *http.ServeMux,app controllers.ApplicationController
 
 func mountOAuth(mux,public *http.ServeMux,app controllers.ApplicationController,server *oauth.Server)error{
  web.NewRoutes(mux).Resource("oauth/authorize",controllers.OAuth(app,server))
+ web.NewRoutes(mux).Resources("connected-apps","id",controllers.ConnectedApps(app,server))
  server.Mount(public)
  calls:=http.NewServeMux()
  registerAPI(calls,app)

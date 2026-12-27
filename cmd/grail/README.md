@@ -513,11 +513,15 @@ needs session authentication. It adds
 
 - a page at `/oauth/authorize` where a signed-in user confirms their password and
   allows an app, in `web/controllers/oauth_controller.go`
+- a page at `/connected-apps`, linked from the account page, where they see the apps they
+  allowed and disconnect them, in `web/controllers/connected_apps_controller.go`
 - an API under `/api/` that takes nothing but those tokens, in `web/oauth.go` and
   `web/controllers/api`, with `GET /api/account` as an example
 - `domain/oauth.go`, which decides whether apps may act for a user, and a call in
   `domain/passwords.go` that disconnects them when a password is reset
 - a job in `cmd/worker/queues.go` that deletes expired tokens
+- `cmd/create-oauth-client`, which adds an app, and `cmd/replace-oauth-secret`, which gives
+  one a secret
 
 Each file you have customized stays as it is, and the command prints the lines to add.
 
@@ -527,8 +531,23 @@ export OAUTH_ISSUER=http://127.0.0.1:3000
 go run ./cmd/create-oauth-client "Calendar" https://calendar.example/callback
 ```
 
-The last command prints the app's `client_id`. Without `OAUTH_ISSUER` the page and the
-API answer 404. With it, `/api/` takes precedence over any page of yours at the same
+The last command prints the app's `client_id`. Put flags before the name: `--confidential`
+for an app that keeps a secret, `--machine` for a program without a user, `--scope` to
+limit what it can ask for, and `--introspects` for a service that checks tokens. Then
+
+```sh
+go run ./cmd/replace-oauth-secret --keep 24h "$CLIENT_ID"
+```
+
+prints a new secret and nothing else. `--keep` is how long the old one still works, so
+pass `0` for the first secret, or for one that leaked.
+
+If you generated OAuth with an earlier version, run the command again. It adds the page,
+its link and route, the second command and any new migrations. Where your code no longer
+has the place for a line, it prints the line instead. It replaces `create-oauth-client`
+only if you never edited it, and doesn't bring back a file you moved or removed.
+
+Without `OAUTH_ISSUER` the pages and the API answer 404, and the account page has no link. With it, `/api/` takes precedence over any page of yours at the same
 address. Run `cmd/worker` even if you have no other jobs, or expired rows pile up. See
 the [oauth package](../../oauth/README.md) for scopes, disconnecting and tests.
 

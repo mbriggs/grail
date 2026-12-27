@@ -89,8 +89,8 @@ func (s *Server) signIn(ctx context.Context, given credentials) (Client, error) 
 // Tokens that the client has already stay. If a secret leaked, tokens for a user can be
 // ended with Disconnect. A Machine client's last for at most Settings.AccessLife.
 func (s *Server) ReplaceSecret(ctx context.Context, client string, keep time.Duration) (string, error) {
-	if keep < 0 {
-		return "", errors.New("oauth: a secret can't be kept for less than no time")
+	if keep < 0 || keep > 0 && keep < time.Second {
+		return "", errors.New("oauth: keep the old secret for at least a second, or pass 0 to end it now")
 	}
 	made := secret()
 	err := s.settings.DB.Transaction(ctx, func(tx record.Tx) error {

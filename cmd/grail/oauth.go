@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"go/parser"
+	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +39,14 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 	if checkErr := needsAuthentication(root, r.Domain); checkErr != nil {
 		return checkErr
 	}
-	files, err := r.renderResourceFiles(root, map[string]string{
+	installed, err := hasOAuth(root)
+	if err != nil {
+		return err
+	}
+	if installed {
+		return c.upgradeOAuth(ctx, dir, root, r)
+	}
+	plans := map[string]string{
 		filepath.Join(r.Domain, "oauth.go"):         "oauth_domain",
 		filepath.Join(r.Domain, "oauth_test.go"):    "oauth_domain_test",
 		"web/controllers/oauth_controller.go":       "oauth_controller",
@@ -45,8 +55,10 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 		"web/views/oauth/new.html.grail":            "oauth_new.html",
 		"web/oauth.go":                              "oauth_routes",
 		"web/oauth_test.go":                         "oauth_test",
-		"cmd/create-oauth-client/main.go":           "oauth_client",
-	})
+		oauthClientCommand:                          "oauth_client",
+	}
+	maps.Copy(plans, connectedAppsFiles)
+	files, err := r.renderResourceFiles(root, plans)
 	if err != nil {
 		return err
 	}
@@ -60,6 +72,140 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 	fmt.Println("Run bin/grail db:prepare, then set OAUTH_ISSUER to this application's public origin, such as https://shop.example.")
 	fmt.Println("Every request under /api/ then needs a token. Declare your scopes in web/controllers/oauth_controller.go.")
 	return nil
+}
+
+const connectedAppsController = "web/controllers/connected_apps_controller.go"
+
+const oauthClientCommand = "cmd/create-oauth-client/main.go"
+
+// These came after the first version, so an application with OAuth can lack them.
+var connectedAppsFiles = map[string]string{
+	connectedAppsController:                     "connected_apps_controller",
+	"web/views/connected_apps/index.html.grail": "connected_apps.html",
+	"web/connected_apps_test.go":                "connected_apps_test",
+	"cmd/replace-oauth-secret/main.go":          "oauth_secret",
+}
+
+// hasOAuth reports whether an application has generated OAuth. It may have renamed some of
+// the files since, and a file at one of these paths may be about something else.
+func hasOAuth(root *os.Root) (bool, error) {
+	for _, path := range []string{oauthController, oauthRoutesSource, oauthClientCommand} {
+		src, err := readOptional(root, path)
+		if err != nil || bytes.Contains(src, []byte(frameworkOAuth)) {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// upgradeOAuth adds what an application lacks that generated OAuth with an earlier
+// version. It never brings back anything else, since the application may have moved or
+// removed it.
+func (c cli) upgradeOAuth(ctx context.Context, dir string, root *os.Root, r resource) error {
+	// Code of the application's own at this path means a page of its own too.
+	own, err := readOptional(root, connectedAppsController)
+	if err != nil {
+		return err
+	}
+	theirs := len(own) > 0 && !(bytes.Contains(own, []byte("func ConnectedApps(")) && bytes.Contains(own, []byte("func appsPath(")))
+	groups := [][]wiredPage{{{r.upgradeClientCommand, oauthClientCommand,
+		"to add apps with a secret, set Confidential, Machine or Introspects in the oauth.NewClient that it passes to AddClient"}}}
+	if theirs {
+		fmt.Println(connectedAppsController + " is the application's own, so its page stays as it is.")
+	} else {
+		groups = append(groups, connectedAppsPages...)
+	}
+	files := map[string][]byte{}
+	for path, key := range connectedAppsFiles {
+		if theirs && key != "oauth_secret" {
+			continue
+		}
+		_, statErr := root.Lstat(path)
+		if os.IsNotExist(statErr) {
+			files[path], statErr = r.render(key)
+		}
+		if statErr != nil {
+			return statErr
+		}
+	}
+	update, notes, err := wireEach(root, groups)
+	if err != nil {
+		return err
+	}
+	if err := c.addPackage(ctx, dir, root, "oauth", r.SQLite, files, update, notes); err != nil {
+		return err
+	}
+	if len(files)+len(update.edits)+len(notes) == 0 {
+		fmt.Println("This application has every file that generate oauth writes.")
+	}
+	fmt.Println("Run bin/grail db:prepare if there are new migrations.")
+	return nil
+}
+
+// upgradeClientCommand replaces the first version of the command, unless someone changed it.
+func (r resource) upgradeClientCommand(src []byte) ([]byte, error) {
+	before, err := r.render("oauth_client.v1")
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Contains(src, []byte(`"introspects"`)) {
+		return src, nil
+	}
+	if !bytes.Equal(src, before) {
+		return nil, nil
+	}
+	return r.render("oauth_client")
+}
+
+// The link needs the method, so they come together or not at all.
+var connectedAppsPages = [][]wiredPage{{connectedAppsRoute}, {connectedAppsMethod, connectedAppsLink}}
+
+const appsMethod = `
+// AppsPath is where users see the apps they allowed, or empty if no app can connect.
+func (*ApplicationController) AppsPath() string { return appsPath() }
+`
+
+// Lint wants a controller's methods in its own file.
+var connectedAppsMethod = wiredPage{func(src []byte) ([]byte, error) {
+	if bytes.Contains(src, []byte(") AppsPath() ")) {
+		return src, nil
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), applicationController, src, parser.SkipObjectResolution)
+	if err != nil || !declaresApplicationController(file) || bytes.Contains(src, []byte("AppsPath")) {
+		return nil, err
+	}
+	return append(bytes.Clone(src), appsMethod...), nil
+}, applicationController, "add\n  " + strings.ReplaceAll(strings.TrimSpace(appsMethod), "\n", "\n  ")}
+
+var connectedAppsRoute = wiredPage{insertOnce("controllers.ConnectedApps(", "", "\tweb.NewRoutes(mux).Resources(\"connected-apps\", \"id\", controllers.ConnectedApps(app, server))\n", "\tweb.NewRoutes(mux).Resource(\"oauth/authorize\", controllers.OAuth(app, server))\n", ""),
+	oauthRoutesSource, "in mountOAuth, add\n  web.NewRoutes(mux).Resources(\"connected-apps\", \"id\", controllers.ConnectedApps(app, server))"}
+
+const appsLink = `{% if view.AppsPath() != "" %}<p>{{ LinkTo("Connected apps", view.AppsPath()) }}</p>{% end %}`
+
+var connectedAppsLink = wiredPage{func(src []byte) ([]byte, error) {
+	const signOut = `{{ ButtonTo("Sign out", "/session", method: "delete") }}`
+	if bytes.Contains(src, []byte("AppsPath()")) || bytes.Contains(src, []byte("/connected-apps")) {
+		return src, nil
+	}
+	if bytes.Count(src, []byte(signOut)) != 1 {
+		return nil, nil
+	}
+	return bytes.Replace(src, []byte(signOut), []byte(appsLink+"\n"+signOut), 1), nil
+}, "web/views/session/show.html.grail", "to link to the connected apps, add\n  " + appsLink}
+
+// wireEach edits each group on its own, so a customized file gets a note while the others change.
+func wireEach(root *os.Root, groups [][]wiredPage) (scaffoldUpdate, []string, error) {
+	var all scaffoldUpdate
+	var notes []string
+	for _, group := range groups {
+		update, note, err := wirePages(root, group)
+		if err != nil {
+			return all, nil, err
+		}
+		all.edits = append(all.edits, update.edits...)
+		notes = append(notes, note...)
+	}
+	return all, notes, nil
 }
 
 // addPackage installs a package's migrations, writes the files that use it, and prints
@@ -102,23 +248,14 @@ func needsAuthentication(root *os.Root, domain string) error {
 func oauthEdits(root *os.Root, domain string) (scaffoldUpdate, []string, error) {
 	const disconnect = "if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn err\n\t\t}"
 	const queue = "job.MaintenancePoll(oauth.Sweep(db))"
-	var all scaffoldUpdate
-	var notes []string
-	for _, page := range []wiredPage{
-		{insertOnce("oauthRoutes(", "\tforms, err := registerResources(mux, app)\n", "\tif err = oauthRoutes(mux, public, app); err != nil {\n\t\treturn nil, err\n\t}\n", "", ""),
-			"web/routes.go", "after app.Assets is set, add\n  if err = oauthRoutes(mux, public, app); err != nil { return nil, err }"},
-		{insertOnce("oauth.DisconnectUser(", "", "\t\t"+disconnect+"\n", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", frameworkOAuth),
-			domain + "/passwords.go", "end connected apps with the user's sessions. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return err }"},
-		{addSweep, workerQueues, "to delete expired tokens, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"},
-	} {
-		update, note, err := wirePages(root, []wiredPage{page})
-		if err != nil {
-			return all, nil, err
-		}
-		all.edits = append(all.edits, update.edits...)
-		notes = append(notes, note...)
-	}
-	return all, notes, nil
+	return wireEach(root, [][]wiredPage{
+		{connectedAppsMethod, connectedAppsLink},
+		{{insertOnce("oauthRoutes(", "\tforms, err := registerResources(mux, app)\n", "\tif err = oauthRoutes(mux, public, app); err != nil {\n\t\treturn nil, err\n\t}\n", "", ""),
+			"web/routes.go", "after app.Assets is set, add\n  if err = oauthRoutes(mux, public, app); err != nil { return nil, err }"}},
+		{{insertOnce("oauth.DisconnectUser(", "", "\t\t"+disconnect+"\n", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", frameworkOAuth),
+			domain + "/passwords.go", "end connected apps with the user's sessions. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return err }"}},
+		{{addSweep, workerQueues, "to delete expired tokens, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"}},
+	})
 }
 
 // insertOnce adds code before or after a generated passage. It returns nil if the
