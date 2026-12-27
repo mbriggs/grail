@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/types"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mbriggs/grail/internal/naming"
@@ -47,10 +48,11 @@ func (c *checker) controllers(filename string, misplaced bool) {
 				if !strings.HasSuffix(name, "Controller") {
 					want += "Controller"
 				}
-				file := naming.Snake(want) + ".go"
+				// OAuth is one word in a file name. Its Rails name, o_auth, is fine too.
+				file, rails := naming.Snake(strings.ReplaceAll(want, "OAuth", "Oauth"))+".go", naming.Snake(want)+".go"
 				if misplaced {
 					c.report(ts.Pos(), "[controller-layout] declare "+want+" in web/controllers/"+file)
-				} else if want != name || filepath.Base(filename) != file || claimed {
+				} else if want != name || !slices.Contains([]string{file, rails}, filepath.Base(filename)) || claimed {
 					c.report(ts.Pos(), "[controller-layout] declare "+want+" in its own file "+file)
 				} else {
 					claimed = true
