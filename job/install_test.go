@@ -72,6 +72,7 @@ func refuseUninstall(t *testing.T, db *pgxpool.Pool) {
 	if err := r.To(t.Context(), 0); err == nil || !strings.Contains(err.Error(), "Drain and archive job data") {
 		t.Fatalf("expected nonempty schema protection, got %v", err)
 	}
+	check(t, r.Migrate(t.Context())) // The refusal kept the jobs, but newer migrations are already undone.
 }
 
 func TestJobBaseline(t *testing.T) {
@@ -81,7 +82,7 @@ func TestJobBaseline(t *testing.T) {
 	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	files, err := r.Status(ctx)
 	check(t, err)
-	names := []string{"job_baseline", "capacity", "reservations", "expiry", "shrink"}
+	names := []string{"job_baseline", "capacity", "reservations", "expiry", "shrink", "task_success"}
 	if len(files) != len(names) {
 		t.Fatal(files)
 	}

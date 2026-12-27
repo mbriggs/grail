@@ -24,6 +24,7 @@ type claim struct {
 	counts              map[string]int
 	enqueued, scheduled sql.NullTime
 	token               string
+	task                int64 // The recurring task that queued it, or 0.
 	payload             []byte
 	environment         []byte
 	progress            []byte
@@ -53,10 +54,12 @@ func (c *claim) poll(ctx context.Context, tx record.Tx, source string, args []an
 	c.id = *id
 	// A volatile poll can see a retry newer than the calling statement's
 	// snapshot. Read our own locked row in a second statement. A manual
-	// retry can reset attempts, so only the lease token proves ownership.
-	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,CASE WHEN isfinite(enqueued_at) THEN enqueued_at END,CASE WHEN isfinite(scheduled_at) THEN scheduled_at END
+	// retry can reset attempts, so only the lease token proves ownership. The
+	// advisory lock shows a recurring task at work before this commits.
+	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,CASE WHEN isfinite(enqueued_at) THEN enqueued_at END,CASE WHEN isfinite(scheduled_at) THEN scheduled_at END,
+ CASE WHEN task_id IS NULL THEN 0 WHEN pg_try_advisory_xact_lock_shared(` + jobrun.TaskLockClass + `,` + jobrun.TaskLockID("task_id") + `) THEN task_id ELSE task_id END
  FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2`
-	err := record.ScanRow(ctx, tx, query, []any{c.id, c.token}, &c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
+	err := record.ScanRow(ctx, tx, query, []any{c.id, c.token}, &c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled, &c.task)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrClaimLost
 	}
@@ -158,12 +161,29 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 	return decoded, err
 }
 
+// succeedTask acknowledges a recurring task's job and keeps the time. It never waits
+// for another job of the same task, so a few older rows can outlive a busy moment.
+const succeedTask = `WITH done AS (
+ DELETE FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 RETURNING id,batch_id
+), stale AS (
+ DELETE FROM grail_jobs.task_successes WHERE (task_id,succeeded_at,job_id) IN (
+  SELECT task_id,succeeded_at,job_id FROM grail_jobs.task_successes
+  WHERE task_id=$3 AND EXISTS (SELECT FROM done) FOR UPDATE SKIP LOCKED)
+), succeeded AS (
+ INSERT INTO grail_jobs.task_successes(task_id,succeeded_at,job_id)
+ SELECT $3,clock_timestamp(),id FROM done
+ WHERE EXISTS (SELECT FROM grail_jobs.recurring_tasks WHERE id=$3)
+) SELECT coalesce(batch_id,0) FROM done`
+
 // transition fences every transition, including discard and retry routing, on the
 // original lease. A later owner must never inherit the previous owner's writes.
 func (c claim) transition(result resolution) (string, []any) {
 	assert.That(c.token != "", "job: unfenced claim resolution")
-	query := "DELETE FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2"
+	query := "DELETE FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 RETURNING coalesce(batch_id,0)"
 	args := []any{c.id, c.token}
+	if result.progress == nil && result.action == acknowledge && c.task != 0 {
+		return succeedTask, append(args, c.task)
+	}
 	if result.progress != nil {
 		// The empty key cannot be a rule name. It keeps successful resumptions
 		// out of the crash budget and resets with the other counters on replay.
@@ -207,8 +227,11 @@ func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) 
 			return c.apply(ctx, tx, a.result)
 		}
 		query, args := c.transition(a.result)
+		if a.result.action == park { // A deletion returns the batch already.
+			query += " RETURNING coalesce(batch_id,0)"
+		}
 		var id BatchID
-		err := record.ScanRow(ctx, tx, query+" RETURNING coalesce(batch_id,0)", args, &id)
+		err := record.ScanRow(ctx, tx, query, args, &id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrClaimLost
 		}

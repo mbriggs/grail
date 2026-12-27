@@ -33,7 +33,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
  CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
- CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object')) STRICT
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER) STRICT
 ;
 CREATE TABLE grail_jobs_pauses (
  queue TEXT PRIMARY KEY
@@ -311,6 +311,11 @@ CREATE TABLE "memberships" (
     PRIMARY KEY (room_id, user_id)
 )
 ;
+CREATE TABLE grail_jobs_task_successes (
+ task_id INTEGER PRIMARY KEY,
+ succeeded_at INTEGER NOT NULL
+) STRICT
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -377,6 +382,8 @@ CREATE INDEX active_imports ON import_runs(status,updated_at)
 CREATE INDEX memberships_user ON memberships(user_id, room_id)
 ;
 CREATE INDEX visits_retirement ON visits(retire_at)
+;
+CREATE INDEX grail_jobs_task ON grail_jobs_pending(task_id) WHERE task_id IS NOT NULL
 ;
 CREATE VIEW room_presences AS
 SELECT v.room_id, v.user_id, v.present_until, s.expires_at
@@ -568,6 +575,11 @@ CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
    THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
  END
 ;
+CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_tasks
+ BEGIN
+  DELETE FROM grail_jobs_task_successes WHERE task_id=old.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -632,3 +644,4 @@ INSERT INTO schema_migrations(version) VALUES (20261220000000);
 INSERT INTO schema_migrations(version) VALUES (20261220010000);
 INSERT INTO schema_migrations(version) VALUES (20261220150000);
 INSERT INTO schema_migrations(version) VALUES (20261223123000);
+INSERT INTO schema_migrations(version) VALUES (20261227003000);

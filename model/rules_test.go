@@ -77,9 +77,26 @@ func TestRulesKeepTheFirstIssue(t *testing.T) {
 	if e.Len() != 1 || !e.HasCode(name, "taken") {
 		t.Errorf("got %v", e)
 	}
+	e.Check(name, false, "reserved", "This name is reserved.")
+	if e.Len() != 1 {
+		t.Error("Check should leave a field that already has an issue")
+	}
 	e.Require(name, "", "Enter a name.")
 	if e.Len() != 2 {
 		t.Error("Require should always add its own issue")
+	}
+}
+
+func TestCheck(t *testing.T) {
+	const name = model.Field[item, string]("name")
+	var e model.Errors[item]
+	e.Check(name, true, "taken", "This name is taken.")
+	if e.Len() != 0 {
+		t.Error("Check added an issue to a value that passed")
+	}
+	e.Check(name, false, "taken", "This name is taken.")
+	if e.Len() != 1 || !e.HasCode(name, "taken") {
+		t.Errorf("got %v", e)
 	}
 }
 

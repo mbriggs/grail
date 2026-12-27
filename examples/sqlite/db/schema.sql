@@ -60,7 +60,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
  CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
- CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object')) STRICT
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -176,6 +176,11 @@ CREATE TABLE grail_jobs_deliveries (
  delivered_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec')*1000000 AS INTEGER))
 , headers TEXT CHECK (json_type(headers)='array')) STRICT
 ;
+CREATE TABLE grail_jobs_task_successes (
+ task_id INTEGER PRIMARY KEY,
+ succeeded_at INTEGER NOT NULL
+) STRICT
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -224,6 +229,8 @@ CREATE INDEX gallery_by_product ON gallery_photos(product_id)
 CREATE INDEX packs_by_product ON packs(product_id)
 ;
 CREATE INDEX barcodes_by_pack ON barcodes(pack_id)
+;
+CREATE INDEX grail_jobs_task ON grail_jobs_pending(task_id) WHERE task_id IS NOT NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -335,6 +342,11 @@ CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
    THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
  END
 ;
+CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_tasks
+ BEGIN
+  DELETE FROM grail_jobs_task_successes WHERE task_id=old.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (1);
 INSERT INTO schema_migrations(version) VALUES (2);
 INSERT INTO schema_migrations(version) VALUES (20261213052433);
@@ -364,3 +376,4 @@ INSERT INTO schema_migrations(version) VALUES (20261219000000);
 INSERT INTO schema_migrations(version) VALUES (20261220000000);
 INSERT INTO schema_migrations(version) VALUES (20261220010000);
 INSERT INTO schema_migrations(version) VALUES (20261220150000);
+INSERT INTO schema_migrations(version) VALUES (20261227003000);

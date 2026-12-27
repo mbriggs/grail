@@ -18,6 +18,7 @@ type sqliteOccurrence struct {
 	key, spec, queue string
 	cutoff           int64
 	id, at           int64
+	manual           bool // Someone asked for it, outside the schedule.
 }
 
 // Tick tries each due task once. Each occurrence commits independently.
@@ -173,8 +174,8 @@ func (o sqliteOccurrence) enqueue(ctx context.Context, db sqlite.DB, commit sqli
 			return 0, rowsAffectedErr
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
- (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
- SELECT queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+sqliteNow+`,?
+ (task_id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
+ SELECT id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+sqliteNow+`,?
  FROM grail_jobs_recurring_tasks WHERE id=? AND NOT EXISTS
  (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, env, o.id, o.key, o.at)
 		if err != nil {
@@ -192,6 +193,9 @@ func (o sqliteOccurrence) enqueue(ctx context.Context, db sqlite.DB, commit sqli
 }
 
 func (o sqliteOccurrence) mark(ctx context.Context, tx *sqlite.Tx, id int64) (int64, error) {
+	if o.manual {
+		return admitted(ctx, tx, id)
+	}
 	// A conflict-discard trigger may have removed the inserted job.
 	marked, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_recurring_executions(task_key,run_at,job_id)
  SELECT ?,?,id FROM grail_jobs_pending WHERE id=?`, o.key, o.at, id)

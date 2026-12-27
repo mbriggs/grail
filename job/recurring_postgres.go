@@ -101,9 +101,9 @@ func (t occurrence) insert(ctx context.Context, tx record.Tx, payload []byte, op
 	extra, param, args := environmentColumn(ctx, args)
 	var id int64
 	err = record.ScanRow(ctx, tx, `INSERT INTO grail_jobs.pending(queue,payload,priority,available_at,
- concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict`+extra+`)
- SELECT queue,$2,$3,coalesce($4,statement_timestamp()),`+columns+param+` FROM grail_jobs.recurring_tasks WHERE id=$1 RETURNING id`, args, &id)
-	if errors.Is(err, sql.ErrNoRows) {
+ task_id,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict`+extra+`)
+ SELECT queue,$2,$3,coalesce($4,statement_timestamp()),id,`+columns+param+` FROM grail_jobs.recurring_tasks WHERE id=$1 RETURNING id`, args, &id)
+	if errors.Is(err, sql.ErrNoRows) && !t.manual {
 		return 0, nil
 	}
 	if err != nil {
@@ -112,6 +112,9 @@ func (t occurrence) insert(ctx context.Context, tx record.Tx, payload []byte, op
 	return t.recordExecution(ctx, tx, id)
 }
 func (t occurrence) recordExecution(ctx context.Context, tx record.Tx, id int64) (int64, error) {
+	if t.manual {
+		return admitted(ctx, tx, id)
+	}
 	// An AFTER INSERT admission trigger may already have discarded the job.
 	tag, err := tx.Exec(ctx, `INSERT INTO grail_jobs.recurring_executions(task_key,run_at,job_id)
  SELECT $1,$2,id FROM grail_jobs.pending WHERE id=$3`, t.key, t.at, id)

@@ -310,7 +310,9 @@ rule only when losing the work is acceptable.
 
 ### Terminal callbacks
 
-`Rule.Handle` runs for a matching discard or exhausted retry budget.
+`Rule.Handle` runs for a matching discard or exhausted retry budget. Once it
+succeeds, the job is removed and isn't among the failures, so record what you need of
+it in the callback. If it returns an error, the job stays there.
 Treat callback effects as part of terminal handling.
 
 ## Queue administration

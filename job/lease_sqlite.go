@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type sqliteWriter interface {
@@ -115,6 +116,7 @@ type sqliteLease struct {
 	Outcome                 *sqliteClaimOutcome
 	Queue                   string
 	token                   string
+	task                    int64 // The recurring task that queued it, or 0.
 	Payload                 []byte
 	Environment             []byte
 	Progress                []byte
@@ -165,11 +167,11 @@ const sqliteCandidate = `CASE WHEN ` + sqliteUnpaused + ` AND EXISTS(` + sqliteR
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + sqliteNow + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const sqliteReturning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0),key_digest IS NOT NULL"
+const sqliteReturning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0),key_digest IS NOT NULL,coalesce(task_id,0)"
 const sqliteClaim = sqliteClaimUpdate + sqliteCandidate + sqliteReturning
 
 func (c *sqliteLease) scan(row *sql.Row) error {
-	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID, &c.keyed)
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID, &c.keyed, &c.task)
 }
 
 // renew must acquire the writer before sampling the database clock.
@@ -191,6 +193,24 @@ func (c sqliteLease) releaseWithProgress(ctx context.Context, db sqliteWriter, p
 // Roll that transaction back on failure, including errLost.
 func (c sqliteLease) complete(ctx context.Context, tx sqliteWriter) error {
 	return c.acknowledge(ctx, tx, true, "DELETE FROM grail_jobs_pending")
+}
+
+// succeed completes a job that did its work, and keeps the time for its recurring task.
+func (c sqliteLease) succeed(ctx context.Context, db sqliteWriter) error {
+	if c.task == 0 {
+		return c.complete(ctx, db)
+	}
+	if pool, ok := db.(*sql.DB); ok {
+		_, err := sqliteTransaction(ctx, pool, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, c.succeed(ctx, tx) })
+		return err
+	}
+	if err := c.complete(ctx, db); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO grail_jobs_task_successes(task_id,succeeded_at)
+ SELECT id,`+sqliteNow+` FROM grail_jobs_recurring_tasks WHERE id=?
+ ON CONFLICT(task_id) DO UPDATE SET succeeded_at=max(succeeded_at,excluded.succeeded_at)`, c.task)
+	return err
 }
 
 func (c sqliteLease) apply(ctx context.Context, tx sqliteWriter, statement string, args ...any) error {

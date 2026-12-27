@@ -36,10 +36,14 @@ func RecurringTasks(ctx context.Context, db record.DB) ([]TaskStatus, error) {
 		return sqliteRecurringTasks(ctx, db)
 	case arel.PostgreSQL:
 		return record.Collect(ctx, db, `SELECT task_key,dynamic,schedule,queue,priority,next_at,
- (SELECT max(run_at) FROM grail_jobs.recurring_executions e WHERE e.task_key=t.task_key)
+ (SELECT max(run_at) FROM grail_jobs.recurring_executions e WHERE e.task_key=t.task_key),
+ (SELECT max(succeeded_at) FROM grail_jobs.task_successes s WHERE s.task_id=t.id),
+ EXISTS (SELECT FROM grail_jobs.pending p WHERE p.task_id=t.id AND p.claim_token IS NOT NULL AND p.available_at>statement_timestamp())
+ OR `+jobrun.TaskLockID("t.id")+` IN (SELECT objid::bigint FROM pg_locks WHERE locktype='advisory' AND classid=`+jobrun.TaskLockClass+` AND objsubid=2
+  AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))
  FROM grail_jobs.recurring_tasks t ORDER BY task_key`, nil, func(row record.Scanner) (TaskStatus, error) {
 			var task TaskStatus
-			scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.LastRun)
+			scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.LastRun, &task.LastSuccess, &task.Running)
 			return task, scanErr
 		})
 	default:

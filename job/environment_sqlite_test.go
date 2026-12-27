@@ -204,6 +204,7 @@ func TestSQLiteEnvironmentUpgrade(t *testing.T) {
 		if err := m.To(ctx, 10); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
 			t.Fatal("downgrade lost environment", err)
 		}
+		mustOK(t, m.Migrate(ctx)) // The refusal kept the jobs, but newer migrations are already undone.
 	}
 	protected()
 	if n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, sqlite.Wrap(db)); n != 1 || err != nil {

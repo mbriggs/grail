@@ -81,7 +81,7 @@ func (r sqliteClaimRunner) resolve(ctx context.Context, db *sql.DB, c sqliteLeas
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if failure == nil {
-		return c.finish(finish, jobrun.Decision{}, c.complete(finish, db), false)
+		return c.finish(finish, jobrun.Decision{}, c.succeed(finish, db), false)
 	}
 	if jobrun.Interrupted(ctx, failure) {
 		return c.finish(finish, jobrun.Decision{}, c.release(finish, db), true)

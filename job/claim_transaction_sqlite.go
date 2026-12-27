@@ -52,7 +52,7 @@ func (r sqliteClaimRunner) transaction(ctx context.Context, db *sql.DB, c sqlite
 			decision = resume
 			return struct{}{}, c.applyDecision(ctx, tx, resume)
 		}
-		return struct{}{}, c.complete(ctx, tx)
+		return struct{}{}, c.succeed(ctx, tx)
 	})
 	// Only a clean rollback returns the handler error directly. Never
 	// reschedule a job here after a cleanup or commit failure.

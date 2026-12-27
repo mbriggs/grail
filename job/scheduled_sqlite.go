@@ -107,8 +107,8 @@ func (t sqliteScheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []
 	}
 	args = append(args, t.id)
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,priority,available_at,environment,key_digest,capacity,duration_ms,discard_conflict)
- SELECT queue,?,?,coalesce(?,`+sqliteNow+`),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO grail_jobs_pending(task_id,queue,payload,priority,available_at,environment,key_digest,capacity,duration_ms,discard_conflict)
+ SELECT id,queue,?,?,coalesce(?,`+sqliteNow+`),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
 	if err != nil {
 		return 0, err
 	}

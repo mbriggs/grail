@@ -7,9 +7,11 @@ import (
 	"unicode/utf8"
 )
 
-// check adds an issue unless the field already has one, so that a blank name isn't
-// also too short. The earlier issue still refuses the value.
-func (e *Errors[T]) check(ok bool, field Attribute[T], code, message string) {
+// Check adds an issue with your own code unless ok, for a condition that the rules
+// below don't cover, such as one from the database. Like them, it adds nothing to a
+// field that already has an issue, so that a blank name isn't also too short. The
+// earlier issue still refuses the value.
+func (e *Errors[T]) Check(field Attribute[T], ok bool, code, message string) {
 	if !ok && !e.Has(field) {
 		e.AddCode(field, code, message)
 	}
@@ -19,30 +21,30 @@ func (e *Errors[T]) check(ok bool, field Attribute[T], code, message string) {
 // points, as varchar(n) does in PostgreSQL, so an accent typed separately counts too. Like the
 // rules below, it adds nothing to a field that already has an issue.
 func (e *Errors[T]) MaxLength(field TypedField[T, string], value string, most int, message string) {
-	e.check(utf8.RuneCountInString(value) <= most, field, "too_long", message)
+	e.Check(field, utf8.RuneCountInString(value) <= most, "too_long", message)
 }
 
 // MinLength adds "too_short" for fewer characters than least, counted as MaxLength does.
 func (e *Errors[T]) MinLength(field TypedField[T, string], value string, least int, message string) {
-	e.check(utf8.RuneCountInString(value) >= least, field, "too_short", message)
+	e.Check(field, utf8.RuneCountInString(value) >= least, "too_short", message)
 }
 
 // Match adds "invalid" unless the pattern matches. A pattern without \A and \z also
 // accepts text that only contains a match.
 func (e *Errors[T]) Match(field TypedField[T, string], value string, pattern *regexp.Regexp, message string) {
-	e.check(pattern.MatchString(value), field, "invalid", message)
+	e.Check(field, pattern.MatchString(value), "invalid", message)
 }
 
 // OneOf adds "not_allowed" for a value that isn't in the list. Blank text isn't either,
 // unless the list has it.
 func (e *Errors[T]) OneOf[V comparable](field Attribute[T], value V, allowed []V, message string) {
-	e.check(slices.Contains(allowed, value), field, "not_allowed", message)
+	e.Check(field, slices.Contains(allowed, value), "not_allowed", message)
 }
 
 // Between adds "out_of_range" for a value below low or above high. NaN is out of
 // every range.
 func (e *Errors[T]) Between[V cmp.Ordered](field Attribute[T], value, low, high V, message string) {
-	e.check(low <= value && value <= high, field, "out_of_range", message)
+	e.Check(field, low <= value && value <= high, "out_of_range", message)
 }
 
 // Value is what p points to, or the zero value for nil. Use it where a missing value

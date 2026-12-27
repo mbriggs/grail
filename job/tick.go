@@ -57,6 +57,7 @@ type occurrence struct {
 	at               time.Time
 	key, queue, spec string
 	id               int64
+	manual           bool // Someone asked for it, outside the schedule.
 }
 
 // A generic plan cannot estimate how many tasks precede the parameterized

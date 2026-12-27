@@ -15,6 +15,41 @@ failure's `Cursor()`. These reads work even if the worker cannot decode a job.
 Pass each `Failure.ID` whole to `Retry` or `Discard`. An ID from the other
 engine is an error and changes nothing.
 
+People and agents often know only a job's ID. `job.Find(ctx, db, ids...)` returns its
+queue, and the failure to pass to `Retry` or `Discard` if it has one. A job that
+finished or was discarded is no longer there.
+
+## Recurring tasks
+
+`admin.RecurringTasks` answers whether a schedule works, not only whether it fires:
+
+- `LastSuccess` is when one of the task's jobs last finished its work. A job that was
+  discarded, skipped by a hook or given up by a rule doesn't count, and a failure that
+  you retry does once it succeeds. It is nil when no success is known, as for a new task.
+- `Running` means that a worker has one of its jobs now, so a task that takes hours
+  isn't reported as late. On SQLite, a `HandleTx` job stops showing after a minute.
+- `Next(after)` works out the schedule from any time. A task is late if it isn't running
+  and `Next(*LastSuccess)` is well past. Without a `LastSuccess`, say that you don't know.
+- `LastRun` is the scheduled time of the latest job that the scheduler queued, however
+  it went. `RunNow` doesn't change it.
+
+`Scheduler.RunNow` queues a task outside its schedule, with the payload, priority and
+concurrency it already has:
+
+```go
+id, admitted, err := job.Scheduler{Producers: producers}.RunNow(ctx, db, "nightly-prune")
+```
+
+If the task discards conflicts and one of its jobs is in the way, `admitted` is false.
+A task without that option waits its turn. Pass the producers that your scheduler has,
+because their hooks run here too. The next scheduled run stays as it was.
+
+These need the `task_success` migration. Run `grail generate install job` and
+`db:migrate` before any process of this version starts, since workers, schedulers and
+this page use what it adds. Processes of an earlier version can keep running meanwhile.
+What they finish isn't counted, and most of what their schedulers queue isn't either,
+whoever finishes it. A task has a complete record from its first run after they stop.
+
 ## Batches and maintenance
 
 Use `admin.Batch(ctx, db, id)` for the
