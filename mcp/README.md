@@ -94,6 +94,10 @@ it did before a failure stays.
 Use `Refuse` for a rule about the user, and `Blocked` or `Refused` for one about the
 record. An agent reads the reason, so say what would help.
 
+None of the three sees the arguments, because they also run when an agent only reads the
+record. If a tool can both retire a process and bring it back, a rule against retiring
+belongs in `Run`, or it stops both.
+
 ## Ask before something is lost
 
 A `Destructive` change answers with its preview first. A newer client shows it to the
