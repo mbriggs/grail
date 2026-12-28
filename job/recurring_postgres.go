@@ -257,6 +257,8 @@ type Scheduler struct {
 	// KeepRuns is how long Run keeps the record of each scheduled run, or 30 days if it is
 	// zero. The newest one of every task stays. A negative value keeps them all.
 	KeepRuns time.Duration
+
+	waits *taskWaits // Set while Run ticks.
 }
 
 // Sync replaces the static configuration atomically. A nil slice leaves it
@@ -291,7 +293,8 @@ func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
 }
 
 // Run synchronizes configuration and polls until cancellation. A failed
-// occurrence remains due and is retried on the next tick.
+// occurrence remains due and is retried after Interval, then after twice as long each time,
+// up to five seconds. Other tasks don't wait for it.
 func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 	if isSQLite(db) {
 		return s.sqliteRun(ctx, db)
@@ -312,6 +315,7 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 }
 
 func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
+	s.waits = new(taskWaits)
 	old := s.runClearer()
 	return s.everyInterval(ctx, func() bool {
 		_, read, err := s.postgresTick(ctx, db)

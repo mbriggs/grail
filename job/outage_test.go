@@ -368,3 +368,90 @@ func TestMaintenanceLogsOneLine(t *testing.T) {
 		}
 	})
 }
+
+// A task that can't be enqueued waits longer after each try, and the others keep their pace.
+func TestFailingTaskWaitsAlone(t *testing.T) {
+	t.Parallel()
+	eachEngine(t, func(t *testing.T, e engine, db record.DB) {
+		const broken, healthy = Queue[int]("broken"), Queue[int]("healthy")
+		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+		defer stop()
+		var tasks []Task
+		for _, q := range []Queue[int]{broken, healthy} {
+			task, err := Recurring(string(q), "@every 1h", q, 1, Options{})
+			check(t, err)
+			tasks = append(tasks, task)
+		}
+		refuse := []string{"ALTER TABLE grail_jobs.pending ADD CONSTRAINT refused CHECK (queue<>'broken')"}
+		if isSQLite(db) {
+			refuse = []string{"CREATE TRIGGER refused BEFORE INSERT ON grail_jobs_pending WHEN NEW.queue='broken' BEGIN SELECT RAISE(ABORT,'refused'); END"}
+		}
+		s := Scheduler{Interval: 10 * time.Millisecond, Static: tasks, OnError: func(error) {}}
+		check(t, s.Sync(ctx, db))
+		for _, statement := range append(refuse, e.overdue) {
+			_, err := db.Exec(ctx, statement)
+			check(t, err)
+		}
+		var mu sync.Mutex
+		tries := map[string]int{}
+		s.Static = nil
+		check(t, s.Run(WithObserver(ctx, func(_ context.Context, event Event) {
+			if event.Kind != EnqueueRecurring {
+				return
+			}
+			mu.Lock()
+			tries[event.TaskKey]++
+			ran := event.TaskKey == string(healthy)
+			if tries[string(healthy)] == 30 {
+				stop()
+			}
+			mu.Unlock()
+			if ran {
+				_, err := db.Exec(context.WithoutCancel(ctx), e.overdue+" WHERE task_key='healthy'")
+				check(t, err)
+			}
+		}), db))
+		// Without its own wait, the broken task would be tried on all 30 ticks.
+		if tries["broken"] < 2 || tries["broken"] > 15 || tries["healthy"] < 30 {
+			t.Error(tries)
+		}
+	})
+}
+
+func TestTaskWaits(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		waits, run := new(taskWaits), taskRun{1, 100}
+		start := time.Now()
+		var tries []time.Duration
+		for time.Since(start) < 15*time.Second {
+			if !waits.waiting(run) {
+				tries = append(tries, time.Since(start))
+				waits.tried(run, true, 250*time.Millisecond)
+			}
+			if waits.waiting(taskRun{1, 101}) || waits.waiting(taskRun{2, 100}) {
+				t.Fatal("held up another run")
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if want := []time.Duration{0, 250e6, 750e6, 1750e6, 3750e6, 7750e6, 12750e6}; !slices.Equal(tries, want) {
+			t.Errorf("tries at %v, want %v", tries, want)
+		}
+		// A try can take longer than anything is kept.
+		time.Sleep(2 * forgetTaskWait)
+		waits.tried(run, true, 250*time.Millisecond)
+		if waits.runs[run].failures != 8 {
+			t.Errorf("started over after %d failures", waits.runs[run].failures)
+		}
+		waits.tried(run, false, time.Second)
+		if len(waits.runs) != 0 {
+			t.Error("kept a run that was enqueued")
+		}
+		waits.tried(run, true, time.Second)
+		time.Sleep(2 * forgetTaskWait)
+		waits.tried(taskRun{2, 200}, true, time.Second)
+		if len(waits.runs) != 1 {
+			t.Error("kept a run that is gone")
+		}
+	})
+}

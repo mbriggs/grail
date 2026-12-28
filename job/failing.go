@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
@@ -131,4 +132,55 @@ func (r *retries) restart(ranAWhile bool, delay time.Duration) time.Duration {
 		*r = 0
 	}
 	return r.wait(true, delay)
+}
+
+// taskWaits has a running scheduler leave alone the occurrences that it failed to enqueue,
+// each for longer after every failure. The other tasks keep their pace.
+type taskWaits struct {
+	mu    sync.Mutex
+	runs  map[taskRun]taskWait
+	swept time.Time
+}
+
+// taskRun changes when the task is edited or its run is enqueued, which starts over.
+type taskRun struct{ id, at int64 }
+
+type taskWait struct {
+	failures retries
+	until    time.Time
+}
+
+// forgetTaskWait is when a run that nobody tried again counts as gone. One try can take a
+// minute, and others may come first.
+const forgetTaskWait = 10 * time.Minute
+
+func (w *taskWaits) waiting(run taskRun) bool {
+	if w == nil {
+		return false // A single Tick tries everything.
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return time.Now().Before(w.runs[run].until)
+}
+
+func (w *taskWaits) tried(run taskRun, failed bool, interval time.Duration) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !failed {
+		delete(w.runs, run)
+		return
+	}
+	now, wait := time.Now(), w.runs[run]
+	if now.Sub(w.swept) > forgetTaskWait { // Not for each of many failures.
+		maps.DeleteFunc(w.runs, func(_ taskRun, old taskWait) bool { return now.Sub(old.until) > forgetTaskWait })
+		w.swept = now
+	}
+	wait.until = now.Add(wait.failures.wait(true, interval))
+	if w.runs == nil {
+		w.runs = map[taskRun]taskWait{}
+	}
+	w.runs[run] = wait
 }

@@ -513,6 +513,12 @@ authoritative for the database. Use identical task lists on all replicas.
 Register producers on every scheduler. Use dynamic registration inside
 a transaction and set `Dynamic` on the scheduler that should run it.
 
+### Runs that can't be queued
+
+If a run can't be queued, as when a producer fails or the disk is full, `Scheduler.Run` tries
+it again after its interval, then after twice as long each time, up to five seconds. Each try
+is reported. Other tasks don't wait for it, and changing the task's time tries it at once.
+
 ### Scheduling a backlog
 
 Each `Tick` attempts at most one due occurrence per task. After downtime,

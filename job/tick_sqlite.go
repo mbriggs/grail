@@ -72,14 +72,14 @@ func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sql
 			if !s.CatchUp {
 				o.cutoff = cutoff
 			}
-			id, err := o.enqueue(ctx, db, commit, s.sqliteProducerFor(o.queue))
+			after = o.id
+			queued, err := s.sqliteEnqueue(ctx, db, commit, o)
 			if err != nil {
-				failures = append(failures, fmt.Errorf("job: task %q: %w", o.key, err))
+				failures = append(failures, err)
 			}
-			if id != 0 {
+			if queued {
 				count++
 			}
-			after = o.id
 		}
 		page.checkAdvance(pageStart, after)
 		if len(page.tasks) < size || after >= end {
@@ -87,6 +87,20 @@ func (s Scheduler) sqliteTickPages(ctx context.Context, db sqlite.DB, commit sql
 		}
 	}
 	return count, true, errors.Join(append(failures, jobrun.ErrWorkLimit)...)
+}
+
+// sqliteEnqueue queues a run, unless its task failed and has to wait.
+func (s Scheduler) sqliteEnqueue(ctx context.Context, db sqlite.DB, commit sqliteCommit, o sqliteOccurrence) (queued bool, err error) {
+	run := taskRun{o.id, o.at}
+	if s.waits.waiting(run) {
+		return false, nil
+	}
+	id, err := o.enqueue(ctx, db, commit, s.sqliteProducerFor(o.queue))
+	s.waits.tried(run, err != nil, s.Interval)
+	if err != nil {
+		err = fmt.Errorf("job: task %q: %w", o.key, err)
+	}
+	return id != 0, err
 }
 
 type sqliteTaskPage struct {
@@ -230,6 +244,7 @@ func (s Scheduler) sqliteLoop(ctx context.Context, db *sql.DB) error {
 		s.Interval = 250 * time.Millisecond
 	}
 	notify := jobrun.ErrorHandler("scheduler", s.OnError)
+	s.waits = new(taskWaits)
 	old := s.runClearer()
 	return s.everyInterval(ctx, func() bool {
 		_, read, err := s.sqliteTick(ctx, sqlite.Wrap(db))

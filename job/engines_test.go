@@ -335,6 +335,9 @@ func TestZeroScheduler(t *testing.T) {
 	// Setting any field, including a new one, must enable it.
 	kind := reflect.TypeFor[Scheduler]()
 	for i := range kind.NumField() {
+		if !kind.Field(i).IsExported() {
+			continue // Run sets these itself.
+		}
 		s := reflect.New(kind).Elem()
 		f := s.Field(i)
 		switch kind := f.Kind(); {

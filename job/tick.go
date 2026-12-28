@@ -164,7 +164,12 @@ func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence
 				return
 			}
 			t := tasks[i]
+			occurrence := taskRun{t.id, t.at.UnixMicro()}
+			if s.waits.waiting(occurrence) {
+				continue
+			}
 			id, err := t.enqueue(ctx, db, producers[t.queue])
+			s.waits.tried(occurrence, err != nil, s.Interval)
 			if err != nil {
 				failures[i] = fmt.Errorf("job: recurring task %d: %w", t.id, err)
 			}
