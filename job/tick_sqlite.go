@@ -174,10 +174,10 @@ func (o sqliteOccurrence) enqueue(ctx context.Context, db sqlite.DB, commit sqli
 			return 0, rowsAffectedErr
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
- (task_id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
- SELECT id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+sqliteNow+`,?
+ (task_id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,start_by,environment)
+ SELECT id,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+sqliteNow+`,?+start_within_ms,?
  FROM grail_jobs_recurring_tasks WHERE id=? AND NOT EXISTS
- (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, env, o.id, o.key, o.at)
+ (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, o.at, env, o.id, o.key, o.at)
 		if err != nil {
 			return 0, err
 		}

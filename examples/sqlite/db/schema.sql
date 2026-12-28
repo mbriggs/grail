@@ -60,7 +60,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
  CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
- CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER) STRICT
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER, start_by INTEGER) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -90,7 +90,7 @@ CREATE TABLE grail_jobs_recurring_tasks (
  capacity INTEGER,
  duration_ms INTEGER,
  discard_conflict INTEGER
-, registered_at INTEGER) STRICT
+, registered_at INTEGER, start_within_ms INTEGER) STRICT
 ;
 CREATE TABLE grail_jobs_recurring_executions (
  task_key TEXT NOT NULL,
@@ -242,6 +242,8 @@ CREATE INDEX barcodes_by_pack ON barcodes(pack_id)
 CREATE INDEX grail_jobs_task ON grail_jobs_pending(task_id) WHERE task_id IS NOT NULL
 ;
 CREATE INDEX grail_jobs_effects_open ON grail_jobs_effects(started_at,key) WHERE finished_at IS NULL
+;
+CREATE INDEX grail_jobs_effects_job ON grail_jobs_effects(job_id) WHERE finished_at IS NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -395,3 +397,4 @@ INSERT INTO schema_migrations(version) VALUES (20261220150000);
 INSERT INTO schema_migrations(version) VALUES (20261227003000);
 INSERT INTO schema_migrations(version) VALUES (20261227020000);
 INSERT INTO schema_migrations(version) VALUES (20261228043237);
+INSERT INTO schema_migrations(version) VALUES (20261228071019);

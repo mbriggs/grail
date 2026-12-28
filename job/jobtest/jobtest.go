@@ -57,6 +57,15 @@ func ExpireLeases[Q ~string](t testing.TB, db record.DB, queue Q) int64 {
 		"UPDATE grail_jobs_pending SET available_at=min(available_at,"+sqliteNow+") WHERE queue=? AND token IS NOT NULL AND failed_at IS NULL")
 }
 
+// MissStart lets the job.Options.StartWithin of every waiting job on a queue run out. It
+// returns how many jobs had one. The next poll drops such a job, or fails it in a batch.
+func MissStart[Q ~string](t testing.TB, db record.DB, queue Q) int64 {
+	t.Helper()
+	return update(t, db, string(queue),
+		"UPDATE grail_jobs.pending SET start_by=least(start_by,statement_timestamp()-interval '1 millisecond') WHERE queue=$1 AND claim_token IS NULL AND failed_at IS NULL AND start_by IS NOT NULL",
+		"UPDATE grail_jobs_pending SET start_by=min(start_by,"+sqliteNow+"-1) WHERE queue=? AND token IS NULL AND failed_at IS NULL AND start_by IS NOT NULL")
+}
+
 const sqliteNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)"
 
 func update(t testing.TB, db record.DB, queue, postgres, sqlite string) int64 {

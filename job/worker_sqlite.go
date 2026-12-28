@@ -103,6 +103,9 @@ func (r sqliteClaimRunner) invoke(ctx context.Context, c sqliteLease, tx bool, h
 	if jobrun.DefaultAttempt(c.Attempt, c.counts) > r.Attempts {
 		return resume, errSQLiteExpired
 	}
+	if c.late {
+		return resume, lateError(c.unclear)
+	}
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)

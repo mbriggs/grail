@@ -41,6 +41,9 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if q == "" || opts.Batch != 0 {
 		return BatchCallback{}, errors.New("job: callback requires a queue and no batch membership")
 	}
+	if opts.StartWithin != 0 {
+		return BatchCallback{}, errCallbackLimit
+	}
 	if !jobrun.ValidQueue(string(q)) {
 		return BatchCallback{}, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
 	}
@@ -342,6 +345,9 @@ func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
 			return err
 		}
 		return p.runStored(ctx, tx, payload, Options{At: spec.At, Priority: spec.Priority}, func(ctx context.Context, data []byte, opts Options) error {
+			if opts.StartWithin != 0 {
+				return errCallbackLimit
+			}
 			spec.At, spec.Priority = scheduledAt(opts.At), opts.Priority
 			if opts.Concurrency != (Concurrency{}) {
 				override, err := (BatchCallback{Queue: Queue[BatchResult](spec.Queue), Concurrency: opts.Concurrency}).spec()
@@ -364,6 +370,9 @@ func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
 		})
 	}}
 }
+
+// A callback that is dropped would leave its batch without the work that follows it.
+var errCallbackLimit = errors.New("job: batch callbacks can't use StartWithin")
 
 func insertCallback(ctx context.Context, tx record.Tx, spec callbackSpec, result BatchResult) error {
 	_, err := tx.Exec(ctx, "SELECT grail_jobs.enqueue_batch_callback($1,$2)", spec, result)

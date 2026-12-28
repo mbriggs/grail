@@ -96,10 +96,10 @@ func TestBatchSubmissionOptions(t *testing.T) {
 	}
 	first := Entry[int]{Options: Options{Batch: 17, Concurrency: Concurrency{Key: "a"}}}
 	second := Entry[int]{Options: Options{Batch: 17}}
-	if id, batched, keyed := batchOptions([]Entry[int]{first, second}); id != 17 || !batched || !keyed {
-		t.Fatalf("shared batch: %d %t %t", id, batched, keyed)
+	if id, uses := batchOptions([]Entry[int]{first, second}); id != 17 || uses != (optionalColumns{batch: true, key: true}) {
+		t.Fatalf("shared batch: %d %+v", id, uses)
 	}
-	if id, batched, keyed := batchOptions([]Entry[int]{first, second, {}}); id != 0 || !batched || !keyed {
-		t.Fatalf("mixed batches: %d %t %t", id, batched, keyed)
+	if id, uses := batchOptions([]Entry[int]{first, second, {}, {Options: Options{StartWithin: 1}}}); id != 0 || uses != (optionalColumns{batch: true, key: true, limit: true}) {
+		t.Fatalf("mixed batches: %d %+v", id, uses)
 	}
 }

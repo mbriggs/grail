@@ -16,7 +16,7 @@ import (
 )
 
 func enqueue(ctx context.Context, tx sqliteWriter, queue string, payload []byte) error {
-	return sqliteEnqueueWith(ctx, tx, queue, payload, nil, time.Time{}, 0, jobrun.Concurrency{}, 0)
+	return sqliteEnqueueWith(ctx, tx, queue, payload, nil, time.Time{}, 0, 0, jobrun.Concurrency{}, 0)
 }
 
 func takeLease(ctx context.Context, db *sql.DB, queue string) (sqliteLease, error) {

@@ -27,11 +27,14 @@ type pushJob struct {
 
 const pushes job.Queue[pushJob] = "rooms.push"
 
+// After an outage, nobody wants a phone full of messages they have long read.
+const pushWithin = time.Hour
+
 func (m Message) enqueuePush(ctx context.Context, tx record.Tx) error {
 	if any, err := accounts.HasDevices(ctx, tx); err != nil || !any {
 		return err
 	}
-	return pushes.Enqueue(ctx, tx, pushJob{Message: m.ID})
+	return pushes.EnqueueWith(ctx, tx, pushJob{Message: m.ID}, job.Options{StartWithin: pushWithin})
 }
 
 type notification struct {

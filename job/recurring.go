@@ -12,6 +12,7 @@ type Task struct {
 	key, spec, queue string
 	payload          []byte
 	concurrency      Concurrency
+	startWithin      time.Duration
 	priority         int32
 }
 

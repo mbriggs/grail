@@ -44,7 +44,7 @@ func (q Queue[T]) sqliteFailures(ctx context.Context, db record.DB, afterJobID i
 }
 
 func (q Queue[T]) sqliteRetry(ctx context.Context, db record.DB, ids []FailureID) (int64, error) {
-	return sqliteResolve(ctx, db, string(q), RetryFailures, ids, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,last_error=NULL,attempts=0,retry_counts=NULL,available_at=`+sqliteNow)
+	return sqliteResolve(ctx, db, string(q), RetryFailures, ids, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,start_by=NULL,last_error=NULL,attempts=0,retry_counts=NULL,available_at=`+sqliteNow)
 }
 
 func (q Queue[T]) sqliteDiscard(ctx context.Context, db record.DB, ids []FailureID) (int64, error) {

@@ -20,21 +20,25 @@ func (t Task) sqliteSave(ctx context.Context, tx sqliteWriter, dynamic bool, now
 		return err
 	}
 	query := `INSERT INTO grail_jobs_recurring_tasks AS t
- (task_key,dynamic,schedule,next_at,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict)
- VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+ (task_key,dynamic,schedule,next_at,queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,start_within_ms)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
 	if !dynamic {
 		query += ` ON CONFLICT(task_key) DO UPDATE SET
  next_at=CASE WHEN t.schedule=excluded.schedule THEN t.next_at ELSE excluded.next_at END,
  schedule=excluded.schedule,queue=excluded.queue,payload=excluded.payload,priority=excluded.priority,
  key_digest=excluded.key_digest,capacity=excluded.capacity,duration_ms=excluded.duration_ms,
- discard_conflict=excluded.discard_conflict WHERE NOT t.dynamic`
+ discard_conflict=excluded.discard_conflict,start_within_ms=excluded.start_within_ms WHERE NOT t.dynamic`
 	}
 	limit, err := sqliteLimitColumns(t.queue, jobrun.Concurrency(t.concurrency))
 	if err != nil {
 		return err
 	}
 	args := []any{t.key, dynamic, t.Expression(), next.UnixMilli(), t.queue, t.payload, t.priority}
-	res, err := tx.ExecContext(ctx, query, append(args, limit[:]...)...)
+	within, err := sqliteStartWithin(t.startWithin)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, query, append(append(args, limit[:]...), within)...)
 	if err != nil {
 		return err
 	}

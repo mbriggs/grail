@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/jobtest"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -634,5 +635,39 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		if keep && (len(reports) != 1 || !errors.Is(reports[0], result)) || !keep && len(reports) != 0 {
 			t.Fatal(result, reports)
 		}
+	}
+}
+
+// The workers were away for longer than anyone cares about a push.
+func TestLatePushIsDropped(t *testing.T) {
+	t.Parallel()
+	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	if _, err := db.ExecContext(t.Context(), `UPDATE memberships SET involvement='everything';
+INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+VALUES(1,'phone','key','auth','agent',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
+	poll, err := PushMessages(records, func(context.Context, accounts.PushSubscription, []byte) error { sent++; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, late := range []bool{false, true} {
+		if _, err := (Draft{Body: "hello"}).Publish(t.Context(), events.Store{DB: records}, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
+			t.Fatal(err)
+		}
+		if late {
+			if n := jobtest.MissStart(t, records, pushes); n != 1 {
+				t.Fatalf("%d pushes with a limit", n)
+			}
+		}
+		if worked, err := poll(t.Context()); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+		jobtest.Idle(t, poll)
+	}
+	if sent != 1 {
+		t.Fatalf("sent %d pushes", sent)
 	}
 }

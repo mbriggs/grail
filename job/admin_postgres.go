@@ -107,7 +107,7 @@ func (q Queue[T]) Retry(ctx context.Context, db record.DB, failures ...FailureID
 	}
 	defer observeChange(ctx, db, string(q), RetryFailures, len(ids))(&affected, &err)
 	tag, err := promotionExec(ctx, db, selectedFailures+`UPDATE grail_jobs.pending p
- SET attempts=0,last_error=NULL,failed_at=NULL,available_at=statement_timestamp()
+ SET attempts=0,start_by=NULL,last_error=NULL,failed_at=NULL,available_at=statement_timestamp()
  FROM selected s WHERE p.id=s.id AND p.failure_id=s.failure_id`, string(q), ids)
 	return tag, err
 }

@@ -32,6 +32,9 @@ type claim struct {
 	attempt             int
 	priority            int32
 	more                bool
+	late                bool // Too late to start, and nothing of it is done.
+	batched             bool
+	unclear             bool // Late, with a call of unknown outcome.
 }
 
 func (c claim) execution(queue string) Execution {
@@ -57,9 +60,11 @@ func (c *claim) poll(ctx context.Context, tx record.Tx, source string, args []an
 	// retry can reset attempts, so only the lease token proves ownership. The
 	// advisory lock shows a recurring task at work before this commits.
 	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,CASE WHEN isfinite(enqueued_at) THEN enqueued_at END,CASE WHEN isfinite(scheduled_at) THEN scheduled_at END,
+ coalesce(start_by<clock_timestamp() AND continuation='{}'::jsonb,false),batch_id IS NOT NULL,
+ CASE WHEN start_by<clock_timestamp() THEN EXISTS(SELECT FROM grail_jobs.effects e WHERE e.job_id=pending.id AND e.finished_at IS NULL) ELSE false END,
  CASE WHEN task_id IS NULL THEN 0 WHEN pg_try_advisory_xact_lock_shared(` + jobrun.TaskLockClass + `,` + jobrun.TaskLockID("task_id") + `) THEN task_id ELSE task_id END
  FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2`
-	err := record.ScanRow(ctx, tx, query, []any{c.id, c.token}, &c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled, &c.task)
+	err := record.ScanRow(ctx, tx, query, []any{c.id, c.token}, &c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled, &c.late, &c.batched, &c.unclear, &c.task)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrClaimLost
 	}
@@ -103,6 +108,16 @@ func takeTx(ctx context.Context, db record.Tx, queue string, batchSize int) (cla
 
 var errClaimExpired = errors.New("job: final claim expired")
 
+func (r Runner[T]) mayStart(c claim) error {
+	if c.defaultAttempt() > r.attempts() {
+		return errClaimExpired
+	}
+	if c.late {
+		return lateError(c.unclear)
+	}
+	return nil
+}
+
 // Both execution modes enter hooks after decoding and inside panic recovery.
 func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx record.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
 	defer func() {
@@ -111,8 +126,8 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
 		}
 	}()
-	if c.defaultAttempt() > r.attempts() {
-		return nil, errClaimExpired
+	if refused := r.mayStart(c); refused != nil {
+		return nil, refused
 	}
 	if tx != nil {
 		ctx = inTransaction(ctx) // For the hooks too.

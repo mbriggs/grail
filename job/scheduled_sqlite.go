@@ -22,7 +22,7 @@ type sqliteScheduledEntry struct {
 // Scheduled wraps static and dynamic tasks. Call next once synchronously
 // to enqueue the edited entry. Returning nil without next skips this run
 // and rolls back hook writes. An error leaves the occurrence due.
-// Empty Concurrency inherits the task's stored reservation.
+// Empty Concurrency inherits the task's stored reservation, and a zero StartWithin its limit.
 func (p Producer[T]) sqliteScheduled() func(context.Context, *sqlite.Tx, *sqliteScheduledEntry) error {
 	return func(ctx context.Context, tx *sqlite.Tx, t *sqliteScheduledEntry) error {
 		ctx = context.WithValue(ctx, jobrun.OccurrenceKey{}, Occurrence{TaskKey: t.key, Queue: t.queue, ScheduledAt: time.UnixMilli(t.at).UTC()})
@@ -96,7 +96,12 @@ func (t sqliteScheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []
 		return 0, err
 	}
 	cols := "key_digest,capacity,duration_ms,discard_conflict"
-	args := []any{data, opts.Priority, due, env}
+	within, err := sqliteStartWithin(opts.StartWithin)
+	if err != nil {
+		return 0, err
+	}
+	// The limit counts from the occurrence, however late the scheduler or a hook makes it.
+	args := []any{data, opts.Priority, due, t.at, within, env}
 	if opts.Concurrency != (Concurrency{}) {
 		limit, limitColumnsErr := sqliteLimitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
 		if limitColumnsErr != nil {
@@ -107,8 +112,8 @@ func (t sqliteScheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []
 	}
 	args = append(args, t.id)
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO grail_jobs_pending(task_id,queue,payload,priority,available_at,environment,key_digest,capacity,duration_ms,discard_conflict)
- SELECT id,queue,?,?,coalesce(?,`+sqliteNow+`),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO grail_jobs_pending(task_id,queue,payload,priority,available_at,start_by,environment,key_digest,capacity,duration_ms,discard_conflict)
+ SELECT id,queue,?,?,coalesce(?,`+sqliteNow+`),?+coalesce(?,start_within_ms),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
 	if err != nil {
 		return 0, err
 	}

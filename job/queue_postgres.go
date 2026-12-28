@@ -46,6 +46,14 @@ func (o Options) due() *time.Time {
 	return &o.At
 }
 
+// startWithin is an interval for the database, or NULL without a limit.
+func (o Options) startWithin() (any, error) {
+	if o.StartWithin == 0 {
+		return nil, nil //nolint:nilnil // NULL is the value for no limit.
+	}
+	return waitInterval(o.StartWithin), jobrun.ValidStartWithin(o.StartWithin)
+}
+
 // Submit opens a transaction for a standalone job or a savepoint inside
 // a transaction. Use Enqueue for a job that accompanies a record write.
 func (q Queue[T]) Submit(ctx context.Context, db record.DB, value T) error {
@@ -100,6 +108,15 @@ func (q Queue[T]) enqueue(ctx context.Context, tx record.Tx, value T, opts Optio
 		values += ",$5,$6,$7,$8"
 		args = append(args, limit...)
 	}
+	within, err := opts.startWithin()
+	if err != nil {
+		return err
+	}
+	if within != nil {
+		args = append(args, within)
+		columns += ",start_by"
+		values += fmt.Sprintf(",coalesce($3,statement_timestamp())+$%d::interval", len(args))
+	}
 	extra, param, args := environmentColumn(ctx, args)
 	_, err = tx.Exec(ctx, "INSERT INTO grail_jobs.pending("+columns+extra+") VALUES ("+values+param+")", args...)
 	return err
@@ -142,9 +159,24 @@ func (q Queue[T]) copyAll(ctx context.Context, tx record.Tx, values []T, opts Op
 	if opts.Batch != 0 {
 		columns = append(columns, "batch_id")
 	}
+	if limitErr := jobrun.ValidStartWithin(opts.StartWithin); limitErr != nil {
+		return limitErr
+	}
 	at := scheduledAt(opts.At)
+	if opts.StartWithin != 0 && at.IsZero() {
+		if at, err = databaseClock(ctx, tx); err != nil {
+			return err
+		}
+	}
 	if !at.IsZero() {
 		columns = append(columns, "available_at")
+	}
+	startBy, err := opts.startBy(at)
+	if err != nil {
+		return err
+	}
+	if startBy != nil {
+		columns = append(columns, "start_by")
 	}
 	rowAt := func(i int) ([]any, error) {
 		payload, err := marshalCopyPayload(values[i])
@@ -157,6 +189,9 @@ func (q Queue[T]) copyAll(ctx context.Context, tx record.Tx, values []T, opts Op
 		}
 		if !at.IsZero() {
 			row = append(row, at)
+		}
+		if startBy != nil {
+			row = append(row, startBy)
 		}
 		return row, nil
 	}
@@ -185,7 +220,7 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entr
 	if len(entries) == 0 {
 		return nil
 	}
-	batch, batched, keyed := batchOptions(entries)
+	batch, uses := batchOptions(entries)
 	if observer(ctx) != nil {
 		defer observeEnqueue(ctx, string(q), len(entries), EnqueueAll, true)(&Options{Batch: batch}, &err)
 	}
@@ -194,18 +229,21 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entr
 	}
 	// COPY cannot mix DEFAULT with explicit timestamps in one column. Use
 	// one database timestamp for all immediate jobs in this submission.
-	var now time.Time
-	if err := record.ScanRow(ctx, tx, "SELECT statement_timestamp()", nil, &now); err != nil {
+	now, err := databaseClock(ctx, tx)
+	if err != nil {
 		return err
 	}
 	rows := func(i int) ([]any, error) {
-		return batchCopyRow(string(q), entries[i], now, batched)
+		return batchCopyRow(string(q), entries[i], now, uses)
 	}
 	columns := []string{"queue", "payload", "priority", "available_at", "concurrency_key", "concurrency_limit", "reservation_duration", "discard_on_conflict"}
-	if batched {
+	if uses.batch {
 		columns = append(columns, "batch_id")
 	}
-	if keyed {
+	if uses.limit {
+		columns = append(columns, "start_by")
+	}
+	if uses.key {
 		return capturePromotions(ctx, tx, func(tx record.Tx) error { return copyPending(ctx, tx, columns, len(entries), rows) })
 	}
 	return copyPending(ctx, tx, columns, len(entries), rows)
@@ -213,25 +251,38 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entr
 
 // COPY needs a batch column if any entry uses it, but the observer can
 // attribute a submission to a batch only when every entry shares its ID.
-func batchOptions[T any](entries []Entry[T]) (shared BatchID, batched, keyed bool) {
+func batchOptions[T any](entries []Entry[T]) (shared BatchID, uses optionalColumns) {
 	shared = entries[0].Options.Batch
 	for i := range entries {
 		opts := &entries[i].Options
 		if opts.Batch != shared {
 			shared = 0
 		}
-		batched = batched || opts.Batch != 0
-		keyed = keyed || opts.Concurrency.Key != ""
-		if shared == 0 && batched && keyed {
-			break
-		}
+		uses.batch = uses.batch || opts.Batch != 0
+		uses.key = uses.key || opts.Concurrency.Key != ""
+		uses.limit = uses.limit || opts.StartWithin != 0
 	}
-	return shared, batched, keyed
+	return shared, uses
+}
+
+type optionalColumns struct{ batch, key, limit bool }
+
+func databaseClock(ctx context.Context, tx record.Tx) (now time.Time, err error) {
+	err = record.ScanRow(ctx, tx, "SELECT statement_timestamp()", nil, &now)
+	return now, err
+}
+
+// startBy is nil without a limit. at is the job's own time, or the database's now.
+func (o Options) startBy(at time.Time) (any, error) {
+	if o.StartWithin == 0 {
+		return nil, nil //nolint:nilnil // NULL is the value for no limit.
+	}
+	return scheduledAt(at.Add(o.StartWithin)), jobrun.ValidStartWithin(o.StartWithin)
 }
 
 // Every row must match the column list chosen for the whole submission.
 // Supply NULL for optional keys and batch IDs absent from this entry.
-func batchCopyRow[T any](queue string, e Entry[T], now time.Time, batched bool) ([]any, error) {
+func batchCopyRow[T any](queue string, e Entry[T], now time.Time, uses optionalColumns) ([]any, error) {
 	payload, err := marshalCopyPayload(e.Value)
 	if err != nil {
 		return nil, err
@@ -248,12 +299,19 @@ func batchCopyRow[T any](queue string, e Entry[T], now time.Time, batched bool) 
 		limit = []any{nil, nil, nil, false}
 	}
 	row := append([]any{queue, payload, e.Options.Priority, at}, limit...)
-	if batched {
+	if uses.batch {
 		var id any
 		if e.Options.Batch != 0 {
 			id = e.Options.Batch
 		}
 		row = append(row, id)
+	}
+	if uses.limit {
+		startBy, limitErr := e.Options.startBy(at)
+		if limitErr != nil {
+			return nil, limitErr
+		}
+		row = append(row, startBy)
 	}
 	return row, nil
 }

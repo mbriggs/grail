@@ -38,6 +38,16 @@ func NotApplied(err error) error {
 	return notApplied{err}
 }
 
+// IsNotApplied reports whether an error says that a call certainly had no effect: one from
+// NotApplied, or with a NotApplied() bool method that returns true.
+func IsNotApplied(err error) bool {
+	none, ok := errors.AsType[interface {
+		error
+		NotApplied() bool
+	}](err)
+	return ok && none.NotApplied()
+}
+
 type outcomeError struct {
 	cause error
 	key   string
@@ -103,10 +113,7 @@ func Once(ctx context.Context, db record.DB, key string, call func(context.Conte
 		}
 		return nil
 	}
-	if none, ok := errors.AsType[interface {
-		error
-		NotApplied() bool
-	}](err); ok && none.NotApplied() {
+	if IsNotApplied(err) {
 		if removeErr := e.remove(ctx); removeErr != nil {
 			return errors.Join(err, removeErr)
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
@@ -133,6 +134,12 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	result = resolution{action: park, cause: err}
 	if hookSkipped(err) {
 		return resolution{action: discard, cause: ErrAborted}
+	}
+	if errtree.Exact(err, jobrun.ErrStartedLate) {
+		if !c.batched { // Its batch would count a deleted job as completed.
+			result.action = discard
+		}
+		return result
 	}
 	if errors.Is(err, errClaimExpired) || errors.Is(err, ErrOutcomeUnknown) {
 		return result

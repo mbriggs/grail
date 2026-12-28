@@ -36,6 +36,10 @@ func (r sqliteClaimRunner) decision(c sqliteLease, failure error) jobrun.Decisio
 	if errtree.Exact(failure, jobrun.ErrHookSkipped) {
 		return jobrun.Decision{Index: -1, Discard: true, Cause: jobrun.ErrAborted}
 	}
+	if errtree.Exact(failure, jobrun.ErrStartedLate) {
+		d.Discard = c.BatchID == 0 // Its batch would count a deleted job as completed.
+		return d
+	}
 	if errtree.Exact(failure, errSQLiteExpired) || errors.Is(failure, ErrOutcomeUnknown) {
 		return d
 	}

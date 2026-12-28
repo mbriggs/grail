@@ -23,6 +23,7 @@ jobtest.Work(t, poll)
 | `Idle(t, poll)` | Polls once. Fails the test if a job was ready. |
 | `MakeDue(t, db, queue)` | Makes scheduled jobs and retries on the queue due now. |
 | `ExpireLeases(t, db, queue)` | Ends the lease on each claimed job, as if its worker had died. |
+| `MissStart(t, db, queue)` | Lets the `StartWithin` of each waiting job run out, so the next poll drops it. |
 
 `Work` says that a job ran. Check the mail, rows or messages it should have
 produced yourself. Call the poll directly when you expect an error.
@@ -31,9 +32,9 @@ To work every ready job, including those that jobs add, call
 `job.Runtime{Handlers: handlers}.Drain(ctx, db)`. It stops at the first error, or if the
 work never ends.
 
-`MakeDue` and `ExpireLeases` return how many jobs they found. A job whose worker
+`MakeDue`, `ExpireLeases` and `MissStart` return how many jobs they found. A job whose worker
 failed to save the outcome is still claimed, so it needs `ExpireLeases`. An
-ordinary failure needs `MakeDue`. Neither changes attempts, resumes a paused
+ordinary failure needs `MakeDue`. None of them changes attempts, resumes a paused
 queue or retries a parked failure. Use the queue's `Resume` and `Retry` for those.
 
 `MakeDue` skips a job that is waiting for another to release a

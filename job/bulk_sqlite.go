@@ -57,7 +57,7 @@ func (q Queue[T]) sqliteBulk(ctx context.Context, tx record.Tx, n int, opts Opti
 			if o.At.IsZero() {
 				o.At = now
 			}
-			return sqliteSubmission{Payload: payload, At: o.At, Priority: o.Priority, Limit: jobrun.Concurrency(o.Concurrency), Batch: int64(o.Batch)}, err
+			return sqliteSubmission{Payload: payload, At: o.At, Within: o.StartWithin, Priority: o.Priority, Limit: jobrun.Concurrency(o.Concurrency), Batch: int64(o.Batch)}, err
 		})
 	})
 }

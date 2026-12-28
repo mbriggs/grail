@@ -30,7 +30,7 @@ func (q Queue[T]) sqliteEnqueue(ctx context.Context, tx *sqlite.Tx, value T, opt
 	if err != nil {
 		return err
 	}
-	return sqliteEnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
+	return sqliteEnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.StartWithin, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
 }
 
 func checkSQLite(db record.DB) error {

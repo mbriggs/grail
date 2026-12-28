@@ -42,6 +42,9 @@ func sqliteForCallbacks[T CallbackPayload](p Producer[T]) func(context.Context, 
 			if e.Options.Batch != 0 {
 				return errors.New("job: batch callbacks cannot join a batch")
 			}
+			if e.Options.StartWithin != 0 {
+				return errCallbackLimit
+			}
 			updated, err := c.override(e.Options)
 			if err != nil {
 				return err

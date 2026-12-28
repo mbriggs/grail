@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,18 +19,30 @@ type sqliteWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
-func sqliteEnqueueWith(ctx context.Context, tx sqliteWriter, queue string, payload, environment []byte, at time.Time, priority int32, limit jobrun.Concurrency, batch int64) error {
-	if batch != 0 || limit != (jobrun.Concurrency{}) {
+func sqliteEnqueueWith(ctx context.Context, tx sqliteWriter, queue string, payload, environment []byte, at time.Time, within time.Duration, priority int32, limit jobrun.Concurrency, batch int64) error {
+	if batch != 0 || within != 0 || limit != (jobrun.Concurrency{}) {
 		return sqliteEnqueueMany(ctx, tx, queue, environment, 1, func(int) (sqliteSubmission, error) {
-			return sqliteSubmission{Payload: payload, At: at, Priority: priority, Limit: limit, Batch: batch}, nil
+			return sqliteSubmission{Payload: payload, At: at, Within: within, Priority: priority, Limit: limit, Batch: batch}, nil
 		})
 	}
 	due, err := sqliteDueMillis(at)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority) VALUES(?,?,?,coalesce(?,"+sqliteNow+"),?)", queue, payload, environment, due, priority)
+	_, err = tx.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload,environment,available_at,priority) VALUES(?1,?2,?3,coalesce(?4,"+sqliteNow+"),?5)", queue, payload, environment, due, priority)
 	return err
+}
+
+// sqliteStartWithin returns milliseconds, rounded up, or NULL without a limit.
+func sqliteStartWithin(d time.Duration) (any, error) {
+	if d == 0 {
+		return nil, nil //nolint:nilnil // NULL is the value for no limit.
+	}
+	ms := d.Milliseconds()
+	if d%time.Millisecond > 0 {
+		ms++
+	}
+	return ms, jobrun.ValidStartWithin(d)
 }
 
 // dueMillis returns NULL for immediate work and rounds future times up.
@@ -51,6 +64,7 @@ func sqliteDueMillis(at time.Time) (any, error) {
 
 type sqliteSubmission struct {
 	At       time.Time
+	Within   time.Duration
 	Payload  []byte
 	Limit    jobrun.Concurrency
 	Batch    int64
@@ -60,40 +74,66 @@ type sqliteSubmission struct {
 // enqueueMany requires the caller to roll back all pages on error.
 // Bound the number of payloads held in memory for each INSERT.
 func sqliteEnqueueMany(ctx context.Context, tx sqliteWriter, queue string, env []byte, n int, row func(int) (sqliteSubmission, error)) error {
-	const insert = "INSERT INTO grail_jobs_pending(queue,environment,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES"
-	const values = "(?1,?2,?,coalesce(?," + sqliteNow + "),?,?,?,?,?,nullif(?,0)),"
 	const page = 256
-	args := make([]any, 2, 2+8*min(page, n))
-	args[0], args[1] = queue, env
+	rows := make([]sqliteSubmission, 0, min(page, n))
 	for start := 0; start < n; start += page {
-		count := min(page, n-start)
-		args = args[:2]
-		batched := false
-		for i := range count {
+		rows = rows[:0]
+		for i := range min(page, n-start) {
 			s, err := row(start + i)
 			if err != nil {
 				return err
 			}
-			due, err := sqliteDueMillis(s.At)
-			if err != nil {
-				return err
-			}
-			cols, err := sqliteLimitColumns(queue, s.Limit)
-			if err != nil {
-				return err
-			}
-			batched = batched || s.Batch != 0
-			args = append(args, s.Payload, due, s.Priority, cols[0], cols[1], cols[2], cols[3], s.Batch)
+			rows = append(rows, s)
 		}
-		stmt := insert + strings.TrimSuffix(strings.Repeat(values, count), ",")
-		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
-			if batched && strings.Contains(err.Error(), "batch already finished") {
-				return errors.Join(jobrun.ErrBatchFinished, err)
-			}
+		if err := sqliteEnqueuePage(ctx, tx, queue, env, rows); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func sqliteEnqueuePage(ctx context.Context, tx sqliteWriter, queue string, env []byte, rows []sqliteSubmission) error {
+	columns, values := "", "(?1,?2,?,coalesce(?,"+sqliteNow+"),?,?,?,?,?,nullif(?,0)"
+	// Name start_by only for a limit, so other jobs can be queued before its migration has run.
+	limited := slices.ContainsFunc(rows, func(s sqliteSubmission) bool { return s.Within != 0 })
+	if limited {
+		columns, values = ",start_by", values+",coalesce(?,"+sqliteNow+")+?"
+	}
+	args := make([]any, 2, 2+10*len(rows))
+	args[0], args[1] = queue, env
+	batched := false
+	for _, s := range rows {
+		batched = batched || s.Batch != 0
+		row, err := s.args(queue, limited)
+		if err != nil {
+			return err
+		}
+		args = append(args, row...)
+	}
+	stmt := "INSERT INTO grail_jobs_pending(queue,environment,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id" + columns +
+		") VALUES" + strings.TrimSuffix(strings.Repeat(values+"),", len(rows)), ",")
+	_, err := tx.ExecContext(ctx, stmt, args...)
+	if err != nil && batched && strings.Contains(err.Error(), "batch already finished") {
+		return errors.Join(jobrun.ErrBatchFinished, err)
+	}
+	return err
+}
+
+func (s sqliteSubmission) args(queue string, limited bool) ([]any, error) {
+	due, err := sqliteDueMillis(s.At)
+	if err != nil {
+		return nil, err
+	}
+	cols, err := sqliteLimitColumns(queue, s.Limit)
+	if err != nil {
+		return nil, err
+	}
+	args := []any{s.Payload, due, s.Priority, cols[0], cols[1], cols[2], cols[3], s.Batch}
+	if !limited {
+		return args, nil
+	}
+	within, err := sqliteStartWithin(s.Within)
+	return append(args, due, within), err
 }
 
 // limitColumns stores only the digest, including for recurring tasks.
@@ -126,6 +166,8 @@ type sqliteLease struct {
 	BatchID                 int64
 	Priority                int32
 	keyed                   bool
+	late                    bool   // Too late to start, and nothing of it is done.
+	unclear                 bool   // Late, with a call of unknown outcome.
 	kept                    []byte // Progress to store with a job that fails.
 }
 
@@ -168,11 +210,11 @@ const sqliteCandidate = `CASE WHEN ` + sqliteUnpaused + ` AND EXISTS(` + sqliteR
     WHERE queue=?3 AND failed_at IS NULL AND admission='ready' AND available_at<=` + sqliteNow + `
     ORDER BY priority,id LIMIT 1) END) END`
 
-const sqliteReturning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0),key_digest IS NOT NULL,coalesce(task_id,0)"
+const sqliteReturning = " RETURNING id,attempts,payload,retry_counts,continuation,priority,queue,enqueued_at,scheduled_at,environment,coalesce(batch_id,0),key_digest IS NOT NULL,coalesce(task_id,0),coalesce(start_by<" + sqliteNow + " AND continuation IS NULL,0),CASE WHEN start_by<" + sqliteNow + " THEN EXISTS(SELECT 1 FROM grail_jobs_effects e WHERE e.job_id=grail_jobs_pending.id AND e.finished_at IS NULL) ELSE 0 END"
 const sqliteClaim = sqliteClaimUpdate + sqliteCandidate + sqliteReturning
 
 func (c *sqliteLease) scan(row *sql.Row) error {
-	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID, &c.keyed, &c.task)
+	return row.Scan(&c.ID, &c.Attempt, &c.Payload, &c.counts, &c.Progress, &c.Priority, &c.Queue, &c.EnqueuedAt, &c.ScheduledAt, &c.Environment, &c.BatchID, &c.keyed, &c.task, &c.late, &c.unclear)
 }
 
 // renew must acquire the writer before sampling the database clock.

@@ -152,6 +152,32 @@ across deployments and upgrade every worker before enabling pauses.
 Use `EnqueueWith` and `job.Options{At: due}` for scheduled work. Lower priority numbers run first
 among eligible jobs. Timestamps alone do not determine claim order.
 
+### Jobs that expire
+
+A push message, a login code or a "your table is ready" is worth nothing hours later. Say how
+late the job may start:
+
+```go
+return pushes.EnqueueWith(ctx, tx, push, job.Options{StartWithin: time.Hour})
+```
+
+The time counts from `At`, or from the enqueue without one. For a recurring task it counts
+from the time in the schedule, even if a hook delays the job, so a scheduler that was away doesn't start last night's
+report at noon. `RunNow` counts from now.
+
+- A worker checks it before every attempt, retries included. A late job doesn't run and is
+  discarded: `OnStop` gets `job.ErrExpired` as its cause, and rules aren't asked.
+- In a batch it fails instead, because a batch counts discarded jobs as completed. It also fails
+  if an earlier attempt made a [`job.Once`](#call-at-most-once) call that is still unclear.
+- Retrying a failed job by hand clears its limit, because a person asked for it.
+- A job with a finished [step](#resumable-jobs) goes on, however late it is.
+- An attempt that started in time isn't stopped. Use a context deadline for that.
+- Batch callbacks can't expire.
+
+It needs the `start_within` migration before new workers and schedulers start. Other jobs can be
+queued without it. Until the last old worker has
+stopped, it can still run a late job. In tests, use `jobtest.MissStart`.
+
 ## Locale and time zone
 
 Use the submitted environment for localized work. Keep time zone data
@@ -175,6 +201,7 @@ an email and call a service, and each part needs its own rule.
 | A call outside the database at most once | `job.Once` around that call, in `Handle` |
 | Only one job at a time for a key, or at most N | `Concurrency` with a `Key` and a `Limit` |
 | No second job while one with the same key is there | `Concurrency` with `DiscardOnConflict`. A change made while that job runs can be missed |
+| No late run of a job that is worthless by then | [`StartWithin`](#jobs-that-expire) |
 | A long job that continues where it stopped | `Resume` with steps |
 | Steps after each other, each with many jobs | A [batch](#job-batches) whose callback starts the next one |
 | Another try when a service says when to come back | A `Rule` whose `Wait` reads the time from the error |
@@ -212,9 +239,12 @@ and pass that key along.
 - Name the effect in the key, not the job. With the order's ID, a second job for the same
   order finds the same mark. If each request may send again, as with password mail, store a
   random ID with the job and use that. An address or a domain can change between two runs.
-- Keep personal data and secrets out of the key. It appears in errors and logs.
+- Keep personal data and secrets out of the key. It appears in errors and logs. Staff who see
+  the failed job get your words if you wrap the result:
+  `fmt.Errorf("check whether the order mail went out: %w", err)`.
 - Return `NotApplied` only if the service certainly did nothing, for example because it
-  refused the request or was never reached. `mailer.Delivery` says so by itself.
+  refused the request or was never reached. `mailer.Delivery` says so by itself. Tests of
+  your own client can ask with `job.IsNotApplied(err)`.
 - Submit once in the call, and switch off retries in the client it uses. If ctx has no
   deadline, the call gets a minute.
 - `Once` prevents a second submission. A queue that delivers one message twice still needs
