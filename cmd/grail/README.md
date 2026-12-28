@@ -781,3 +781,36 @@ Once your Go proxy serves Grail, you can create a shop without a checkout. Set `
 go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
 cd shop
 ```
+## Keep the command out of vendor
+
+The command works with both databases. The `tool` line in `go.mod` therefore makes
+`go mod vendor` copy SQLite too, which adds about 150 MB to a PostgreSQL shop. If you
+vendor, give the command a module of its own:
+
+```sh
+version=$(go list -m -f '{{.Version}}' github.com/mbriggs/grail)
+go mod edit -droptool=github.com/mbriggs/grail/cmd/grail
+mkdir -p tools/grail
+(cd tools/grail && go mod init tools/grail)
+```
+
+If `go.mod` has a `replace` line for Grail, add it to `tools/grail/go.mod` now. A relative
+path there starts at `tools/grail`. Then add the command:
+
+```sh
+(cd tools/grail && go get -tool github.com/mbriggs/grail/cmd/grail@"$version")
+go mod tidy && go mod vendor
+```
+
+At the end of `bin/grail`, build the command before the last line, and replace
+`go tool grail` in that line with `tmp/grail`. Leave the rest of it, such as `--sqlite`:
+
+```sh
+GOFLAGS=-mod=readonly go build -C tools/grail -o "$PWD/tmp/grail.$$" github.com/mbriggs/grail/cmd/grail
+mv -f "tmp/grail.$$" tmp/grail
+exec tmp/grail "$@"
+```
+
+Ignore `tmp` in Git. From now on, update Grail in both modules together, since generated
+code has to match the library.
+
