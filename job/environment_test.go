@@ -331,7 +331,7 @@ func TestEnvironmentOnStop(t *testing.T) {
 	r := Runner[int]{
 		Queue: q,
 		Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}},
-		OnStop: func(ctx context.Context, _ record.Tx, _ Stop) error {
+		OnStop: func(ctx context.Context, _ record.Tx, _ *int, _ Stop) error {
 			stopped = true
 			if CurrentEnvironment(ctx) != eastern || Location(ctx).String() != "America/New_York" {
 				t.Error("terminal callback lost environment")

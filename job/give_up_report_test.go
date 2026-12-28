@@ -22,7 +22,7 @@ func TestGiveUpReports(t *testing.T) {
 			"rule":         {Queue: lanes, Attempts: 5, Rules: []Rule[string]{{Name: "stop", Match: func(error) bool { return true }, Attempts: 1}}},
 			// The cases share a queue. After the default second, a later one would run this again.
 			"retried":     {Queue: lanes, Attempts: 2, Wait: time.Hour},
-			"with OnStop": {Queue: lanes, Attempts: 1, OnStop: func(context.Context, record.Tx, Stop) error { return nil }},
+			"with OnStop": {Queue: lanes, Attempts: 1, OnStop: func(context.Context, record.Tx, *string, Stop) error { return nil }},
 		} {
 			for kind, handler := range map[string]Handler{
 				"outside":     runner.Handle(func(context.Context, int64, string) error { return broken }),

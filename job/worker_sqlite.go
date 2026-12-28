@@ -25,12 +25,14 @@ var (
 // Busy database errors return to the caller for the next poll. Finalization
 // failures leave the lease for expiry rather than repeating the handler here.
 type sqliteClaimRunner struct {
-	Resume   *jobrun.Resume
-	Decide   func(map[string]int, error) (jobrun.Decision, bool)
-	Stop     func(context.Context, *sqlite.Tx, sqliteLease, jobrun.Decision) error
-	Queue    string
-	Attempts int
-	Wait     time.Duration
+	Resume *jobrun.Resume
+	Decide func(map[string]int, error) (jobrun.Decision, bool)
+	Stop   func(context.Context, *sqlite.Tx, sqliteLease, jobrun.Decision) error
+	// Unstarted gets the payload of a job whose handler wasn't called.
+	Unstarted func([]byte)
+	Queue     string
+	Attempts  int
+	Wait      time.Duration
 }
 
 type sqliteClaimHandler struct {
@@ -99,7 +101,20 @@ func (r sqliteClaimRunner) execute(ctx context.Context, db *sql.DB, c sqliteLeas
 	return r.resolve(ctx, db, c, until, failure, jobrun.Unsaved)
 }
 
-func (r sqliteClaimRunner) invoke(ctx context.Context, c sqliteLease, tx bool, handle func(context.Context) error) (resume jobrun.Decision, failure error) {
+// invoke runs while the claim is renewed, or in the handler's transaction.
+func (r sqliteClaimRunner) invoke(ctx context.Context, c sqliteLease, tx bool, handle func(context.Context) error) (jobrun.Decision, error) {
+	started := false
+	resume, failure := r.start(ctx, c, tx, func(inner context.Context) error {
+		started = true
+		return handle(inner)
+	})
+	if !started && failure != nil && r.Unstarted != nil {
+		r.Unstarted(c.Payload)
+	}
+	return resume, failure
+}
+
+func (r sqliteClaimRunner) start(ctx context.Context, c sqliteLease, tx bool, handle func(context.Context) error) (resume jobrun.Decision, failure error) {
 	if jobrun.DefaultAttempt(c.Attempt, c.counts) > r.Attempts {
 		return resume, errSQLiteExpired
 	}

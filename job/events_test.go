@@ -214,7 +214,7 @@ func TestJobStopEventsAndObserverPanic(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "terminal"
 	stopErr := errors.New("stop failed")
-	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
+	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}, OnStop: func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		if e, ok := Current(ctx); !ok || e.JobID != s.JobID {
 			t.Fatal(e)
 		}

@@ -66,7 +66,7 @@ CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON stopped DEFERRABLE INITIAL
 	const q Queue[int] = "mail"
 	enqueueOne(t, db, q, 1)
 	var stops atomic.Int32
-	r := Runner[int]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
+	r := Runner[int]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		if _, insertErr := tx.Exec(ctx, "INSERT INTO stopped VALUES ($1)", s.JobID); insertErr != nil {
 			return insertErr
 		}

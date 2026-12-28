@@ -159,7 +159,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 	_, err = db.Exec(ctx, `DELETE FROM people; INSERT INTO grail_jobs.pending(queue,payload) VALUES('people','1')`)
 	check(t, err)
 	var stopped Stop
-	runner.OnStop = func(_ context.Context, _ record.Tx, s Stop) error { stopped = s; return nil }
+	runner.OnStop = func(_ context.Context, _ record.Tx, _ *personRef, s Stop) error { stopped = s; return nil }
 	worked, err = pollOne(ctx, db, runner.HandleTx(handle))
 	if !worked || err != nil || !stopped.Discarded || !errors.Is(stopped.Cause, ErrDeserialization) || !errors.Is(stopped.Cause, sql.ErrNoRows) {
 		t.Fatal(worked, err, stopped)

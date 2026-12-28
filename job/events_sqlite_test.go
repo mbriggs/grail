@@ -57,7 +57,7 @@ func TestAttemptEvents(t *testing.T) {
 				r.Attempts = 2
 			}
 			if tc.mode == "stop callback" {
-				r.OnStop = func(_ context.Context, tx record.Tx, _ Stop) error {
+				r.OnStop = func(_ context.Context, tx record.Tx, _ *int, _ Stop) error {
 					return tx.AfterCommit(func() { panic("after commit") })
 				}
 			}

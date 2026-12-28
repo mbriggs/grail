@@ -343,7 +343,7 @@ func TestStopContextInCallersTransaction(t *testing.T) {
 	failure := errors.New("no")
 	var called bool
 	r := Runner[int]{Queue: lane, Rules: []Rule[int]{{Discard: true, Match: func(err error) bool { return errors.Is(err, failure) }}},
-		OnStop: func(ctx context.Context, tx record.Tx, _ Stop) error {
+		OnStop: func(ctx context.Context, tx record.Tx, _ *int, _ Stop) error {
 			return tx.AfterCommit(func() {
 				called = true
 				if ctx.Err() != nil {

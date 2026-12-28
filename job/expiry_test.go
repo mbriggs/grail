@@ -100,7 +100,7 @@ func TestLateJobIsDropped(t *testing.T) {
 			ctx, q := t.Context(), Queue[int]("codes")
 			runs, stops := 0, []Stop{}
 			r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "any", Match: func(error) bool { return true }, Attempts: 9, Wait: Fixed(0, 0)}},
-				OnStop: func(_ context.Context, _ record.Tx, s Stop) error { stops = append(stops, s); return nil }}
+				OnStop: func(_ context.Context, _ record.Tx, _ *int, s Stop) error { stops = append(stops, s); return nil }}
 			handler := r.Handle(func(context.Context, int64, int) error { runs++; return errors.New("busy") })
 			if tt.tx {
 				handler = r.HandleTx(func(context.Context, record.Tx, int64, int) error { runs++; return nil })

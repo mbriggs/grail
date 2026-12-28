@@ -258,6 +258,7 @@ nothing. With a caller-owned transaction, both Retry and Receive still
 depend on the outer commit.
 
 If recording a terminal status or enqueuing a bounce reply failed, the receipt remains pending.
+It also does if workers kept dying while they handled it, until its job had no attempts left.
 Use the [job failure tools](../job/README.md) on queue `grail.mailbox.route`
 and retry by job failure ID instead.
 

@@ -164,7 +164,7 @@ func TestSQLiteTransactionalPerformHook(t *testing.T) {
 	after := errors.New("printer busy")
 	var stops []Stop
 	r := Runner[int]{Queue: "print", Rules: []Rule[int]{{Name: "busy", Attempts: 2, Wait: Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, after) }}},
-		OnStop: func(_ context.Context, _ record.Tx, s Stop) error { stops = append(stops, s); return nil },
+		OnStop: func(_ context.Context, _ record.Tx, _ *int, s Stop) error { stops = append(stops, s); return nil },
 		AroundPerform: func(ctx context.Context, tx record.Tx, v *int, next Next) error {
 			if _, err := tx.Exec(ctx, "INSERT INTO audit VALUES (?)", *v); err != nil {
 				return err

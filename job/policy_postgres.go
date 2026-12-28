@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
@@ -22,8 +23,8 @@ type Rule[T any] struct {
 	Wait     Delay  // nil selects three seconds
 	Priority *int32 // nil keeps current priority
 	// Handle runs on discard or exhaustion before Runner.OnStop. Success
-	// consumes the job. The value is nil if argument decoding failed. A save that is
-	// lost calls Handle again with the same value, so don't change it.
+	// consumes the job. It gets the same value as OnStop. A job that is too late, or
+	// whose worker died in its last attempt, asks no rule, so use OnStop to hear of those.
 	Handle   func(context.Context, record.Tx, *T, Stop) error
 	Name     string
 	Queue    Queue[T] // optional destination for the next attempt
@@ -34,15 +35,17 @@ type Rule[T any] struct {
 
 // Runner applies the first matching rule. Keep rules immutable while polling.
 // OnStop may perform short database work on discard or terminal failure.
-// It runs after handler rollback, in the acknowledgement transaction, and again
-// if that transaction is lost.
+// It runs after handler rollback, in the acknowledgement transaction. The value is
+// the job's own, nil only if it can't be decoded. Resolve hasn't run on it if the job
+// never started, as when it is too late, and may have half done its work if it failed. If the transaction is lost, OnStop runs again
+// with the same value, so don't change it.
 type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.
 	// The transaction is nil for external jobs.
 	Resolve       func(context.Context, record.Tx, *T) error
 	AroundPerform Hook[T]
-	OnStop        func(context.Context, record.Tx, Stop) error
+	OnStop        func(context.Context, record.Tx, *T, Stop) error
 	Queue         Queue[T]
 	Rules         []Rule[T]
 	// Attempts and Wait apply to errors no rule matches. Zero Attempts selects
@@ -51,6 +54,23 @@ type Runner[T any] struct {
 	Attempts          int
 	Wait              time.Duration
 	DispatchBatchSize int // PostgreSQL only. Zero selects DefaultBatchSize.
+}
+
+func (r Runner[T]) hasCallbacks() bool {
+	return r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
+}
+
+// unstarted decodes the value of a job that may not start, for its callbacks. Call it
+// while the claim is still renewed, since an application's decoder can be slow.
+func (r Runner[T]) unstarted(payload []byte) *T {
+	if !r.hasCallbacks() {
+		return nil
+	}
+	var value T
+	if unmarshalPayload(payload, &value) != nil {
+		return nil
+	}
+	return &value
 }
 
 func (r Runner[T]) attempts() int {
@@ -103,6 +123,7 @@ const (
 )
 
 type resolution struct {
+	onStop        func(context.Context, record.Tx, Stop) error
 	priority      *int32
 	handle        func(context.Context, record.Tx, Stop) error
 	cause         error

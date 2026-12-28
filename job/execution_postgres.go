@@ -118,6 +118,17 @@ func (r Runner[T]) mayStart(c claim) error {
 	return nil
 }
 
+// start returns the job's saved steps, or why it may not run.
+func (r Runner[T]) start(attempt *attemptResult, c claim) (*continuation, error) {
+	if err := r.mayStart(c); err != nil {
+		return nil, err
+	}
+	if attempt.environmentErr != nil {
+		return nil, attempt.environmentErr
+	}
+	return r.claimProgress(c)
+}
+
 // Both execution modes enter hooks after decoding and inside panic recovery.
 func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx record.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
 	defer func() {
@@ -126,18 +137,12 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
 		}
 	}()
-	if refused := r.mayStart(c); refused != nil {
-		return nil, refused
+	steps, err := r.start(attempt, c)
+	if err != nil {
+		return r.unstarted(c.payload), err
 	}
 	if tx != nil {
 		ctx = inTransaction(ctx) // For the hooks too.
-	}
-	if attempt.environmentErr != nil {
-		return nil, attempt.environmentErr
-	}
-	steps, err := r.claimProgress(c)
-	if err != nil {
-		return nil, err
 	}
 	var value T
 	if decodeErr := unmarshalPayload(c.payload, &value); decodeErr != nil {
@@ -298,6 +303,9 @@ func (r Runner[T]) decide(ctx context.Context, c claim, value *T, failure error,
 		attempt.result = r.resolve(c, value, failure)
 		attempt.result.kept = attempt.kept
 	}
+	if r.OnStop != nil {
+		attempt.result.onStop = func(ctx context.Context, tx record.Tx, stop Stop) error { return r.OnStop(ctx, tx, value, stop) }
+	}
 	if attempt.result.reportHandled {
 		report.Send(ctx, attempt.result.cause, report.Options{Source: "application.active_job"})
 	}
@@ -305,7 +313,7 @@ func (r Runner[T]) decide(ctx context.Context, c claim, value *T, failure error,
 
 func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt *attemptResult) error {
 	result := &attempt.result
-	if (r.OnStop == nil && result.handle == nil) || (result.action != park && result.action != discard) {
+	if (result.onStop == nil && result.handle == nil) || (result.action != park && result.action != discard) {
 		return attempt.acknowledge(ctx, db, c)
 	}
 	// Lock and verify ownership before running application code. If the
@@ -340,8 +348,8 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 					return err
 				}
 			}
-			if r.OnStop != nil {
-				return r.OnStop(inner, work, event)
+			if result.onStop != nil {
+				return result.onStop(inner, work, event)
 			}
 			return nil
 		})

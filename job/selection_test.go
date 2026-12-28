@@ -186,7 +186,7 @@ func TestHandlerCommitBoundary(t *testing.T) {
 	failure := errors.New("handler failed")
 	var events []string
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(err error) bool { return errors.Is(err, failure) }}},
-		OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error {
+		OnStop: func(ctx context.Context, tx record.Tx, _ *int, stop Stop) error {
 			return tx.AfterCommit(func() {
 				stats, err := q.Stats(ctx, pg.Wrap(db))
 				check(t, err)
@@ -255,7 +255,7 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			if mode == "external_stop" {
 				want = Failed
 				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}},
-					OnStop: func(ctx context.Context, tx record.Tx, stop Stop) error { return tx.AfterCommit(hook) }}
+					OnStop: func(ctx context.Context, tx record.Tx, _ *int, stop Stop) error { return tx.AfterCommit(hook) }}
 				poll = func(ctx context.Context) (bool, error) {
 					return pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { return fail }))
 				}

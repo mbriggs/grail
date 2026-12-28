@@ -100,7 +100,7 @@ func TestSQLiteStopRollbackAndFencing(t *testing.T) {
 			_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES ('handle')")
 			return execErr
 		}}
-	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
+	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		callbacks = append(callbacks, "stop")
 		_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES ('stop')")
 		if execErr != nil {

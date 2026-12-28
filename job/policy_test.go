@@ -207,7 +207,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 		t.Fatal(priority, due)
 	}
 	r.Queue = dest
-	r.OnStop = func(ctx context.Context, tx record.Tx, s Stop) error {
+	r.OnStop = func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		if !errors.Is(s.Cause, failure) || s.Attempts != 2 || s.Rule != "remote" || s.Discarded {
 			t.Fatal(s)
 		}
@@ -238,7 +238,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	obsolete := errors.New("obsolete")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(err error) bool { return errors.Is(err, obsolete) }}}}
 	hooks := 0
-	r.OnStop = func(ctx context.Context, tx record.Tx, s Stop) error {
+	r.OnStop = func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		hooks++
 		if !s.Discarded || !errors.Is(s.Cause, obsolete) {
 			t.Fatal(s)

@@ -166,7 +166,7 @@ from the time in the schedule, even if a hook delays the job, so a scheduler tha
 report at noon. `RunNow` counts from now.
 
 - A worker checks it before every attempt, retries included. A late job doesn't run and is
-  discarded: `OnStop` gets `job.ErrExpired` as its cause, and rules aren't asked.
+  discarded: `OnStop` gets its data, with `job.ErrExpired` as the cause, and rules aren't asked.
 - In a batch it fails instead, because a batch counts discarded jobs as completed. It also fails
   if an earlier attempt made a [`job.Once`](#call-at-most-once) call that is still unclear.
 - Retrying a failed job by hand clears its limit, because a person asked for it.
@@ -597,6 +597,35 @@ rule only when losing the work is acceptable.
 `Rule.Handle` runs for a matching discard or exhausted retry budget. Once it
 succeeds, the job is removed and isn't among the failures, so record what you need of
 it in the callback. If it returns an error, the job stays there.
+
+Rules aren't asked about every job that ends. A job that is [too late](#jobs-that-expire), or
+whose worker died in its last attempt, never reaches one. `Runner.OnStop` hears of those too, and
+gets the job's data. Use it for state that shouldn't stay open:
+
+```go
+runner := job.Runner[Upload]{
+    Queue: uploads,
+    OnStop: func(ctx context.Context, tx record.Tx, upload *Upload, stop job.Stop) error {
+        if upload == nil { // The stored data can't be decoded.
+            return nil
+        }
+        _, err := Uploads.Update(ctx, tx, upload.ID, Uploads.Status.Set("failed"))
+        return err
+    },
+}
+```
+
+Both callbacks take the same arguments, so one function can serve either. A rule's `Handle`
+runs first, and if both are set, both run, unless `Handle` fails. After `OnStop` alone, a failed job stays among the
+failures, where someone can retry it. The data is nil only if it can't be decoded. A panic
+over that counts as an error from the callback, and the job stays among the failures.
+`Runner.Resolve` hasn't run on the data of a job that never started, so a `Reference` in it
+has its key but no `Record`. If `Resolve` failed, it may have half done its work.
+
+A worker calls `OnStop`, so it doesn't hear of jobs that never get to one: those that a
+concurrency key drops, or that someone clears from the queue. If its own error stops it, its
+writes are undone and the job stays among the failures. Watch the failures too.
+
 Treat callback effects as part of terminal handling.
 
 ## Queue administration

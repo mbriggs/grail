@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -30,6 +29,7 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 		var decoded *T
 		attempt := worker
 		if callbacks {
+			attempt.Unstarted = func(payload []byte) { decoded = r.unstarted(payload) }
 			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c sqliteLease, d jobrun.Decision) error {
 				return r.sqliteStop(ctx, tx, c, d, decoded)
 			}
@@ -51,7 +51,7 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 		}
 		return attempt.handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
 	}
-	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
+	callbacks := r.hasCallbacks()
 	shared := build(false)
 	return sqliteClaimHandler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c sqliteLease, polled time.Time) error {
 		ctx = claimed(ctx)
@@ -94,7 +94,7 @@ func (r Runner[T]) sqliteStop(ctx context.Context, tx *sqlite.Tx, c sqliteLease,
 		}
 	}
 	if r.OnStop != nil {
-		return r.OnStop(ctx, tx, stop)
+		return r.OnStop(ctx, tx, decoded, stop)
 	}
 	return nil
 }

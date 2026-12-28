@@ -75,7 +75,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
 		handlerErr := errors.New("stop this job")
 		if stage != "handler" {
-			r.OnStop = func(_ context.Context, tx record.Tx, _ Stop) error { return write(tx) }
+			r.OnStop = func(_ context.Context, tx record.Tx, _ *int, _ Stop) error { return write(tx) }
 		}
 		if stage == "external" {
 			_, err = pollOne(ctx, worker, r.Handle(func(context.Context, int64, int) error { return handlerErr }))

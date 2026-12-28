@@ -693,8 +693,8 @@ label, give the rule a `Handle` function taking
 an error. It runs on discard or exhaustion, after rollback of handler
 writes. A decoding failure passes nil for the label. A successful
 `Handle` consumes the job. Without one, exhaustion parks the job.
-`Runner.OnStop` runs after a successful rule callback or on its own for
-a terminal decision. A callback error or panic rolls back both callbacks
+`Runner.OnStop` takes the same arguments. It runs after a successful rule callback or
+on its own for a terminal decision, such as after a crash in the last attempt. A callback error or panic rolls back both callbacks
 and parks the job if the worker still owns it. Keep these writes short.
 The worker holds SQLite's writer until acknowledgement.
 

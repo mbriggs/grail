@@ -70,7 +70,7 @@ func TestSQLiteEnvironmentAttempts(t *testing.T) {
 	}
 	cause := errors.New("retry")
 	stops := 0
-	r := Runner[int]{Queue: child, Attempts: 2, Wait: time.Hour, OnStop: func(ctx context.Context, _ record.Tx, _ Stop) error {
+	r := Runner[int]{Queue: child, Attempts: 2, Wait: time.Hour, OnStop: func(ctx context.Context, _ record.Tx, _ *int, _ Stop) error {
 		stops++
 		checkEnvironment(t, ctx, want[stops-1])
 		return nil
@@ -151,9 +151,9 @@ func TestInvalidEnvironment(t *testing.T) {
 	_, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET environment=CAST('{"timezone":"missing/zone","request_id":"wrong"}' AS BLOB)`)
 	mustOK(t, err)
 	stopped := false
-	r := Runner[int]{Queue: q, OnStop: func(ctx context.Context, _ record.Tx, s Stop) error {
+	r := Runner[int]{Queue: q, OnStop: func(ctx context.Context, _ record.Tx, value *int, s Stop) error {
 		checkEnvironment(t, ctx, Environment{})
-		stopped = true
+		stopped = value != nil && *value == 1
 		return nil
 	}}
 	worked, err := r.HandleTx(func(context.Context, record.Tx, int64, int) error {
@@ -278,7 +278,7 @@ func environmentTrace(t *testing.T) string {
 		env := CurrentEnvironment(ctx)
 		fmt.Fprintln(&trace, stage+"|"+env.Locale+"|"+env.TimeZone)
 	}
-	r := Runner[string]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, _ record.Tx, _ Stop) error {
+	r := Runner[string]{Queue: q, Attempts: 1, OnStop: func(ctx context.Context, _ record.Tx, _ *string, _ Stop) error {
 		capture(ctx, "stop")
 		return nil
 	}}

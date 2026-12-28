@@ -49,7 +49,7 @@ func runRuleHandlers(t *testing.T) string {
 			fmt.Fprintln(&trace, "discard", *value)
 			return nil
 		}},
-	}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
+	}, OnStop: func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		e, ok := Current(ctx)
 		if !ok || e.JobID != s.JobID || e.Attempt != s.Attempts {
 			t.Fatal(e, s)
@@ -165,7 +165,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 			}
 			return nil
 		},
-	}}, OnStop: func(ctx context.Context, tx record.Tx, s Stop) error {
+	}}, OnStop: func(ctx context.Context, tx record.Tx, _ *int, s Stop) error {
 		stops++
 		if errtree.Exact(s.Cause, cause) {
 			return rejected

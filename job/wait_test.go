@@ -41,7 +41,7 @@ func TestWaitUntilUsesNoAttempt(t *testing.T) {
 		busy := errors.New("come back later")
 		next := WaitUntil(time.Now().Add(time.Hour), busy)
 		runner := Runner[int]{Queue: q, Attempts: 2, Rules: []Rule[int]{{Name: "all", Match: func(err error) bool { return errors.Is(err, busy) }, Attempts: 1}},
-			OnStop: func(context.Context, record.Tx, Stop) error { t.Error("stopped"); return nil }}
+			OnStop: func(context.Context, record.Tx, *int, Stop) error { t.Error("stopped"); return nil }}
 		handler := runner.Handle(func(context.Context, int64, int) error { return next })
 		for range 4 {
 			if worked, err := pollHandler(t, ctx, db, handler); !worked || err != nil {

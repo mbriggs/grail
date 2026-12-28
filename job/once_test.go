@@ -142,7 +142,7 @@ func unknownOutcomeParks(t *testing.T, db record.DB, optOut bool) {
 	render := Step{Name: "render"}
 	var steps, calls, stops int
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{DisableResumeOnError: optOut}, Rules: []Rule[int]{{Name: "any", Match: func(error) bool { return true }, Attempts: 9, Wait: Fixed(0, 0)}},
-		OnStop: func(ctx context.Context, _ record.Tx, s Stop) error {
+		OnStop: func(ctx context.Context, _ record.Tx, _ *int, s Stop) error {
 			stops++
 			if !errors.Is(s.Cause, ErrOutcomeUnknown) || Once(ctx, db, "other", func(context.Context) error { return nil }) == nil {
 				t.Error("in a callback:", s.Cause)
