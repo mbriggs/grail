@@ -42,15 +42,19 @@ func (w Worker) Process(name string) Process {
 
 // Supervisor runs processes in goroutines. OnError may run concurrently.
 type Supervisor struct {
-	OnError      func(error)
-	Heartbeat    time.Duration
-	Timeout      time.Duration
+	OnError   func(error)
+	Heartbeat time.Duration
+	Timeout   time.Duration
+	// RestartDelay is the wait before a process starts again, one second by default. It
+	// doubles, up to five seconds, while the process ends soon after each start or can't
+	// register.
 	RestartDelay time.Duration
 }
 
 type registration struct {
 	last   time.Time
-	ready  func() // Set only in a supervised OS child.
+	ran    time.Duration // Without registering and cleaning up.
+	ready  func()        // Set only in a supervised OS child.
 	name   string
 	group  string
 	id     int64
@@ -179,7 +183,7 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	group := rand.Text()
 	registrations := make([]*registration, len(children))
 	startup := operationContext(ctx)
-	err = limitStartup(startup, db, func(ctx context.Context) error {
+	err = limitStartup(startup, db, limitsFor(ctx).app, func(ctx context.Context) error {
 		return db.registerGroup(ctx, s, children, scheduler, group, host, registrations)
 	})
 	if err != nil {
@@ -195,11 +199,11 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	return nil
 }
 
-func limitStartup(ctx context.Context, db processStore, start func(context.Context) error) error {
+func limitStartup(ctx context.Context, db processStore, after time.Duration, start func(context.Context) error) error {
 	if db.sqlite() {
 		return start(ctx)
 	}
-	return limitCall(ctx, limitsFor(ctx).app, start)
+	return limitCall(ctx, after, start)
 }
 
 func (s Supervisor) maintain(ctx context.Context, db processStore) {
@@ -231,9 +235,12 @@ func (s Supervisor) registerOne(ctx context.Context, db processStore, p Process,
 }
 
 func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, group, host string, r *registration) {
+	var ends retries
 	for {
+		ranAWhile := false
 		if r != nil {
 			err := s.runOnce(ctx, db, p, r)
+			ranAWhile = r.ran >= maxBackoff
 			if err != nil && ctx.Err() == nil {
 				s.OnError(err)
 			}
@@ -241,7 +248,7 @@ func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, g
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(s.RestartDelay):
+		case <-time.After(ends.restart(ranAWhile, s.RestartDelay)):
 		}
 		if ctx.Err() != nil {
 			return
@@ -279,7 +286,9 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 	if r.ready != nil && child.Err() == nil {
 		r.ready()
 	}
+	started := time.Now()
 	err := p.run(child, db)
+	r.ran = time.Since(started)
 	done()
 	heartbeatErr := <-stopped
 	if child.Err() != nil && errtree.Only(err, child.Err()) {

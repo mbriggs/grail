@@ -84,6 +84,12 @@ your own polls have no limit, so set one on the calls they make. A poll in your 
 transaction has none either. If a claim's commit gets no answer, nobody runs that job until
 the claim expires. SQLite has no such limits.
 
+A process that can't reach the database for `Supervisor.Timeout`, five minutes by default,
+loses its registration. It then stops as on shutdown: running jobs get `Worker.Grace`, and
+then their contexts end. After that it registers again, first after `RestartDelay` and then
+after twice as long each time, up to 5 seconds. A process that crashes soon after each start
+waits in the same way.
+
 If a job ran but its result couldn't be saved, the goroutine that ran it leaves the queue
 alone for one `Interval`.
 

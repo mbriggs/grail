@@ -57,7 +57,7 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 		return err
 	}
 	startup := operationContext(ctx)
-	err = limitStartup(startup, db, func(ctx context.Context) error { return db.prepareChildren(ctx, children, scheduler) })
+	err = limitStartup(startup, db, limitsFor(ctx).app, func(ctx context.Context) error { return db.prepareChildren(ctx, children, scheduler) })
 	if err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
@@ -142,7 +142,11 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 	if err != nil {
 		return err
 	}
-	r, err := s.registerOne(ctx, db, p, group, host)
+	var r *registration
+	err = limitStartup(ctx, db, limitsFor(ctx).call, func(ctx context.Context) (err error) {
+		r, err = s.registerOne(ctx, db, p, group, host)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -161,10 +165,18 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 	return s.runOnce(ctx, db, p, r)
 }
 
+// steadyChild is how long a child lives before its end no longer counts as a crash at the
+// start. The parent can't tell a child's work from its cleanup, which takes up to five
+// seconds for deregistering, and as long again for closing the application's pool.
+const steadyChild = 30 * time.Second
+
 func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db processStore, path, group string, p Process) {
 	ctx = processContext(ctx, p, nil)
+	var ends retries
 	for ctx.Err() == nil {
-		pid, err := s.launch(ctx, quit, path, group, p.name)
+		var ready time.Time
+		pid, err := s.launch(ctx, quit, path, group, p.name, &ready)
+		ranAWhile := !ready.IsZero() && time.Since(ready) >= steadyChild
 		if pid != 0 {
 			// A killed child cannot deregister itself. The random group also
 			// protects a different supervisor that happens to reuse the PID.
@@ -182,7 +194,7 @@ func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db proc
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(s.RestartDelay):
+		case <-time.After(ends.restart(ranAWhile, s.RestartDelay)):
 		}
 	}
 }
@@ -195,7 +207,7 @@ func closePipe(f *os.File, result *error) {
 	}
 }
 
-func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, group, name string) (pid int, result error) {
+func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, group, name string, started *time.Time) (pid int, result error) {
 	control, writer, err := os.Pipe()
 	if err != nil {
 		return 0, err
@@ -226,7 +238,7 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 	if closeErr := errors.Join(control.Close(), ready.Close()); closeErr != nil {
 		return cmd.Process.Pid, errors.Join(closeErr, killWorker(cmd.Process), cmd.Wait())
 	}
-	return s.monitorChild(ctx, quit, cmd, reader, writer, name)
+	return s.monitorChild(ctx, quit, cmd, reader, writer, name, started)
 }
 
 func killWorker(p *os.Process) error {
@@ -237,7 +249,7 @@ func killWorker(p *os.Process) error {
 	return err
 }
 
-func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, cmd *exec.Cmd, reader, writer *os.File, name string) (int, error) {
+func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, cmd *exec.Cmd, reader, writer *os.File, name string, ready *time.Time) (int, error) {
 	pid := cmd.Process.Pid
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -271,7 +283,7 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 			return pid, err
 		case <-booted:
 			boot.Stop()
-			booted = nil
+			booted, *ready = nil, time.Now()
 			if ctx.Err() == nil {
 				if _, err := writer.Write([]byte{1}); err != nil {
 					return pid, killAndWait(err)

@@ -123,3 +123,12 @@ func (r *retries) wait(failed bool, interval time.Duration) time.Duration {
 	*r++
 	return backoff(int(*r), interval)
 }
+
+// restart returns how long to wait before starting a process again. One that ran for a while
+// starts over. One that ends soon each time, or never gets to run, waits longer and longer.
+func (r *retries) restart(ranAWhile bool, delay time.Duration) time.Duration {
+	if ranAWhile {
+		*r = 0
+	}
+	return r.wait(true, delay)
+}

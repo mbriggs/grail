@@ -80,6 +80,14 @@ On shutdown the worker stops taking new work and gives active polls 30 seconds b
 
 The process also ends when the database has stopped answering, if your handlers return once their context ends. It then waits up to five more seconds for the pool to close. With the default grace period, allow at least 45 seconds between SIGTERM and SIGKILL.
 
+## Leave the worker enough connections {#connections}
+
+A worker with too few database connections can run a long job twice. While a `Handle` job runs, Grail renews its claim every 20 seconds, and each renewal needs a connection. If other jobs hold every connection for a minute, the claim ends. Grail cancels the job's context, and the job can start again.
+
+A `Handle` job also needs a connection to save its result. If the connection breaks then, or no answer comes within five seconds, the finished job runs again once its claim ends. Make jobs with outside effects safe to repeat.
+
+A `HandleTx` job holds a connection for as long as it runs, and other jobs may hold more. Add up what your jobs can hold at the same time in one process, then leave a few connections free for claims, renewals and the dispatcher. pgx's default is the larger of four and the number of CPUs. Set the size in the URL with `pool_max_conns=20`. All processes together must stay below PostgreSQL's `max_connections`.
+
 ## Decide whether to send again {#smtp}
 
 A relay can refuse a recipient before accepting any message body. [SendSMTP](https://pkg.go.dev/github.com/mbriggs/grail/mailer#Message.SendSMTP) retains the SMTP refusal code on a `*textproto.Error`. A temporary 4xx refusal may clear. Investigate a permanent 5xx refusal before retrying.
