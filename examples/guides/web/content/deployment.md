@@ -78,6 +78,8 @@ The generated [Runtime](https://pkg.go.dev/github.com/mbriggs/grail/job#Runtime)
 
 On shutdown the worker stops taking new work and gives active polls 30 seconds by default. It then cancels their contexts and waits for them to return. Give external calls deadlines and allow the supervisor time beyond the grace period. Test with a slow delivery before choosing a shorter limit.
 
+The process also ends when the database has stopped answering, if your handlers return once their context ends. It then waits up to five more seconds for the pool to close. With the default grace period, allow at least 45 seconds between SIGTERM and SIGKILL.
+
 ## Decide whether to send again {#smtp}
 
 A relay can refuse a recipient before accepting any message body. [SendSMTP](https://pkg.go.dev/github.com/mbriggs/grail/mailer#Message.SendSMTP) retains the SMTP refusal code on a `*textproto.Error`. A temporary 4xx refusal may clear. Investigate a permanent 5xx refusal before retrying.

@@ -108,11 +108,17 @@ func contains(err, target error) bool {
 
 // serve runs one operation of a service. It passes a failure to failed, which reports it,
 // unless the service is stopping.
-func serve(ctx context.Context, operation func(context.Context) error, failed func(error)) error {
+// A limit of zero is none.
+func serve(ctx context.Context, limit time.Duration, operation func(context.Context) error, failed func(error)) error {
 	var sent error
 	inner, line := hold(ctx)
 	defer func() { line.release(sent) }()
-	err := operation(inner)
+	var err error
+	if limit > 0 {
+		err = limitCall(inner, limit, operation)
+	} else {
+		err = operation(inner)
+	}
 	if err != nil && ctx.Err() == nil {
 		failed(err)
 		sent = err

@@ -66,6 +66,7 @@ type Server struct {
 
 // Connection is private to one socket. Check runs on heartbeats and,
 // when Remote is set, once before welcome regardless of CheckInterval.
+// Its context ends after ten seconds, and a failed check closes the socket.
 // Close runs after every channel has stopped.
 type Connection struct {
 	Channels      map[string]Subscribe
@@ -74,6 +75,10 @@ type Connection struct {
 	Remote        RemoteID      // Optional identity for private disconnect commands.
 	CheckInterval time.Duration // Minimum between checks, starting at welcome. Zero checks every heartbeat.
 }
+
+// checkTimeout ends a check that waits for a silent database. The socket's loop runs it, so
+// pings and other commands wait too. The browser then reconnects.
+const checkTimeout = 10 * time.Second
 
 // Only the socket loop schedules checks. A delayed heartbeat must not
 // trigger a burst of catch-up queries.
@@ -86,7 +91,8 @@ func (c Connection) checkSession(ctx context.Context, last *time.Time) error {
 }
 
 func (c Connection) check(ctx context.Context) error {
-	ctx = report.Scope(ctx)
+	ctx, cancel := context.WithTimeout(report.Scope(ctx), checkTimeout)
+	defer cancel()
 	err := c.Check(ctx)
 	reportFailure(ctx, "check", err)
 	return err

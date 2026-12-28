@@ -159,28 +159,34 @@ func Select(pool record.DB, patterns []string, handlers ...Handler) (Poll, error
 			var name string
 			var h Handler
 
-			err := observePromotions(ctx, pool, func(tx record.Tx) error {
-				err := c.poll(ctx, tx, "grail_jobs.poll_selected($1,$2,$3,$4,$5)", []any{s.names, s.sizes, s.global, c.token, lease}, &name)
-				if errors.Is(err, sql.ErrNoRows) {
-					return nil
-				}
-				if err != nil {
-					return err
-				}
-				if c.more {
-					return nil
-				}
+			_, err := limitClaim(ctx, pool, func(claiming context.Context, limit *claimLimit) (struct{}, error) {
+				return struct{}{}, observePromotions(claiming, pool, func(tx record.Tx) error {
+					limit.begun = true
+					err := c.poll(claiming, tx, "grail_jobs.poll_selected($1,$2,$3,$4,$5)", []any{s.names, s.sizes, s.global, c.token, lease}, &name)
+					if errors.Is(err, sql.ErrNoRows) {
+						return nil
+					}
+					if err != nil {
+						return err
+					}
+					if c.more {
+						return nil
+					}
 
-				h = s.handlers[name]
-				if h.tx != nil {
-					report(name, c, true, nil)
-					work, attempt = beginAttempt(ctx, name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
-					return h.tx(work, &attempt, tx, c)
-				}
-				if h.external == nil {
-					return fmt.Errorf("job: unexpected queue %q", name)
-				}
-				return nil
+					h = s.handlers[name]
+					if h.tx != nil {
+						return limit.run(ctx, func() error {
+							report(name, c, true, nil)
+							work, attempt = beginAttempt(ctx, name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
+							attempt.limit = limit
+							return h.tx(work, &attempt, tx, c)
+						})
+					}
+					if h.external == nil {
+						return fmt.Errorf("job: unexpected queue %q", name)
+					}
+					return nil
+				})
 			})
 			if err != nil {
 				if attempt.start.IsZero() {

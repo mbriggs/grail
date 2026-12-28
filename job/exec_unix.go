@@ -57,7 +57,8 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 		return err
 	}
 	startup := operationContext(ctx)
-	if err = db.prepareChildren(startup, children, scheduler); err != nil {
+	err = limitStartup(startup, db, func(ctx context.Context) error { return db.prepareChildren(ctx, children, scheduler) })
+	if err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
 	}

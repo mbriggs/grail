@@ -1,0 +1,424 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases/pgproxy"
+	pgtest "github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/report"
+)
+
+func shortLimits(t *testing.T, call, app time.Duration) context.Context {
+	t.Helper()
+	return context.WithValue(t.Context(), limitsKey{}, limits{call: call, app: app})
+}
+
+// silentQueue returns the database and a second pool that a test can freeze.
+func silentQueue(t *testing.T, conns int32) (db, pool record.DB, raw *pgxpool.Pool, proxy *testcases.Proxy) {
+	t.Helper()
+	direct := pgtest.Postgres(t, Migrations())
+	raw, proxy = pgproxy.Open(t, direct, func(cfg *pgxpool.Config) {
+		cfg.MaxConns = conns
+		cfg.ConnConfig.ConnectTimeout = 300 * time.Millisecond
+		cfg.PingTimeout = 300 * time.Millisecond
+	})
+	t.Cleanup(func() {
+		proxy.Heal()
+		raw.Close()
+	})
+	return pg.Wrap(direct), pg.Wrap(raw), raw, proxy
+}
+
+func enqueueOne(t *testing.T, db record.DB, q Queue[int], n int) {
+	t.Helper()
+	check(t, db.Transaction(t.Context(), func(tx record.Tx) error { return q.Enqueue(t.Context(), tx, n) }))
+}
+
+func waitUntilSaved(t *testing.T, db record.DB, q Queue[int]) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		stats, err := q.Stats(t.Context(), db)
+		check(t, err)
+		if stats == (Stats{}) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: %+v", q, stats)
+		}
+	}
+}
+
+func within(t *testing.T, limit time.Duration, what string, run func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+		t.Fatalf("%s took more than %v", what, limit)
+	}
+}
+
+// A paused server keeps every connection open and answers nothing. All services give up
+// their calls, resume by themselves, and stop on request while it's silent.
+func TestRuntimeAndSilentDatabase(t *testing.T) {
+	t.Parallel()
+	const mails, imports Queue[int] = "mails", "imports"
+	db, frozen, raw, proxy := silentQueue(t, 10)
+	done := make(chan int, 10)
+	runtime := Runtime{
+		Handlers: []Handler{
+			mails.HandleTx(func(_ context.Context, _ record.Tx, _ int64, n int) error { done <- n; return nil }),
+			imports.Handle(func(_ context.Context, _ int64, n int) error { done <- n; return nil }),
+		},
+		Worker:     Worker{Concurrency: 2, Interval: 20 * time.Millisecond},
+		Dispatcher: Dispatcher{Interval: 20 * time.Millisecond},
+		Scheduler:  Scheduler{Dynamic: true, Interval: 20 * time.Millisecond},
+	}
+	var mu sync.Mutex
+	failed := map[string]bool{}
+	ctx := report.WithSubscriber(shortLimits(t, 300*time.Millisecond, 600*time.Millisecond), "test", func(_ context.Context, e report.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		failed[e.Fields["operation"]] = true
+	})
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	stopped := make(chan error, 1)
+	go func() { stopped <- runtime.Run(ctx, frozen) }()
+	enqueue := func(n int) {
+		t.Helper()
+		enqueueOne(t, db, mails, n)
+		enqueueOne(t, db, imports, n+1)
+	}
+	receive := func(want ...int) {
+		t.Helper()
+		var got []int
+		for range want {
+			select {
+			case n := <-done:
+				got = append(got, n)
+			case <-time.After(15 * time.Second):
+				t.Fatalf("got jobs %v, want %v", got, want)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("got jobs %v, want %v", got, want)
+		}
+	}
+	enqueue(1)
+	receive(1, 2)
+	// A job whose result isn't saved would rightly run again.
+	for _, q := range []Queue[int]{mails, imports} {
+		waitUntilSaved(t, db, q)
+	}
+	proxy.Freeze()
+	enqueue(3)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		mu.Lock()
+		all := failed["poll"] && failed["dispatch"] && failed["schedule_read"]
+		mu.Unlock()
+		if all {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still waiting for a silent database, only %v gave up", failed)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	proxy.Heal()
+	receive(3, 4)
+	proxy.Freeze()
+	stop()
+	within(t, 20*time.Second, "stopping", func() {
+		check(t, <-stopped)
+		if err := pg.ClosePool(raw, time.Second); err != nil && !errors.Is(err, pg.ErrPoolBusy) {
+			t.Error(err)
+		}
+	})
+}
+
+// The limit covers the claim, not the job that shares its transaction.
+func TestLongJobOutlivesClaimLimit(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	db := pg.Wrap(pgtest.Postgres(t, Migrations()))
+	ctx := shortLimits(t, 150*time.Millisecond, 5*time.Second)
+	var ran int
+	h := lane.HandleTx(func(ctx context.Context, tx record.Tx, _ int64, _ int) error {
+		ran++
+		time.Sleep(400 * time.Millisecond)
+		_, err := tx.Exec(ctx, "SELECT 1")
+		return errors.Join(err, ctx.Err())
+	})
+	single, err := h.Poll(db)
+	check(t, err)
+	several, err := Select(db, nil, h)
+	check(t, err)
+	for i, poll := range []Poll{single, several} {
+		enqueueOne(t, db, lane, i)
+		worked, pollErr := poll(ctx)
+		check(t, pollErr)
+		if !worked || ran != i+1 {
+			t.Fatalf("worked %v, ran %d", worked, ran)
+		}
+	}
+	stats, err := lane.Stats(t.Context(), db)
+	check(t, err)
+	if stats != (Stats{}) {
+		t.Fatalf("the jobs didn't commit: %+v", stats)
+	}
+}
+
+// Saving a job's result has a limit of its own, and an unsaved job runs again.
+func TestSilenceAfterHandler(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	db, frozen, _, proxy := silentQueue(t, 2)
+	enqueueOne(t, db, lane, 1)
+	var runs atomic.Int32
+	poll, err := lane.HandleTx(func(context.Context, record.Tx, int64, int) error {
+		if runs.Add(1) == 1 {
+			proxy.Freeze()
+		}
+		return nil
+	}).Poll(frozen)
+	check(t, err)
+	ctx := shortLimits(t, 300*time.Millisecond, 300*time.Millisecond)
+	within(t, 15*time.Second, "the poll", func() {
+		if _, err := poll(ctx); err == nil {
+			t.Error("saved without an answer")
+		}
+	})
+	proxy.Heal()
+	for deadline := time.Now().Add(10 * time.Second); runs.Load() < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the job didn't come back")
+		}
+		_, _ = poll(t.Context())
+	}
+}
+
+func TestClaimWaitsForConnection(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	_, pool, raw, _ := silentQueue(t, 1)
+	busy, err := raw.Acquire(t.Context())
+	check(t, err)
+	defer busy.Release()
+	handler := func(context.Context, int64, int) error { t.Error("ran without a claim"); return nil }
+	single, err := lane.Handle(handler).Poll(pool)
+	check(t, err)
+	several, err := Select(pool, nil, lane.Handle(handler))
+	check(t, err)
+	callbacks, err := BatchCallbacks(pool)
+	check(t, err)
+	for _, poll := range []Poll{single, several, callbacks} {
+		_, err := poll(shortLimits(t, 100*time.Millisecond, time.Second))
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "no transaction started in 100ms") {
+			t.Error(err)
+		}
+	}
+}
+
+// muteCommit holds back the answer to the next COMMIT, which the server still carries out.
+type muteCommit struct {
+	proxy *testcases.Proxy
+	armed atomic.Bool
+}
+
+func (m *muteCommit) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if strings.EqualFold(q.SQL, "commit") && m.armed.CompareAndSwap(true, false) {
+		m.proxy.Mute()
+	}
+	return ctx
+}
+
+func (m *muteCommit) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A claim whose commit gets no answer may stand. Nobody runs it until it expires.
+func TestClaimWithoutReply(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	ran := 0
+	h := lane.Handle(func(context.Context, int64, int) error { ran++; return nil })
+	for name, build := range map[string]func(record.DB) (Poll, error){
+		"single":  h.Poll,
+		"several": func(db record.DB) (Poll, error) { return Select(db, nil, h) },
+	} {
+		direct := pgtest.Postgres(t, Migrations())
+		db := pg.Wrap(direct)
+		mute := new(muteCommit)
+		raw, proxy := pgproxy.Open(t, direct, func(cfg *pgxpool.Config) { cfg.ConnConfig.Tracer = mute })
+		mute.proxy = proxy
+		enqueueOne(t, db, lane, 1)
+		poll, err := build(pg.Wrap(raw))
+		check(t, err)
+		mute.armed.Store(true)
+		within(t, 15*time.Second, name, func() {
+			if _, pollErr := poll(shortLimits(t, 300*time.Millisecond, time.Second)); !errors.Is(pollErr, context.DeadlineExceeded) {
+				t.Errorf("%s: %v", name, pollErr)
+			}
+		})
+		proxy.Heal()
+		stats, err := lane.Stats(t.Context(), db)
+		check(t, err)
+		if ran != 0 || stats.Claimed != 1 {
+			t.Fatalf("%s: ran %d times with %+v", name, ran, stats)
+		}
+		if worked, pollErr := poll(t.Context()); worked || pollErr != nil {
+			t.Fatalf("%s: somebody took a live claim: %v", name, pollErr)
+		}
+		_, err = direct.Exec(t.Context(), "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, err)
+		if worked, err := poll(t.Context()); !worked || err != nil || ran != 1 {
+			t.Fatalf("%s: worked %v, ran %d, %v", name, worked, ran, err)
+		}
+		ran = 0
+		raw.Close()
+	}
+}
+
+// A batch's callbacks have a limit too, and are enqueued once the database answers.
+func TestSilenceDuringBatchCallback(t *testing.T) {
+	t.Parallel()
+	const done Queue[BatchResult] = "done"
+	db, frozen, _, proxy := silentQueue(t, 2)
+	_, err := StartBatch(t.Context(), db, BatchOptions{OnFinish: BatchCallback{Queue: done, RequireProducer: true}}, nil)
+	check(t, err)
+	hooks := 0
+	poll, err := BatchCallbacks(frozen, ForCallbacks(Producer[BatchResult]{Queue: done, AroundEnqueue: func(ctx context.Context, _ record.Tx, _ *Entry[BatchResult], next Next) error {
+		if hooks++; hooks == 1 {
+			proxy.Freeze()
+		}
+		return next(ctx)
+	}}))
+	check(t, err)
+	within(t, 15*time.Second, "the poll", func() {
+		if _, err := poll(shortLimits(t, 300*time.Millisecond, 300*time.Millisecond)); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(err)
+		}
+	})
+	proxy.Heal()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		_, _ = poll(t.Context())
+		stats, err := done.Stats(t.Context(), db)
+		check(t, err)
+		if stats.Ready == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no callback: %+v", stats)
+		}
+	}
+}
+
+// In a caller's transaction, commit callbacks run after the poll has returned.
+func TestStopContextInCallersTransaction(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	db := pg.Wrap(pgtest.Postgres(t, Migrations()))
+	enqueueOne(t, db, lane, 1)
+	failure := errors.New("no")
+	var called bool
+	r := Runner[int]{Queue: lane, Rules: []Rule[int]{{Discard: true, Match: func(err error) bool { return errors.Is(err, failure) }}},
+		OnStop: func(ctx context.Context, tx record.Tx, _ Stop) error {
+			return tx.AfterCommit(func() {
+				called = true
+				if ctx.Err() != nil {
+					t.Error("the callback's context has ended:", context.Cause(ctx))
+				}
+			})
+		}}
+	check(t, db.Transaction(t.Context(), func(tx record.Tx) error {
+		poll, err := r.HandleTx(func(context.Context, record.Tx, int64, int) error { return failure }).Poll(tx)
+		check(t, err)
+		_, _ = poll(t.Context())
+		return nil
+	}))
+	if !called {
+		t.Fatal("no callback")
+	}
+}
+
+// countingContext never ends, and counts the contexts still registered with it.
+type countingContext struct {
+	done chan struct{}
+	live atomic.Int64
+}
+
+func (*countingContext) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (c *countingContext) Done() <-chan struct{}     { return c.done }
+func (*countingContext) Err() error                  { return nil }
+func (*countingContext) Value(any) any               { return nil }
+func (c *countingContext) AfterFunc(func()) func() bool {
+	c.live.Add(1)
+	return sync.OnceValue(func() bool { c.live.Add(-1); return true })
+}
+
+// A service can poll in its own transactions for as long as it lives.
+func TestPollsInCallersTransactionLeaveNothing(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	db := pg.Wrap(pgtest.Postgres(t, Migrations()))
+	ctx := &countingContext{done: make(chan struct{})}
+	h := lane.HandleTx(func(context.Context, record.Tx, int64, int) error { return nil })
+	for i := range 3 {
+		enqueueOne(t, db, lane, i)
+		check(t, db.Transaction(t.Context(), func(tx record.Tx) error {
+			poll, err := h.Poll(tx)
+			check(t, err)
+			worked, err := poll(ctx)
+			if !worked {
+				t.Error("no job")
+			}
+			return err
+		}))
+	}
+	if n := ctx.live.Load(); n != 0 {
+		t.Fatalf("%d contexts are left", n)
+	}
+}
+
+// A limit that passes while its timer is still about to fire counts as passed, and the time
+// after a handler counts once.
+func TestClaimLimitEdges(t *testing.T) {
+	t.Parallel()
+	_, err := limitClaim(shortLimits(t, time.Hour, time.Minute), nil, func(ctx context.Context, l *claimLimit) (int, error) {
+		check(t, l.run(ctx, func() error {
+			l.start(time.Second)
+			return l.run(ctx, func() error { return nil })
+		}))
+		if l.after != time.Minute {
+			t.Errorf("limit of %v", l.after)
+		}
+		first := l.timer
+		check(t, l.run(ctx, func() error { l.start(time.Second); return nil }))
+		if l.after != time.Second || l.timer == first {
+			t.Error("the outer step restarted the limit")
+		}
+		l.timer.Stop() // As if it had fired without having run.
+		return 0, l.run(ctx, func() error { t.Error("ran too late"); return nil })
+	})
+	var timeout *timeoutError
+	if !errors.As(err, &timeout) {
+		t.Error(err)
+	}
+}

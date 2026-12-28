@@ -179,7 +179,9 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	group := rand.Text()
 	registrations := make([]*registration, len(children))
 	startup := operationContext(ctx)
-	err = db.registerGroup(startup, s, children, scheduler, group, host, registrations)
+	err = limitStartup(startup, db, func(ctx context.Context) error {
+		return db.registerGroup(ctx, s, children, scheduler, group, host, registrations)
+	})
 	if err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
@@ -193,12 +195,19 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	return nil
 }
 
+func limitStartup(ctx context.Context, db processStore, start func(context.Context) error) error {
+	if db.sqlite() {
+		return start(ctx)
+	}
+	return limitCall(ctx, limitsFor(ctx).app, start)
+}
+
 func (s Supervisor) maintain(ctx context.Context, db processStore) {
 	ticker := time.NewTicker(s.Timeout)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		var n int64
-		err := serve(ctx, func(ctx context.Context) (err error) {
+		err := serve(ctx, 0, func(ctx context.Context) (err error) {
 			ctx, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
 			defer cancel()
 			n, err = db.prune(ctx, 50)

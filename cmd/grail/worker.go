@@ -64,44 +64,43 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 	if err != nil {
 		return err
 	}
-	bare := resource{Module: r.Module, SQLite: r.SQLite}
-	current, err := bare.render("worker")
+	version, err := generatedWorker(resource{Module: r.Module, SQLite: r.SQLite}, src)
 	if err != nil {
 		return err
-	}
-	beforeRuntime, err := bare.render("worker_before_runtime")
-	if err != nil {
-		return err
-	}
-	earlier, err := bare.render("worker_before_mail")
-	if err != nil {
-		return err
-	}
-	// An earlier entry point runs a job.Worker, which the application's queues return.
-	name := "worker_before_runtime"
-	switch {
-	case bytes.Equal(src, current):
-		name = "worker"
-	case !bytes.Equal(src, beforeRuntime) && !bytes.Equal(src, earlier):
-		return errors.New("authentication needs the generated cmd/worker/main.go; move application polls to cmd/worker/queues.go")
 	}
 	polls, err := readSource(c.path("."), workerQueues)
 	if err != nil {
 		return err
 	}
-	if bytes.Equal(src, earlier) {
+	if version == "worker_before_mail" {
 		passed, mailErr := acceptMail(polls)
 		if mailErr != nil {
 			return mailErr
 		}
 		update.edits = append(update.edits, sourceEdit{path: workerQueues, before: polls, after: passed})
+		// Its queues return a job.Worker, as in the version after it.
+		version = "worker_before_runtime"
 	}
-	after, err := r.render(name)
+	after, err := r.render(version)
 	if err != nil {
 		return err
 	}
 	update.edits = append(update.edits, sourceEdit{path: workerMain, before: src, after: after})
 	return nil
+}
+
+// generatedWorker returns the template that src came from.
+func generatedWorker(bare resource, src []byte) (string, error) {
+	for _, version := range []string{"worker", "worker_before_close", "worker_before_runtime", "worker_before_mail"} {
+		rendered, err := bare.render(version)
+		if err != nil {
+			return "", err
+		}
+		if bytes.Equal(src, rendered) {
+			return version, nil
+		}
+	}
+	return "", errors.New("authentication needs the generated cmd/worker/main.go; move application polls to cmd/worker/queues.go")
 }
 
 var errQueues = errors.New("change queues in cmd/worker/queues.go to accept (db record.DB, mail *mailer.Delivery) and return a job.Runtime, and cmd/worker/main.go to match a new application")

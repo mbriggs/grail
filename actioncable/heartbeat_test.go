@@ -57,3 +57,19 @@ func TestSessionCheckInterval(t *testing.T) {
 		}
 	})
 }
+
+// A check whose database never answers ends, and the browser reconnects.
+func TestSessionCheckTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := Connection{Check: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}}
+		start := time.Now()
+		var last time.Time
+		err := conn.checkSession(t.Context(), &last)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != checkTimeout {
+			t.Fatalf("%v after %v", err, time.Since(start))
+		}
+	})
+}

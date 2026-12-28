@@ -73,9 +73,19 @@ goroutine, give their queues a Runtime of their own.
 
 If a worker can't reach the database, one goroutine tries again after `Interval`, then after
 twice as long each time, up to 5 seconds. The first success lets the others back in. The
-scheduler and the dispatcher wait longer in the same way. If a
-job ran but its result couldn't be saved, the goroutine that ran it leaves the queue alone
-for one `Interval`.
+scheduler and the dispatcher wait longer in the same way.
+
+A PostgreSQL server that has gone silent refuses nothing, so Grail ends its own calls after
+15 seconds: claiming a job, dispatching and reading the schedule. That includes waiting for
+a free connection, so give the pool more connections than the worker has goroutines, plus a
+few for the other services. Enqueueing a scheduled job, completing a batch and saving the
+result of a `HandleTx` job can take a minute, since your hooks can run there. Handlers and
+your own polls have no limit, so set one on the calls they make. A poll in your own
+transaction has none either. If a claim's commit gets no answer, nobody runs that job until
+the claim expires. SQLite has no such limits.
+
+If a job ran but its result couldn't be saved, the goroutine that ran it leaves the queue
+alone for one `Interval`.
 
 External handlers such as `sendNotice` receive a context, job ID and typed
 payload. For short database work, use `HandleTx`. Its second argument is

@@ -110,15 +110,19 @@ func (s Scheduler) postgresTick(ctx context.Context, db record.DB) (_ int, read 
 		} else {
 			query, args = nextTaskPage, []any{cutoff, s.Dynamic, after, end, s.pageSize()}
 		}
-		//grail:ignore query-in-loop one bounded query per scheduler page
-		tasks, err := record.Collect(ctx, db, query, args, func(row record.Scanner) (occurrence, error) {
-			var t occurrence
-			dest := []any{&t.id, &t.at, &t.key, &t.queue, &t.spec}
-			if first {
-				dest = append(dest, &cutoff, &end)
-			}
-			scanErr := row.Scan(dest...)
-			return t, scanErr
+		var tasks []occurrence
+		err := limitCall(ctx, limitsFor(ctx).call, func(ctx context.Context) (err error) {
+			//grail:ignore query-in-loop one bounded query per scheduler page
+			tasks, err = record.Collect(ctx, db, query, args, func(row record.Scanner) (occurrence, error) {
+				var t occurrence
+				dest := []any{&t.id, &t.at, &t.key, &t.queue, &t.spec}
+				if first {
+					dest = append(dest, &cutoff, &end)
+				}
+				scanErr := row.Scan(dest...)
+				return t, scanErr
+			})
+			return err
 		})
 		if err != nil {
 			threadError(operationContext(ctx), "schedule_read", Event{Err: err})
@@ -209,6 +213,19 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 	if err != nil {
 		return 0, err
 	}
+	if nested {
+		// The caller's transaction outlives this call, and so may the hooks' use of ctx.
+		return t.insertRun(ctx, db, producer, next)
+	}
+	err = limitCall(ctx, limitsFor(ctx).app, func(ctx context.Context) (err error) {
+		id, err = t.insertRun(ctx, db, producer, next)
+		return err
+	})
+	return id, err
+}
+
+func (t occurrence) insertRun(ctx context.Context, db record.DB, producer ScheduledProducer, next time.Time) (int64, error) {
+	_, nested := db.(record.Tx)
 	if producer.run == nil && CurrentEnvironment(ctx) != (Environment{}) {
 		producer.run = func(ctx context.Context, tx record.Tx, task *scheduledEntry) error {
 			var err error

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -304,5 +305,52 @@ func TestLateShutdownHook(t *testing.T) {
 	}
 	if err := <-requested; err != nil {
 		t.Error(err)
+	}
+}
+
+// Shutdown cancels a request that outlasts the drain, even if its handler never read the
+// body. Otherwise a query that waits for a silent database keeps its connection.
+func TestServeCancelsAbandonedRequest(t *testing.T) {
+	t.Parallel()
+	for _, custom := range []bool{false, true} {
+		t.Run(fmt.Sprint(custom), func(t *testing.T) {
+			t.Parallel()
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			started, canceled := make(chan struct{}), make(chan struct{})
+			srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				close(started)
+				<-r.Context().Done()
+				close(canceled)
+			})}
+			if custom {
+				srv.BaseContext = func(net.Listener) context.Context { return context.WithoutCancel(ctx) }
+			}
+			ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- serve(ctx, srv, ln) }()
+			client, err := new(net.Dialer).DialContext(t.Context(), "tcp", ln.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = client.Close() }()
+			if _, err := io.WriteString(client, "POST / HTTP/1.1\r\nHost: example.org\r\nContent-Length: 10\r\n\r\nhalf"); err != nil {
+				t.Fatal(err)
+			}
+			<-started
+			stop()
+			if err := <-done; !errors.Is(err, context.DeadlineExceeded) {
+				t.Error(err)
+			}
+			select {
+			case <-canceled:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the request goes on after Serve returned")
+			}
+			time.Sleep(time.Second) // net/http lingers on a body that wasn't read.
+		})
 	}
 }

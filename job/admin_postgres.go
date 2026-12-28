@@ -316,9 +316,10 @@ func (d Dispatcher) Run(ctx context.Context, db record.DB) error {
 		defer func() { cancel(); <-stopped }()
 	}
 	var failures retries
+	limits := limitsFor(ctx)
 	for ctx.Err() == nil {
 		var n int
-		err := serve(ctx, func(ctx context.Context) (err error) {
+		err := serve(ctx, limits.call, func(ctx context.Context) (err error) {
 			n, err = d.DispatchNext(ctx, db)
 			return err
 		}, func(err error) { d.failure(ctx, "dispatch", err) })
@@ -352,14 +353,14 @@ func (d Dispatcher) sweep(ctx context.Context, db record.DB, s DispatcherStatus)
 		}
 	}()
 	if s.ConcurrencyMaintenance {
-		_ = serve(ctx, func(ctx context.Context) error {
+		_ = serve(ctx, limitsFor(ctx).call, func(ctx context.Context) error {
 			_, err := d.SweepBlocked(ctx, db)
 			return err
 		}, func(err error) { d.failure(ctx, "sweep_blocked", err) })
 	}
 	var batches batchSweep
 	for s.BatchMaintenance && ctx.Err() == nil {
-		err := serve(ctx, func(ctx context.Context) error {
+		err := serve(ctx, limitsFor(ctx).app, func(ctx context.Context) error {
 			_, err := batches.page(ctx, db, s.BatchSize)
 			return err
 		}, func(err error) { d.failure(ctx, "sweep_batches", err) })

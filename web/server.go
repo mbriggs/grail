@@ -74,11 +74,20 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	}
 	hooks := new(shutdownHooks)
 	base := server.BaseContext
+	// Closing a connection cancels its request only once the handler has read the body.
+	abandoned := make(chan struct{})
+	abandon := sync.OnceFunc(func() { close(abandoned) })
+	defer abandon()
 	server.BaseContext = func(ln net.Listener) context.Context {
 		parent := context.Background()
 		if base != nil {
 			parent = base(ln)
 		}
+		parent, cancel := context.WithCancel(parent)
+		go func() {
+			defer cancel()
+			<-abandoned
+		}()
 		return context.WithValue(parent, shutdownKey{}, hooks)
 	}
 	done := make(chan error, 1)
@@ -105,6 +114,7 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown .
 	err := server.Shutdown(drain)
 	if err != nil {
 		err = errors.Join(err, server.Close())
+		abandon() // A shutdown hook may wait for a handler.
 	}
 	if stopped := <-done; !errors.Is(stopped, http.ErrServerClosed) {
 		err = errors.Join(err, stopped)

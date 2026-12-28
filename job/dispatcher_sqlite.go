@@ -102,7 +102,7 @@ func (d Dispatcher) sqliteLoop(ctx context.Context, db *sql.DB) error {
 	var failures retries
 	for ctx.Err() == nil {
 		var n int
-		err := serve(ctx, func(ctx context.Context) (err error) {
+		err := serve(ctx, 0, func(ctx context.Context) (err error) {
 			n, err = d.sqliteDispatchNext(ctx, sqlite.Wrap(db))
 			return err
 		}, func(err error) { sqliteServiceError(ctx, "dispatch", err, notify) })
@@ -113,7 +113,7 @@ func (d Dispatcher) sqliteLoop(ctx context.Context, db *sql.DB) error {
 		}
 		if !d.DisableBatchMaintenance && !time.Now().Before(next) && ctx.Err() == nil {
 			var full bool
-			sweepErr := serve(ctx, func(ctx context.Context) (err error) {
+			sweepErr := serve(ctx, 0, func(ctx context.Context) (err error) {
 				_, full, err = sweepSQLiteBatches(ctx, db, d.BatchSize)
 				return err
 			}, func(err error) { sqliteServiceError(ctx, "sweep_batches", err, notify) })

@@ -23,6 +23,30 @@ for native operations such as `CopyFrom`. Leave commit and rollback to the
 caller. A nested transaction creates a savepoint and defers commit callbacks
 until the outermost transaction commits.
 
+## A database that doesn't answer
+
+A paused server or a lost network refuses nothing, so a query waits until its context ends
+or TCP gives up. New applications limit two waits in `internal/boot/database.go`. In an
+older one, add them before opening the pool:
+
+```go
+if config.ConnConfig.ConnectTimeout == 0 {
+    config.ConnConfig.ConnectTimeout = 5 * time.Second
+}
+if config.PingTimeout == 0 {
+    config.PingTimeout = 5 * time.Second
+}
+```
+
+At the end of a process, close the pool with `pg.ClosePool(pool, 5*time.Second)`. The
+pool's own `Close` waits for every borrowed connection, without a limit. After the wait,
+`ClosePool` returns `pg.ErrPoolBusy`, and the pool goes on closing in the background.
+
+Queries have no limit of their own. For a pool that only serves web requests, you can add
+`statement_timeout=30000` to its URL. PostgreSQL then stops a slow query, but a silent
+server can't, so requests also need a deadline. Leave it off for migrations and for workers
+with long queries. PgBouncer rejects it unless `ignore_startup_parameters` lists it.
+
 ## Times
 
 Pass a `time.Time` in any zone. Grail stores the same instant in `timestamp` and

@@ -291,7 +291,7 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 	}
 	s.OnError = errorHandler("scheduler", s.OnError)
 	startup := operationContext(ctx)
-	if err := s.Sync(startup, db); err != nil {
+	if err := limitCall(startup, limitsFor(ctx).app, func(ctx context.Context) error { return s.Sync(ctx, db) }); err != nil {
 		threadError(startup, "schedule_sync", Event{Err: err})
 		return err
 	}
@@ -312,7 +312,8 @@ func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
 		if !read {
 			return false
 		}
-		if err := old.tick(ctx, db, time.Now()); err != nil && ctx.Err() == nil {
+		err = limitCall(ctx, limitsFor(ctx).call, func(ctx context.Context) error { return old.tick(ctx, db, time.Now()) })
+		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "schedule_clear", Event{Err: err})
 			s.OnError(reported(ctx, err))
 		}

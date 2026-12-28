@@ -397,46 +397,55 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 		o := observer(ctx)
 		var failure error
 		_, nested := db.(record.Tx)
-		err := observePromotions(ctx, db, func(tx record.Tx) error {
-			err := record.ScanRow(ctx, tx, producerPage, nil, &id)
-			if errors.Is(err, sql.ErrNoRows) {
+		_, err := limitClaim(ctx, db, func(claiming context.Context, limit *claimLimit) (struct{}, error) {
+			return struct{}{}, observePromotions(claiming, db, func(tx record.Tx) error {
+				limit.begun = true
+				err := record.ScanRow(claiming, tx, producerPage, nil, &id)
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				if o != nil && !nested {
+					hookErr := tx.AfterCommit(func() { o.emit(ctx, *event); event = nil })
+					if hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+						return hookErr
+					}
+				}
+				// Its producers can run application hooks, which get longer than a claim.
+				if err = limit.stop(); err != nil {
+					return err
+				}
+				finishing := limit.within(claimed(ctx))
+				limit.start(limitsFor(ctx).app)
+				failure, err = workSavepoint(finishing, tx, func(work record.Tx) error {
+					return finishWithProducers(finishing, work, id, registered)
+				})
+				if err != nil {
+					return err
+				}
+				if failure != nil {
+					code := "GB002"
+					// Retry contention with a fresh transaction. A conflict did
+					// not consume the application's callback attempt.
+					if record.IsRetryable(failure) {
+						return failure
+					}
+					var pg interface{ SQLState() string }
+					if errors.As(failure, &pg) {
+						code = pg.SQLState()
+					}
+					if _, err := tx.Exec(claiming, `UPDATE grail_jobs.batches SET callback_error=$2,callback_attempt=clock_timestamp() WHERE id=$1`, id, code); err != nil {
+						return errors.Join(failure, err)
+					}
+				}
+				if o != nil {
+					event = batchProgress(claiming, tx, id)
+					event.InTransaction = nested
+				}
 				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if o != nil && !nested {
-				hookErr := tx.AfterCommit(func() { o.emit(ctx, *event); event = nil })
-				if hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
-					return hookErr
-				}
-			}
-			failure, err = workSavepoint(ctx, tx, func(work record.Tx) error {
-				return finishWithProducers(claimed(ctx), work, id, registered)
 			})
-			if err != nil {
-				return err
-			}
-			if failure != nil {
-				code := "GB002"
-				// Retry contention with a fresh transaction. A conflict did
-				// not consume the application's callback attempt.
-				if record.IsRetryable(failure) {
-					return failure
-				}
-				var pg interface{ SQLState() string }
-				if errors.As(failure, &pg) {
-					code = pg.SQLState()
-				}
-				if _, err := tx.Exec(ctx, `UPDATE grail_jobs.batches SET callback_error=$2,callback_attempt=clock_timestamp() WHERE id=$1`, id, code); err != nil {
-					return errors.Join(failure, err)
-				}
-			}
-			if o != nil {
-				event = batchProgress(ctx, tx, id)
-				event.InTransaction = nested
-			}
-			return nil
 		})
 		if err != nil {
 			return false, err

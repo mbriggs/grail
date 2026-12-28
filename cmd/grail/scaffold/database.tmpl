@@ -34,6 +34,9 @@ func Database(ctx context.Context)(<%if .SQLite%>*sql.DB<%else%>*pgxpool.Pool<%e
  if err!=nil{return nil,errors.New("invalid DATABASE_URL")}
  // PostgreSQL's now() stores the session's time in a column without a zone.
  config.ConnConfig.RuntimeParams["timezone"]="UTC"
+ // A database that has gone silent accepts connections, but never answers.
+ if config.ConnConfig.ConnectTimeout==0{config.ConnConfig.ConnectTimeout=5*time.Second}
+ if config.PingTimeout==0{config.PingTimeout=5*time.Second}
  db,err:=pgxpool.NewWithConfig(startup,config)
  if err!=nil{return nil,err}
  if err:=migrate.Check(startup,Wrap(db),database.Migrations);err!=nil{db.Close();return nil,err}

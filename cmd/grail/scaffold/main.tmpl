@@ -2,7 +2,7 @@ package main
 
 import (
  "context"
- <%if .SQLite%>"errors"<%end%>
+ "errors"
  "log/slog"
  "net/http"
  "os"
@@ -12,7 +12,8 @@ import (
 
  "<%.Module%>/internal/boot"
  appweb "<%.Module%>/web"
- "github.com/mbriggs/grail/web"
+<%if not .SQLite%> "github.com/mbriggs/grail/record/pg"
+<%end%> "github.com/mbriggs/grail/web"
 )
 
 func main(){
@@ -27,7 +28,7 @@ func run()(result error){
  }
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
- <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ defer func(){result=errors.Join(result,<%if .SQLite%>pool.Close()<%else%>pg.ClosePool(pool,5*time.Second)<%end%>)}()
  handler,err:=appweb.Routes(boot.Wrap(pool))
  if err!=nil{return err}
  return web.Serve(ctx,&http.Server{Addr:os.Getenv("GRAIL_ADDR"),Handler:handler,ReadHeaderTimeout:5*time.Second})

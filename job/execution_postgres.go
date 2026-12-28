@@ -70,12 +70,16 @@ func (c *claim) poll(ctx context.Context, tx record.Tx, source string, args []an
 func take(ctx context.Context, pool record.DB, queue string, batchSize int) (claim, error) {
 	var c claim
 	var pollErr error
-	err := observePromotions(ctx, pool, func(tx record.Tx) error {
-		c, pollErr = takeTx(ctx, tx, queue, batchSize)
-		if errors.Is(pollErr, sql.ErrNoRows) {
-			return nil
-		}
-		return pollErr
+	// If a commit's reply is lost, the claim may stand. Nobody runs it, and it expires.
+	_, err := limitClaim(ctx, pool, func(ctx context.Context, limit *claimLimit) (struct{}, error) {
+		return struct{}{}, observePromotions(ctx, pool, func(tx record.Tx) error {
+			limit.begun = true
+			c, pollErr = takeTx(ctx, tx, queue, batchSize)
+			if errors.Is(pollErr, sql.ErrNoRows) {
+				return nil
+			}
+			return pollErr
+		})
 	})
 	if err != nil {
 		return claim{}, err
@@ -340,22 +344,27 @@ func (h Handler) pollTx(ctx context.Context, db record.DB) (bool, error) {
 			return false, err
 		}
 		more := false
-		worked, err := promotionTransaction(ctx, db, func(tx record.Tx) (bool, error) {
-			c, err := takeTx(ctx, tx, h.name, h.batch)
-			if errors.Is(err, sql.ErrNoRows) {
-				return false, nil
-			}
-			if err != nil {
-				return false, err
-			}
-			if c.more {
-				more = true
-				return false, nil
-			}
-			report(h.name, c, true, nil)
-			work, attempt = beginAttempt(ctx, h.name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
-			attempt.nested = nested
-			return true, h.tx(work, &attempt, tx, c)
+		worked, err := limitClaim(ctx, db, func(claiming context.Context, limit *claimLimit) (bool, error) {
+			return promotionTransaction(claiming, db, func(tx record.Tx) (bool, error) {
+				limit.begun = true
+				c, err := takeTx(claiming, tx, h.name, h.batch)
+				if errors.Is(err, sql.ErrNoRows) {
+					return false, nil
+				}
+				if err != nil {
+					return false, err
+				}
+				if c.more {
+					more = true
+					return false, nil
+				}
+				return true, limit.run(ctx, func() error {
+					report(h.name, c, true, nil)
+					work, attempt = beginAttempt(ctx, h.name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
+					attempt.nested, attempt.limit = nested, limit
+					return h.tx(work, &attempt, tx, c)
+				})
+			})
 		})
 		if !more || err != nil {
 			if err != nil && attempt.start.IsZero() {
@@ -379,13 +388,18 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx rec
 			return err
 		}
 	}
+	// The handler gets ctx, and what surrounds it a context with a limit.
+	limit := attempt.limit
+	saving := limit.within(ctx)
+	limit.start(limitsFor(ctx).call)
 	var decoded *T
 	// The transaction helper rolls back with its own bounded cleanup
 	// context, even when grace expired inside the handler.
-	failure, storage := workSavepoint(ctx, tx, func(work record.Tx) error {
-		var err error
-		decoded, err = r.perform(ctx, attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
-		return err
+	failure, storage := workSavepoint(saving, tx, func(work record.Tx) error {
+		return limit.run(ctx, func() (err error) {
+			decoded, err = r.perform(ctx, attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
+			return err
+		})
 	})
 	if graceInterrupted(ctx, failure) || graceInterrupted(ctx, storage) {
 		// Abort the entire claim, including its attempt increment.
@@ -394,7 +408,10 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx rec
 	if storage != nil {
 		return storage
 	}
-	return r.finalize(ctx, tx, c, decoded, failure, attempt)
+	if errtree.Exact(failure, errSilent) {
+		return failure // The handler never started.
+	}
+	return r.finalize(saving, tx, c, decoded, failure, attempt)
 }
 
 func (h Handler) pollExternal(ctx context.Context, pool record.DB) (bool, error) {
@@ -523,6 +540,7 @@ func observeClaim(ctx context.Context) func(string, claim, bool, error) {
 // attemptResult travels across the transaction boundary so a failed commit
 // can never be reported as a completed job or a scheduled retry.
 type attemptResult struct {
+	limit          *claimLimit // Covers the claim's transaction, if the handler shares it.
 	progress       *Event
 	environmentErr error
 	start          time.Time

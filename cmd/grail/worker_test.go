@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -95,6 +97,39 @@ func TestWorkerGeneration(t *testing.T) {
 		}
 		if got, err := root.ReadFile(path); err != nil || !bytes.Equal(got, custom) || !maps.Equal(jobs, jobCopies(t, root)) {
 			t.Fatalf("%s changed application files: %v", name, err)
+		}
+	}
+}
+
+// A worker from before the limit on closing its pool still gets password mail.
+func TestPasswordMailInEarlierWorker(t *testing.T) {
+	t.Parallel()
+	for _, lite := range []bool{false, true} {
+		dir := t.TempDir()
+		bare := resource{Module: "example.org/shop", SQLite: lite}
+		src, err := bare.render("worker_before_close")
+		if err != nil {
+			t.Fatal(err)
+		}
+		polls, err := bare.render("queues")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "cmd/worker"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for path, data := range map[string][]byte{workerMain: src, workerQueues: polls} {
+			if err := os.WriteFile(filepath.Join(dir, path), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var update scaffoldUpdate
+		r := resource{Module: bare.Module, Domain: "domain", SQLite: lite}
+		if err := (cli{dir: dir}).passwordWorker(r, map[string]string{}, &update); err != nil {
+			t.Fatal(err)
+		}
+		if len(update.edits) != 1 || !bytes.Contains(update.edits[0].after, []byte("RESET_KEY")) {
+			t.Fatal("missing password mail")
 		}
 	}
 }

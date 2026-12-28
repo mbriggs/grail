@@ -1,0 +1,72 @@
+package main
+
+import (
+ "context"
+ "log/slog"
+ "errors"
+ "fmt"
+ "os"
+ "os/signal"
+ "syscall"
+
+ "<%.Module%>/internal/boot"
+ <%if .Domain%>domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/record"
+ <%end%>"github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/mailer"
+ "github.com/mbriggs/grail/report"
+)
+
+func main(){
+ if err:=run();err!=nil{slog.Error("worker stopped","error",err);os.Exit(1)}
+}
+
+func run()(result error){
+ check:=len(os.Args)==2&&os.Args[1]=="check"
+ if len(os.Args)!=1&&!check{return errors.New("usage: worker [check]")}
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+ defer stop()
+ pool,err:=boot.Database(ctx)
+ if err!=nil{return err}
+ <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ mail,err:=openMail()
+ if err!=nil{return err}
+ defer func(){result=errors.Join(result,mail.Close())}()
+ db:=boot.Wrap(pool)
+ runtime,err:=queues(db,mail)
+ if err!=nil{return err}
+ <%if .Domain%>if key:=os.Getenv("RESET_KEY");key!=""{
+ passwords,err:=domain.NewPasswords(key)
+ if err!=nil{return errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
+ delivery:=domain.PasswordMailer{Passwords:passwords,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:mail.Send}
+ if runtime,err=withPasswordMail(runtime,db,delivery);err!=nil{return err}
+ }else{
+ slog.Warn("password resets are off, set RESET_KEY here and on the web server to send them")
+ }
+ <%end%> if len(runtime.Handlers)==0&&len(runtime.Worker.Queues)==0{return errors.New("<%if .Domain%>set RESET_KEY or <%end%>register a job in cmd/worker/queues.go")}
+ if check{
+ if err:=runtime.Check(db);err!=nil{return err}
+ fmt.Println("Worker configuration is valid.")
+ return nil
+ }
+ ctx=report.WithEnvironment(ctx,os.Getenv)
+ return runtime.Run(job.WithLogging(ctx,nil),db)
+}
+
+// openMail reads MAIL_OUTBOX or SMTP_ADDRESS. A worker that sends no mail can leave
+// both unset. A job that tries to send then fails and is retried.
+func openMail()(*mailer.Delivery,error){
+ if os.Getenv("MAIL_OUTBOX")==""&&os.Getenv("SMTP_ADDRESS")==""<%if .Domain%>&&os.Getenv("RESET_KEY")==""<%end%>{
+ slog.Info("mail is off, set MAIL_OUTBOX or SMTP_ADDRESS to send it")
+ return &mailer.Delivery{},nil
+ }
+ return mailer.OpenDelivery(os.Getenv,"MAIL_OUTBOX")
+}
+
+<%if .Domain%>func withPasswordMail(runtime job.Runtime,db record.DB,delivery domain.PasswordMailer)(job.Runtime,error){
+ resets,err:=delivery.Poll(db)
+ if err!=nil{return job.Runtime{},err}
+ runtime.Worker.Queues=append(runtime.Worker.Queues,resets)
+ return runtime,nil
+}
+<%end%>

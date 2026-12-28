@@ -8,13 +8,15 @@ import (
  "os"
  "os/signal"
  "syscall"
-
+<%if not .SQLite%> "time"
+<%end%>
  "<%.Module%>/internal/boot"
  <%if .Domain%>domain "<%.Module%>/<%.Domain%>"
  "github.com/mbriggs/grail/record"
  <%end%>"github.com/mbriggs/grail/job"
  "github.com/mbriggs/grail/mailer"
- "github.com/mbriggs/grail/report"
+<%if not .SQLite%> "github.com/mbriggs/grail/record/pg"
+<%end%> "github.com/mbriggs/grail/report"
 )
 
 func main(){
@@ -28,7 +30,7 @@ func run()(result error){
  defer stop()
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
- <%if .SQLite%>defer func(){result=errors.Join(result,pool.Close())}()<%else%>defer pool.Close()<%end%>
+ defer func(){result=errors.Join(result,<%if .SQLite%>pool.Close()<%else%>pg.ClosePool(pool,5*time.Second)<%end%>)}()
  mail,err:=openMail()
  if err!=nil{return err}
  defer func(){result=errors.Join(result,mail.Close())}()
