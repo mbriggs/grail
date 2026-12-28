@@ -23,6 +23,7 @@ jobtest.Work(t, poll)
 | `Idle(t, poll)` | Polls once. Fails the test if a job was ready. |
 | `MakeDue(t, db, queue)` | Makes scheduled jobs, retries and jobs that wait on the queue due now. |
 | `ExpireLeases(t, db, queue)` | Ends the lease on each claimed job, as if its worker had died. |
+| `Refill(t, db, rate)` | Makes room in a `job.Rate` again. Use `MakeDue` too for the jobs that wait for it. |
 | `MissStart(t, db, queue)` | Lets the `StartWithin` of each waiting job run out, so the next poll drops it. |
 
 `Work` says that a job ran. Check the mail, rows or messages it should have

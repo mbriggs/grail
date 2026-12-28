@@ -66,6 +66,22 @@ func MissStart[Q ~string](t testing.TB, db record.DB, queue Q) int64 {
 		"UPDATE grail_jobs_pending SET start_by=min(start_by,"+sqliteNow+"-1) WHERE queue=? AND token IS NULL AND failed_at IS NULL AND start_by IS NOT NULL")
 }
 
+// Refill makes room in a rate again, as if nothing had been taken. Use MakeDue as well to run
+// the jobs that wait for it.
+func Refill(t testing.TB, db record.DB, rate job.Rate) {
+	t.Helper()
+	if rate.Name == "" {
+		t.Fatal("jobtest: a rate needs a name")
+	}
+	query := "UPDATE grail_jobs.rates SET full_us=0,retry_us=0 WHERE name=$1"
+	if db.Dialect() == arel.SQLite {
+		query = "UPDATE grail_jobs_rates SET full_us=0,retry_us=0 WHERE name=?1"
+	}
+	if _, err := db.Exec(t.Context(), query, rate.Name); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const sqliteNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)"
 
 func update(t testing.TB, db record.DB, queue, postgres, sqlite string) int64 {

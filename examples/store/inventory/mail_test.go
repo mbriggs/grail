@@ -732,3 +732,29 @@ func pollRestock(ctx context.Context, db record.DB, m RestockMailer) (bool, erro
 	}
 	return poll(ctx)
 }
+
+// The provider takes so many letters at a time, however many readers wait for the product.
+func TestRestockMailRate(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Wrap(db)
+	enqueueRestockMail(t, records, "Tea", "reader@example.org")
+	sent := 0
+	m := RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org", Send: func(context.Context, []byte) error { sent++; return nil }}
+	if err := restockMail.TakeN(ctx, records, restockMail.Max); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if worked, err := pollRestock(ctx, records, m); !worked || err != nil || sent != 0 {
+			t.Fatal(worked, err, sent)
+		}
+		if n := jobtest.MakeDue(t, records, restocks); n != 1 {
+			t.Fatalf("%d letters wait", n)
+		}
+	}
+	jobtest.Refill(t, records, restockMail)
+	if worked, err := pollRestock(ctx, records, m); !worked || err != nil || sent != 1 {
+		t.Fatal(worked, err, sent)
+	}
+}

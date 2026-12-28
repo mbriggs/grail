@@ -325,6 +325,13 @@ CREATE TABLE grail_jobs_effects (
  finished_at INTEGER
 ) STRICT, WITHOUT ROWID
 ;
+CREATE TABLE grail_jobs_rates (
+    name TEXT PRIMARY KEY,
+    full_us INTEGER NOT NULL, -- When nothing taken counts any more.
+    retry_us INTEGER NOT NULL, -- The time given to the last refused job.
+    wait_us INTEGER NOT NULL -- The answer to the last caller: 0 to go on, -1 to ask again.
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -666,3 +673,4 @@ INSERT INTO schema_migrations(version) VALUES (20261227003000);
 INSERT INTO schema_migrations(version) VALUES (20261227020000);
 INSERT INTO schema_migrations(version) VALUES (20261228043237);
 INSERT INTO schema_migrations(version) VALUES (20261228071019);
+INSERT INTO schema_migrations(version) VALUES (20261228104639);

@@ -120,6 +120,10 @@ func (m RestockMailer) Sample(files fs.FS) (mailer.Message, error) {
 	return m.render(views, e, origin)
 }
 
+// A popular product can have thousands of subscribers. Stay below what the mail provider
+// allows, whatever the number of workers.
+var restockMail = job.Rate{Name: "restock-mail", Max: 50, Per: 10 * time.Second}
+
 // RestockHandler captures mail locally unless a transport is configured.
 // A cancellation after resolve cannot recall mail handed to the transport.
 func (m RestockMailer) RestockHandler(db record.DB) job.Handler {
@@ -141,6 +145,9 @@ func (m RestockMailer) RestockHandler(db record.DB) job.Handler {
 		wire, err := letter.Encode(time.Now())
 		if err != nil {
 			return err
+		}
+		if full := restockMail.Take(ctx, db); full != nil {
+			return full // The job comes back when there's room.
 		}
 		return job.Once(ctx, db, "restock-mail:"+event.MessageID, func(ctx context.Context) error { return m.deliver(ctx, wire) })
 	})

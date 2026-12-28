@@ -210,6 +210,42 @@ the job's place under a concurrency limit. A batch goes on waiting for the job.
 
 In tests, `jobtest.MakeDue` ends the wait.
 
+### Rate limits
+
+A service that allows so many calls in a while needs one limit for all your workers:
+
+```go
+var restockMail = job.Rate{Name: "restock-mail", Max: 50, Per: 10 * time.Second}
+
+if err := restockMail.Take(ctx, db); err != nil {
+    return err
+}
+```
+
+`Take` never sleeps. With room it returns nil. Without, it returns a `*job.RateError`, and a
+job that returns it [waits](#jobs-that-wait) without using up an attempt. Refused jobs get
+times one after another, which spreads a thousand of them out as well as it can.
+
+- Up to `Max` calls can go at once, and then one every `Per/Max`. So any stretch of `Per` can
+  see twice `Max`. For a service that counts strictly in windows, set a little less than half,
+  since calls can also bunch up on the way.
+- Take before the work and before `job.Once`, since the job starts again from the top.
+- `TakeN` takes several at once, for a service that counts some calls as more.
+- The times are hints. New jobs can be quicker than waiting ones, and a job waits at least a
+  second, so refused jobs of a fast rate come back in groups.
+  [End the wait](#jobs-that-wait) of a job that must not wait for ever.
+- Outside a job, `RateError.Until` says when to try again.
+- It can't be used in a transaction or `HandleTx`, where it would hold up all others.
+- It relies on the database's clock. If that jumps ahead, room comes back early.
+- During a deploy that changes the numbers, old and new processes each go by their own.
+
+Every `Take` writes one row that all users of the rate share, and the first one ever writes it
+twice. That is fine for calls to a
+service, but not for limiting web requests, which [web.RateLimit](../web/README.md) does. If a
+service reports what is left, trust that instead and use `WaitUntil`.
+
+It needs the `rates` migration. In tests, `jobtest.Refill` makes room again.
+
 ## Locale and time zone
 
 Use the submitted environment for localized work. Keep time zone data
@@ -234,6 +270,7 @@ an email and call a service, and each part needs its own rule.
 | Only one job at a time for a key, or at most N | `Concurrency` with a `Key` and a `Limit` |
 | No second job while one with the same key is there | `Concurrency` with `DiscardOnConflict`. A change made while that job runs can be missed |
 | No late run of a job that is worthless by then | [`StartWithin`](#jobs-that-expire) |
+| No more calls to a service than it allows, over all workers | A [`Rate`](#rate-limits) |
 | A long job that continues where it stopped | `Resume` with steps |
 | Steps after each other, each with many jobs | A [batch](#job-batches) whose callback starts the next one |
 | Another try when a service says when to come back | [`WaitUntil`](#jobs-that-wait), which uses up no attempt |
