@@ -238,6 +238,21 @@ it's waiting, claimed or failed. Keep only those that were certainly not sent, a
 the others, or accept that they may send twice. Then start the new workers. The database
 can't tell you which ones were sent.
 
+#### Settle an unclear call
+
+`grail jobs:effects` lists every call without a saved outcome. Look the key up at the
+service, then:
+
+- It happened: `grail jobs:effect-done KEY ATTEMPT`. Retry the failed job, and it goes on
+  without calling again.
+- It didn't: `grail jobs:effect-release KEY ATTEMPT --allow-duplicate`, then retry the job.
+  If you are wrong, the call happens twice.
+
+`Running` in the list means that a worker still has the job, so wait. A release is refused
+until then. In Go, use `OpenEffects`, `MarkEffectDone` and `ReleaseEffect` from
+[job/admin](admin/). Check the list now and then: a call that worked but whose mark
+couldn't be saved shows only here and in the error report, because its job completed.
+
 ## Enqueue after commit
 
 Use after-commit dispatch for a separate system only when a crash between

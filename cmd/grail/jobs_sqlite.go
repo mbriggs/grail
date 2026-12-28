@@ -17,7 +17,7 @@ grail jobs:retry|jobs:discard QUEUE failure-JOB-GENERATION [...]`
 
 func sqliteJobDB(path, op string) (*sql.DB, error) {
 	switch op {
-	case "jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:status", "jobs:failures":
+	case "jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:effects", "jobs:status", "jobs:failures":
 		return sqlitefile.OpenExisting(path, true)
 	default:
 		return sqlitefile.OpenExisting(path, false)

@@ -19,6 +19,14 @@ People and agents often know only a job's ID. `job.Find(ctx, db, ids...)` return
 queue, and the failure to pass to `Retry` or `Discard` if it has one. A job that
 finished or was discarded is no longer there.
 
+## Unclear calls
+
+`admin.OpenEffects(ctx, db, after, limit)` lists the calls of [`job.Once`](../README.md#call-at-most-once)
+without a saved outcome, for a staff page. Start with a zero `Effect`, then pass the last one.
+Give the listed effect to `MarkEffectDone` or `ReleaseEffect`. Both return false if that call
+was settled meanwhile. `ReleaseEffect` allows a second call, so ask the person first, and
+returns `ErrEffectRunning` while a worker has the job.
+
 ## Recurring tasks
 
 `admin.RecurringTasks` answers whether a schedule works, not only whether it fires:

@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +19,14 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestJobsUsage(t *testing.T) {
 	t.Parallel()
-	for _, s := range []string{"jobs:dispatch-all 0", "jobs:dispatch-all 1 extra", "jobs:release-blocked 0", "jobs:release-blocked 10 extra", "jobs:processes extra", "jobs:prune-processes extra", "jobs:batches 0", "jobs:batches a", "jobs:sweep-batches extra", "jobs:recurring extra", "jobs:dispatch", "jobs:dispatch a 0", "jobs:clear-ready a -3", "jobs:clear-ready a all", "jobs:clear-ready a 3 junk", "jobs:foo", "jobs:queues extra", "jobs:pause", "jobs:resume a b", "jobs:failures a 1", "jobs:retry a", "jobs:discard a 123", "jobs:discard a failure-0", "jobs:retry a failure-1 failure-xyz"} {
+	for _, s := range []string{"jobs:dispatch-all 0", "jobs:dispatch-all 1 extra", "jobs:release-blocked 0", "jobs:release-blocked 10 extra", "jobs:processes extra", "jobs:prune-processes extra", "jobs:batches 0", "jobs:batches a", "jobs:batches 1 extra", "jobs:effects extra", "jobs:effect-done key", "jobs:effect-release key attempt", "jobs:effect-release key attempt extra", "jobs:sweep-batches extra", "jobs:recurring extra", "jobs:dispatch", "jobs:dispatch a 0", "jobs:clear-ready a -3", "jobs:clear-ready a all", "jobs:clear-ready a 3 junk", "jobs:foo", "jobs:queues extra", "jobs:pause", "jobs:resume a b", "jobs:failures a 1", "jobs:retry a", "jobs:discard a 123", "jobs:discard a failure-0", "jobs:retry a failure-1 failure-xyz"} {
 		if err := jobs(t.Context(), "", strings.Fields(s), io.Discard); err == nil || strings.Contains(err.Error(), "DATABASE_URL") {
 			t.Errorf("%s: %v", s, err)
 		}
@@ -88,6 +93,7 @@ func TestJobsCLI(t *testing.T) {
 	if got := run("jobs:sweep-batches"); got != "0" {
 		t.Fatal(got)
 	}
+	checkEffects(t, pg.Wrap(db), run)
 	run("jobs:pause", "example")
 	if got := run("jobs:queues"); got != `["example"]` {
 		t.Fatal(got)
@@ -226,7 +232,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Check the connection policy without racing a timer against lock acquisition.
-	for _, op := range []string{"jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:status", "jobs:failures", "jobs:retry"} {
+	for _, op := range []string{"jobs:processes", "jobs:queues", "jobs:recurring", "jobs:batches", "jobs:effects", "jobs:status", "jobs:failures", "jobs:retry"} {
 		t.Run(op, func(t *testing.T) {
 			pool, err := sqliteJobDB(path, op)
 			if err != nil {
@@ -409,4 +415,54 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		t.Fatal(got)
 	}
 
+}
+
+func checkEffects(t *testing.T, db record.DB, run func(...string) string) {
+	t.Helper()
+	// More than a page, so that old ones can't hide new ones.
+	for n := range 101 {
+		onceErr := job.Once(t.Context(), db, fmt.Sprintf("mail %03d", n), func(context.Context) error { return io.ErrUnexpectedEOF })
+		if !errors.Is(onceErr, job.ErrOutcomeUnknown) {
+			t.Fatal(onceErr)
+		}
+	}
+	lines := strings.Split(run("jobs:effects"), "\n")
+	var last struct{ Key, Attempt string }
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil || len(lines) != 101 || last.Key != "mail 100" {
+		t.Fatal(len(lines), last, err)
+	}
+	for _, step := range []struct{ want, args string }{
+		{"false", "jobs:effect-done|mail 100|another"},
+		{"false", "jobs:effect-release|mail 100|another|--allow-duplicate"},
+		{"true", "jobs:effect-release|mail 100|" + last.Attempt + "|--allow-duplicate"},
+		{"false", "jobs:effect-done|mail 100|" + last.Attempt},
+	} {
+		if got := run(strings.Split(step.args, "|")...); got != step.want {
+			t.Fatal(step, got)
+		}
+	}
+	if left := strings.Split(run("jobs:effects"), "\n"); len(left) != 100 {
+		t.Fatal(len(left))
+	}
+}
+
+func TestSQLiteEffectsCLI(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "jobs.sqlite3")
+	if err := (migrate.Runner{SQLitePath: path, Sources: []fs.FS{job.SQLiteMigrations()}}).Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := sqlitefile.Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, pool)
+	checkEffects(t, sqlite.Wrap(pool), func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if runErr := runSQLiteJobs(t.Context(), path, args, &out); runErr != nil {
+			t.Fatal(args, runErr)
+		}
+		return strings.TrimSpace(out.String())
+	})
 }

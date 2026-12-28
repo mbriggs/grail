@@ -20,6 +20,9 @@ import (
 const commonJobsUsage = `grail jobs:queues|jobs:recurring|jobs:sweep-batches
 grail jobs:processes|jobs:prune-processes
 grail jobs:batches [BEFORE_ID]
+grail jobs:effects
+grail jobs:effect-done KEY ATTEMPT
+grail jobs:effect-release KEY ATTEMPT --allow-duplicate
 grail jobs:release-blocked|jobs:dispatch-all [BATCH_SIZE]
 grail jobs:status|jobs:pause|jobs:resume QUEUE
 grail jobs:dispatch|jobs:clear-ready QUEUE [BATCH_SIZE]
@@ -75,6 +78,9 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) (result
 
 func (o jobOptions) run(ctx context.Context, db record.DB, out io.Writer, engine jobEngine) error {
 	enc := jsontext.NewEncoder(out, wirejson.Stored())
+	if o.op == "jobs:effects" {
+		return listEffects(ctx, db, enc, 100)
+	}
 	if o.queue == "" {
 		result, err := o.global(ctx, db)
 		if err != nil {
@@ -91,6 +97,7 @@ type jobOptions struct {
 	ids    []job.FailureID
 	after  int64
 	before jobadmin.BatchID
+	effect jobadmin.Effect
 	size   int
 }
 
@@ -100,17 +107,11 @@ func parseJobOptions(args []string, engine jobEngine) (jobOptions, error) {
 
 	switch op {
 	case "jobs:batches":
-		if len(args) > 2 {
-			return o, errors.New(usage)
-		}
-		if len(args) == 1 {
-			return o, nil
-		}
-		n, err := strconv.ParseInt(args[1], 10, 64)
-		if err != nil || n < 1 {
-			return o, errors.New("expected a positive batch ID")
-		}
-		o.before = jobadmin.BatchID(n)
+		err := o.parseBefore(args[1:], usage)
+		return o, err
+	case "jobs:effect-done", "jobs:effect-release":
+		err := o.parseEffect(args[1:], usage)
+		return o, err
 	case "jobs:release-blocked", "jobs:dispatch-all":
 		if len(args) > 2 {
 			return o, errors.New(usage)
@@ -119,7 +120,7 @@ func parseJobOptions(args []string, engine jobEngine) (jobOptions, error) {
 			err := o.setSize(args[1])
 			return o, err
 		}
-	case "jobs:queues", "jobs:recurring", "jobs:sweep-batches", "jobs:processes", "jobs:prune-processes":
+	case "jobs:queues", "jobs:recurring", "jobs:sweep-batches", "jobs:processes", "jobs:prune-processes", "jobs:effects":
 		if len(args) != 1 {
 			return o, errors.New(usage)
 		}
@@ -133,6 +134,38 @@ func parseJobOptions(args []string, engine jobEngine) (jobOptions, error) {
 	}
 
 	return o, nil
+}
+
+func (o *jobOptions) parseBefore(args []string, usage string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if len(args) > 1 {
+		return errors.New(usage)
+	}
+	n, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil || n < 1 {
+		return errors.New("expected a positive batch ID")
+	}
+	o.before = jobadmin.BatchID(n)
+	return nil
+}
+
+func (o *jobOptions) parseEffect(args []string, usage string) error {
+	if o.op == "jobs:effect-release" {
+		if len(args) == 2 {
+			return errors.New("a released call can happen a second time. Check with the service first, then add --allow-duplicate")
+		}
+		if len(args) != 3 || args[2] != "--allow-duplicate" {
+			return errors.New(usage)
+		}
+		args = args[:2]
+	}
+	if len(args) != 2 || args[0] == "" || args[1] == "" {
+		return errors.New(usage)
+	}
+	o.effect = jobadmin.Effect{Key: args[0], Attempt: args[1]}
+	return nil
 }
 
 func (o *jobOptions) setSize(s string) error {
@@ -188,6 +221,10 @@ func (o jobOptions) global(ctx context.Context, db record.DB) (any, error) {
 		return jobadmin.PruneProcesses(ctx, db, 50)
 	case "jobs:batches":
 		return jobadmin.Batches(ctx, db, o.before, 100)
+	case "jobs:effect-done":
+		return jobadmin.MarkEffectDone(ctx, db, o.effect)
+	case "jobs:effect-release":
+		return jobadmin.ReleaseEffect(ctx, db, o.effect)
 	case "jobs:dispatch-all":
 		return dispatcher.DispatchNext(ctx, db)
 	case "jobs:release-blocked":
@@ -253,6 +290,24 @@ func clearedCount(enc *jsontext.Encoder, n int64, err error) error {
 		return fmt.Errorf("cleared %d jobs before failure: %w", n, err)
 	}
 	return json.MarshalEncode(enc, n)
+}
+
+func listEffects(ctx context.Context, db record.DB, enc *jsontext.Encoder, size int) error {
+	var last jobadmin.Effect
+	for {
+		page, err := jobadmin.OpenEffects(ctx, db, last, size)
+		if err != nil {
+			return err
+		}
+		for _, last = range page {
+			if err := json.MarshalEncode(enc, last); err != nil {
+				return err
+			}
+		}
+		if len(page) < size {
+			return nil
+		}
+	}
 }
 
 func listFailures(ctx context.Context, db record.DB, q job.Queue[any], after int64, enc *jsontext.Encoder, engine jobEngine) error {
