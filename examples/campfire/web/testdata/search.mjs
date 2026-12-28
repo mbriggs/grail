@@ -8,12 +8,14 @@ const browser = await launch({
 })
 try {
   const errors = []
+  // Chrome drops the fade between two pages if the new one is already visible.
+  const skipped = "Transition was aborted because of invalid state. Page already revealed"
   async function visit(token, path) {
     const context = await browser.newContext({locale:"en-US",timezoneId:"America/Toronto"})
     await context.addCookies([{url,name:"session_token",value:token}])
     const page = await context.newPage()
     page.setDefaultTimeout(5000)
-    page.on("pageerror", error => errors.push(error))
+    page.on("pageerror", error => { if (error.message !== skipped) errors.push(error) })
     await page.goto(url+path)
     return page
   }
