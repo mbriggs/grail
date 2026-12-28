@@ -298,6 +298,13 @@ For periodic cleanup, pass a pool-backed store's `Prune` method to
 sweep := cache.Maintenance{
     Limits: cache.Limits{MaxAge: 14 * 24 * time.Hour, MaxEntries: 100_000, MaxBytes: 64 << 20},
     Batch: 100, MaxBatches: 2, Interval: time.Second,
+    Retry: func(err error) bool {
+        if !record.IsRetryable(err) {
+            return false
+        }
+        report.Send(ctx, err, report.Options{Source: "cache.maintenance"})
+        return true
+    },
 }
 err := sweep.Run(ctx, store.Prune)
 ```
@@ -307,9 +314,11 @@ removed at least 100 entries across all shards. It waits a full second
 after each run, including slow runs. Leave MaxBatches at zero for one
 batch. A larger budget increases the time spent competing with writers.
 
-By default the first failure returns to the caller. Set Retry to report
-and classify transient errors as in the [label printer](../examples/sqlite/labels.go).
-Returning true ends the current run and retries after the interval.
+Retry reports a failure that may pass, such as a lost connection, and
+returns true to end the current run and try again after the interval.
+Without Retry the first failure ends Run, so a short database outage would
+stop the cleanup, and the process too if it exits when Run returns. The
+[label printer](../examples/sqlite/labels.go) does the same.
 Each attempt selects victims afresh. A failed sharded call can have
 already committed deletions on other shards. Cancel the context and wait
 for Run to return before closing the database.
