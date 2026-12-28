@@ -45,8 +45,8 @@ func (r sqliteClaimRunner) handle(fn func(context.Context, int64, []byte) error)
 	if fn == nil {
 		return sqliteClaimHandler{}
 	}
-	return r.bind(func(ctx context.Context, db *sql.DB, r sqliteClaimRunner, c sqliteLease, polled time.Time) error {
-		return r.execute(ctx, db, c, polled, fn)
+	return r.bind(func(ctx context.Context, db *sql.DB, r sqliteClaimRunner, c sqliteLease, _ time.Time) error {
+		return r.execute(ctx, db, c, c.granted, fn)
 	})
 }
 
@@ -83,9 +83,14 @@ func (h sqliteClaimHandler) poll(ctx context.Context, db *sql.DB) (bool, error) 
 func (r sqliteClaimRunner) execute(ctx context.Context, db *sql.DB, c sqliteLease, polled time.Time, handle func(context.Context, int64, []byte) error) error {
 	var failure error
 	var resume jobrun.Decision
+	ran := false
 	until, err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.renew(tick, db) }, func(work context.Context) {
+		ran = true
 		resume, failure = r.invoke(work, c, false, func(inner context.Context) error { return handle(inner, c.ID, c.Payload) })
 	})
+	if !ran {
+		return c.unstarted(ctx, db, err)
+	}
 	if err != nil {
 		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{Cause: failure}, err, false)
 	}

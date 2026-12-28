@@ -156,7 +156,8 @@ type sqliteLease struct {
 	Outcome                 *sqliteClaimOutcome
 	Queue                   string
 	token                   string
-	task                    int64 // The recurring task that queued it, or 0.
+	granted                 time.Time // No later than the database granted the lease.
+	task                    int64     // The recurring task that queued it, or 0.
 	Payload                 []byte
 	Environment             []byte
 	Progress                []byte
@@ -177,6 +178,9 @@ const (
 	sqliteNow      = jobrun.SQLiteNow
 	sqliteDeadline = sqliteNow + "+?"
 	sqliteOwned    = " WHERE id=? AND token=? AND available_at>" + sqliteNow
+	// Only for a job whose handler never started.
+	sqliteUnstarted = " WHERE id=? AND token=? AND failed_at IS NULL"
+	sqliteRelease   = "UPDATE grail_jobs_pending SET continuation=coalesce(?,continuation), available_at=" + sqliteNow + ", token=NULL, attempts=attempts-1, reserved_until=" + sqliteNow + "+duration_ms"
 )
 
 const sqliteClaimUpdate = `UPDATE grail_jobs_pending
@@ -222,6 +226,13 @@ func (c sqliteLease) renew(ctx context.Context, db sqliteWriter) error {
 	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET available_at="+sqliteDeadline, jobrun.Lease.Milliseconds())
 }
 
+// refund returns a job whose handler never started, with its attempt. The claim may have
+// expired while it waited for the writer. While the token is there, nobody else took the
+// job, and the next claim checks its deadline and any pause again.
+func (c sqliteLease) refund(ctx context.Context, db sqliteWriter) error {
+	return c.applyWhere(ctx, db, sqliteRelease, sqliteUnstarted, nil)
+}
+
 // release returns interrupted work after the handler has stopped. Reuse
 // the attempt budget, never the claim token.
 func (c sqliteLease) release(ctx context.Context, db sqliteWriter) error {
@@ -229,7 +240,7 @@ func (c sqliteLease) release(ctx context.Context, db sqliteWriter) error {
 }
 
 func (c sqliteLease) releaseWithProgress(ctx context.Context, db sqliteWriter, progress []byte) error {
-	return c.apply(ctx, db, "UPDATE grail_jobs_pending SET continuation=coalesce(?,continuation), available_at="+sqliteNow+", token=NULL, attempts=attempts-1, reserved_until="+sqliteNow+"+duration_ms", progress)
+	return c.apply(ctx, db, sqliteRelease, progress)
 }
 
 // complete can share a transaction with the handler's database effects.
@@ -257,10 +268,14 @@ func (c sqliteLease) succeed(ctx context.Context, db sqliteWriter) error {
 }
 
 func (c sqliteLease) apply(ctx context.Context, tx sqliteWriter, statement string, args ...any) error {
+	return c.applyWhere(ctx, tx, statement, sqliteOwned, args...)
+}
+
+func (c sqliteLease) applyWhere(ctx context.Context, tx sqliteWriter, statement, where string, args ...any) error {
 	if c.token == "" {
 		return ErrClaimLost
 	}
-	result, err := tx.ExecContext(ctx, statement+sqliteOwned, append(args, c.ID, c.token)...)
+	result, err := tx.ExecContext(ctx, statement+where, append(args, c.ID, c.token)...)
 	if err != nil {
 		return err
 	}
@@ -304,9 +319,14 @@ func (s sqliteSelector) take(ctx context.Context, db *sql.DB, promote func(sqlit
 	if err := s.dispatch(ctx, db, promote); err != nil {
 		return sqliteLease{}, err
 	}
-	c := sqliteLease{token: rand.Text()}
-	err := c.scan(db.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names))
+	// Time the claim from when it has a connection, which another job may have held for long.
+	conn, err := db.Conn(ctx)
 	if err != nil {
+		return sqliteLease{}, err
+	}
+	c := sqliteLease{token: rand.Text(), granted: time.Now()}
+	err = c.scan(conn.QueryRowContext(ctx, s.query, c.token, jobrun.Lease.Milliseconds(), s.names))
+	if err = errors.Join(err, conn.Close()); err != nil {
 		return sqliteLease{}, err
 	}
 	return c, nil

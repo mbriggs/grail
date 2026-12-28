@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -19,6 +20,20 @@ func (r sqliteClaimRunner) handleTx(handle func(context.Context, *sqlite.Tx, int
 	})
 }
 
+// unstarted gives a claim back whose handler never ran, with its attempt. The cause goes
+// to the worker, which reports it and rests before its next poll.
+func (c sqliteLease) unstarted(ctx context.Context, db *sql.DB, cause error) error {
+	err := c.save(ctx, time.Now().Add(jobrun.Lease), func(saving context.Context) error { return c.refund(saving, db) })
+	return c.finish(context.WithoutCancel(ctx), jobrun.Decision{}, errors.Join(cause, err), true)
+}
+
+// sqliteBusy reports that another connection kept the writer. Match only the direct
+// error, because one from a failed rollback says nothing about the claim.
+func sqliteBusy(err error) bool {
+	code := errtree.SQLiteCode(err) & 255
+	return code == 5 || code == 6 // Busy or locked.
+}
+
 type sqliteWorkFailure struct{ error }
 
 func (e *sqliteWorkFailure) Unwrap() error { return e.error }
@@ -32,12 +47,16 @@ func sqliteDirectFailure(err error) (*sqliteWorkFailure, bool) {
 }
 
 func (r sqliteClaimRunner) transaction(ctx context.Context, db *sql.DB, c sqliteLease, handle func(context.Context, *sqlite.Tx) error) error {
-	started := false
+	var started, returned bool
 	var decision jobrun.Decision
 	_, err := sqliteTransaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 		// Recheck ownership after acquiring the writer. No other connection
 		// can renew or reclaim this row until the transaction ends.
 		if err := c.renew(ctx, tx); err != nil {
+			if errors.Is(err, ErrClaimLost) {
+				err = c.refund(ctx, tx)
+				returned = err == nil
+			}
 			return struct{}{}, err
 		}
 		if err := c.watchCommit(tx, &decision); err != nil {
@@ -60,13 +79,21 @@ func (r sqliteClaimRunner) transaction(ctx context.Context, db *sql.DB, c sqlite
 		// The work is rolled back, so an unsaved result needs no warning.
 		return r.resolve(ctx, db, c, time.Now(), failed.error, func(err error) error { return err })
 	}
+	if returned && err == nil {
+		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{}, nil, true)
+	}
+	// Another connection kept the writer. A deferred transaction notices only when it
+	// renews the claim, and has rolled back.
+	if !started && sqliteBusy(err) {
+		return c.unstarted(ctx, db, err)
+	}
 	// A cancellation before invocation spent no attempt. Match only the
 	// direct error so a joined rollback failure leaves the lease fenced.
 	if !started && err != nil && errtree.Exact(err, ctx.Err()) {
 		if jobrun.Interrupted(ctx, err) {
 			err = nil
 		}
-		released := c.save(ctx, time.Now(), func(saving context.Context) error { return c.release(saving, db) })
+		released := c.save(ctx, time.Now(), func(saving context.Context) error { return c.refund(saving, db) })
 		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{Cause: err}, released, true)
 	}
 	return c.finish(context.WithoutCancel(ctx), decision, err, false)

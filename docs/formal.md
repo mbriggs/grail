@@ -313,6 +313,11 @@ retry at a time. They assume unique tokens and no backwards clock step.
 They say nothing about cancellation delivery, busy wait fairness, external
 effects or whether a handler eventually stops.
 
+One write isn't in the model. A job whose handler never started gives its claim back
+with only the token as proof, even after the deadline. Nothing of it can be stale, and
+whoever took the job meanwhile replaced the token. The [waiting test](../job/waiting_sqlite_test.go)
+covers both.
+
 Use the [same TLC jar](#rails-calibration) from the repository root.
 
 ```sh

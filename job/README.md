@@ -115,8 +115,10 @@ does not support before registering any process.
 
 ### Where the engines differ
 
-SQLite has one writer, so keep its write transactions short. These settings
-return an error on SQLite instead of being ignored.
+SQLite has one writer, so keep its write transactions short. A job that can't start
+because another connection holds the writer goes back to its queue with its attempt.
+
+These settings return an error on SQLite instead of being ignored.
 
 | Setting | On SQLite |
 | --- | --- |
