@@ -13,7 +13,7 @@ func TestHeartbeatStop(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			started := make(chan struct{})
 			start := time.Now()
-			err := Guard(t.Context(), start, func(ctx context.Context) error {
+			_, err := Guard(t.Context(), start, func(ctx context.Context) error {
 				close(started)
 				<-ctx.Done()
 				if lost {

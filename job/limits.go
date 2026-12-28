@@ -18,6 +18,19 @@ import (
 type limits struct {
 	call time.Duration // One of the package's own queries, such as a claim.
 	app  time.Duration // A step that can run an application's hooks or wait for a table.
+	save time.Duration // The result of a finished handler. Zero is until its claim runs out.
+}
+
+// saveUntil leaves at least five seconds, even at the very end of a claim. The token refuses
+// a late save if another worker has the job by then.
+func (l limits) saveUntil(claim time.Time) time.Time {
+	if l.save != 0 {
+		return time.Now().Add(l.save)
+	}
+	if least := time.Now().Add(5 * time.Second); claim.Before(least) {
+		return least
+	}
+	return claim
 }
 
 type limitsKey struct{} // Lets a test shorten them.

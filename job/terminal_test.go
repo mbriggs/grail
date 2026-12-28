@@ -222,7 +222,9 @@ func TestRuleHandlerFencing(t *testing.T) {
 	}}}
 	worked, err := pollOne(ctx, db, r.Handle(func(ctx context.Context, _ int64, v string) error {
 		value := "stale"
-		finalizeErr := r.finalize(ctx, pg.Wrap(db), stale, &value, failure, &attemptResult{})
+		var attempt attemptResult
+		r.decide(ctx, stale, &value, failure, &attempt)
+		finalizeErr := r.finalize(ctx, pg.Wrap(db), stale, &attempt)
 		if !errors.Is(finalizeErr, ErrClaimLost) || called != 0 {
 			t.Fatal(finalizeErr, called)
 		}

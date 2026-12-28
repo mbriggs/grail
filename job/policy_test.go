@@ -274,7 +274,9 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	check(t, err)
 	replacement, err := take(ctx, pg.Wrap(db), string(q), 0)
 	check(t, err)
-	err = r.finalize(ctx, pg.Wrap(db), stale, nil, obsolete, &attemptResult{})
+	var attempt attemptResult
+	r.decide(ctx, stale, nil, obsolete, &attempt)
+	err = r.finalize(ctx, pg.Wrap(db), stale, &attempt)
 	if !errors.Is(err, ErrClaimLost) || hooks != 2 {
 		t.Fatal("stale callback", hooks, err)
 	}

@@ -381,7 +381,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 // The provider has accepted the message before the worker tries to delete
 // the job. A failed acknowledgement cannot undo that external effect.
 func TestRestockAcknowledgement(t *testing.T) {
-	for _, scenario := range []string{"reply lost", "cancel", "cancel then resubscribe"} {
+	for _, scenario := range []string{"reply lost", "cancel", "refuse", "refuse then resubscribe"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
 			db := testdb.Postgres(t, os.DirFS("../db/migrate"))
@@ -393,10 +393,21 @@ func TestRestockAcknowledgement(t *testing.T) {
 			// execution, never to statement preparation.
 			cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 			fault := &testdb.CommandFault{Prefix: "delete from grail_jobs.pending"}
+			refuse := strings.HasPrefix(scenario, "refuse")
 			if scenario == "reply lost" {
 				fault.Drop = testdb.DropNextReply(cfg.ConnConfig)
 			}
-			cfg.ConnConfig.Tracer = fault
+			if refuse {
+				// A save that can't work leaves the job as a killed worker does.
+				_, err := db.Exec(ctx, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'refused' USING ERRCODE='23514'; END $$;
+CREATE TRIGGER refuse BEFORE DELETE ON grail_jobs.pending FOR EACH ROW EXECUTE FUNCTION refuse()`)
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				cfg.ConnConfig.Tracer = fault
+			}
 			worker, err := pgxpool.NewWithConfig(ctx, cfg)
 			if err != nil {
 				t.Fatal(err)
@@ -414,8 +425,15 @@ func TestRestockAcknowledgement(t *testing.T) {
 				return nil
 			}
 			worked, err := pollRestock(ctx, pg.Wrap(worker), m)
-			fault.Check(t)
-			if !worked || err == nil || len(accepted) != 1 || accepted[0] == "" {
+			if refuse {
+				if _, dropErr := db.Exec(ctx, "DROP TRIGGER refuse ON grail_jobs.pending"); dropErr != nil {
+					t.Fatal(dropErr)
+				}
+			} else {
+				fault.Check(t)
+			}
+			// One cancelled save is tried again, so that job is done.
+			if !worked || (err == nil) != (scenario == "cancel") || len(accepted) != 1 || accepted[0] == "" {
 				t.Fatal(worked, err, accepted)
 			}
 			if worked, deliverOneErr := pollRestock(ctx, records, m); worked || deliverOneErr != nil {
@@ -428,11 +446,11 @@ func TestRestockAcknowledgement(t *testing.T) {
 				t.Fatal(err)
 			}
 			expired := jobtest.ExpireLeases(t, records, restocks)
-			retry := scenario != "reply lost"
+			retry := refuse
 			if (expired == 1) != retry || claimed != expired {
 				t.Fatalf("%d abandoned leases, %d after one attempt", expired, claimed)
 			}
-			if scenario == "cancel then resubscribe" {
+			if scenario == "refuse then resubscribe" {
 				if _, err := Subscribers.Destroy(ctx, records, sub.ID); err != nil {
 					t.Fatal(err)
 				}
@@ -446,7 +464,7 @@ func TestRestockAcknowledgement(t *testing.T) {
 			if worked, err := pollRestock(ctx, records, m); worked != retry || err != nil {
 				t.Fatal("retry", worked, err)
 			}
-			if scenario == "cancel" {
+			if scenario == "refuse" {
 				if len(accepted) != 2 || accepted[1] != accepted[0] {
 					t.Fatal(accepted)
 				}

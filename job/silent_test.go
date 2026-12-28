@@ -86,7 +86,8 @@ func TestRuntimeAndSilentDatabase(t *testing.T) {
 			mails.HandleTx(func(_ context.Context, _ record.Tx, _ int64, n int) error { done <- n; return nil }),
 			imports.Handle(func(_ context.Context, _ int64, n int) error { done <- n; return nil }),
 		},
-		Worker:     Worker{Concurrency: 2, Interval: 20 * time.Millisecond},
+		// A finished job whose save got no reply is tried again for as long as Grace.
+		Worker:     Worker{Concurrency: 2, Interval: 20 * time.Millisecond, Grace: time.Second},
 		Dispatcher: Dispatcher{Interval: 20 * time.Millisecond},
 		Scheduler:  Scheduler{Dynamic: true, Interval: 20 * time.Millisecond},
 	}
@@ -145,6 +146,9 @@ func TestRuntimeAndSilentDatabase(t *testing.T) {
 	}
 	proxy.Heal()
 	receive(3, 4)
+	for _, q := range []Queue[int]{mails, imports} {
+		waitUntilSaved(t, db, q)
+	}
 	proxy.Freeze()
 	stop()
 	within(t, 20*time.Second, "stopping", func() {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,7 +28,8 @@ func TestSavepointFailure(t *testing.T) {
 }
 
 func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
-	ctx, events := captureEvents(t)
+	// Every save fails here. One second shows as much as a minute.
+	ctx, events := observeEvents(t, context.WithValue(t.Context(), limitsKey{}, limits{call: time.Minute, app: time.Minute, save: time.Second}))
 	db := testdb.Postgres(t, Migrations())
 	cfg := db.Config()
 	f := &testdb.CommandFault{}

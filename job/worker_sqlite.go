@@ -81,21 +81,21 @@ func (h sqliteClaimHandler) poll(ctx context.Context, db *sql.DB) (bool, error) 
 func (r sqliteClaimRunner) execute(ctx context.Context, db *sql.DB, c sqliteLease, polled time.Time, handle func(context.Context, int64, []byte) error) error {
 	var failure error
 	var resume jobrun.Decision
-	err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.renew(tick, db) }, func(work context.Context) {
+	until, err := jobrun.Guard(ctx, polled, func(tick context.Context) error { return c.renew(tick, db) }, func(work context.Context) {
 		resume, failure = r.invoke(work, c, false, func(inner context.Context) error { return handle(inner, c.ID, c.Payload) })
 	})
 	if err != nil {
 		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{Cause: failure}, err, false)
 	}
 	if resume.Progress != nil {
-		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
 		if jobrun.Interrupted(ctx, failure) {
-			return c.finish(finish, jobrun.Decision{}, c.releaseWithProgress(finish, db, resume.Progress), true)
+			err = c.save(ctx, until, func(saving context.Context) error { return c.releaseWithProgress(saving, db, resume.Progress) })
+			return c.finish(context.WithoutCancel(ctx), jobrun.Decision{}, err, true)
 		}
-		return c.finish(finish, resume, c.applyDecision(finish, db, resume), false)
+		err = c.save(ctx, until, func(saving context.Context) error { return c.applyDecision(saving, db, resume) })
+		return c.finish(context.WithoutCancel(ctx), resume, jobrun.Unsaved(err), false)
 	}
-	return r.resolve(ctx, db, c, failure)
+	return r.resolve(ctx, db, c, until, failure, jobrun.Unsaved)
 }
 
 func (r sqliteClaimRunner) invoke(ctx context.Context, c sqliteLease, tx bool, handle func(context.Context) error) (resume jobrun.Decision, failure error) {

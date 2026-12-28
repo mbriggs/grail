@@ -21,7 +21,8 @@ type Rule[T any] struct {
 	Wait     Delay  // nil selects three seconds
 	Priority *int32 // nil keeps current priority
 	// Handle runs on discard or exhaustion before Runner.OnStop. Success
-	// consumes the job. The value is nil if argument decoding failed.
+	// consumes the job. The value is nil if argument decoding failed. A save that is
+	// lost calls Handle again with the same value, so don't change it.
 	Handle   func(context.Context, record.Tx, *T, Stop) error
 	Name     string
 	Queue    Queue[T] // optional destination for the next attempt
@@ -32,7 +33,8 @@ type Rule[T any] struct {
 
 // Runner applies the first matching rule. Keep rules immutable while polling.
 // OnStop may perform short database work on discard or terminal failure.
-// It runs after handler rollback, in the acknowledgement transaction.
+// It runs after handler rollback, in the acknowledgement transaction, and again
+// if that transaction is lost.
 type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.

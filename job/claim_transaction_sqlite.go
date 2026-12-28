@@ -57,17 +57,17 @@ func (r sqliteClaimRunner) transaction(ctx context.Context, db *sql.DB, c sqlite
 	// Only a clean rollback returns the handler error directly. Never
 	// reschedule a job here after a cleanup or commit failure.
 	if failed, ok := sqliteDirectFailure(err); ok {
-		return r.resolve(ctx, db, c, failed.error)
+		// The work is rolled back, so an unsaved result needs no warning.
+		return r.resolve(ctx, db, c, time.Now(), failed.error, func(err error) error { return err })
 	}
 	// A cancellation before invocation spent no attempt. Match only the
 	// direct error so a joined rollback failure leaves the lease fenced.
 	if !started && err != nil && errtree.Exact(err, ctx.Err()) {
-		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
 		if jobrun.Interrupted(ctx, err) {
 			err = nil
 		}
-		return c.finish(finish, jobrun.Decision{Cause: err}, c.release(finish, db), true)
+		released := c.save(ctx, time.Now(), func(saving context.Context) error { return c.release(saving, db) })
+		return c.finish(context.WithoutCancel(ctx), jobrun.Decision{Cause: err}, released, true)
 	}
 	return c.finish(context.WithoutCancel(ctx), decision, err, false)
 }

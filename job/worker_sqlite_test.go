@@ -62,7 +62,7 @@ func TestLostFailure(t *testing.T) {
 func TestBusyAcknowledgement(t *testing.T) {
 	t.Parallel()
 	db, other := openQueue(t)
-	ctx := t.Context()
+	ctx := context.WithValue(t.Context(), limitsKey{}, limits{save: time.Second})
 	if err := enqueue(ctx, db, "q", []byte("tea")); err != nil {
 		t.Fatal(err)
 	}

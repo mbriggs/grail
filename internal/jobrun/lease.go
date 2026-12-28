@@ -21,10 +21,12 @@ func Interrupted(ctx context.Context, err error) bool {
 }
 
 // Guard renews the lease until the handler returns. Cancellation asks the
-// handler to unwind, even if the worker's grace period has elapsed.
-func Guard(ctx context.Context, polled time.Time, renew func(context.Context) error, run func(context.Context)) error {
-	if time.Since(polled) >= Lease {
-		return ErrClaimLost
+// handler to unwind, even if the worker's grace period has elapsed. It returns the end of
+// the last lease that the database confirmed.
+func Guard(ctx context.Context, polled time.Time, renew func(context.Context) error, run func(context.Context)) (time.Time, error) {
+	until := polled.Add(Lease)
+	if !time.Now().Before(until) {
+		return until, ErrClaimLost
 	}
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -32,13 +34,21 @@ func Guard(ctx context.Context, polled time.Time, renew func(context.Context) er
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		err := Heartbeat(beats, polled, cancel, renew)
+		err := Heartbeat(beats, polled, cancel, func(tick context.Context) error {
+			started := time.Now()
+			err := renew(tick)
+			if err == nil {
+				until = started.Add(Lease)
+			}
+			return err
+		})
 		cancel()
 		done <- err
 	}()
 	run(work)
 	stop()
-	return <-done
+	err := <-done
+	return until, err
 }
 
 func Heartbeat(ctx context.Context, polled time.Time, cancelWork context.CancelFunc, renew func(context.Context) error) error {

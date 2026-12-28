@@ -52,7 +52,7 @@ func delayedRenewal(t *testing.T, mode string) {
 	start := time.Now()
 	reply := make(chan struct{})
 	calls := 0
-	err = jobrun.Guard(ctx, start, func(tick context.Context) error {
+	_, err = jobrun.Guard(ctx, start, func(tick context.Context) error {
 		calls++
 		renewErr := c.renew(tick, db)
 		if mode == "busy" {

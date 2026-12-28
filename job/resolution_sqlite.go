@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime/debug"
 	"time"
 
@@ -77,26 +78,39 @@ func (c sqliteLease) finish(ctx context.Context, d jobrun.Decision, storage erro
 	return jobrun.Finish(ctx, d.Cause, storage, parked, d.Report)
 }
 
-func (r sqliteClaimRunner) resolve(ctx context.Context, db *sql.DB, c sqliteLease, failure error) error {
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
+func (c sqliteLease) save(ctx context.Context, until time.Time, try func(context.Context) error) error {
+	return jobrun.Save(ctx, limitsFor(ctx).saveUntil(until), func(saving context.Context) error {
+		if c.Outcome != nil { // An earlier try may have rolled back.
+			*c.Outcome = sqliteClaimOutcome{}
+		}
+		return try(saving)
+	})
+}
+
+// resolve saves what a handler decided. unsaved describes a save that failed.
+func (r sqliteClaimRunner) resolve(ctx context.Context, db *sql.DB, c sqliteLease, until time.Time, failure error, unsaved func(error) error) error {
+	finish := context.WithoutCancel(ctx)
 	if failure == nil {
-		return c.finish(finish, jobrun.Decision{}, c.succeed(finish, db), false)
+		err := c.save(ctx, until, func(saving context.Context) error { return c.succeed(saving, db) })
+		return c.finish(finish, jobrun.Decision{}, unsaved(err), false)
 	}
 	if jobrun.Interrupted(ctx, failure) {
-		return c.finish(finish, jobrun.Decision{}, c.release(finish, db), true)
+		err := c.save(ctx, until, func(saving context.Context) error { return c.release(saving, db) })
+		return c.finish(finish, jobrun.Decision{}, err, true)
 	}
-	d := r.decision(c, failure)
-	if d.Report {
-		report.Send(finish, d.Cause, report.Options{Source: "application.active_job"})
+	decided := r.decision(c, failure)
+	if decided.Report {
+		report.Send(finish, decided.Cause, report.Options{Source: "application.active_job"})
 	}
-	var err error
-	if !d.Retry && r.Stop != nil {
-		err = r.stop(finish, db, c, &d)
-	} else {
-		err = c.applyDecision(finish, db, d)
-	}
-	return c.finish(finish, d, err, false)
+	var d jobrun.Decision
+	err := c.save(ctx, until, func(saving context.Context) error {
+		d = decided // A failed callback changes it, and its transaction may not commit.
+		if !d.Retry && r.Stop != nil {
+			return r.stop(saving, db, c, &d)
+		}
+		return c.applyDecision(saving, db, d)
+	})
+	return c.finish(finish, d, unsaved(err), false)
 }
 
 func (c sqliteLease) applyDecision(ctx context.Context, db sqliteWriter, d jobrun.Decision) error {
@@ -104,6 +118,8 @@ func (c sqliteLease) applyDecision(ctx context.Context, db sqliteWriter, d jobru
 		return c.complete(ctx, db)
 	}
 	if d.Name != "" || d.Progress != nil {
+		// Another try to save counts from the same place.
+		c.counts = maps.Clone(c.counts)
 		if c.counts == nil {
 			c.counts = sqliteRetryCounts{}
 		}

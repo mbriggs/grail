@@ -273,14 +273,18 @@ type workFailure struct{ error }
 
 func (e *workFailure) Unwrap() error { return e.error }
 
-func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
+// decide runs once for each attempt, however often its result has to be saved.
+func (r Runner[T]) decide(ctx context.Context, c claim, value *T, failure error, attempt *attemptResult) {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
 	}
-	result := &attempt.result
-	if result.reportHandled {
-		report.Send(ctx, result.cause, report.Options{Source: "application.active_job"})
+	if attempt.result.reportHandled {
+		report.Send(ctx, attempt.result.cause, report.Options{Source: "application.active_job"})
 	}
+}
+
+func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt *attemptResult) error {
+	result := &attempt.result
 	if (r.OnStop == nil && result.handle == nil) || (result.action != park && result.action != discard) {
 		return attempt.acknowledge(ctx, db, c)
 	}
@@ -411,7 +415,8 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx rec
 	if errtree.Exact(failure, errSilent) {
 		return failure // The handler never started.
 	}
-	return r.finalize(saving, tx, c, decoded, failure, attempt)
+	r.decide(saving, c, decoded, failure, attempt)
+	return r.finalize(saving, tx, c, attempt)
 }
 
 func (h Handler) pollExternal(ctx context.Context, pool record.DB) (bool, error) {
@@ -445,22 +450,28 @@ func (r Runner[T]) execute(ctx context.Context, pool record.DB, c claim, handle 
 	defer attempt.unwind(work)
 	var decoded *T
 	var failure error
-	err := c.guard(work, pool, func(guarded context.Context) {
+	until, err := c.guard(work, pool, func(guarded context.Context) {
 		decoded, failure = r.perform(guarded, &attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
 	})
 	if err != nil {
 		attempt.result.cause = failure
 		return attempt.finish(work, err)
 	}
-	finish, stop := context.WithTimeout(context.WithoutCancel(work), 5*time.Second)
-	defer stop()
 	if graceInterrupted(ctx, failure) {
 		attempt.result.action = interrupted
-		err = c.releaseInterrupted(finish, pool, attempt.result.progress)
+		err = jobrun.Save(work, limitsFor(ctx).saveUntil(until), func(saving context.Context) error {
+			return c.releaseInterrupted(saving, pool, attempt.result.progress)
+		})
 		return attempt.finish(work, err)
 	}
-	err = r.finalize(finish, pool, c, decoded, failure, &attempt)
-	return attempt.finish(work, err)
+	r.decide(context.WithoutCancel(work), c, decoded, failure, &attempt)
+	decided := attempt.result
+	err = jobrun.Save(work, limitsFor(ctx).saveUntil(until), func(saving context.Context) error {
+		// A failed OnStop changes the result, and its transaction may not commit.
+		attempt.result, attempt.progress = decided, nil
+		return r.finalize(saving, pool, c, &attempt)
+	})
+	return attempt.finish(work, jobrun.Unsaved(err))
 }
 
 // Keep the original slot for its configured reservation window.
@@ -488,7 +499,7 @@ type leaseWriter interface {
 	Exec(context.Context, string, ...any) (int64, error)
 }
 
-func (c claim) guard(ctx context.Context, db leaseWriter, run func(context.Context)) error {
+func (c claim) guard(ctx context.Context, db leaseWriter, run func(context.Context)) (time.Time, error) {
 	return jobrun.Guard(ctx, c.polled, func(tick context.Context) error { return c.renew(tick, db) }, run)
 }
 

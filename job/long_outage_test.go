@@ -154,7 +154,8 @@ func TestRuntimeAfterLongOutage(t *testing.T) {
 						lost <- struct{}{}
 					}
 				}},
-				Worker:     Worker{Interval: 20 * time.Millisecond, Concurrency: 3, OnError: func(error) {}},
+				// A finished job whose save got no reply is tried again for as long as Grace.
+				Worker:     Worker{Interval: 20 * time.Millisecond, Concurrency: 3, Grace: time.Second, OnError: func(error) {}},
 				Dispatcher: Dispatcher{Interval: 20 * time.Millisecond, OnError: func(error) {}},
 			}
 			ctx, stop := context.WithCancel(shortLimits(t, 500*time.Millisecond, time.Second))

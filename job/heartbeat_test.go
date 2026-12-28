@@ -119,7 +119,7 @@ func TestHeartbeatDuringUnwind(t *testing.T) {
 			beats++
 			return 1, nil
 		})
-		err := (claim{polled: time.Now()}).guard(ctx, db, func(work context.Context) {
+		_, err := (claim{polled: time.Now()}).guard(ctx, db, func(work context.Context) {
 			cancel()
 			<-work.Done()
 			time.Sleep(lease + time.Second)
@@ -137,7 +137,7 @@ func TestHeartbeatDelayedStart(t *testing.T) {
 		c := claim{polled: time.Now()}
 		time.Sleep(lease)
 		db := renewFunc(func(ctx context.Context) (int64, error) { return 0, nil })
-		err := c.guard(t.Context(), db, func(context.Context) { t.Error("started after lease expiry") })
+		_, err := c.guard(t.Context(), db, func(context.Context) { t.Error("started after lease expiry") })
 		if !errors.Is(err, ErrClaimLost) {
 			t.Fatal(err)
 		}
@@ -223,7 +223,7 @@ func TestHeartbeatLossDuringStop(t *testing.T) {
 			<-ctx.Done()
 			return 0, nil
 		})
-		err := (claim{polled: time.Now()}).guard(t.Context(), db, func(context.Context) { <-started })
+		_, err := (claim{polled: time.Now()}).guard(t.Context(), db, func(context.Context) { <-started })
 		if !errors.Is(err, ErrClaimLost) {
 			t.Fatalf("stop hid ownership loss: %v", err)
 		}

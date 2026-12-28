@@ -90,8 +90,16 @@ then their contexts end. After that it registers again, first after `RestartDela
 after twice as long each time, up to 5 seconds. A process that crashes soon after each start
 waits in the same way.
 
-If a job ran but its result couldn't be saved, the goroutine that ran it leaves the queue
-alone for one `Interval`.
+A `Handle` job that has finished keeps trying to save its result until its claim runs out,
+usually 40 to 60 seconds. Each try starts from the same decision, but `Runner.OnStop` and
+`Rule.Handle` run again if the transaction they were in was lost. They get the same value,
+so don't change it, and keep outside effects out of them. When the worker's grace is
+over, it has five more seconds. If nothing can be saved, the error says that the handler had
+finished and that the job can run again. The result may still have been saved, because a
+lost reply looks the same, so the attempt is reported as `Interrupted`. A `HandleTx` job
+doesn't need this, since its work is rolled back with the result.
+
+After a failed save, the goroutine leaves the queue alone for one `Interval`.
 
 External handlers such as `sendNotice` receive a context, job ID and typed
 payload. For short database work, use `HandleTx`. Its second argument is
