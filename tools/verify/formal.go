@@ -24,6 +24,13 @@ var counterexamples = map[string]string{
 	"Retention": "retireHead:HeadRetained skip:Contiguous reuse:CurrentRegistration",
 }
 
+// tlcURL is a release that upstream doesn't rebuild. The jar of v1.8.0 changes under
+// the same address, so a digest of it can't be fetched again.
+const (
+	tlcURL    = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar"
+	tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+)
+
 func formal(r runner) error {
 	jar, err := filepath.Abs(setting("GRAIL_TLC", "tla2tools.jar"))
 	if err != nil {
@@ -31,10 +38,10 @@ func formal(r runner) error {
 	}
 	raw, err := os.ReadFile(jar) //nolint:gosec // Local verification uses checked-in commands, configured tool paths and private scratch files.
 	if err != nil {
-		return err
+		return fmt.Errorf("%w. Download %s and set GRAIL_TLC to its path", err, tlcURL)
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(raw)) != "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7" {
-		return errors.New("unexpected TLC digest")
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != tlcDigest {
+		return fmt.Errorf("%s isn't the pinned TLC. Download %s", jar, tlcURL)
 	}
 	return runModels(r, jar)
 }
