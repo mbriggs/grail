@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
@@ -54,6 +55,7 @@ type webhookPayload struct {
 }
 
 type webhookRequest struct {
+	asked    time.Time
 	endpoint string
 	payload  webhookPayload
 }
@@ -64,7 +66,7 @@ func loadWebhook(ctx context.Context, db record.DB, id int64) (webhookRequest, e
 		return webhookRequest{}, err
 	}
 	bot := accounts.BotCredential{UserID: row.UserID, Token: row.Token}
-	req := webhookRequest{endpoint: row.WebhookURL}
+	req := webhookRequest{endpoint: row.WebhookURL, asked: time.UnixMicro(row.CreatedAt)}
 	p := &req.payload
 	p.User.ID, p.User.Name = row.AuthorID, row.Name
 	// Direct room names depend on the viewer and are null in webhook payloads.

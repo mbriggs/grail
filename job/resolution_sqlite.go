@@ -43,6 +43,10 @@ func (r sqliteClaimRunner) decision(c sqliteLease, failure error) jobrun.Decisio
 	if errtree.Exact(failure, errSQLiteExpired) || errors.Is(failure, ErrOutcomeUnknown) {
 		return d
 	}
+	if wait, ok := jobrun.Deferral(failure); ok {
+		d.Retry, d.Deferred, d.Wait = true, true, wait
+		return d
+	}
 	if r.Decide != nil {
 		if result, ok := r.Decide(c.counts, failure); ok {
 			return result
@@ -73,9 +77,9 @@ func (c sqliteLease) finish(ctx context.Context, d jobrun.Decision, storage erro
 		c.Outcome.Decision, c.Outcome.Storage = d, storage
 		c.Outcome.Released, c.Outcome.Finished = released, true
 	}
-	// A committed continuation carries its triggering error on the
-	// ResumeScheduled event. Only failed storage should fail this poll.
-	if (d.Discard || d.Progress != nil) && storage == nil {
+	// A committed continuation or wait carries its triggering error on its
+	// event. Only failed storage should fail this poll.
+	if (d.Discard || d.Deferred || d.Progress != nil) && storage == nil {
 		return nil
 	}
 	parked := d.Cause != nil && !released && !d.Retry && !d.Discard && d.Progress == nil
@@ -149,13 +153,19 @@ func (c sqliteLease) applyDecision(ctx context.Context, db sqliteWriter, d jobru
 	if d.Wait%time.Millisecond != 0 {
 		delay++
 	}
+	progress := d.Progress
 	var last any
-	if d.Progress == nil {
+	if progress == nil {
 		last = sqliteDiagnostic(d.Cause)
+		progress = c.kept
 	}
-	return c.acknowledge(ctx, db, false, update+`,continuation=coalesce(?,continuation),queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
+	uncounted := 0
+	if d.Deferred {
+		uncounted = 1
+	}
+	return c.acknowledge(ctx, db, false, update+`,attempts=attempts-?,continuation=coalesce(?,continuation),queue=coalesce(nullif(?,''),queue),priority=coalesce(?,priority),
  admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'scheduled' END,
- available_at=`+sqliteNow+"+?", counts, last, d.Progress, d.Queue, d.Priority, delay)
+ available_at=`+sqliteNow+"+?", counts, last, uncounted, progress, d.Queue, d.Priority, delay)
 }
 
 // Acquire the writer and verify ownership before calling application code.

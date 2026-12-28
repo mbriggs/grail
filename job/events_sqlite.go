@@ -85,6 +85,8 @@ func sqliteObserveResult(ctx context.Context, o Observer, execution Execution, b
 		e.Kind = RetryScheduled
 		if d.Progress != nil {
 			e.Kind = ResumeScheduled
+		} else if d.Deferred {
+			e.Kind = Deferred
 		}
 		e.Wait, e.RetryQueue = d.Wait, d.Queue
 		if e.RetryQueue == "" {
@@ -107,7 +109,7 @@ func sqliteObserveBatchMember(ctx context.Context, o Observer, e Event, batch Ba
 		o(ctx, e)
 		return
 	}
-	assert.That(e.Kind != RetryScheduled && e.Kind != ResumeScheduled, "job: retry resolved a batch member")
+	assert.That(e.Kind != RetryScheduled && e.Kind != ResumeScheduled && e.Kind != Deferred, "job: retry resolved a batch member")
 	e.BatchID = batch
 	o(ctx, e)
 	progress := Event{Kind: BatchProgress, Execution: e.Execution, BatchID: batch, TotalJobs: b.Total, PendingJobs: b.Pending, CompletedJobs: b.Total - b.Pending - b.Failed, FailedJobs: b.Failed}

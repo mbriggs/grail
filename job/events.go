@@ -51,6 +51,7 @@ const (
 	StepSkipped             EventKind = "step_skipped"
 	ResumeScheduled         EventKind = "resume_scheduled"
 	RetryScheduled          EventKind = "retry_scheduled"
+	Deferred                EventKind = "deferred" // The handler returned WaitUntil.
 	Failed                  EventKind = "failed"
 	Discarded               EventKind = "discarded"
 	Interrupted             EventKind = "interrupted"
@@ -347,12 +348,18 @@ func (e Event) logsElsewhere() bool {
 	}, e.Kind)
 }
 
+// A step that puts its job back hasn't failed.
+func (e Event) stepFailed() bool {
+	_, waits := jobrun.Deferral(e.Cause)
+	return e.Kind == StepFinished && e.Cause != nil && (!waits || errors.Is(e.Cause, ErrOutcomeUnknown))
+}
+
 func (e Event) logLevel() slog.Level {
 	level := slog.LevelInfo
 	if e.Kind == Polling {
 		// A failed poll has a thread_error too, or the outcome of its job.
 		level = slog.LevelDebug
-	} else if e.Kind == Failed || e.Kind == BatchProgressError || e.Err != nil || (e.Kind == StepFinished && e.Cause != nil) {
+	} else if e.Kind == Failed || e.Kind == BatchProgressError || e.Err != nil || e.stepFailed() {
 		level = slog.LevelError
 	} else if e.Kind == SweepStalledBatches && e.Count == 0 || e.Kind == ReleaseManyBlocked && e.Affected == 0 {
 		level = slog.LevelDebug
@@ -415,7 +422,7 @@ func (e Event) appendAttemptAttrs(attrs []slog.Attr) []slog.Attr {
 	if e.Rule != "" {
 		attrs = append(attrs, slog.String("rule", e.Rule))
 	}
-	if e.Kind == RetryScheduled || e.Kind == ResumeScheduled {
+	if e.Kind == RetryScheduled || e.Kind == ResumeScheduled || e.Kind == Deferred {
 		attrs = append(attrs, slog.String("retry_queue", e.RetryQueue), slog.Duration("wait", e.Wait))
 	}
 	if e.Cause != nil {

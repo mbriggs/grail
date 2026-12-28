@@ -253,9 +253,9 @@ AND a.user_id IN (SELECT value FROM json_each(:refs)) RETURNING id;
 
 -- name: webhookMessage :one
 -- params: delivery int64
--- result: user_id int64, token string, webhook_url string, author_id int64, name string, room_id int64, room_name *string, message_id int64, body string, filename string
+-- result: user_id int64, token string, webhook_url string, author_id int64, name string, room_id int64, room_name *string, message_id int64, body string, filename string, created_at int64
 SELECT b.user_id,b.token,b.webhook_url,u.id AS author_id,u.name,r.id AS room_id,
- CASE WHEN r.type<>'Rooms::Direct' THEN r.name END AS room_name,m.id AS message_id,m.body,coalesce(f.filename,'') AS filename
+ CASE WHEN r.type<>'Rooms::Direct' THEN r.name END AS room_name,m.id AS message_id,m.body,coalesce(f.filename,'') AS filename,m.created_at
 FROM webhook_deliveries d JOIN bot_credentials b ON b.user_id=d.bot_id
 JOIN users bot ON bot.id=b.user_id AND bot.role='bot' AND bot.status='active'
 JOIN messages m ON m.id=d.message_id AND m.room_id=d.room_id

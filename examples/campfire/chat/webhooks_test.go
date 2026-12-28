@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -548,5 +549,66 @@ func TestWebhookRecovery(t *testing.T) {
 	events, err := (cable.Log{DB: records}).Read(ctx, Topic(room), 0, 10)
 	if err != nil || len(events) != 2 || string(events[1].Payload) != "pong" {
 		t.Fatal("expected one broadcast reply", len(events), err)
+	}
+}
+
+// A bot that is busy gets the message again when it asked for it. The room sees nothing of it.
+func TestBusyWebhook(t *testing.T) {
+	t.Parallel()
+	soon := func() string { return time.Now().Add(30 * time.Minute).UTC().Format(http.TimeFormat) }
+	for _, tc := range []struct {
+		name, after     string
+		status, replies int
+		old, waits      bool
+	}{
+		{name: "seconds", status: http.StatusTooManyRequests, after: "30", waits: true, replies: 1},
+		{name: "date", status: http.StatusServiceUnavailable, after: soon(), waits: true, replies: 1},
+		{name: "too long", status: http.StatusTooManyRequests, after: "7200"},
+		{name: "centuries", status: http.StatusTooManyRequests, after: "Fri, 31 Dec 9999 23:59:59 GMT"},
+		{name: "no time", status: http.StatusTooManyRequests},
+		{name: "old message", status: http.StatusTooManyRequests, after: "30", old: true},
+		{name: "other status", status: http.StatusBadRequest, after: "30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			busy := true
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if busy {
+					w.Header().Set("Retry-After", tc.after)
+					w.WriteHeader(tc.status)
+					return
+				}
+				w.Header().Set("Content-Type", "text/plain")
+				testcases.WriteString(t, w, "pong")
+			}))
+			defer server.Close()
+			db, room, _ := webhookRoom(t, server.URL)
+			records := sqlite.Wrap(db)
+			if _, err := (Draft{Body: "ping"}).Publish(ctx, events.Store{DB: records}, room, 1, hookRender); err != nil {
+				t.Fatal(err)
+			}
+			if tc.old {
+				if _, err := db.ExecContext(ctx, "UPDATE messages SET created_at=created_at-7200*1000000"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			poll, err := Webhooks(records, 1024, hookRender)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jobtest.Work(t, poll)
+			jobtest.Idle(t, poll) // Waiting or given up, but not at once again.
+			busy = false
+			if n := jobtest.MakeDue(t, records, hooks); (n == 1) != tc.waits {
+				t.Fatalf("%d jobs wait", n)
+			}
+			if tc.waits {
+				jobtest.Work(t, poll)
+			}
+			if n, err := Messages.Count(ctx, records); err != nil || n != int64(1+tc.replies) {
+				t.Fatal(n, err)
+			}
+		})
 	}
 }

@@ -222,9 +222,10 @@ func (c claim) transition(result resolution) (string, []any) {
  available_at=CASE WHEN $4 THEN 'infinity'::timestamptz ELSE clock_timestamp()+$5::interval END,
  retry_counts=CASE WHEN $6::text='' THEN retry_counts ELSE
  retry_counts || jsonb_build_object($6::text,coalesce((retry_counts->>$6::text)::integer,0)+1) END,
- queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority),continuation=coalesce($9,continuation)
+ queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority),continuation=coalesce($9,continuation),
+ attempts=attempts-CASE WHEN $10 THEN 1 ELSE 0 END
  WHERE id=$1 AND claim_token=$2`
-		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority, result.kept)
+		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority, result.kept, result.deferred)
 	}
 	return query, args
 }
@@ -631,7 +632,7 @@ func (a *attemptResult) finish(ctx context.Context, storage error) error {
 	e.setOutcome(r, storage)
 	ctx = context.WithoutCancel(ctx)
 	var err error
-	if e.Kind != Discarded && e.Kind != ResumeScheduled {
+	if e.Kind != Discarded && e.Kind != ResumeScheduled && e.Kind != Deferred {
 		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed, r.reportHandled)
 	}
 	o := observer(ctx)
@@ -681,6 +682,8 @@ func (e *Event) setOutcome(r resolution, storage error) {
 		e.Kind = RetryScheduled
 		if r.progress != nil {
 			e.Kind = ResumeScheduled
+		} else if r.deferred {
+			e.Kind = Deferred
 		}
 		e.Wait = r.wait
 		e.RetryQueue = r.queue

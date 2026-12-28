@@ -55,6 +55,12 @@ type Resume struct {
 	DisableResumeOnError bool
 }
 
+// outranksResume reports errors that settle the job themselves, but shouldn't lose its progress.
+func outranksResume(err error) bool {
+	_, waits := Deferral(err)
+	return waits || errors.Is(err, ErrOutcomeUnknown)
+}
+
 // Resolve returns a checkpoint only for an intentional pause or advanced
 // external work. A transactional error must roll back the entire page.
 func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) {
@@ -68,7 +74,7 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 		}
 		return d, nil
 	}
-	if errors.Is(err, ErrOutcomeUnknown) {
+	if outranksResume(err) {
 		return c.keep(err)
 	}
 	if errtree.Only(err, ErrYield) {
@@ -82,8 +88,8 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 	return p.schedule(c, resumptions, err)
 }
 
-// keep saves the progress of a job that fails now, whatever the policy says about errors.
-// Once someone has settled the call, a manual retry goes on from here.
+// keep saves the progress of a job that fails or waits now, whatever the policy says about
+// errors. Its next run goes on from here.
 func (c *Steps) keep(err error) (Decision, error) {
 	if c.Transactional || !c.Advanced {
 		return Decision{}, err

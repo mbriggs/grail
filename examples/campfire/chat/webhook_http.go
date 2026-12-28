@@ -14,11 +14,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 )
@@ -51,6 +53,9 @@ func (w webhookRequest) post(ctx context.Context, limit AttachmentLimit) (Draft,
 			report.Send(ctx, errors.New("closing webhook response"), report.Options{Source: "campfire.webhook"})
 		}
 	}()
+	if wait, busy := webhookBusy(res); busy && wait < webhookPatience-time.Since(w.asked) {
+		return Draft{}, job.WaitUntil(time.Now().Add(wait), webhookStatus(res.StatusCode))
+	}
 	if res.StatusCode != http.StatusOK {
 		return Draft{}, nil
 	}
@@ -62,6 +67,26 @@ func (w webhookRequest) post(ctx context.Context, limit AttachmentLimit) (Draft,
 		return webhookText(ctx, res.Body)
 	}
 	return webhookFile(ctx, res.Body, kind, limit)
+}
+
+// Nobody still waits in the room for a bot after an hour.
+const webhookPatience = time.Hour
+
+type webhookStatus int
+
+func (s webhookStatus) Error() string { return fmt.Sprintf("the bot answered with status %d", int(s)) }
+
+// webhookBusy reads when a bot that turned the message away wants it again.
+func webhookBusy(res *http.Response) (time.Duration, bool) {
+	if res.StatusCode != http.StatusTooManyRequests && res.StatusCode != http.StatusServiceUnavailable {
+		return 0, false
+	}
+	after := res.Header.Get("Retry-After")
+	if seconds, err := strconv.Atoi(after); err == nil {
+		return time.Duration(min(seconds, int(webhookPatience/time.Second))) * time.Second, seconds >= 0
+	}
+	at, err := http.ParseTime(after)
+	return max(0, time.Until(at)), err == nil
 }
 
 func webhookText(ctx context.Context, src io.Reader) (Draft, error) {

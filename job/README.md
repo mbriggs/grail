@@ -178,6 +178,38 @@ It needs the `start_within` migration before new workers and schedulers start. O
 queued without it. Until the last old worker has
 stopped, it can still run a late job. In tests, use `jobtest.MissStart`.
 
+### Jobs that wait
+
+When a service is busy and says when to come back, put the job back until then:
+
+```go
+if wait, busy := retryAfter(res); busy {
+    return job.WaitUntil(time.Now().Add(wait), err)
+}
+```
+
+Waiting isn't a failure. It uses up no attempt, asks no rule and reports nothing, and its
+event is `Deferred`, logged at the info level. The worker is free in the meantime, and so is
+the job's place under a concurrency limit. A batch goes on waiting for the job.
+
+- The job starts again from the top, except for finished [steps](#resumable-jobs). So return
+  `WaitUntil` before a call that mustn't be repeated.
+- To save your own state too, use `Handle`, commit it in a transaction of your own and then
+  return `WaitUntil`. If the worker dies in between, the job runs again at once, so save the
+  time to come back as well if that matters.
+  In `HandleTx` the wait rolls the transaction back.
+- Nothing limits how often a job may wait. [`StartWithin`](#jobs-that-expire) ends it, but not
+  once a step is finished. Such a job has to look at the age of what it works on, as
+  [Campfire](../examples/campfire/chat/webhook_http.go) does when a bot is busy.
+- Another job with the same concurrency key can run in the meantime. Don't combine a wait with
+  `DiscardOnConflict`: if the key is taken when the waiting job comes due, the job is deleted.
+  The same happens to a retry.
+- A time in the past counts as one second from now.
+- Inside `job.Once`, wrap the error in `job.NotApplied` if the service refused the call.
+  Otherwise its outcome is unknown, and the job fails instead of waiting.
+
+In tests, `jobtest.MakeDue` ends the wait.
+
 ## Locale and time zone
 
 Use the submitted environment for localized work. Keep time zone data
@@ -204,7 +236,7 @@ an email and call a service, and each part needs its own rule.
 | No late run of a job that is worthless by then | [`StartWithin`](#jobs-that-expire) |
 | A long job that continues where it stopped | `Resume` with steps |
 | Steps after each other, each with many jobs | A [batch](#job-batches) whose callback starts the next one |
-| Another try when a service says when to come back | A `Rule` whose `Wait` reads the time from the error |
+| Another try when a service says when to come back | [`WaitUntil`](#jobs-that-wait), which uses up no attempt |
 
 Enqueue on the transaction that owns the write. Keep network calls out of `HandleTx`.
 

@@ -109,16 +109,34 @@ type resolution struct {
 	rule          string
 	queue         string
 	progress      []byte
-	kept          []byte // Progress to store with a job that fails.
+	kept          []byte // Progress to store with a job that fails or waits.
 	wait          time.Duration
 	action        outcome
 	reportHandled bool
+	deferred      bool // Rescheduled without counting this attempt.
 }
 
 // Named failures consume only their own budget. Claims that crashed before
 // finalizing consume the default budget, even for unlimited retry rules.
 func (c claim) defaultAttempt() int {
 	return jobrun.DefaultAttempt(c.attempt, c.counts)
+}
+
+// resolveWithoutRules decides what an application's rules have no say in.
+func (c claim) resolveWithoutRules(err error) (resolution, bool) {
+	if hookSkipped(err) {
+		return resolution{action: discard, cause: ErrAborted}, true
+	}
+	if errtree.Exact(err, jobrun.ErrStartedLate) && !c.batched { // A batch would count a deleted job as completed.
+		return resolution{action: discard, cause: err}, true
+	}
+	if errtree.Exact(err, jobrun.ErrStartedLate) || errors.Is(err, errClaimExpired) || errors.Is(err, ErrOutcomeUnknown) {
+		return resolution{action: park, cause: err}, true
+	}
+	if wait, ok := jobrun.Deferral(err); ok {
+		return resolution{action: reschedule, cause: err, wait: wait, deferred: true}, true
+	}
+	return resolution{}, false
 }
 
 func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
@@ -131,19 +149,10 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 			result = resolution{action: park, cause: errors.Join(err, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
 		}
 	}()
+	if settled, ok := c.resolveWithoutRules(err); ok {
+		return settled
+	}
 	result = resolution{action: park, cause: err}
-	if hookSkipped(err) {
-		return resolution{action: discard, cause: ErrAborted}
-	}
-	if errtree.Exact(err, jobrun.ErrStartedLate) {
-		if !c.batched { // Its batch would count a deleted job as completed.
-			result.action = discard
-		}
-		return result
-	}
-	if errors.Is(err, errClaimExpired) || errors.Is(err, ErrOutcomeUnknown) {
-		return result
-	}
 	if d, ok := jobrun.Decide(r.Rules, Rule[T].policy, c.counts, err); ok {
 		result.cause, result.rule, result.reportHandled = d.Cause, d.Name, d.Report
 		if d.Retry {
