@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -34,6 +35,13 @@ type App struct {
 	Forms   FormProtection
 	// Health serves GET and HEAD /up and /up.json before host and proxy checks.
 	Health bool
+	// Ready serves GET and HEAD /ready before host and proxy checks. A load balancer
+	// sends no requests to a process whose check fails, so ask what every page needs,
+	// such as the database. It has two seconds. Its answer is shared for a second, and
+	// its error is only reported.
+	Ready func(context.Context) error
+	// Release is added to the answer of /ready, for anyone to read.
+	Release string
 	// DisableCSP omits the app policy when the deployment supplies its own.
 	DisableCSP bool
 }
@@ -55,6 +63,9 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	}
 	if a.Health {
 		next = withHealth(next)
+	}
+	if a.Ready != nil {
+		next = (&readiness{check: a.Ready, release: a.Release}).handler(next)
 	}
 	next = a.securityHeaders(reportErrors(next, getenv))
 	return RequestIDs(deverror.Handler(next, getenv(deverror.Env))), nil

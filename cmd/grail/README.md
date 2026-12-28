@@ -128,7 +128,7 @@ For a private local session, `bin/grail server --debug-errors` includes
 server and any `--worker` in the terminal. Messages may contain sensitive
 data. Keep the default when sharing logs. The option requires development.
 
-The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
+The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database. `/ready` asks the database too, for a [load balancer](../../web/README.md).
 
 Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Add rules to `Input.Validate` in `domain/product/input.go`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
 

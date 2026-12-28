@@ -61,6 +61,11 @@ func TestReplyWorker(t *testing.T) {
 	t.Setenv("STORE_RELAY_PASSWORD", "local")
 	handler, err := storeHandler(records)
 	check(t, err)
+	ready := httptest.NewRecorder()
+	handler.ServeHTTP(ready, httptest.NewRequestWithContext(t.Context(), "GET", "/ready", nil))
+	if ready.Code != 200 || ready.Body.String() != "ready" {
+		t.Errorf("GET /ready: %d %q", ready.Code, ready.Body)
+	}
 	post(handler, proxy, "192.0.2.2:443", 404)
 	post(handler, proxy, "192.0.2.1:443", 204)
 	post(handler, direct, "192.0.2.2:443", 204)

@@ -59,7 +59,7 @@ export GRAIL_ADDR=127.0.0.1:3000
 ./server
 ```
 
-Visit [the health endpoint](http://127.0.0.1:3000/up), then [sign in](http://127.0.0.1:3000/session/new). The first request checks process liveness. The second loads a real template. Complete a read against the database before directing traffic to a new instance. Stop the server with Ctrl+C.
+Visit [the health endpoint](http://127.0.0.1:3000/up), then [sign in](http://127.0.0.1:3000/session/new). The first request checks process liveness. The second loads a real template. Before directing traffic to a new instance, ask `/ready`, which also reaches the database in a generated shop. Stop the server with Ctrl+C.
 
 ## Put a proxy in front {#proxy}
 

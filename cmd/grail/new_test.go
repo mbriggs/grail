@@ -228,7 +228,7 @@ func TestNewApp(t *testing.T) {
     w.WriteHeader(204)
  })
  api:=http.NewServeMux()
- api.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
+ api.HandleFunc("GET /ping",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
  return web.App{API:api,`)
 			userRoutes, readRoutesErr := shop.ReadFile("web/routes.go")
 			if readRoutesErr != nil {

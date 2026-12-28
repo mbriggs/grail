@@ -88,7 +88,7 @@ func runStore(db record.DB, args []string, out io.Writer) error {
 func storeHandler(db record.DB) (http.Handler, error) {
 	api := http.NewServeMux()
 	api.Handle("/inbound", mailbox.Relay{DB: db, Password: os.Getenv("STORE_RELAY_PASSWORD"), MaxBytes: 1 << 20})
-	edge := web.App{Env: os.Getenv, Health: true, API: api}
+	edge := web.App{Env: os.Getenv, Health: true, API: api, Ready: func(ctx context.Context) error { return record.Ping(ctx, db) }}
 	return storeRoutes(db, edge, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
 }
 

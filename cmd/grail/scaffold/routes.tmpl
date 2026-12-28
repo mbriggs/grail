@@ -1,6 +1,7 @@
 package web
 
 import (
+ "context"
  "net/http"
  "os"
 
@@ -22,7 +23,9 @@ func Routes(db record.DB)(http.Handler,error){
  app.Assets=assets
  public:=http.NewServeMux()
  public.Handle("GET /assets/{name...}",assets)
+ // /ready fails while the database doesn't answer. /up only says that the process runs.
+ ready:=func(ctx context.Context)error{return record.Ping(ctx,db)}
  forms,err:=registerResources(mux,app)
  if err!=nil{return nil,err}
- return web.App{Public:public,Env:os.Getenv, Health:true, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)
+ return web.App{Public:public,Env:os.Getenv, Health:true, Ready:ready, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)
 }

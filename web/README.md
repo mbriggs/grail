@@ -39,6 +39,24 @@ only that port. Set `GRAIL_TRUSTED_PROXIES` to the proxy CIDRs. With
 `GRAIL_ENV=production`, both settings and HTTPS are required. Leave Env
 nil in isolated tests to accept any host and trust no proxies.
 
+`/up` says that the process runs, and never asks the database. Otherwise an outage of the
+database would get every process restarted. Point a load balancer at `/ready`, so that it
+stops sending requests to a process that can't serve them:
+
+```go
+web.App{
+    Health:  true,
+    Ready:   func(ctx context.Context) error { return record.Ping(ctx, db) },
+    Release: release,
+}
+```
+
+GET and HEAD on `/ready` answer `ready`, or 503 and `unavailable`, before the host check as
+well. The error goes to the reports at most once a minute, and never to the caller. A check
+has two seconds. Its result counts for a second, however many ask. `Release` is optional. It
+turns the answer into `ready <release>`, so that a deploy can tell which version runs, and
+anyone else can too. `record.Ping` doesn't notice a missing table or a full disk.
+
 Check the returned error before serving. Set `http.Server.Addr` from
 `os.Getenv("GRAIL_ADDR")` in main. An empty address defaults to
 `127.0.0.1:3000`.
