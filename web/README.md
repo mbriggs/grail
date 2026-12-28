@@ -59,7 +59,8 @@ anyone else can too. `record.Ping` doesn't notice a missing table or a full disk
 
 Check the returned error before serving. Set `http.Server.Addr` from
 `os.Getenv("GRAIL_ADDR")` in main. An empty address defaults to
-`127.0.0.1:3000`.
+`127.0.0.1:3000`. In production `Serve` then logs a warning, because nothing outside the
+machine or container can reach that address. `grail check --deploy` prints it as well.
 
 ## Restrict page scripts
 

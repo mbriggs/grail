@@ -22,11 +22,16 @@ func (c cli) checkDeploy(args []string, w io.Writer) error {
 			err = errors.Join(err, errors.New("RESET_KEY must be a hex-encoded 32-byte key"))
 		}
 	}
+	var warnings []string
+	if c.getenv("GRAIL_ADDR") == "" {
+		warnings = append(warnings, web.LocalAddressWarning)
+	}
 	if structured {
 		result := struct {
-			Error  string `json:"error,omitempty"`
-			Passed bool   `json:"passed"`
-		}{Passed: err == nil}
+			Error    string   `json:"error,omitempty"`
+			Warnings []string `json:"warnings,omitempty"`
+			Passed   bool     `json:"passed"`
+		}{Passed: err == nil, Warnings: warnings}
 		if err != nil {
 			result.Error = err.Error()
 		}
@@ -39,6 +44,10 @@ func (c cli) checkDeploy(args []string, w io.Writer) error {
 	}
 	if err == nil {
 		_, err = fmt.Fprintln(w, "Deployment settings passed.")
+	}
+	for _, warning := range warnings {
+		_, e := fmt.Fprintln(w, "Warning: "+warning)
+		err = errors.Join(err, e)
 	}
 	return err
 }

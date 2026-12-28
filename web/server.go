@@ -30,6 +30,9 @@ func Serve(ctx context.Context, server *http.Server, shutdown ...func(context.Co
 	if err != nil {
 		return err
 	}
+	if server.Addr == "" && os.Getenv("GRAIL_ENV") == "production" && os.Getenv("GRAIL_READY_FILE") == "" {
+		slog.Warn(LocalAddressWarning)
+	}
 	if err := announce(ln.Addr().String()); err != nil {
 		return errors.Join(err, ln.Close())
 	}
@@ -55,6 +58,9 @@ func announce(addr string) error {
 func listenAddress(addr string) string {
 	return cmp.Or(addr, "127.0.0.1:3000")
 }
+
+// LocalAddressWarning says why nothing outside the machine or container gets through.
+const LocalAddressWarning = "GRAIL_ADDR isn't set, so the server listens on 127.0.0.1:3000, which only this machine can reach. In a container set GRAIL_ADDR=:3000"
 
 // serverTimeout bounds how long a request takes to arrive, and its response to leave.
 const serverTimeout = 30 * time.Second
