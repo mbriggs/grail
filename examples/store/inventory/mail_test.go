@@ -464,11 +464,8 @@ CREATE TRIGGER refuse BEFORE DELETE ON grail_jobs.pending FOR EACH ROW EXECUTE F
 			if worked, err := pollRestock(ctx, records, m); worked != retry || err != nil {
 				t.Fatal("retry", worked, err)
 			}
-			if scenario == "refuse" {
-				if len(accepted) != 2 || accepted[1] != accepted[0] {
-					t.Fatal(accepted)
-				}
-			} else if len(accepted) != 1 {
+			// The job may run again, but the message isn't sent again.
+			if len(accepted) != 1 {
 				t.Fatal(accepted)
 			}
 			var pending int

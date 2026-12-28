@@ -57,14 +57,28 @@ func (d *Delivery) Close() error {
 	return nil
 }
 
-// Send can be passed directly to a mail job. Like Message.SendSMTP it
-// returns ErrDeliveryUnknown if acknowledgement of DATA is lost.
+// Send submits the message once. Call it in job.Once, so that a job which runs again
+// doesn't send it twice. Like Message.SendSMTP it returns ErrDeliveryUnknown if
+// acknowledgement of DATA is lost. Its other errors have a method NotApplied that returns
+// true: the relay has no message, and another try can't duplicate it.
 func (d *Delivery) Send(ctx context.Context, m Message) error {
 	if d == nil || d.send == nil {
-		return errors.New("mailer: no delivery is configured")
+		return notSent{errors.New("mailer: no delivery is configured")}
 	}
-	return d.send(ctx, m)
+	return unlessUnknown(d.send(ctx, m))
 }
+
+func unlessUnknown(err error) error {
+	if err == nil || errors.Is(err, ErrDeliveryUnknown) {
+		return err
+	}
+	return notSent{err}
+}
+
+type notSent struct{ error }
+
+func (e notSent) Unwrap() error  { return e.error }
+func (notSent) NotApplied() bool { return true }
 
 type relay struct {
 	roots              *x509.CertPool

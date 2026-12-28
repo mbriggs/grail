@@ -316,6 +316,15 @@ CREATE TABLE grail_jobs_task_successes (
  succeeded_at INTEGER NOT NULL
 ) STRICT
 ;
+CREATE TABLE grail_jobs_effects (
+ key TEXT PRIMARY KEY,
+ attempt TEXT NOT NULL,
+ queue TEXT NOT NULL,
+ job_id INTEGER,
+ started_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+ finished_at INTEGER
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX sessions_user ON sessions(user_id)
 ;
 CREATE INDEX grail_jobs_oldest ON grail_jobs_pending(queue, id) WHERE failed_at IS NULL
@@ -384,6 +393,8 @@ CREATE INDEX memberships_user ON memberships(user_id, room_id)
 CREATE INDEX visits_retirement ON visits(retire_at)
 ;
 CREATE INDEX grail_jobs_task ON grail_jobs_pending(task_id) WHERE task_id IS NOT NULL
+;
+CREATE INDEX grail_jobs_effects_open ON grail_jobs_effects(started_at,key) WHERE finished_at IS NULL
 ;
 CREATE VIEW room_presences AS
 SELECT v.room_id, v.user_id, v.present_until, s.expires_at
@@ -651,3 +662,4 @@ INSERT INTO schema_migrations(version) VALUES (20261220150000);
 INSERT INTO schema_migrations(version) VALUES (20261223123000);
 INSERT INTO schema_migrations(version) VALUES (20261227003000);
 INSERT INTO schema_migrations(version) VALUES (20261227020000);
+INSERT INTO schema_migrations(version) VALUES (20261228043237);

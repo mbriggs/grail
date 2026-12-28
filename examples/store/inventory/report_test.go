@@ -54,7 +54,8 @@ func TestRestockReporting(t *testing.T) {
 				if e := db.QueryRow(ctx, "SELECT last_error, failed_at IS NOT NULL FROM grail_jobs.pending WHERE queue=$1", string(restocks)).Scan(&last, &parked); e != nil {
 					t.Fatal(e)
 				}
-				if last == "" || parked != (i == 2) {
+				// Without a clear answer the message may be out, so the job doesn't try again.
+				if last == "" || parked != (i == attempts) {
 					t.Fatal("wrong failure state")
 				}
 				for sink, value := range map[string]string{"logs": logs.String(), "last_error": last, "returned error": err.Error()} {

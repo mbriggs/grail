@@ -126,6 +126,7 @@ type sqliteLease struct {
 	BatchID                 int64
 	Priority                int32
 	keyed                   bool
+	kept                    []byte // Progress to store with a job that fails.
 }
 
 func (c sqliteLease) resumptions() int { return c.counts[""] }

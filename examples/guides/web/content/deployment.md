@@ -84,7 +84,7 @@ The process also ends when the database has stopped answering, if your handlers 
 
 A worker with too few database connections can run a long job twice. While a `Handle` job runs, Grail renews its claim every 20 seconds, and each renewal needs a connection. If other jobs hold every connection for a minute, the claim ends. Grail cancels the job's context, and the job can start again.
 
-A `Handle` job also needs a connection to save its result. If the database is away at that moment, Grail keeps trying until the claim ends, which is usually 40 to 60 seconds. After that the finished job runs again. Once a stopping worker's grace period is over, Grail tries for five more seconds. A worker that is killed can't save anything, so make jobs with outside effects safe to repeat.
+A `Handle` job also needs a connection to save its result. If the database is away at that moment, Grail keeps trying until the claim ends, which is usually 40 to 60 seconds. After that the finished job runs again. Once a stopping worker's grace period is over, Grail tries for five more seconds. A worker that is killed can't save anything, so guard an outside effect with [job.Once](https://pkg.go.dev/github.com/mbriggs/grail/job#Once) or make it safe to repeat.
 
 A `HandleTx` job holds a connection for as long as it runs, and other jobs may hold more. Add up what your jobs can hold at the same time in one process, then leave a few connections free for claims, renewals and the dispatcher. pgx's default is the larger of four and the number of CPUs. Set the size in the URL with `pool_max_conns=20`. All processes together must stay below PostgreSQL's `max_connections`.
 
@@ -92,4 +92,4 @@ A `HandleTx` job holds a connection for as long as it runs, and other jobs may h
 
 A relay can refuse a recipient before accepting any message body. [SendSMTP](https://pkg.go.dev/github.com/mbriggs/grail/mailer#Message.SendSMTP) retains the SMTP refusal code on a `*textproto.Error`. A temporary 4xx refusal may clear. Investigate a permanent 5xx refusal before retrying.
 
-Losing the final acknowledgement is different. The relay may already have the whole message. Check for [ErrDeliveryUnknown](https://pkg.go.dev/github.com/mbriggs/grail/mailer#ErrDeliveryUnknown) and reconcile with the relay before manually replaying the job. Once the relay confirms acceptance, a failed QUIT does not undo it.
+Losing the final acknowledgement is different. The relay may already have the whole message. Check for [ErrDeliveryUnknown](https://pkg.go.dev/github.com/mbriggs/grail/mailer#ErrDeliveryUnknown) and reconcile with the relay first. A mail job that uses [job.Once](https://pkg.go.dev/github.com/mbriggs/grail/job#Once), as the generated password mail does, fails at once in that case and never sends by itself again. A worker killed while it was sending ends the same way. Once the relay confirms acceptance, a failed QUIT does not undo it.

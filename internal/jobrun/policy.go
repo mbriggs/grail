@@ -68,6 +68,7 @@ type Decision struct {
 	Priority               *int32
 	Name, Queue            string
 	Progress               []byte
+	Kept                   []byte // Progress to store with a job that fails.
 	Wait                   time.Duration
 	Index                  int // -1 unless a terminal handler must run
 	Retry, Discard, Report bool

@@ -114,6 +114,9 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 	if c.defaultAttempt() > r.attempts() {
 		return nil, errClaimExpired
 	}
+	if tx != nil {
+		ctx = inTransaction(ctx) // For the hooks too.
+	}
 	if attempt.environmentErr != nil {
 		return nil, attempt.environmentErr
 	}
@@ -204,9 +207,9 @@ func (c claim) transition(result resolution) (string, []any) {
  available_at=CASE WHEN $4 THEN 'infinity'::timestamptz ELSE clock_timestamp()+$5::interval END,
  retry_counts=CASE WHEN $6::text='' THEN retry_counts ELSE
  retry_counts || jsonb_build_object($6::text,coalesce((retry_counts->>$6::text)::integer,0)+1) END,
- queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority)
+ queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority),continuation=coalesce($9,continuation)
  WHERE id=$1 AND claim_token=$2`
-		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority)
+		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority, result.kept)
 	}
 	return query, args
 }
@@ -277,6 +280,7 @@ func (e *workFailure) Unwrap() error { return e.error }
 func (r Runner[T]) decide(ctx context.Context, c claim, value *T, failure error, attempt *attemptResult) {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
+		attempt.result.kept = attempt.kept
 	}
 	if attempt.result.reportHandled {
 		report.Send(ctx, attempt.result.cause, report.Options{Source: "application.active_job"})
@@ -314,13 +318,14 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 					err = fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())
 				}
 			}()
+			inner := inTransaction(ctx)
 			if result.handle != nil {
-				if err := result.handle(ctx, work, event); err != nil {
+				if err := result.handle(inner, work, event); err != nil {
 					return err
 				}
 			}
 			if r.OnStop != nil {
-				return r.OnStop(ctx, work, event)
+				return r.OnStop(inner, work, event)
 			}
 			return nil
 		})
@@ -553,6 +558,7 @@ func observeClaim(ctx context.Context) func(string, claim, bool, error) {
 type attemptResult struct {
 	limit          *claimLimit // Covers the claim's transaction, if the handler shares it.
 	progress       *Event
+	kept           []byte
 	environmentErr error
 	start          time.Time
 	result         resolution
@@ -631,6 +637,7 @@ func (p *ResumePolicy[T]) finish(ctx context.Context, a *attemptResult, c *conti
 	c.Transactional = tx
 	policy := jobrun.Resume{MaxResumptions: p.MaxResumptions, DisableResumeOnError: p.DisableResumeOnError, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority}
 	d, err := policy.Resolve(c, execution.Resumptions, err)
+	a.kept = d.Kept
 	if d.Progress != nil {
 		a.result = resolution{action: reschedule, progress: d.Progress, cause: d.Cause, wait: d.Wait, priority: d.Priority, queue: d.Queue}
 	}

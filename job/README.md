@@ -134,13 +134,13 @@ JSONB cannot store it.
 
 Workers claim a job and read its submission metadata in one transaction.
 A failed read rolls back the claim. External handlers run after commit.
-Use the job ID for idempotency across attempts.
+The job ID stays the same across attempts.
 
 ## Lease renewal and shutdown
 
 External jobs renew a one-minute lease every twenty seconds. A worker
 can die after an effect and before acknowledgement. A replacement can
-repeat the effect. Confirmed lease loss cancels the handler context.
+repeat the effect, unless [`job.Once`](#call-at-most-once) guards it. Confirmed lease loss cancels the handler context.
 
 ## Resumable jobs
 
@@ -162,11 +162,81 @@ consistent across workers. See [calendar conventions](../calendar/README.md).
 Propagate the request context from [RequestIDs](../web/README.md#request-ids)
 through enqueue and use the job context when reporting an attempt.
 
-## Choose the execution boundary
+## Choose what may happen twice
 
-Enqueue on the transaction that owns the write. Use `HandleTx` for
-database effects that commit with completion. Keep network calls outside
-that transaction and provide an idempotency key to the external service.
+A job can run again: its worker may be killed, or the database may be away when it
+finishes. Choose for each effect, not for the whole job. One job can change a row, send
+an email and call a service, and each part needs its own rule.
+
+| You want | Use |
+|---|---|
+| Work that can be repeated safely, tried until it succeeds or gives up | `Handle` |
+| Database changes that commit once, together with the job | `HandleTx` |
+| A call outside the database at most once | `job.Once` around that call, in `Handle` |
+| Only one job at a time for a key, or at most N | `Concurrency` with a `Key` and a `Limit` |
+| No second job while one with the same key is there | `Concurrency` with `DiscardOnConflict`. A change made while that job runs can be missed |
+| A long job that continues where it stopped | `Resume` with steps |
+| Steps after each other, each with many jobs | A [batch](#job-batches) whose callback starts the next one |
+| Another try when a service says when to come back | A `Rule` whose `Wait` reads the time from the error |
+
+Enqueue on the transaction that owns the write. Keep network calls out of `HandleTx`.
+
+### Call at most once
+
+`job.Once` saves a mark in the database before the call. Another run with the same key
+finds the mark and doesn't call again:
+
+```go
+return orders.Handle(func(ctx context.Context, _ int64, o Order) error {
+	message, err := confirmation(ctx, db, o)
+	if err != nil {
+		return err
+	}
+	return job.Once(ctx, db, fmt.Sprintf("order-mail:%d", o.ID), func(ctx context.Context) error {
+		return mail.Send(ctx, message)
+	})
+})
+```
+
+| The call | What follows |
+|---|---|
+| returned nil | The effect happened. Later runs return nil without calling |
+| returned `job.NotApplied(err)` | Nothing happened. The mark goes away, and the job's usual retries apply |
+| did anything else, such as a timeout or a panic | Nobody can tell. The job fails at once with `job.ErrOutcomeUnknown`, whatever its rules say, and a retry by hand doesn't call either |
+| never came back, because the worker was killed | The same, when another worker takes the job after about a minute |
+
+At most once means that a message can stay unsent until someone looks. If sending twice is
+the smaller harm, or the service recognizes a repeated key by itself, call it from `Handle`
+and pass that key along.
+
+- Name the effect in the key, not the job. With the order's ID, a second job for the same
+  order finds the same mark. If each request may send again, as with password mail, store a
+  random ID with the job and use that. An address or a domain can change between two runs.
+- Keep personal data and secrets out of the key. It appears in errors and logs.
+- Return `NotApplied` only if the service certainly did nothing, for example because it
+  refused the request or was never reached. `mailer.Delivery` says so by itself.
+- Submit once in the call, and switch off retries in the client it uses. If ctx has no
+  deadline, the call gets a minute.
+- `Once` prevents a second submission. A queue that delivers one message twice still needs
+  a receiver that recognizes it.
+- If two jobs with the same key run at the same moment, one calls and the other fails with
+  `ErrOutcomeUnknown`. Once the first call has worked, a retry completes the second job.
+- If the call worked but its mark couldn't be updated, `Once` returns nil and reports it.
+  Another run with that key then fails with `ErrOutcomeUnknown`.
+- Marks are never deleted, because a late retry would call again without one. A backup
+  restored from before a call doesn't have its mark.
+
+`Once` fails in a transaction and in `HandleTx`, where a rollback would undo the mark but
+not the call.
+
+`Once` needs the `effects` migration: run `grail generate install job` and `db:migrate`
+before a worker that uses it starts. The guarantee begins with the first run that writes a
+mark. An older worker sends without one, so a job that it had already started may have sent,
+even if it's now waiting for another try. To have the guarantee for those jobs too, stop the
+old workers first. Check every remaining job that had an attempt with the service, whether
+it's waiting, claimed or failed. Keep only those that were certainly not sent, and discard
+the others, or accept that they may send twice. Then start the new workers. The database
+can't tell you which ones were sent.
 
 ## Enqueue after commit
 

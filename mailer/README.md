@@ -206,7 +206,9 @@ live reset links and production captures.
 ## SMTP submission
 
 For a worker, open the delivery destination once and pass `delivery.Send`
-to the job that renders the message.
+to the job that renders the message. Call it in [`job.Once`](../job/README.md#call-at-most-once), so that
+a job which runs again doesn't send twice. Errors from before the relay had the message
+say so, and those are tried again.
 
 ```go
 delivery, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")
@@ -258,7 +260,7 @@ client for the next message.
 | Result | What the worker knows |
 | --- | --- |
 | nil | The relay accepted the message. Delivery to a mailbox can still fail later. |
-| `errors.Is(err, mailer.ErrDeliveryUnknown)` | The final reply was missing or unusable. A retry risks a duplicate. Reconcile against the provider using the stable message ID where possible. |
+| `errors.Is(err, mailer.ErrDeliveryUnknown)` | The final reply was missing or unusable. A retry risks a duplicate. In [`job.Once`](../job/README.md#call-at-most-once) the job fails and doesn't send again. Reconcile against the provider using the stable message ID where possible. |
 | `errors.AsType[*textproto.Error](err)` succeeds | The relay refused submission. Inspect Code for temporary 4xx or permanent 5xx failure. Grail discards reply text because it can echo blind addresses. |
 | Other error | Validation, connection or protocol failure before submission finished. |
 

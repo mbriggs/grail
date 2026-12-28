@@ -20,7 +20,14 @@ var ErrDeliveryUnknown = errors.New("mailer: SMTP acceptance unknown")
 // SMTP refusals retain their *textproto.Error code but omit server text
 // that may contain private addresses. No recipients receive DATA unless
 // the server accepts every address.
+//
+// Every error but ErrDeliveryUnknown has a method NotApplied that returns true, so
+// job.Once can send again.
 func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
+	return unlessUnknown(m.sendSMTP(c, at))
+}
+
+func (m Message) sendSMTP(c *smtp.Client, at time.Time) error {
 	headers, to, err := m.recipients()
 	if err != nil {
 		return err

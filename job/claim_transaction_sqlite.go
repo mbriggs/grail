@@ -44,7 +44,7 @@ func (r sqliteClaimRunner) transaction(ctx context.Context, db *sql.DB, c sqlite
 			return struct{}{}, err
 		}
 		started = true
-		resume, failure := r.invoke(ctx, c, true, func(inner context.Context) error { return handle(inner, tx) })
+		resume, failure := r.invoke(ctx, c, true, func(inner context.Context) error { return handle(inTransaction(inner), tx) })
 		if failure != nil {
 			return struct{}{}, &sqliteWorkFailure{failure}
 		}

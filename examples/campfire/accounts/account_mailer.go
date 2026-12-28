@@ -120,7 +120,8 @@ func (m AccountMailer) Poll(db record.DB, links MailLinks) (job.Poll, error) {
 		if err != nil {
 			return err
 		}
-		return m.Deliver(ctx, message)
+		// One attempt for each message. If its outcome is unclear, the job fails and doesn't send again.
+		return job.Once(ctx, db, "account-mail:"+id, func(ctx context.Context) error { return m.Deliver(ctx, message) })
 	}
 
 	reset := func(ctx context.Context, _ int64, delivery resetDelivery) error {

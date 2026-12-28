@@ -68,7 +68,7 @@ func TestPasswordReset(t *testing.T) {
 		attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
 		sending = append(sending, m.ID)
 		if len(attempts) == 1 {
-			return temporary
+			return job.NotApplied(temporary) // Anything less certain fails the job for good.
 		}
 		return provider(ctx, m)
 	}

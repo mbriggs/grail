@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,13 +46,17 @@ func (m RestockMailer) WithProvider(endpoint, token string, transport http.Round
 		// A final 202 already accepted the message. A failure closing the
 		// unused response body cannot change the status or justify a resend.
 		_ = res.Body.Close()
-		switch res.StatusCode {
-		case http.StatusAccepted:
+		switch {
+		case res.StatusCode == http.StatusAccepted:
 			return nil
-		case http.StatusServiceUnavailable:
+		// This provider documents that it answers these before it takes the message. Check
+		// that for yours: a proxy in front can send some of them after the fact.
+		case res.StatusCode == http.StatusServiceUnavailable:
 			return ErrMailUnavailable
-		default:
-			return errors.New("mail request rejected")
+		case slices.Contains([]int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity}, res.StatusCode):
+			return ErrMailRejected
+		default: // The message may have been taken first.
+			return errors.New("mail request failed")
 		}
 	}
 	return m, nil

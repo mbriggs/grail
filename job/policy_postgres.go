@@ -108,6 +108,7 @@ type resolution struct {
 	rule          string
 	queue         string
 	progress      []byte
+	kept          []byte // Progress to store with a job that fails.
 	wait          time.Duration
 	action        outcome
 	reportHandled bool
@@ -133,7 +134,7 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	if hookSkipped(err) {
 		return resolution{action: discard, cause: ErrAborted}
 	}
-	if errors.Is(err, errClaimExpired) {
+	if errors.Is(err, errClaimExpired) || errors.Is(err, ErrOutcomeUnknown) {
 		return result
 	}
 	if d, ok := jobrun.Decide(r.Rules, Rule[T].policy, c.counts, err); ok {

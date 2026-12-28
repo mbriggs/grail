@@ -68,6 +68,9 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 		}
 		return d, nil
 	}
+	if errors.Is(err, ErrOutcomeUnknown) {
+		return c.keep(err)
+	}
 	if errtree.Only(err, ErrYield) {
 		if !errtree.Only(c.Stopped, ErrYield) {
 			return d, ErrInvalidStep
@@ -77,6 +80,19 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 		return d, err
 	}
 	return p.schedule(c, resumptions, err)
+}
+
+// keep saves the progress of a job that fails now, whatever the policy says about errors.
+// Once someone has settled the call, a manual retry goes on from here.
+func (c *Steps) keep(err error) (Decision, error) {
+	if c.Transactional || !c.Advanced {
+		return Decision{}, err
+	}
+	raw, encodeErr := json.Marshal(c.Progress, wirejson.Stored())
+	if encodeErr != nil {
+		return Decision{}, errors.Join(err, fmt.Errorf("%w: %w", ErrSerialization, encodeErr))
+	}
+	return Decision{Kept: raw}, err
 }
 
 func (p Resume) schedule(c *Steps, resumptions int, err error) (Decision, error) {

@@ -206,3 +206,25 @@ func runRelay(t *testing.T, ctx context.Context, cancel context.CancelFunc, l ne
 		t.Fatal(err)
 	}
 }
+
+// Only a lost reply to the message itself leaves doubt. job.Once repeats the others.
+func TestDeliveryNotApplied(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		err  error
+		want bool
+	}{{ErrDeliveryUnknown, false}, {errors.Join(errors.New("relay"), ErrDeliveryUnknown), false}, {context.DeadlineExceeded, true}, {errors.New("SMTP connection failed"), true}} {
+		d := &Delivery{send: func(context.Context, Message) error { return tt.err }}
+		err := d.Send(t.Context(), Message{})
+		none, ok := errors.AsType[interface {
+			error
+			NotApplied() bool
+		}](err)
+		if got := ok && none.NotApplied(); got != tt.want || !errors.Is(err, tt.err) {
+			t.Errorf("%v: not applied is %v, want %v", tt.err, got, tt.want)
+		}
+	}
+	if err := (&Delivery{send: func(context.Context, Message) error { return nil }}).Send(t.Context(), Message{}); err != nil {
+		t.Error(err)
+	}
+}

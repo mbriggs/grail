@@ -95,6 +95,7 @@ func (r sqliteClaimRunner) execute(ctx context.Context, db *sql.DB, c sqliteLeas
 		err = c.save(ctx, until, func(saving context.Context) error { return c.applyDecision(saving, db, resume) })
 		return c.finish(context.WithoutCancel(ctx), resume, jobrun.Unsaved(err), false)
 	}
+	c.kept = resume.Kept
 	return r.resolve(ctx, db, c, until, failure, jobrun.Unsaved)
 }
 

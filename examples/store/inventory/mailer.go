@@ -25,7 +25,11 @@ type RestockMailer struct {
 	Origin, From string
 }
 
-var ErrMailUnavailable = errors.New("provider unavailable")
+// The provider answered both without taking the message, so it's safe to send again.
+var (
+	ErrMailUnavailable = errors.New("provider unavailable")
+	ErrMailRejected    = errors.New("mail request rejected")
+)
 
 //go:embed restock_mailer
 var templates embed.FS
@@ -138,7 +142,7 @@ func (m RestockMailer) RestockHandler(db record.DB) job.Handler {
 		if err != nil {
 			return err
 		}
-		return m.deliver(ctx, wire)
+		return job.Once(ctx, db, "restock-mail:"+event.MessageID, func(ctx context.Context) error { return m.deliver(ctx, wire) })
 	})
 }
 
@@ -154,7 +158,12 @@ func (m RestockMailer) deliver(ctx context.Context, wire []byte) (failure error)
 	if err == nil {
 		return nil
 	}
-	for _, known := range []error{ErrMailUnavailable, context.Canceled, context.DeadlineExceeded} {
+	for _, refusal := range []error{ErrMailUnavailable, ErrMailRejected} {
+		if errors.Is(err, refusal) {
+			return job.NotApplied(refusal)
+		}
+	}
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, known) {
 			return known
 		}

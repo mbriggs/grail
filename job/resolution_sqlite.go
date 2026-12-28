@@ -36,7 +36,7 @@ func (r sqliteClaimRunner) decision(c sqliteLease, failure error) jobrun.Decisio
 	if errtree.Exact(failure, jobrun.ErrHookSkipped) {
 		return jobrun.Decision{Index: -1, Discard: true, Cause: jobrun.ErrAborted}
 	}
-	if errtree.Exact(failure, errSQLiteExpired) {
+	if errtree.Exact(failure, errSQLiteExpired) || errors.Is(failure, ErrOutcomeUnknown) {
 		return d
 	}
 	if r.Decide != nil {
@@ -139,7 +139,7 @@ func (c sqliteLease) applyDecision(ctx context.Context, db sqliteWriter, d jobru
 	}
 	const update = "UPDATE grail_jobs_pending SET token=NULL,reserved_until=NULL,retry_counts=?,last_error=?"
 	if !d.Retry && d.Progress == nil {
-		return c.acknowledge(ctx, db, true, update+",failures=failures+1,failed_at="+sqliteNow, counts, sqliteDiagnostic(d.Cause))
+		return c.acknowledge(ctx, db, true, update+",continuation=coalesce(?,continuation),failures=failures+1,failed_at="+sqliteNow, counts, sqliteDiagnostic(d.Cause), c.kept)
 	}
 	delay := d.Wait.Milliseconds()
 	if d.Wait%time.Millisecond != 0 {
@@ -171,7 +171,7 @@ func (r sqliteClaimRunner) stop(ctx context.Context, db *sql.DB, c sqliteLease, 
 					err = &sqliteWorkFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
 				}
 			}()
-			if err := r.Stop(ctx, work, c, *d); err != nil {
+			if err := r.Stop(inTransaction(ctx), work, c, *d); err != nil {
 				return &sqliteWorkFailure{err}
 			}
 			return nil

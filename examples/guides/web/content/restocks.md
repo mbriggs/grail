@@ -160,7 +160,7 @@ Try changing `p.InventoryCount == 4` to `p.InventoryCount < 5`. The first sale s
 
 Try [recovering a failed review](/guides/recovery) with a simulated outage before connecting the worker to a real warehouse.
 
-A single enqueue can lead to multiple attempts. A worker can stop after a supplier accepts a request but before it acknowledges the job. Use the job ID supplied to the handler as a stable reference for that supplier request. Check that the supplier can recognize a repeat before automating purchases.
+A single enqueue can lead to multiple attempts. A worker can stop after a supplier accepts a request but before it acknowledges the job. Wrap the request in [job.Once](https://pkg.go.dev/github.com/mbriggs/grail/job#Once), so that a second attempt doesn't order again. If nobody can tell whether the supplier accepted it, the job fails and waits for you.
 
 ## Run a worker {#worker}
 

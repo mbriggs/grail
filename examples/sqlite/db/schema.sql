@@ -181,6 +181,15 @@ CREATE TABLE grail_jobs_task_successes (
  succeeded_at INTEGER NOT NULL
 ) STRICT
 ;
+CREATE TABLE grail_jobs_effects (
+ key TEXT PRIMARY KEY,
+ attempt TEXT NOT NULL,
+ queue TEXT NOT NULL,
+ job_id INTEGER,
+ started_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+ finished_at INTEGER
+) STRICT, WITHOUT ROWID
+;
 CREATE INDEX products_by_category ON products(category_id)
 ;
 CREATE UNIQUE INDEX product_at_warehouse ON placements(product_id, region, warehouse_code)
@@ -231,6 +240,8 @@ CREATE INDEX packs_by_product ON packs(product_id)
 CREATE INDEX barcodes_by_pack ON barcodes(pack_id)
 ;
 CREATE INDEX grail_jobs_task ON grail_jobs_pending(task_id) WHERE task_id IS NOT NULL
+;
+CREATE INDEX grail_jobs_effects_open ON grail_jobs_effects(started_at,key) WHERE finished_at IS NULL
 ;
 CREATE TRIGGER grail_cable_advance AFTER INSERT ON grail_cable_messages
 BEGIN
@@ -383,3 +394,4 @@ INSERT INTO schema_migrations(version) VALUES (20261220010000);
 INSERT INTO schema_migrations(version) VALUES (20261220150000);
 INSERT INTO schema_migrations(version) VALUES (20261227003000);
 INSERT INTO schema_migrations(version) VALUES (20261227020000);
+INSERT INTO schema_migrations(version) VALUES (20261228043237);

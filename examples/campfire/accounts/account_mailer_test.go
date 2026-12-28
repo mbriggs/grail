@@ -46,7 +46,18 @@ func TestAccountMailRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sent []mailer.Message
-	poll := accountPoll(t, db, links, &sent)
+	refuse := false
+	worker := AccountMailer{Origin: "https://campfire.example", From: "team@example.org", Deliver: func(_ context.Context, m mailer.Message) error {
+		sent = append(sent, m)
+		if refuse {
+			return job.NotApplied(errors.New("relay is busy"))
+		}
+		return nil
+	}}
+	poll, err := worker.Poll(records, links)
+	if err != nil {
+		t.Fatal(err)
+	}
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, sql); err != nil {
@@ -54,25 +65,21 @@ func TestAccountMailRecovery(t *testing.T) {
 		}
 	}
 	exec("UPDATE accounts SET verify_email_addresses=1")
-	// Mail has left the process but the worker cannot acknowledge it.
+	// The relay refuses the first message. The next attempt looks everything up again.
 	replay := func(enqueue error, change string, subject string) {
 		t.Helper()
 		if enqueue != nil {
 			t.Fatal(enqueue)
 		}
-		sent = nil
-		exec(`CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending
- BEGIN SELECT RAISE(ABORT,'lost acknowledgement'); END`)
-		if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost acknowledgement") || len(sent) != 1 {
+		sent, refuse = nil, true
+		if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "relay is busy") || len(sent) != 1 {
 			t.Fatalf("first attempt worked=%v delivered=%d err=%v", ok, len(sent), err)
 		}
-		exec("DROP TRIGGER interrupt")
+		refuse = false
 		if change != "" {
 			exec(change)
 		}
-		if n := jobtest.ExpireLeases(t, records, resets) + jobtest.ExpireLeases(t, records, verifications); n != 1 {
-			t.Fatalf("%d abandoned leases, want 1", n)
-		}
+		exec("UPDATE grail_jobs_pending SET available_at=0")
 		jobtest.Work(t, poll)
 		jobtest.Idle(t, poll)
 		if subject == "" {
@@ -89,6 +96,42 @@ func TestAccountMailRecovery(t *testing.T) {
 	replay(RequestVerification(ctx, records, invite.Code, "new@example.org"), "UPDATE accounts SET verify_email_addresses=0", "")
 	exec("UPDATE accounts SET verify_email_addresses=1")
 	replay(RequestVerification(ctx, records, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
+}
+
+// Mail has left the process, but the worker can't acknowledge the job. It runs again and
+// doesn't send again.
+func TestAccountMailOnce(t *testing.T) {
+	t.Parallel()
+	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	ctx := t.Context()
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent []mailer.Message
+	poll := accountPoll(t, db, links, &sent)
+	if resetErr := RequestReset(ctx, records, "ada@example.org"); resetErr != nil {
+		t.Fatal(resetErr)
+	}
+	if _, execErr := db.ExecContext(ctx, `CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending
+ BEGIN SELECT RAISE(ABORT,'lost acknowledgement'); END`); execErr != nil {
+		t.Fatal(execErr)
+	}
+	if ok, pollErr := poll(ctx); !ok || pollErr == nil || len(sent) != 1 {
+		t.Fatalf("first attempt worked=%v delivered=%d err=%v", ok, len(sent), pollErr)
+	}
+	if _, execErr := db.ExecContext(ctx, "DROP TRIGGER interrupt"); execErr != nil {
+		t.Fatal(execErr)
+	}
+	if n := jobtest.ExpireLeases(t, records, resets); n != 1 {
+		t.Fatalf("%d abandoned leases, want 1", n)
+	}
+	jobtest.Work(t, poll)
+	jobtest.Idle(t, poll)
+	if len(sent) != 1 {
+		t.Fatalf("sent %d times", len(sent))
+	}
 }
 
 func TestVerificationRecipient(t *testing.T) {
