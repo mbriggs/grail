@@ -10,7 +10,7 @@ import (
 
 // ErrDeliveryUnknown means the server may have accepted the message.
 // Retrying can deliver a duplicate.
-var ErrDeliveryUnknown = errors.New("mailer: SMTP acceptance unknown")
+var ErrDeliveryUnknown = errors.New("mailer: the server may have accepted the message")
 
 // SendSMTP submits one message to a caller-configured SMTP client.
 // Set connection deadlines, TLS and authentication before calling.
