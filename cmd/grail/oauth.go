@@ -76,6 +76,20 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 
 const connectedAppsController = "web/controllers/connected_apps_controller.go"
 
+// documentNotes are what an older application changes before it lets in apps that describe
+// themselves. It may have edited these files, so the guide has the code.
+func documentNotes(approval, apps []byte) []string {
+	const guide = " before you set ClientDocuments in oauth.Settings. See Upgrade the pages in https://pkg.go.dev/github.com/mbriggs/grail/oauth"
+	var notes []string
+	if bytes.Contains(approval, []byte(frameworkOAuth)) && !bytes.Contains(approval, []byte("oauth-ask")) {
+		notes = append(notes, "change "+oauthController+" and its page"+guide)
+	}
+	if bytes.Contains(apps, []byte(`PathValue("id")`)) {
+		notes = append(notes, "change "+connectedAppsController+", its page, route and test"+guide)
+	}
+	return notes
+}
+
 const oauthClientCommand = "cmd/create-oauth-client/main.go"
 
 // These came after the first version, so an application with OAuth can lack them.
@@ -132,6 +146,11 @@ func (c cli) upgradeOAuth(ctx context.Context, dir string, root *os.Root, r reso
 	if err != nil {
 		return err
 	}
+	approval, err := readOptional(root, oauthController)
+	if err != nil {
+		return err
+	}
+	notes = append(notes, documentNotes(approval, own)...)
 	if err := c.addPackage(ctx, dir, root, "oauth", r.SQLite, files, update, notes); err != nil {
 		return err
 	}
@@ -177,8 +196,8 @@ var connectedAppsMethod = wiredPage{func(src []byte) ([]byte, error) {
 	return append(bytes.Clone(src), appsMethod...), nil
 }, applicationController, "add\n  " + strings.ReplaceAll(strings.TrimSpace(appsMethod), "\n", "\n  ")}
 
-var connectedAppsRoute = wiredPage{insertOnce("controllers.ConnectedApps(", "", "\tweb.NewRoutes(mux).Resources(\"connected-apps\", \"id\", controllers.ConnectedApps(app, server))\n", "\tweb.NewRoutes(mux).Resource(\"oauth/authorize\", controllers.OAuth(app, server))\n", ""),
-	oauthRoutesSource, "in mountOAuth, add\n  web.NewRoutes(mux).Resources(\"connected-apps\", \"id\", controllers.ConnectedApps(app, server))"}
+var connectedAppsRoute = wiredPage{insertOnce("controllers.ConnectedApps(", "", "\tweb.NewRoutes(mux).Resource(\"connected-apps\", controllers.ConnectedApps(app, server))\n", "\tweb.NewRoutes(mux).Resource(\"oauth/authorize\", controllers.OAuth(app, server))\n", ""),
+	oauthRoutesSource, "in mountOAuth, add\n  web.NewRoutes(mux).Resource(\"connected-apps\", controllers.ConnectedApps(app, server))"}
 
 const appsLink = `{% if view.AppsPath() != "" %}<p>{{ LinkTo("Connected apps", view.AppsPath()) }}</p>{% end %}`
 

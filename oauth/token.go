@@ -41,20 +41,23 @@ type Tokens struct {
 type connection struct {
 	id, clientKey, user  int64
 	clientID, clientName string
+	source               ClientSource
 	resource, scopes     string
 	ended                bool
 	actor                int64
 }
 
 func (c connection) event(kind EventKind) Event {
-	return Event{Kind: kind, ClientID: c.clientID, ClientName: c.clientName, UserID: c.user, ActorID: c.actor, ConnectionID: c.id, Resource: c.resource, Scopes: strings.Fields(c.scopes)}
+	return Event{Kind: kind, ClientID: c.clientID, ClientName: c.clientName, ClientSource: c.source, UserID: c.user, ActorID: c.actor, ConnectionID: c.id, Resource: c.resource, Scopes: strings.Fields(c.scopes)}
 }
 
 func lockConnection(ctx context.Context, tx record.Tx, id int64) (connection, error) {
 	c := connection{id: id}
-	err := row(ctx, tx, locking(tx, `SELECT n.client_id,n.user_id,k.public_id,k.name,n.resource,n.scopes,n.ended_at IS NOT NULL
+	var client Client
+	err := row(ctx, tx, locking(tx, `SELECT n.client_id,n.user_id,k.public_id,k.name,k.registered,k.document,n.resource,n.scopes,n.ended_at IS NOT NULL
  FROM oauth.connections n JOIN oauth.clients k ON k.id=n.client_id WHERE n.id=$1`, "n"), []any{id},
-		&c.clientKey, &c.user, &c.clientID, &c.clientName, &c.resource, &c.scopes, &c.ended)
+		&c.clientKey, &c.user, &c.clientID, &c.clientName, &client.Registered, &client.Document, &c.resource, &c.scopes, &c.ended)
+	c.source = client.Source()
 	return c, err
 }
 

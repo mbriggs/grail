@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -60,6 +61,27 @@ func TestPinnedRedirect(t *testing.T) {
 	}
 	if !errors.Is(err, errDestination) || dials.Load() != 1 || lookups.Load() != 2 {
 		t.Fatalf("got %v after %d lookups and %d dials", err, lookups.Load(), dials.Load())
+	}
+}
+
+func TestHeaderLimit(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Long", strings.Repeat("x", 100<<10))
+	}))
+	defer server.Close()
+	tr := Transport{LookupNetIP: func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}}
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://news.example/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := tr.roundTrip(r, func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	})
+	if err == nil {
+		t.Error("took 100 KB of headers", res.Body.Close())
 	}
 }
 

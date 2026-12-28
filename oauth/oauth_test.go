@@ -94,8 +94,13 @@ func both(t *testing.T, run func(*testing.T, *site)) {
 	})
 	t.Run("sqlite", func(t *testing.T) {
 		t.Parallel()
-		run(t, open(t, sqlite.Wrap(testdb.SQLite(t, users, oauth.SQLiteMigrations())), nil))
+		run(t, sqliteSite(t))
 	})
+}
+
+func sqliteSite(t *testing.T) *site {
+	t.Helper()
+	return open(t, sqlite.Wrap(testdb.SQLite(t, users, oauth.SQLiteMigrations())), nil)
 }
 
 type orders struct{ web.Controller }

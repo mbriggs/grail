@@ -16,10 +16,13 @@ import (
 type credentials struct {
 	id, secret string
 	basic      bool
+	// tried means that it sent any proof, even an empty one.
+	tried bool
 }
 
 func formCredentials(form url.Values) credentials {
-	return credentials{id: form.Get("client_id"), secret: form.Get("client_secret")}
+	return credentials{id: form.Get("client_id"), secret: form.Get("client_secret"),
+		tried: form.Has("client_secret") || form.Has("client_assertion") || form.Has("client_assertion_type")}
 }
 
 // readCredentials takes one way of signing in. A header that can't be read never falls
@@ -40,7 +43,7 @@ func readCredentials(r *http.Request) (credentials, error) {
 	id, secret, ok := r.BasicAuth()
 	id, idErr := url.QueryUnescape(id)
 	secret, secretErr := url.QueryUnescape(secret)
-	header := credentials{id: id, secret: secret, basic: true}
+	header := credentials{id: id, secret: secret, basic: true, tried: true}
 	switch {
 	case !ok || idErr != nil || secretErr != nil:
 		return header, errClient
@@ -66,6 +69,10 @@ func (s *Server) signIn(ctx context.Context, given credentials) (Client, error) 
 	}
 	if err != nil {
 		return Client{}, err
+	}
+	// Its document says that it has no proof to send.
+	if client.Document && given.tried {
+		return Client{}, errClient
 	}
 	if !client.Confidential {
 		if given.secret != "" {
@@ -116,7 +123,7 @@ func (s *Server) ReplaceSecret(ctx context.Context, client string, keep time.Dur
 		if _, err = exec(ctx, tx, `INSERT INTO oauth.client_secrets(client_id,digest,created_at) VALUES ($1,$2,$3)`, c.key, digest(made), now); err != nil {
 			return err
 		}
-		return s.announce(ctx, tx, Event{Kind: SecretReplaced, ClientID: c.ID, ClientName: c.Name})
+		return s.announce(ctx, tx, Event{Kind: SecretReplaced, ClientID: c.ID, ClientName: c.Name, ClientSource: c.Source()})
 	})
 	if err != nil {
 		return "", err

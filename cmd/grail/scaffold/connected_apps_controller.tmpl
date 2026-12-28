@@ -24,7 +24,7 @@ type ConnectedAppsController struct{
  Server *oauth.Server
 }
 
-var connectedAppsPage=web.Page("connected_apps/index",(*ConnectedAppsController).Index)
+var connectedAppsPage=web.Page("connected_apps/index",(*ConnectedAppsController).Show)
 
 // ConnectedApps binds the page.
 func ConnectedApps(app ApplicationController,server *oauth.Server)web.Actions{
@@ -33,19 +33,23 @@ func ConnectedApps(app ApplicationController,server *oauth.Server)web.Actions{
  c.Paths=web.Paths(connectedAppsPath)
  c.LoadViews(connectedAppsPage)
  return web.BindActions(c,web.Methods[*ConnectedAppsController]{
- Index:connectedAppsPage.Run,
+ Show:connectedAppsPage.Run,
  Destroy:(*ConnectedAppsController).Destroy,
  },web.SensitiveHTML)
 }
 
-func(c *ConnectedAppsController) Index(ctx context.Context)([]oauth.Connected,error){
+func(c *ConnectedAppsController) Show(ctx context.Context)([]oauth.Connected,error){
  return c.Server.Connections(ctx,c.UserID)
 }
 
 // Destroy ends an app's access on every device. It asks for no password, so that taking
-// access away stays easy.
+// access away stays easy. The app's ID is in the form, since it can be a web address.
 func(c *ConnectedAppsController) Destroy(ctx context.Context)(web.Response,error){
- app,err:=c.Server.Disconnect(ctx,c.UserID,c.Request.PathValue("id"))
+ id,err:=web.ParamText(c.Request,"client_id")
+ if err!=nil{
+ return c.Redirect(connectedAppsPath),nil //nolint:nilerr // No button of the page sends this.
+ }
+ app,err:=c.Server.Disconnect(ctx,c.UserID,id)
  if errors.Is(err,sql.ErrNoRows){return c.Redirect(connectedAppsPath),nil} // Someone clicked twice.
  if err!=nil{return nil,err}
  return c.RedirectWithNotice(connectedAppsPath,app.Name+" is disconnected."),nil

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"os/exec"
@@ -91,7 +92,7 @@ func TestOAuthUpgrade(t *testing.T) {
 		}
 	}
 	old := map[string]string{oauthClientCommand: string(first), applicationController: strings.Replace(files[applicationController], appsMethod, "", 1), account: strings.Replace(files[account], appsLink+"\n", "", 1),
-		oauthRoutesSource: strings.Replace(files[oauthRoutesSource], "\tweb.NewRoutes(mux).Resources(\"connected-apps\", \"id\", controllers.ConnectedApps(app, server))\n", "", 1)}
+		oauthRoutesSource: strings.Replace(files[oauthRoutesSource], "\tweb.NewRoutes(mux).Resource(\"connected-apps\", controllers.ConnectedApps(app, server))\n", "", 1)}
 	for path, src := range old {
 		if src == files[path] {
 			t.Fatal("nothing to upgrade in", path)
@@ -143,6 +144,31 @@ func TestOAuthUpgrade(t *testing.T) {
 	}
 	write(page, "")
 	expect()
+}
+
+// Older pages need changes before an app's ID can be a web address.
+func TestDocumentNotes(t *testing.T) {
+	t.Parallel()
+	r := resource{Module: "example.org/shop", Domain: "domain"}
+	approval, err := r.render("oauth_controller")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apps, err := r.render("connected_apps_controller")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notes := documentNotes(approval, apps); len(notes) != 0 {
+		t.Error("new pages need a change:", notes)
+	}
+	oldApproval := bytes.ReplaceAll(approval, []byte("oauth-ask"), []byte("other"))
+	oldApps := []byte(`app, err := c.Server.Disconnect(ctx, c.UserID, c.Request.PathValue("id"))`)
+	if notes := documentNotes(oldApproval, oldApps); len(notes) != 2 {
+		t.Error("got", notes)
+	}
+	if notes := documentNotes(nil, nil); len(notes) != 0 {
+		t.Error("an application without the pages got", notes)
+	}
 }
 
 // The commands give a program its ID and secret, each alone on standard output.

@@ -171,12 +171,80 @@ It has a secret, and posts each token to `/oauth/introspect`. The answer names t
 the app, the scopes and when the token ends. For anything else, such as a token of
 another resource, it is only `{"active": false}`.
 
+## Let in apps that describe themselves
+
+Claude, Claude Code and ChatGPT each publish a small document about themselves, and use
+its address as their client ID. Set `ClientDocuments: true` to let such apps in. The server
+reads the name and the redirects from the document when somebody opens the approval page,
+and saves the app only once a user approves it. This follows
+[a draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-03)
+that MCP now prefers over registration.
+
+`Client.Site()` is the host that published the document, such as `claude.ai`. Show it on
+the approval page, as the generated one does. `Client.Name` starts with it too, as in
+`claude.ai: Claude Code`, so an older page can't hide it. It answers for the name and the redirects.
+It doesn't prove which program is asking: any program on a user's computer can use a
+document with a local redirect.
+
+- The server fetches only public https addresses on the usual port, without following
+  redirects, for at most 5 seconds and 5 KB. It keeps a document for as long as the site
+  says, up to a day, or for 5 minutes if the site doesn't say.
+- It makes at most 60 such requests a minute to one site, and 300 in all. Limit how often a
+  user can open the approval page too, as the generated controller does.
+- If a document can't be read or is wrong, nobody new can approve the app. The log says
+  why. Those who are connected stay, even if the document names another client, where the
+  draft would end their access. A site's mistake shouldn't disconnect all your users.
+- Such an app can't be trusted and has no secret. Its ID is a web address, so send it in a
+  form field and not in a path.
+
+### Upgrade the pages
+
+If you generated OAuth with an earlier version, change these before you set
+`ClientDocuments`. New applications have them.
+
+In the approval controller, limit `Show` as well as `Create`, with a limit such as 30 in 3
+minutes for each user. When either limit is reached, answer without calling
+`Authorization`, which can fetch a document. Also send the scopes that the page showed back
+in the form, and pass those to `Approve`. A document can ask for more between the page and
+the answer:
+
+```go
+// In the page's form: {{ f.HiddenField("scopes", value: data.Shown()) }}
+func (a approval) Shown() string { return strings.Join(a.ScopeNames(), " ") }
+
+// In Create, once the password is right:
+shown, err := web.ParamText(c.Request, "scopes")
+if err != nil {
+    return nil, err
+}
+server.Approve(ctx, tx, request, oauth.Approval{UserID: c.UserID, Scopes: strings.Fields(shown)})
+```
+
+On the approval page, show `data.Client.Site()`. If `data.Local()` is true, or `data.Host()`
+isn't that site, ask the user to go on only if they just started this themselves.
+
+On the page of connected apps, send the app's ID in the form. In the controller, rename
+`Index` to `Show`, also in `web.Methods`, and read the ID with `web.ParamText`:
+
+```go
+ButtonTo("Disconnect " + app.Client.Name, "/connected-apps", method: "delete", params: {client_id: app.Client.ID})
+web.NewRoutes(mux).Resource("connected-apps", controllers.ConnectedApps(app, server))
+```
+
+Then run the `client_documents` migration and replace every process before you
+set this. An older process refuses these apps, so going back to an older version also stops
+the apps that are already connected.
+
 ## Let apps add themselves
 
-Set `Registration: true` to let any app register, as many MCP clients do. Those
+Set `Registration: true` to let any app register, as older MCP clients do. Those
 apps are marked `Client.Registered`, can't be trusted, and are forgotten if nobody
 approves them for a day. A mistake in their requests shows a page instead of a
 redirect, so that nobody can use your site to send visitors elsewhere.
+
+You can use this beside `ClientDocuments`. `Event.ClientSource` says how each app came:
+`added`, `registered` or `document`. Once no app that people use is `registered`, turn
+`Registration` off. Those who are connected stay.
 
 ## Endpoints
 

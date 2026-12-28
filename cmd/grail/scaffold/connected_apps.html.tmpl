@@ -6,6 +6,7 @@
 <section>
   <h2>{{ app.Client.Name }}</h2>
   {% if app.Client.Registered %}<p>It chose its own name. Check where it sends you.</p>{% end %}
+  {% if app.Client.Site() != "" %}<p>Its details come from {{ app.Client.Site() }}.</p>{% end %}
   <dl>
     <dt>Can</dt>
     {% for scope in app.Scopes %}<dd>{{ scope.Label }}</dd>{% else %}<dd>Do nothing at the moment</dd>{% end %}
@@ -15,7 +16,7 @@
     <dd>{% if app.UsedAt.IsZero() %}Never{% else %}{{ TimeAgoInWords(app.UsedAt) }} ago{% end %}</dd>
     {% if app.Count > 1 %}<dt>Connected</dt><dd>{{ app.Count }} times</dd>{% end %}
   </dl>
-  {{ ButtonTo("Disconnect " + app.Client.Name, "/connected-apps/" + app.Client.ID, method: "delete") }}
+  {{ ButtonTo("Disconnect " + app.Client.Name, "/connected-apps", method: "delete", params: {client_id: app.Client.ID}) }}
 </section>
 {% end %}
 {% end %}

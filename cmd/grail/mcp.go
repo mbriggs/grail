@@ -55,7 +55,7 @@ func (c cli) mcp(ctx context.Context, dir string, args []string) (result error) 
 		return err
 	}
 	fmt.Println("Run bin/grail db:prepare, then add your records and changes in web/agents. Agents connect to /mcp at the address in OAUTH_ISSUER.")
-	fmt.Println("Most agents register themselves. To let them, set Registration to true in " + oauthController + ".")
+	fmt.Println("To let agents in, set ClientDocuments to true for those that describe themselves on their own site, as Claude and ChatGPT do, and Registration for the others, in " + oauthController + ".")
 	return nil
 }
 

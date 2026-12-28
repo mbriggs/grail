@@ -46,7 +46,7 @@ func (s *Server) Authorization(ctx context.Context, query url.Values) (Request, 
 			return Request{}, &Refusal{Code: "invalid_request", Reason: "The app sent the same field twice."}
 		}
 	}
-	client, err := findClient(ctx, s.settings.DB, query.Get("client_id"))
+	client, err := s.asking(ctx, query.Get("client_id"))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Request{}, &Refusal{Code: "invalid_client", Reason: "This app isn't registered here. Start again from the app."}
 	}
@@ -59,13 +59,24 @@ func (s *Server) Authorization(ctx context.Context, query url.Values) (Request, 
 	}
 	r := Request{Client: client, redirect: redirect, state: query.Get("state"), challenge: query.Get("code_challenge")}
 	if refusal := s.examine(&r, query); refusal != nil {
-		// A client that added itself could use this to send visitors anywhere.
-		if !client.Registered {
+		// A client that nobody here added could use this to send visitors anywhere.
+		if client.Source() == Added {
 			refusal.Redirect = s.answer(redirect, r.state, url.Values{"error": {refusal.Code}, "error_description": {refusal.Reason}})
 		}
 		return Request{}, refusal
 	}
 	return r, nil
+}
+
+// asking finds the client that wants to be approved.
+func (s *Server) asking(ctx context.Context, id string) (Client, error) {
+	if !strings.HasPrefix(id, "https://") {
+		return findClient(ctx, s.settings.DB, id)
+	}
+	if !s.settings.ClientDocuments {
+		return Client{}, sql.ErrNoRows
+	}
+	return s.documentClient(ctx, id)
 }
 
 func (s *Server) examine(r *Request, query url.Values) *Refusal {
@@ -132,11 +143,8 @@ func (s *Server) Approve(ctx context.Context, tx record.Tx, r Request, a Approva
 		return "", ErrInactive
 	}
 	code, now, resource := secret(), s.now(), s.resourceURL(r.Resource)
-	// This also keeps Sweep from taking the client for one that nobody approved.
-	if n, err := exec(ctx, tx, `UPDATE oauth.clients SET approved_at=$1 WHERE id=$2`, now, r.Client.key); err != nil {
+	if err := s.markApproved(ctx, tx, &r.Client); err != nil {
 		return "", err
-	} else if n != 1 {
-		return "", &Refusal{Code: "invalid_client", Reason: "This app isn't registered here. Start again from the app."}
 	}
 	var id int64
 	if err := row(ctx, tx, `INSERT INTO oauth.connections(client_id,user_id,resource,scopes,created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
@@ -147,12 +155,25 @@ func (s *Server) Approve(ctx context.Context, tx record.Tx, r Request, a Approva
 		id, digest(code), r.redirect.String(), r.challenge, now+seconds(codeLife)); err != nil {
 		return "", err
 	}
-	err := s.announce(ctx, tx, Event{Kind: Approved, ClientID: r.Client.ID, ClientName: r.Client.Name, UserID: a.UserID, ConnectionID: id, Resource: resource, Scopes: scopes})
+	err := s.announce(ctx, tx, Event{Kind: Approved, ClientID: r.Client.ID, ClientName: r.Client.Name, ClientSource: r.Client.Source(), UserID: a.UserID, ConnectionID: id, Resource: resource, Scopes: scopes})
 	return s.answer(r.redirect, r.state, url.Values{"code": {code}}), err
+}
+
+// markApproved keeps Sweep from taking the client for one that nobody approved.
+func (s *Server) markApproved(ctx context.Context, tx record.Tx, c *Client) (err error) {
+	if c.Document {
+		c.key, err = s.saveDocument(ctx, tx, *c)
+	} else {
+		err = row(ctx, tx, `UPDATE oauth.clients SET approved_at=$1 WHERE id=$2 RETURNING id`, []any{s.now(), c.key}, &c.key)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return &Refusal{Code: "invalid_client", Reason: "This app isn't registered here. Start again from the app."}
+	}
+	return err
 }
 
 // Deny returns where to send a user who said no.
 func (s *Server) Deny(ctx context.Context, r Request, user int64) Answer {
-	s.settings.OnEvent(ctx, Event{Kind: Denied, ClientID: r.Client.ID, ClientName: r.Client.Name, UserID: user, Resource: s.resourceURL(r.Resource), Scopes: r.ScopeNames()})
+	s.settings.OnEvent(ctx, Event{Kind: Denied, ClientID: r.Client.ID, ClientName: r.Client.Name, ClientSource: r.Client.Source(), UserID: user, Resource: s.resourceURL(r.Resource), Scopes: r.ScopeNames()})
 	return s.answer(r.redirect, r.state, url.Values{"error": {"access_denied"}})
 }

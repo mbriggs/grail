@@ -92,7 +92,7 @@ Run `cmd/worker` with the server so that expired tokens are deleted. The [oauth 
 
 ## Let an agent help a seller {#agents}
 
-A seller can also ask an AI agent to work in the shop. After `generate oauth`, run `bin/grail generate mcp`, then `bin/grail db:prepare`. Agents connect to `/mcp`, and the seller approves them on the same page as any other app. Most agents add themselves, so set `Registration` to true in `web/controllers/oauth_controller.go` to let them.
+A seller can also ask an AI agent to work in the shop. After `generate oauth`, run `bin/grail generate mcp`, then `bin/grail db:prepare`. Agents connect to `/mcp`, and the seller approves them on the same page as any other app. Claude and ChatGPT describe themselves on their own sites, so set `ClientDocuments` to true in `web/controllers/oauth_controller.go` to let them in. Set `Registration` too for agents that can only add themselves.
 
 `web/agents/account.go` shows a record that an agent can read. Its `Load` finds only the seller’s own, because a scope says what kind of record an agent may read and not whose. Changes are declared too, and each says what happens if the agent sends it twice.
 

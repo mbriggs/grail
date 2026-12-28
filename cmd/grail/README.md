@@ -545,7 +545,9 @@ pass `0` for the first secret, or for one that leaked.
 If you generated OAuth with an earlier version, run the command again. It adds the page,
 its link and route, the second command and any new migrations. Where your code no longer
 has the place for a line, it prints the line instead. It replaces `create-oauth-client`
-only if you never edited it, and doesn't bring back a file you moved or removed.
+only if you never edited it, and doesn't bring back a file you moved or removed. If
+your pages need changes before you let in apps that describe themselves, it names them, and
+[the guide](../../oauth/README.md#upgrade-the-pages) has the code.
 
 Without `OAUTH_ISSUER` the pages and the API answer 404, and the account page has no link. With it, `/api/` takes precedence over any page of yours at the same
 address. Run `cmd/worker` even if you have no other jobs, or expired rows pile up. See

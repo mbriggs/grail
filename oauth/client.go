@@ -28,6 +28,9 @@ type Client struct {
 	Trusted bool
 	// Registered means that the client added itself, so its name proves nothing.
 	Registered bool
+	// Document means that the client's ID is the address of a document with its name and
+	// redirects. Site is who published that.
+	Document bool
 	// Confidential clients sign in with a secret. ReplaceSecret makes it.
 	Confidential bool
 	// Machine clients act for themselves, at resources for Machines.
@@ -83,6 +86,39 @@ func (s *Server) checkClient(c NewClient) error {
 		}
 	}
 	return nil
+}
+
+// Site is the host that a client's document came from, such as claude.ai, or empty for
+// other clients. It answers for the name and the redirects, not for the program that
+// asks: any program on a user's computer can use a client with a local redirect.
+func (c Client) Site() string {
+	if u, ok := documentURL(c.ID); ok && c.Document {
+		return u.Host
+	}
+	return ""
+}
+
+// ClientSource is how an application came to know a client.
+type ClientSource string
+
+const (
+	// Added clients come from AddClient.
+	Added ClientSource = "added"
+	// SelfRegistered clients used Settings.Registration.
+	SelfRegistered ClientSource = "registered"
+	// FromDocument clients used Settings.ClientDocuments.
+	FromDocument ClientSource = "document"
+)
+
+// Source is how the application came to know the client.
+func (c Client) Source() ClientSource {
+	switch {
+	case c.Document:
+		return FromDocument
+	case c.Registered:
+		return SelfRegistered
+	}
+	return Added
 }
 
 // asksUsers reports whether a client needs somewhere to send people back to.
@@ -156,15 +192,29 @@ func (c Client) allows(redirect *url.URL) bool {
 // anything else has to stop here.
 var clientID = regexp.MustCompile(`\A[A-Za-z0-9_-]{43}\z`)
 
+func plainID(id string) bool {
+	_, document := documentURL(id)
+	return document || clientID.MatchString(id)
+}
+
+// saveDocument keeps a client that a user approves, or what its document says by now.
+func (s *Server) saveDocument(ctx context.Context, tx record.Tx, c Client) (key int64, err error) {
+	err = row(ctx, tx, `INSERT INTO oauth.clients AS k (public_id,name,redirect_uris,scopes,trusted,registered,document,created_at,approved_at)
+ VALUES ($1,$2,$3,$4,false,false,true,$5,$5)
+ ON CONFLICT (public_id) DO UPDATE SET name=excluded.name,redirect_uris=excluded.redirect_uris,scopes=excluded.scopes,approved_at=excluded.approved_at
+ WHERE k.document RETURNING id`, []any{c.ID, c.Name, strings.Join(c.Redirects, "\n"), strings.Join(c.Scopes, " "), s.now()}, &key)
+	return key, err
+}
+
 func findClient(ctx context.Context, db record.DB, id string) (Client, error) {
-	if !clientID.MatchString(id) {
+	if !plainID(id) {
 		return Client{}, sql.ErrNoRows
 	}
 	c := Client{ID: id}
 	var redirects, scopes, introspects string
 	var created int64
-	err := row(ctx, db, `SELECT id,name,redirect_uris,scopes,trusted,registered,confidential,machine,introspects,created_at FROM oauth.clients WHERE public_id=$1`, []any{id},
-		&c.key, &c.Name, &redirects, &scopes, &c.Trusted, &c.Registered, &c.Confidential, &c.Machine, &introspects, &created)
+	err := row(ctx, db, `SELECT id,name,redirect_uris,scopes,trusted,registered,document,confidential,machine,introspects,created_at FROM oauth.clients WHERE public_id=$1`, []any{id},
+		&c.key, &c.Name, &redirects, &scopes, &c.Trusted, &c.Registered, &c.Document, &c.Confidential, &c.Machine, &introspects, &created)
 	c.Redirects, c.Scopes, c.CreatedAt = strings.Fields(redirects), strings.Fields(scopes), time.Unix(created, 0)
 	c.Introspects = strings.Fields(introspects)
 	return c, err

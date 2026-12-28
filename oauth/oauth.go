@@ -48,6 +48,10 @@ type Settings struct {
 	OnEvent func(context.Context, Event)
 	// Registration lets any client add itself, as RFC 7591 describes.
 	Registration bool
+	// ClientDocuments lets a client use the address of a document about itself as its ID,
+	// as draft-ietf-oauth-client-id-metadata-document describes. Turn it on once every
+	// process runs a version that knows it.
+	ClientDocuments bool
 	// Introspection lets clients that name resources in Introspects ask about tokens, as
 	// RFC 7662 describes. An API that runs as another service needs it.
 	Introspection bool
@@ -84,7 +88,10 @@ const (
 )
 
 // Server issues and checks tokens. It is safe for concurrent use.
-type Server struct{ settings Settings }
+type Server struct {
+	settings  Settings
+	documents *documents
+}
 
 // New checks the settings.
 func New(s Settings) (*Server, error) {
@@ -98,14 +105,14 @@ func New(s Settings) (*Server, error) {
 	if err := checkResources(s.Resources); err != nil {
 		return nil, err
 	}
-	if s.Registration && !people {
-		return nil, errors.New("oauth: apps that add themselves act for users, so Registration needs a resource for them")
+	if (s.Registration || s.ClientDocuments) && !people {
+		return nil, errors.New("oauth: apps that add themselves act for users, so Registration and ClientDocuments need a resource for them")
 	}
 	s = s.withDefaults()
 	if s.AccessLife < time.Second || s.RefreshLife < s.AccessLife {
 		return nil, errors.New("oauth: AccessLife must be at least a second, and RefreshLife no shorter")
 	}
-	return &Server{s}, nil
+	return &Server{settings: s, documents: newDocuments(nil)}, nil
 }
 
 func (s Settings) withDefaults() Settings {
@@ -203,6 +210,8 @@ const (
 type Event struct {
 	Kind                 EventKind
 	ClientID, ClientName string
+	// ClientSource is how the application came to know the client.
+	ClientSource         ClientSource
 	UserID, ConnectionID int64
 	// ActorID is who disconnected a client: its user, or somebody who may do that for
 	// them. It is zero if the client did it, and for other events.
@@ -212,7 +221,7 @@ type Event struct {
 }
 
 func logEvent(ctx context.Context, e Event) {
-	slog.InfoContext(ctx, "oauth."+string(e.Kind), "client_id", e.ClientID, "client_name", e.ClientName, "user_id", e.UserID,
+	slog.InfoContext(ctx, "oauth."+string(e.Kind), "client_id", e.ClientID, "client_name", e.ClientName, "client_source", string(e.ClientSource), "user_id", e.UserID,
 		"actor_id", e.ActorID, "connection_id", e.ConnectionID, "resource", e.Resource, "scopes", e.Scopes)
 }
 

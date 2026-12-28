@@ -7,7 +7,9 @@
 <p>You're signed in as {{ data.Email }}. If you allow it, this app can</p>
 <ul>{% for scope in data.Scopes %}<li>{{ scope.Label }}</li>{% end %}</ul>
 <p>{% if data.Local() %}It runs on this computer.{% else %}It will send you to <strong>{{ data.Host() }}</strong>.{% end %}{% if data.Client.Registered %} It chose its own name, so allow it only if you just started this yourself.{% end %}</p>
+{% if data.Client.Site() != "" %}<p>Its details come from <strong>{{ data.Client.Site() }}</strong>.{% if data.Local() %} Any program on this computer can use them, so allow it only if you just started this yourself.{% else if data.Host() != data.Client.Site() %} That isn't where it will send you, so allow it only if you just started this yourself.{% end %}</p>{% end %}
 {% FormTag(data.Action, data: {turbo: "false"}) do |f| %}
+  {{ f.HiddenField("scopes", value: data.Shown()) }}
   {% f.Row("password", text: "Your password") do %}{{ f.PasswordField("password", autocomplete: "current-password", required: true) }}{% end %}
   {{ f.Submit("Allow", name: "answer", value: "allow") }}
   {{ f.Submit("Cancel", name: "answer", value: "deny", attrs: {formnovalidate: true}) }}

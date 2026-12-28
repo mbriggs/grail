@@ -54,8 +54,10 @@ func (t Transport) pinned(ip netip.Addr, dial func(context.Context, string, stri
 	return &http.Transport{
 		DisableKeepAlives: true,
 		// A custom dialer otherwise disables HTTP/2 negotiation.
-		ForceAttemptHTTP2:   true,
-		TLSHandshakeTimeout: t.timeout(),
+		ForceAttemptHTTP2: true,
+		// A body has a limit in Options, but headers would have net/http's megabyte.
+		MaxResponseHeaderBytes: 64 << 10,
+		TLSHandshakeTimeout:    t.timeout(),
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			_, port, err := net.SplitHostPort(address)
 			if err != nil {

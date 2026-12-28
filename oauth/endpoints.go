@@ -90,6 +90,9 @@ func (s *Server) serverMetadata(w http.ResponseWriter, _ *http.Request) {
 	if s.settings.Registration {
 		fields["registration_endpoint"] = at + registerPath
 	}
+	if s.settings.ClientDocuments {
+		fields["client_id_metadata_document_supported"] = true
+	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, fields)
 }
@@ -192,7 +195,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, r, err)
 	default:
-		s.settings.OnEvent(r.Context(), Event{Kind: ClientRegistered, ClientID: client.ID, ClientName: client.Name})
+		s.settings.OnEvent(r.Context(), Event{Kind: ClientRegistered, ClientID: client.ID, ClientName: client.Name, ClientSource: client.Source()})
 		writeJSON(w, http.StatusCreated, map[string]any{"client_id": client.ID, "client_id_issued_at": client.CreatedAt.Unix(), "client_name": client.Name,
 			"redirect_uris": client.Redirects, "grant_types": grantTypes, "response_types": []string{"code"}, "token_endpoint_auth_method": "none"})
 	}
