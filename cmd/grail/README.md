@@ -195,6 +195,20 @@ those two pages, which show the columns you name, and no form. Choose from `inde
 table of those columns. A table can have several controllers. A second one with a form
 gets its own input package, such as `domain/catalogueform`.
 
+`--member` and `--collection` add routes for one row or for the list:
+
+```sh
+bin/grail g controller Orders --from orders name --member approve:post --collection totals:get
+```
+
+Each gets an action. One for a row loads that row first, through its parent if the pages are
+nested. A POST, PUT, PATCH or DELETE then answers 501 until you finish it, and a GET gets an
+empty page. The generated test leaves them out.
+
+Name a package too, as in `shop/orders --from orders`, to
+[share a base controller](../../web/README.md#keep-several-controllers-in-one-package) with
+the other pages there.
+
 ### Pages without a table
 
 `bin/grail g controller Reports Overview DailyTotals` writes a page, an action and a
@@ -773,14 +787,6 @@ processes.
 a restored database. Keep the CLI and library on the same revision and
 review changes to generated records separately from editable scaffolds.
 
-## Use a module proxy
-
-Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../docs/archive/COVERAGE-HISTORY.md#public-imports). A public release is still pending.
-
-```sh
-go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
-cd shop
-```
 ## Keep the command out of vendor
 
 The command works with both databases. The `tool` line in `go.mod` therefore makes
@@ -814,3 +820,11 @@ exec tmp/grail "$@"
 Ignore `tmp` in Git. From now on, update Grail in both modules together, since generated
 code has to match the library.
 
+## Use a module proxy
+
+Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../docs/archive/COVERAGE-HISTORY.md#public-imports). A public release is still pending.
+
+```sh
+go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop
+cd shop
+```

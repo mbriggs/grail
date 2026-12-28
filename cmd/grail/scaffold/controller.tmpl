@@ -1,19 +1,20 @@
 <%$controller := printf "%sController" .Controller%>
-<%$base := "controllers.ApplicationController"%>
+<%$base := .BaseType%>
 <%$input := printf "%s.Input" .InputPackage%>
 package <%.ControllerPackage%>
 
 import (
  "context"
-<%$destroysStale := and .LockType (.Has "destroy") (not .Forms)%><%if $destroysStale%> "errors"
+<%if .ExtraWrites%> "net/http"
+<%end%><%$destroysStale := and .LockType (.Has "destroy") (not .Forms)%><%if $destroysStale%> "errors"
 <%end%> <%if or .Under (and .LockType .Forms) $destroysStale%>
  "github.com/mbriggs/grail/record"<%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%if .Forms%>"<%.Module%>/<%.Domain%>/<%.InputPackage%>"
  <%end%> <%range $alias,$dir:=.ControllerImports%><%$alias%> "<%$.Module%>/<%$dir%>"
- <%end%>"<%.Module%>/web/controllers"
- "github.com/mbriggs/grail/web"
+ <%end%><%if .UsesControllers%>"<%.Module%>/web/controllers"
+ <%end%>"github.com/mbriggs/grail/web"
 )
 
 type <%$controller%> struct {
@@ -22,25 +23,33 @@ type <%$controller%> struct {
 <%end%> <%if .Under%><%.ParentField%> <%.ParentPackage%>.<%.ParentModel%>
  <%end%>}
 
-<%if .Forms%>var <%.Variable%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
-var <%.Variable%>Forms = web.FormPages<%if .Choices%>With<%end%>("<%.Pages%>", (*<%$controller%>).find, <%.Variable%>Fields<%if .Choices%>, (*<%$controller%>).editor<%end%>)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
+<%if .Forms%>var <%.FormVariable%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
+var <%.FormVariable%>Forms = web.FormPages<%if .Choices%>With<%end%>("<%.Pages%>", (*<%$controller%>).find, <%.FormVariable%>Fields<%if .Choices%>, (*<%$controller%>).editor<%end%>)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 <%end%>
-func Actions(app <%$base%><%if not .Under%>, collection string<%end%>) web.Actions {
+<%if .Shared%>func <%.Shared.Register%>(root web.Routes, base <%$base%>) {
+ <%if not .Under%>const path="<%.Pages%>"
+ <%end%>c:=<%$controller%>{<%.Shared.Base%>:base}
+ <%if not .Under%>c.Paths="/"+path
+ <%end%><%else%>func Actions(app <%$base%><%if not .Under%>, collection string<%end%>) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
  <%if not .Under%>c.Paths=web.Paths("/"+collection)
- <%end%><%if not .NoHeading%> c.Heading="<%.Title%>"
+ <%end%><%end%><%if not .NoHeading%> c.Heading="<%.Title%>"
 <%end%> <%if .Has "index"%>index:=web.Page("<%.Pages%>/index",(*<%$controller%>).Index)
  <%end%><%if .Has "show"%>show:=web.Page("<%.Pages%>/show",web.WithID((*<%$controller%>).Show))
- <%end%>c.LoadViews(<%.Views%>)
- return web.BindActions(c,web.Methods[*<%$controller%>]{
+ <%end%><%range .Extra%><%if .Reads%><%.Variable%>:=web.Page("<%$.Pages%>/<%.Page%>",<%.Handler $controller%>)
+ <%end%><%end%>c.LoadViews(<%.Views%>)
+ <%if not .Shared%>return <%else if .Under%>root.Scope("<%.ParentPath%>/{<%.Under.Column%>}").Resources("<%.Leaf%>","id",<%else%>root.Resources(path,"id",<%end%>web.BindActions(c,web.Methods[*<%$controller%>]{
   <%if .Has "index"%>Index:index.Run,
   <%end%><%if .Has "show"%>Show:show.Run,
-  <%end%><%if .Has "new"%>New:<%.Variable%>Forms.New.Run,
-  <%end%><%if .Has "edit"%>Edit:<%.Variable%>Forms.Edit.Run,
+  <%end%><%if .Has "new"%>New:<%.FormVariable%>Forms.New.Run,
+  <%end%><%if .Has "edit"%>Edit:<%.FormVariable%>Forms.Edit.Run,
   <%end%><%if .Has "create"%>Create:(*<%$controller%>).Create,
   <%end%><%if .Has "update"%>Update:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).save),
   <%end%><%if .Has "destroy"%>Destroy:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).Destroy),
- <%end%>},web.HTMLOnly)
+ <%end%><%range $kind,$actions:=.ExtraRoutes%><%$kind%>:web.Custom[*<%$controller%>]{
+  <%range $actions%>"<%.Method%> <%.Route%>":<%if .Reads%><%.Variable%>.Run<%else%><%.Handler $controller%><%end%>,
+  <%end%>},
+ <%end%>},web.HTMLOnly)<%if .Shared%>)<%end%>
 }
 
 <%if .Under%>// Filters loads the <%.ParentLabel%> before every action, so a missing one is a 404.
@@ -49,7 +58,7 @@ func(*<%$controller%>) Filters() web.Filters[*<%$controller%>]{
 }
 
 func(c *<%$controller%>) set<%.ParentModel%>(ctx context.Context,id <%.Under.Type%>)(web.Response,error){
- c.Paths=web.Paths("/<%.ParentTable%>").Nested(<%if eq .Under.Type "int32"%>int64(id)<%else%>id<%end%>,"<%.Pages%>")
+ c.Paths=web.Paths("/<%.ParentPath%>").Nested(<%if eq .Under.Type "int32"%>int64(id)<%else%>id<%end%>,"<%.Leaf%>")
  var err error
  c.<%.ParentField%>,err=<%.Under.Parent%>.Find(ctx,c.DB,id)
  return nil,err
@@ -98,19 +107,19 @@ func(c *<%$controller%>) editor(ctx context.Context,_ domain.<%.Model%>,f web.Fo
 }
 <%end%>
 func(c *<%$controller%>) save(ctx context.Context,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
- f,in:=<%.Variable%>Fields(c.Form(<%.Widen "id"%>),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
+ f,in:=<%.FormVariable%>Fields(c.Form(<%.Widen "id"%>),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
  <%if .Under%>in.<%.Under.Name%>=c.<%.ParentField%>.ID
  <%end%>f.AddErrors(in.Validate())
  if !f.OK(){
-  return <%.Variable%>Forms.Invalid(c,ctx,f)
+  return <%.FormVariable%>Forms.Invalid(c,ctx,f)
  }
  <%if .Has "show"%>row<%else%>_<%end%>,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- return <%.Variable%>Forms.AfterSave(c,ctx,f,c.RedirectWithNotice(<%if .Has "show"%>c.Paths.Show(<%.Widen "row.ID"%>)<%else%>string(c.Paths)<%end%>,"<%.ModelLabel%> saved."),err)
+ return <%.FormVariable%>Forms.AfterSave(c,ctx,f,c.RedirectWithNotice(<%if .Has "show"%>c.Paths.Show(<%.Widen "row.ID"%>)<%else%>string(c.Paths)<%end%>,"<%.ModelLabel%> saved."),err)
 }
 <%end%>
 <%if .Has "destroy"%>func(c *<%$controller%>) Destroy(ctx context.Context,id <%.IDType%><%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  _,err:=domain.<%.Relation%>.Destroy<%if .Under%>Where<%end%>(ctx,c.DB,<%if .Under%>c.scope(),<%end%>id<%if .LockType%>,version<%end%>)
- <%if .Forms%>return <%.Variable%>Forms.AfterWrite(c.RedirectWithNotice(string(c.Paths),"<%.ModelLabel%> deleted."),err)
+ <%if .Forms%>return <%.FormVariable%>Forms.AfterWrite(c.RedirectWithNotice(string(c.Paths),"<%.ModelLabel%> deleted."),err)
  <%else%><%if .LockType%>if errors.Is(err,record.ErrStale){
   return c.RedirectWithAlert(string(c.Paths),"<%.ModelLabel%> changed, so it wasn't deleted. Check it and try again."),nil
  }
@@ -118,3 +127,22 @@ func(c *<%$controller%>) save(ctx context.Context,id <%.IDType%><%if .LockType%>
  return c.RedirectWithNotice(string(c.Paths),"<%.ModelLabel%> deleted."),nil
 <%end%>}
 <%end%>
+<%range .Extra%>
+<%if and .Reads .ID%>func(c *<%$controller%>) <%.Name%>(ctx context.Context,id <%$.IDType%>)(domain.<%$.Model%>,error){
+ <%if $.Forms%>return c.find(ctx,id)
+<%else if $.Under%>row,err:=c.scope().Where(domain.<%$.Relation%>.ID.Eq(id)).Take(ctx,c.DB)
+ if err!=nil{return domain.<%$.Model%>{},err}
+ return *row,nil
+<%else%>return domain.<%$.Relation%>.Find(ctx,c.DB,id)
+<%end%>}
+<%else if .Reads%>func(c *<%$controller%>) <%.Name%>(ctx context.Context)(struct{},error){
+ return struct{}{},nil
+}
+<%else if .ID%>func(c *<%$controller%>) <%.Name%>(ctx context.Context,id <%$.IDType%>)(web.Response,error){
+ if _,err:=<%if $.Forms%>c.find(ctx,id)<%else if $.Under%>c.scope().Where(domain.<%$.Relation%>.ID.Eq(id)).Take(ctx,c.DB)<%else%>domain.<%$.Relation%>.Find(ctx,c.DB,id)<%end%>;err!=nil{return nil,err}
+ return web.Head(http.StatusNotImplemented),nil
+}
+<%else%>func(c *<%$controller%>) <%.Name%>(ctx context.Context)(web.Response,error){
+ return web.Head(http.StatusNotImplemented),nil
+}
+<%end%><%end%>

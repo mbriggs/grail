@@ -45,15 +45,17 @@ type resource struct {
 	Scope, Table                string
 	Pages                       string // Its URL and view directory, usually the table.
 	Actions                     []pageAction
-	Without                     map[string]bool   // Actions to leave out, such as new.
-	Chosen                      bool              // By --only.
-	InputName                   string            // The input package, if not the usual one.
-	HasExample                  bool              // Another test declares the example helper.
-	Associations                map[string]string // Those of an existing record.
-	BaseNames                   map[string]bool   // What the application controller declares.
-	Narrow                      bool              // Its ID is an int32.
-	OwnPaths, NoHeading         bool              // What the application controller lacks.
-	OwnRoutes                   bool              // The application doesn't use the scaffold's shared files.
+	Shared                      *packageController // The package it joins, if it has one with others.
+	Extra                       []routedAction     // Those from --member and --collection.
+	Without                     map[string]bool    // Actions to leave out, such as new.
+	Chosen                      bool               // By --only.
+	InputName                   string             // The input package, if not the usual one.
+	HasExample                  bool               // Another test declares the example helper.
+	Associations                map[string]string  // Those of an existing record.
+	BaseNames                   map[string]bool    // What the application controller declares.
+	Narrow                      bool               // Its ID is an int32.
+	OwnPaths, NoHeading         bool               // What the application controller lacks.
+	OwnRoutes                   bool               // The application doesn't use the scaffold's shared files.
 	Model, Controller, Relation string
 	Fields                      []resourceField
 	Parents                     map[string]string
@@ -131,7 +133,7 @@ func parseModulePath(data []byte) string {
 
 func (r resource) sources(cfg packages) (string, string, error) {
 	filename := naming.Snake(r.Controller+"Controller") + ".go"
-	controller := filepath.Join("web/controllers", r.ControllerPackage())
+	controller := filepath.Join("web/controllers", r.controllerDir())
 	input := filepath.Join(filepath.FromSlash(r.Domain), r.InputPackage())
 	for _, other := range cfg.Records {
 		if dir := filepath.Dir(other.Output); dir == input && r.Forms() || dir == controller {
@@ -197,6 +199,9 @@ func (r resource) InputPackage() string {
 }
 
 func (r resource) ControllerPackage() string {
+	if r.Shared != nil {
+		return r.Shared.Package
+	}
 	return resourcePackage(r.Controller, "actions")
 }
 

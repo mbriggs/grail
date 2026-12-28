@@ -77,10 +77,15 @@ func (r resource) fieldKind(record existingRecord, column recordColumn) (kind, w
 func (r resource) Views() string {
 	var views []string
 	for _, view := range []struct{ action, name string }{
-		{"index", "index"}, {"show", "show"}, {"new", r.Variable() + "Forms.New"}, {"edit", r.Variable() + "Forms.Edit"},
+		{"index", "index"}, {"show", "show"}, {"new", r.FormVariable() + "Forms.New"}, {"edit", r.FormVariable() + "Forms.Edit"},
 	} {
 		if r.Has(view.action) {
 			views = append(views, view.name)
+		}
+	}
+	for _, page := range r.Extra {
+		if page.Reads() {
+			views = append(views, page.Variable())
 		}
 	}
 	return strings.Join(views, ",")
@@ -114,7 +119,7 @@ func (r resource) DeleteButton(row string) string {
 // RowHelper names the test function that finds a record. The controller's name keeps
 // it apart from another controller for the same table.
 func (r resource) RowHelper() string {
-	first, rest, _ := strings.Cut(r.Pages, "_")
+	first, rest, _ := strings.Cut(r.slug(), "_")
 	return first + recordgen.GoName(rest) + "Row"
 }
 
@@ -148,12 +153,16 @@ func (c cli) spareInput(r resource) (string, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
-	return strings.ToLower(inflection.Singular(r.Controller)) + "form", err
+	name := inflection.Singular(r.Controller)
+	if r.Shared != nil {
+		name = strings.ReplaceAll(r.Shared.Dir, "/", "") + name
+	}
+	return strings.ToLower(name) + "form", err
 }
 
 // plans names the template for each file that the kept actions need.
 func (r resource) plans(input, controller string) map[string]string {
-	files := map[string]string{controller: "controller", "web/" + r.Pages + "_test.go": "test"}
+	files := map[string]string{controller: "controller", "web/" + r.slug() + "_test.go": "test"}
 	if r.Forms() {
 		files[input] = "model"
 	}
@@ -163,7 +172,7 @@ func (r resource) plans(input, controller string) map[string]string {
 		}
 	}
 	if len(r.Without) > 0 {
-		files["web/"+r.Pages+"_test.go"] = "edit_test"
+		files["web/"+r.slug()+"_test.go"] = "edit_test"
 	}
 	return files
 }

@@ -13,19 +13,20 @@ import (
  "<%.Module%>/web"
 )
 <%$row := .RowHelper%><%$landing := "base"%><%if .Has "show"%><%$landing = "path"%><%end%>
-func Test<%.Controller%>(t *testing.T){
+func Test<%.TestName%>(t *testing.T){
  db:=requestDB(t)
  handler,err:=web.Routes(db)
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{
  resourceSession(t,db,client)
- }
+<%with .GuestPage%> client.NewSession().Get("<%.%>",302)
+<%end%> }
 
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
- <%end%><%if .Has "new"%>create<%.Controller%>(t,db,client)
+ <%end%><%if .Has "new"%>create<%.TestName%>(t,db,client)
  <%end%><%if or .OpensRecord (and .Under (not (.Has "new")))%>row:=<%end%><%$row%>(t,db,client)
- <%with .Under%>base:="/<%$.ParentTable%>/"+strconv.FormatInt(<%if $.OpensRecord%><%$.WidenParent%><%else if $.Has "new"%><%.Example%>(t,db,client)<%else%><%$.WidenParent%><%end%>,10)+"/<%$.Pages%>"
+ <%with .Under%>base:="/<%$.ParentPath%>/"+strconv.FormatInt(<%if $.OpensRecord%><%$.WidenParent%><%else if $.Has "new"%><%.Example%>(t,db,client)<%else%><%$.WidenParent%><%end%>,10)+"/<%$.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%><%if .OpensRecord%>path:=base+"/"+strconv.FormatInt(<%.Widen "row.ID"%>,10)
  <%end%><%if .Has "index"%>client.Get(base,200)
@@ -53,7 +54,7 @@ func <%$row%>(t *testing.T,db record.DB,<%if or .HasExample (.Has "new")%>client
  t.Helper()
  row,err:=domain.<%.Relation%>.First(t.Context(),db)
  if errors.Is(err,sql.ErrNoRows){
- <%if .Has "new"%>create<%.Controller%>(t,db,client)
+ <%if .Has "new"%>create<%.TestName%>(t,db,client)
  row,err=domain.<%.Relation%>.First(t.Context(),db)
  <%else if .HasExample%><%.Example%>(t,db,client)
  row,err=domain.<%.Relation%>.First(t.Context(),db)
@@ -63,9 +64,9 @@ func <%$row%>(t *testing.T,db record.DB,<%if or .HasExample (.Has "new")%>client
  return *row
 }
 <%if .Has "new"%>
-func create<%.Controller%>(t *testing.T,<%if or .Under .FormReferences%>db<%else%>_<%end%> record.DB,client *webtest.Session){
+func create<%.TestName%>(t *testing.T,<%if or .Under .FormReferences%>db<%else%>_<%end%> record.DB,client *webtest.Session){
  t.Helper()
- <%if .Under%>base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Pages%>"
+ <%if .Under%>base:="/<%.ParentPath%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%>page:=client.Get(base+"/new",200)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")

@@ -15,18 +15,19 @@ import (
  "<%.Module%>/web"
 )
 
-func Test<%.Controller%>(t *testing.T){
+func Test<%.TestName%>(t *testing.T){
  db:=requestDB(t)
  handler,err:=web.Routes(db)
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{
  resourceSession(t,db,client)
- }
+<%with .GuestPage%> client.NewSession().Get("<%.%>",302)
+<%end%> }
 
  <%if and .NeedsDB (not .SQLite)%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
- <%end%><%if .Under%>client.Get("/<%.ParentTable%>/9223372036854775807/<%.Pages%>",404)
- base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Pages%>"
+ <%end%><%if .Under%>client.Get("/<%.ParentPath%>/9223372036854775807/<%.Leaf%>",404)
+ base:="/<%.ParentPath%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%> page:=client.Get(base+"/new",200)
  token:=webtest.Token(t,page)
@@ -74,7 +75,7 @@ func <%.Example%>(t *testing.T,db record.DB,client *webtest.Session)int64{
  t.Helper()
  row,err:=domain.<%.Relation%>.First(t.Context(),db)
  if errors.Is(err,sql.ErrNoRows){
- <%if .Under%>base:="/<%.ParentTable%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Pages%>"
+ <%if .Under%>base:="/<%.ParentPath%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%>page:=client.Get(base+"/new",200)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")

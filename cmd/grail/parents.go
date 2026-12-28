@@ -22,7 +22,7 @@ import (
 // fails to compile. Look for each parent before writing any files. It can come
 // from generated records or from a migration that hasn't run yet.
 func (c cli) checkParents(r *resource, migrations string, cfg packages) error {
-	helpers, err := c.exampleHelpers(r.Pages + "_test.go")
+	helpers, err := c.exampleHelpers(r.slug() + "_test.go")
 	if err != nil {
 		return err
 	}

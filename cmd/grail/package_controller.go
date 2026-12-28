@@ -22,7 +22,8 @@ import (
 	"github.com/mbriggs/grail/recordgen"
 )
 
-const packageControllerUsage = `usage: grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
+const packageControllerUsage = `usage: grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]
+       grail generate controller PACKAGE/NAME --from TABLE [--under PARENT] [--only ACTION,...] [--base BASE] [--member PATH:METHOD ...] [--collection PATH:METHOD ...] COLUMN [COLUMN ...]`
 
 const applicationBase = "ApplicationController"
 
@@ -74,6 +75,7 @@ type packageController struct {
 	Root                 bool // Its pages answer at the package's own address, about no record.
 	Public               bool // Its base lets visitors in without signing in.
 	resource             resource
+	pkg                  controllerPackage
 }
 
 func (p packageController) Type() string { return p.Controller + "Controller" }
@@ -223,46 +225,53 @@ func (c cli) packagedController(migrations string, args []string, sqlite bool) e
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(args, func(arg string) bool { return arg == "--from" || strings.HasPrefix(arg, "--from=") }) {
-		return errors.New("--from can't yet write a controller that shares its package. Generate it without PACKAGE/, or name its actions here")
+	pages, args, err := cutTablePages(args)
+	if err != nil {
+		return err
+	}
+	if pages.table == "" && pages.parent+pages.only != "" {
+		return errors.New("--under and --only need --from TABLE\n" + packageControllerUsage)
 	}
 	named := len(args)
 	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--root" })
 	root := len(args) < named
-	members, args, err := cutRoutes(args, "--member")
-	if err != nil {
-		return err
-	}
-	collections, args, err := cutRoutes(args, "--collection")
-	if err != nil {
-		return err
-	}
 	if len(args) == 0 || slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
 		return errors.New(packageControllerUsage)
 	}
-	p, err := namePackageController(args[0])
+	p, pkg, err := c.openPackage(args[0], base, sqlite)
 	if err != nil {
 		return err
 	}
-	p.resource.SQLite, p.Root = sqlite, root
-	if err = c.inspectApplication(&p.resource); err != nil {
+	p.Root = root
+	if pages.table != "" {
+		pages.columns = args[1:]
+		return c.packagedTable(p, pkg, migrations, pages)
+	}
+	if err = p.checkRoot(pkg, pages.collections); err != nil {
 		return err
 	}
-	p.Module = p.resource.Module
-	pkg, err := c.readControllerPackage(p.Dir)
-	if err != nil {
-		return err
-	}
-	if err = p.chooseBase(pkg, base); err != nil {
-		return err
-	}
-	if err = p.checkRoot(pkg, collections); err != nil {
-		return err
-	}
-	if err = p.addActions(args[1:], members, collections, pkg); err != nil {
+	if err = p.addActions(args[1:], pages.members, pages.collections, pkg); err != nil {
 		return err
 	}
 	return c.publishPackaged(p, pkg, migrations)
+}
+
+// openPackage reads the package that a new controller joins, and picks its base.
+func (c cli) openPackage(name, base string, sqlite bool) (p packageController, pkg controllerPackage, err error) {
+	if p, err = namePackageController(name); err != nil {
+		return p, pkg, err
+	}
+	p.resource.SQLite = sqlite
+	if err = c.inspectApplication(&p.resource); err != nil {
+		return p, pkg, err
+	}
+	p.Module = p.resource.Module
+	if pkg, err = c.readControllerPackage(p.Dir); err != nil {
+		return p, pkg, err
+	}
+	err = p.chooseBase(pkg, base)
+	p.Public = p.Public || c.opensPages()
+	return p, pkg, err
 }
 
 // cutRoutes takes every "--member path:method" out of the arguments.
@@ -289,7 +298,7 @@ func namePackageController(arg string) (packageController, error) {
 	last := len(parts) - 1
 	name := parts[last]
 	if last == 0 {
-		return packageController{}, fmt.Errorf("--base, --root, --member and --collection need a package, such as audience/%s\n%s", name, packageControllerUsage)
+		return packageController{}, fmt.Errorf("--base, --root, --member and --collection need a package, such as audience/%s. For the rows of a table, --member and --collection also work with --from TABLE\n%s", name, packageControllerUsage)
 	}
 	for _, dir := range parts[:last] {
 		if resourcePackage(dir, "_") != dir || strings.Contains(dir, "_") {
@@ -336,12 +345,7 @@ func (p *packageController) chooseBase(pkg controllerPackage, name string) error
 }
 
 func (p *packageController) addActions(names, members, collections []string, pkg controllerPackage) error {
-	for name := range pkg.members(p.Base) {
-		if p.resource.BaseNames == nil {
-			p.resource.BaseNames = map[string]bool{}
-		}
-		p.resource.BaseNames[name] = true
-	}
+	p.reserve(pkg)
 	for _, arg := range names {
 		action, ok := standardActions[naming.Snake(arg)]
 		if !ok {
@@ -604,6 +608,7 @@ type controllerPackage struct {
 	embeds   map[string][]string // What each struct embeds, by the type's own name.
 	fields   map[string][]string // The fields and methods of each type.
 	declared map[string]bool
+	imported map[string]bool // The names that its files give to other packages.
 }
 
 type controllerFile struct {
@@ -612,8 +617,12 @@ type controllerFile struct {
 	ast  *ast.File
 }
 
+func newControllerPackage() controllerPackage {
+	return controllerPackage{set: token.NewFileSet(), embeds: map[string][]string{}, fields: map[string][]string{}, declared: map[string]bool{}, imported: map[string]bool{}}
+}
+
 func (c cli) readControllerPackage(dir string) (pkg controllerPackage, err error) {
-	pkg = controllerPackage{set: token.NewFileSet(), embeds: map[string][]string{}, fields: map[string][]string{}, declared: map[string]bool{}}
+	pkg = newControllerPackage()
 	within := "web/controllers/" + dir
 	entries, err := os.ReadDir(c.path(within))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -645,6 +654,9 @@ func (c cli) readControllerPackage(dir string) (pkg controllerPackage, err error
 func (pkg controllerPackage) read(file *ast.File) {
 	for _, id := range packageNames(file) {
 		pkg.declared[id.Name] = true
+	}
+	for _, spec := range file.Imports {
+		pkg.imported[importName(spec)] = true
 	}
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
@@ -758,6 +770,40 @@ func (pkg controllerPackage) public(base string) bool {
 	return false
 }
 
+// opensPages reports an application whose sign_in filter leaves some pages out, so a
+// test can't know which of them need it.
+func (c cli) opensPages() bool {
+	file, err := parser.ParseFile(token.NewFileSet(), c.path(applicationController), nil, parser.SkipObjectResolution)
+	if err != nil {
+		return false // The command reports a controller that it can't read elsewhere.
+	}
+	for node := range ast.Preorder(file) {
+		filter, ok := node.(*ast.CompositeLit)
+		if !ok {
+			continue
+		}
+		named, limited := false, false
+		for _, element := range filter.Elts {
+			pair, ok := element.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			switch typeName(pair.Key) {
+			case "Name":
+				value, ok := pair.Value.(*ast.BasicLit)
+				named = ok && value.Value == `"sign_in"`
+			case "Before":
+			default:
+				limited = true
+			}
+		}
+		if named && limited {
+			return true
+		}
+	}
+	return false
+}
+
 func skipsSignIn(fn *ast.FuncDecl) bool {
 	for node := range ast.Preorder(fn) {
 		if pair, ok := node.(*ast.KeyValueExpr); ok && typeName(pair.Key) == "Skip" {
@@ -811,6 +857,17 @@ func (pkg controllerPackage) registrars(base string) (found []registrar) {
 	return found
 }
 
+// takesRoutes reports a function or method here that could register a controller. One
+// such as registerOrders only adds its own.
+func (pkg controllerPackage) takesRoutes() bool {
+	return slices.ContainsFunc(pkg.files, func(f controllerFile) bool {
+		return slices.ContainsFunc(f.ast.Decls, func(decl ast.Decl) bool {
+			fn, ok := decl.(*ast.FuncDecl)
+			return ok && parameter(fn, "Routes") != "" && (fn.Name.Name == "register" || !strings.HasPrefix(fn.Name.Name, "register"))
+		})
+	})
+}
+
 func parameter(fn *ast.FuncDecl, typ string) string {
 	for _, field := range fn.Type.Params.List {
 		if typeName(field.Type) == typ && len(field.Names) == 1 {
@@ -852,8 +909,19 @@ func (pkg controllerPackage) wire(p packageController) (edit sourceEdit, note st
 	// A function that only registers another controller has the base too.
 	i := slices.IndexFunc(found, func(r registrar) bool { return r.fn.Name.IsExported() })
 	if i < 0 {
-		return edit, fmt.Sprintf("Add a call to %s(root web.Routes, base %s) where web/controllers/%s registers its routes, once the %s exists.",
-			p.Register(), p.BaseType(), p.Dir, p.Base), nil
+		if !pkg.takesRoutes() {
+			call := "makes a " + p.Base + " and calls " + p.Register() + "(root, base)"
+			if p.Application() {
+				call = "calls " + p.Register() + "(root, app)"
+			}
+			return edit, fmt.Sprintf("web/controllers/%s doesn't register its own routes yet. Write a Register(root web.Routes, app controllers.ApplicationController) there that %s, and call it from the application's routes.", p.Dir, call), nil
+		}
+		after := ", once the " + p.Base + " exists"
+		if p.Application() {
+			after = ""
+		}
+		return edit, fmt.Sprintf("Add a call to %s(root web.Routes, base %s) where web/controllers/%s registers its routes%s.",
+			p.Register(), p.BaseType(), p.Dir, after), nil
 	}
 	r := found[i]
 	return edit, fmt.Sprintf("Add this to %s in %s:\n\n\t%s(%s, %s)\n\nA line of its own that says // grail:controllers lets the generator add the next one.",

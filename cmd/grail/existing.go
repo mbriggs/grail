@@ -329,6 +329,9 @@ func (r existingRecord) suggest(name, table, parent string, pages resource) erro
 		command += " --under " + parent
 		parent = parentColumn(parent)
 	}
+	if pages.Shared != nil && !pages.Shared.NewPackage {
+		command += " --base " + strings.TrimSuffix(pages.Shared.Base, "Controller")
+	}
 	if len(pages.Without) > 0 {
 		command += " --only " + strings.Join(pages.kept(), ",")
 	}

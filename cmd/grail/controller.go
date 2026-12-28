@@ -22,8 +22,9 @@ import (
 
 const controllerUsage = `usage: grail generate controller NAME ACTION ...
        grail generate controller NAME --json ACTION ...
-       grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
-       grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]`
+       grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...] COLUMN [COLUMN ...]
+       grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]
+       grail generate controller PACKAGE/NAME --from TABLE [--base BASE] and what --from takes above`
 
 // controller writes pages that need no new table, for named actions or for the rows
 // of a table that already has generated records.
@@ -32,17 +33,16 @@ func (c cli) controller(migrations string, args []string) error {
 	if sqlite {
 		args = args[1:]
 	}
-	if slices.ContainsFunc(args, packaged) {
+	if slices.ContainsFunc(args, packaged) && !extendsTable(args) {
 		return c.packagedController(migrations, args, sqlite)
 	}
-	flags, args, err := cutFlags(args, "--from", "--under", "--only")
+	pages, args, err := cutTablePages(args)
 	if err != nil {
 		return err
 	}
-	table, parent, only := flags[0], flags[1], flags[2]
 	script := slices.Contains(args, "--json")
 	args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--json" })
-	if table == "" && (len(args) < 2 || parent+only != "") || table != "" && script {
+	if pages.table == "" && (len(args) < 2 || pages.parent+pages.only != "") || pages.table != "" && script {
 		return errors.New(controllerUsage)
 	}
 	name, err := controllerName(args)
@@ -53,13 +53,20 @@ func (c cli) controller(migrations string, args []string) error {
 	if err = c.inspectApplication(&r); err != nil {
 		return err
 	}
-	if table == "" {
+	if pages.table == "" {
 		return c.actionController(r, migrations, args[1:], script)
 	}
-	if err = r.keepOnly(only); err != nil {
-		return err
-	}
-	return c.tableController(r, migrations, table, parent, args[1:])
+	pages.columns = args[1:]
+	return c.tableController(r, migrations, pages)
+}
+
+// extendsTable reports routes of its own for a controller that has a table and no package.
+func extendsTable(args []string) bool {
+	from := slices.ContainsFunc(args, func(arg string) bool { return arg == "--from" || strings.HasPrefix(arg, "--from=") })
+	return from && !slices.ContainsFunc(args, func(arg string) bool {
+		flag, _, _ := strings.Cut(arg, "=")
+		return strings.Contains(arg, "/") || flag == "--base" || flag == "--root"
+	})
 }
 
 // packaged reports an argument that only a controller in a package has.
@@ -323,29 +330,44 @@ func (c cli) ownRoutes() (bool, error) {
 	return err == nil, err
 }
 
-func (c cli) tableController(r resource, migrations, table, parent string, columns []string) error {
-	name := r.Controller
+// tablePages says which rows a controller shows, and what it does with them.
+type tablePages struct {
+	table, parent, only           string
+	members, collections, columns []string
+}
+
+// cutTablePages takes the flags out of the arguments. What is left names the columns.
+func cutTablePages(args []string) (pages tablePages, rest []string, err error) {
+	flags, args, err := cutFlags(args, "--from", "--under", "--only")
+	if err != nil {
+		return pages, nil, err
+	}
+	pages.table, pages.parent, pages.only = flags[0], flags[1], flags[2]
+	if pages.members, args, err = cutRoutes(args, "--member"); err != nil {
+		return pages, nil, err
+	}
+	pages.collections, args, err = cutRoutes(args, "--collection")
+	return pages, args, err
+}
+
+func (c cli) tableController(r resource, migrations string, pages tablePages) error {
+	table, parent, columns := pages.table, pages.parent, pages.columns
+	if err := r.keepOnly(pages.only); err != nil {
+		return err
+	}
+	if err := r.addRoutes(pages.members, pages.collections); err != nil {
+		return err
+	}
 	cfg, err := c.readPackages()
 	if err != nil {
 		return err
 	}
-	i, err := cfg.owner(table)
+	record, err := c.tableRecord(&r, table, cfg)
 	if err != nil {
-		return err
-	}
-	target := cfg.Records[i]
-	r.Table, r.Package, r.Domain = table, target.Package, filepath.ToSlash(filepath.Dir(target.Output))
-	r.Scope = inflection.Singular(table)
-	r.Model, r.Relation = recordgen.GoName(r.Scope), recordgen.RelationName(table)
-	record, err := c.readRecord(target.Output, r.Model)
-	if err != nil {
-		return err
-	}
-	if err = c.findParents(&record, cfg); err != nil {
 		return err
 	}
 	if len(columns) == 0 {
-		return record.suggest(name, table, parent, r)
+		return record.suggest(r.commandName(), table, parent, r)
 	}
 	if parent != "" {
 		parent = parentColumn(parent)
@@ -361,14 +383,39 @@ func (c cli) tableController(r resource, migrations, table, parent string, colum
 	if err != nil {
 		return err
 	}
-	if err := c.checkParents(&r, migrations, cfg); err != nil {
+	if err = c.checkParents(&r, migrations, cfg); err != nil {
 		return err
 	}
-	if err := c.publishController(r, migrations, r.plans(input, controller), nil, r.registration()); err != nil {
+	if r.Shared != nil {
+		err = c.publishShared(r, migrations, r.plans(input, controller))
+	} else {
+		err = c.publishController(r, migrations, r.plans(input, controller), r.extraViews(), r.registration())
+	}
+	if err != nil {
 		return err
 	}
 	r.report(missing)
+	if note := r.extraNote(); note != "" {
+		c.say(note)
+	}
 	return nil
+}
+
+// tableRecord names the pages after a table, and reads its record and parents.
+func (c cli) tableRecord(r *resource, table string, cfg packages) (record existingRecord, err error) {
+	i, err := cfg.owner(table)
+	if err != nil {
+		return record, err
+	}
+	target := cfg.Records[i]
+	r.Table, r.Package, r.Domain = table, target.Package, filepath.ToSlash(filepath.Dir(target.Output))
+	r.Scope = inflection.Singular(table)
+	r.Model, r.Relation = recordgen.GoName(r.Scope), recordgen.RelationName(table)
+	if record, err = c.readRecord(target.Output, r.Model); err != nil {
+		return record, err
+	}
+	err = c.findParents(&record, cfg)
+	return record, err
 }
 
 // IDType is the type of the record's ID.

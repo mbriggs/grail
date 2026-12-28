@@ -371,8 +371,21 @@ function has no such base, it prints the line instead.
 The actions are empty. A page shows a heading and the buttons for its writes, and a write
 answers 501 until you replace it. The generated test opens every page and presses every
 button. If the application has sign-in, it opens the pages signed out as well, unless
-their base skips `"sign_in"`. It isn't written if the routes
-still have to be connected by hand.
+their base skips `"sign_in"` or the application's own filter has an `Only` or `Except`. It
+isn't written if the routes still have to be connected by hand.
+
+`--from` writes the pages of an existing table, as it does
+[outside a package](../cmd/grail/README.md), with the same flags:
+
+```sh
+grail generate controller billing/payments --from payments --only index,show amount
+grail generate controller billing/lines --from lines --under invoice title
+```
+
+The pages of the second answer at `/billing/invoices/{invoice_id}/lines`. In a package
+named `invoices` that would be `/invoices/{invoice_id}/lines`, because the package
+already names the parent. The command makes only the pages of the lines. An
+invoice's own pages are a controller of their own.
 
 ### Read an upload
 

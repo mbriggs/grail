@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -94,7 +96,8 @@ func TestPackageController(t *testing.T) {
 		"billing/overview_controller.go already has the page at /billing": {"billing/dashboard", "show", "--root"},
 		"Use show instead of index":                                       {"audience/x", "index", "--root"},
 		"Use --member instead":                                            {"audience/x", "show", "--root", "--collection", "x:post"},
-		"--from can't yet":                                                {"audience/x", "index", "--from", "users"},
+		"can't generate Shown: controllers already use":                   {"audience/x", "--from", "users", "--base", "Outreach", "--only", "index", "--member", "shown:get", "email"},
+		"no Nope record":                                                  {"audience/x", "--from", "nopes", "--base", "Audience", "email"},
 		"isn't a controller name":                                         {"../x", "index"},
 	} {
 		before := read(audience)
@@ -106,6 +109,84 @@ func TestPackageController(t *testing.T) {
 		}
 	}
 
+	// The pages of a table start from the package's base, and need the same sign-in.
+	grail("g", "scaffold", "Order", "name:string")
+	grail("db:prepare")
+	mentions(t, grail("g", "controller", "audience/orders", "--from", "orders", "name", "--base", "Outreach", "--member", "approve:post", "--collection", "totals:get"),
+		"POST   /audience/orders/{id}/approve", "GET    /audience/orders/totals")
+	mentions(t, read(audience), "registerOrders(root, o)")
+	mentions(t, read("web/controllers/audience/orders_controller.go"), "OutreachController: base", "domain/audienceorderform")
+	mentions(t, read("web/audience_orders_test.go"), `client.NewSession().Get("/audience/orders", 302)`)
+	grail("g", "controller", "teams/orders", "--from", "orders", "--only", "index,show", "name")
+	test()
+	// Go refuses a name that one file declares and another imports, so the command does too.
+	for _, clash := range []struct{ dir, declared, imported, want string }{
+		{"taken", "var ordersForms = 1", "", "already declares ordersForms"},
+		{"named", "func namedorderform() {}", "", "declares namedorderform, but this controller imports"},
+		{"imports", "var _ = registerOrders.Cut", `import registerOrders "strings"`, "imports a package as registerOrders"},
+		{"paths", "func (*PathsController) DB() {}", "", "PathsController has its own DB"},
+		{"shows", "func (*ShowsController) Show() {}", "", "ShowsController already has Show"},
+		{"forms", "func (*FormsController) Form() {}", "", "FormsController has its own Form"},
+		{"moves", "func (*MovesController) RedirectWithNotice() {}", "", "MovesController has its own RedirectWithNotice"},
+	} {
+		base := strings.ToUpper(clash.dir[:1]) + clash.dir[1:] + "Controller"
+		write("web/controllers/"+clash.dir+"/base.go", "package "+clash.dir+"\n\nimport \"example.org/shop/web/controllers\"\n"+clash.imported+
+			"\n\ntype "+base+" struct{ controllers.ApplicationController }\n\n"+clash.declared+"\n")
+		if _, runErr := shop.grail("g", "controller", clash.dir+"/orders", "--from", "orders", "name"); runErr == nil || !strings.Contains(runErr.Error(), clash.want) {
+			t.Errorf("%s: %v", clash.dir, runErr)
+		}
+		if matches, globErr := filepath.Glob(filepath.Join(shop.app.dir, "web/controllers", clash.dir, "orders*")); globErr != nil || len(matches) > 0 {
+			t.Error("a refusal wrote files", matches, globErr)
+		}
+	}
+
+	for want, args := range map[string][]string{
+		"--base":    {"audience/x", "index", "--base"},
+		"--under":   {"audience/x", "--from", "orders", "--under"},
+		"--from":    {"audience/x", "--only", "index"},
+		"usage":     {"audience/x", "--nope"},
+		"broken.go": {"broken/x", "index"},
+		"Nested":    {"audience/x", "--from", "orders", "--base", "Nested", "name"},
+	} {
+		write("web/controllers/broken/broken.go", "package")
+		if _, runErr := shop.grail(append([]string{"g", "controller"}, args...)...); runErr == nil || !strings.Contains(runErr.Error(), want) {
+			t.Errorf("%v: %v", args, runErr)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(shop.app.dir, "web/controllers/broken")); err != nil {
+		t.Fatal(err)
+	}
+	// An embedded field hides a promoted one just the same.
+	const hidden = "web/controllers/hidden/base.go"
+	write(hidden, "package hidden\n\nimport \"example.org/shop/web/controllers\"\n\ntype Paths string\n\ntype HiddenController struct {\n\tcontrollers.ApplicationController\n\tPaths\n}\n")
+	for _, args := range [][]string{nil, {"--base", "Hidden"}} {
+		args = append([]string{"g", "controller", "hidden/orders", "--from", "orders", "name"}, args...)
+		if _, runErr := shop.grail(args...); runErr == nil || !strings.Contains(runErr.Error(), "HiddenController has its own Paths") {
+			t.Error(args, runErr)
+		}
+	}
+	// The base's own heading stays, however it has it.
+	write("web/controllers/headed/base.go", "package headed\n\nimport \"example.org/shop/web/controllers\"\n\ntype Heading int\n\ntype HeadedController struct {\n\tcontrollers.ApplicationController\n\tHeading\n}\n")
+	grail("g", "controller", "headed/orders", "--from", "orders", "name")
+	grail("g", "controller", "headed/others", "--from", "orders", "name", "--base", "Headed")
+	// These names don't matter to pages without forms or a parent.
+	write("web/controllers/plainly/base.go", "package plainly\n\nimport \"example.org/shop/web/controllers\"\n\ntype PlainlyController struct{ controllers.ApplicationController }\n\nfunc (*PlainlyController) New() {}\n\nfunc (*PlainlyController) Form() {}\n\nfunc errors() {}\n\nfunc record() {}\n\nvar _, _ = errors, record\n")
+	mentions(t, grail("g", "controller", "plainly/orders", "--from", "orders", "--only", "index,show", "name"), "web/controllers/plainly doesn't register its own routes yet")
+
+	// A filter that leaves pages open says nothing about which ones a new controller has.
+	const application = "web/controllers/application_controller.go"
+	closed := read(application)
+	edit(application, `Name: "sign_in",`, `Name: "sign_in", Except: []string{"Index"},`)
+	grail("g", "controller", "open/orders", "--from", "orders", "name")
+	if strings.Contains(read("web/open_orders_test.go"), "NewSession") {
+		t.Error("expects an open page to need sign-in")
+	}
+	shop.run("go", "test", "./web", "-run", "TestOpenOrders")
+	write(application, closed)
+	if err := os.Remove(filepath.Join(shop.app.dir, "web/open_orders_test.go")); err != nil {
+		t.Fatal(err)
+	}
+
 	// A package's only base needs no --base, and is spelled the way the package does.
 	const support = "web/controllers/support/api_controller.go"
 	write(support, "package support\n\nimport (\n\t\"example.org/shop/web/controllers\"\n\t\"github.com/mbriggs/grail/web\"\n)\n\ntype ApiController struct{ controllers.ApplicationController }\n\nfunc Register(root web.Routes, app controllers.ApplicationController) {\n\t// grail:controllers\n\tbase := ApiController{app}\n\tregisterDesk(root, base)\n}\n\nfunc registerDesk(web.Routes, ApiController) {}\n")
@@ -114,8 +195,8 @@ func TestPackageController(t *testing.T) {
 	grail("g", "controller", "support/calls", "index", "--base", "API")
 	const plain = "web/controllers/plain/base.go"
 	write(plain, "package plain\n\nimport \"example.org/shop/web/controllers\"\n\ntype Base struct{ controllers.ApplicationController }\n")
-	mentions(t, grail("g", "controller", "plain/tickets", "index"), "base Base)")
-	grail("g", "controller", "plain/calls", "index", "--base", "Base")
+	mentions(t, grail("g", "controller", "plain/tickets", "index"), "makes a Base and calls registerTickets(root, base)")
+	mentions(t, grail("g", "controller", "plain/calls", "index", "--base", "Base"), "makes a Base and calls registerCalls(root, base)")
 	if read(support) != early {
 		t.Error("added a controller above its base")
 	}

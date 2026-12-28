@@ -121,7 +121,7 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	grail("db:prepare")
 	before := migrationNames(t, app)
 	grail("g", "controller", "Members", "--from", "members", "name")
-	grail("g", "controller", "Orders", "--from", "orders", "name")
+	grail("g", "controller", "Orders", "--from", "orders", "name", "--member", "approve:post", "--member", "print-label:get", "--collection", "import:post", "--collection", "totals:get")
 	grail("g", "controller", "Lines", "--from", "lines", "--under", "order", "title")
 	grail("g", "controller", "Parcels", "--from", "parcels", "order_id", "title")
 	grail("g", "controller", "Seals", "--from", "seals", "--under", "order", "title")
@@ -147,13 +147,36 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	grail("g", "controller", "NewGoods", "--from", "goods", "--only", "index,new,create", "category_id", "title", "enabled")
 	grail("g", "controller", "TitleIdeas", "--from", "categories", "--only", "index,new,create", "name")
 	grail("g", "controller", "SpareShelves", "--from", "shelves", "category_id", "title")
-	grail("g", "controller", "OrderLog", "--from", "orders", "--only", "index,show,destroy", "name")
+	mentions(t, grail("g", "controller", "OrderLog", "--from", "orders", "--only", "index,show,destroy", "--member", "reopen:post", "name"), "Finish these actions", "POST   /order_log/{id}/reopen")
 	grail("g", "controller", "OrderNames", "--from", "orders", "--only", "index,edit,update,destroy", "name")
-	grail("g", "controller", "LineLog", "--from", "lines", "--under", "order", "--only", "index", "title")
+	grail("g", "controller", "LineLog", "--from", "lines", "--under", "order", "--only", "index", "--member", "archive:post", "--member", "history:get", "title")
 	grail("g", "controller", "OpenLines", "--from", "lines", "--under", "order", "--only", "show,new,create", "title")
 	grail("g", "controller", "KeyList", "--from", "passkeys", "--only", "index,show,destroy", "name", "created_at", "last_used_at")
+	// Several controllers in one package, some for the same table.
+	grail("g", "controller", "shop/orders", "--from", "orders", "name", "--member", "approve:post")
+	grail("g", "controller", "shop/archive", "--from", "orders", "--only", "index,show", "name")
+	grail("g", "controller", "shop/lines", "--from", "lines", "--under", "order", "title", "--member", "done:post")
+	grail("g", "controller", "shop/lines_only", "--from", "lines", "--under", "order", "--only", "index", "--member", "history:get", "title")
+	grail("g", "controller", "shop/names", "--from", "orders", "--base", "Application", "--only", "index,edit,update,destroy", "name")
+	grail("g", "controller", "shop/goods", "--from", "goods", "category_id", "title", "enabled")
+	grail("g", "controller", "admin/shop/orders", "--from", "orders", "name")
+	// A parent's field can share its name with one of the base.
+	if err = os.MkdirAll(app.path("web/controllers/desk"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(app.path("web/controllers/desk/desk_controller.go"), []byte("package desk\n\nimport \"example.org/shop/web/controllers\"\n\ntype DeskController struct {\n\tcontrollers.ApplicationController\n\torder string\n}\n\nfunc (c *DeskController) Ordered() string { return c.order }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	grail("g", "controller", "desk/lines", "--from", "lines", "--under", "order", "title")
+	mentions(t, grail("g", "controller", "orders/lines", "--from", "lines", "--under", "order", "--base", "Application", "title"), "web/controllers/orders doesn't register its own routes yet", "that calls registerLines(root, app)", "No test was written")
+	src, err := os.ReadFile(app.path("web/controllers/orders/lines_controller.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The package is named after the parent, so the address has it once.
+	mentions(t, string(src), `root.Scope("orders/{order_id}").Resources("lines", "id",`, `web.Paths("/orders").Nested(`)
 	out = grail("routes")
-	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard", "/devices/test-delivery")
+	mentions(t, out, "/passkeys/{id}", "/stock_reports/daily-totals", "/dashboard", "/devices/test-delivery", "/orders/{id}/approve", "/orders/{id}/print-label", "/orders/import", "/orders/totals", "/orders/{order_id}/line_log/{id}/archive", "/shop/orders/{id}/approve", "/shop/orders/{order_id}/lines/{id}/done", "/admin/shop/orders/{id}/edit")
 	if strings.Contains(out, "/passkeys/new") {
 		t.Error("routed a form that can't save", out)
 	}
@@ -205,6 +228,9 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 		draft.OrderID, draft.Wax = parent.ID, []byte("red")`)
 	seed("math", `draft := domain.Maths.New()
 		draft.Exp, draft.Bytes = "x", []byte("y")`)
+	if writeErr := files.WriteFile("web/added_actions_test.go", []byte(addedActionsTest), 0600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
 	grail("lint")
 	cmd := testcases.GoCommand(ctx, "test", "-count=1", "./...")
 	cmd.Dir, cmd.Env = app.dir, app.environ()
@@ -212,6 +238,59 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 		t.Fatalf("generated controllers: %v\n%s", err, out)
 	}
 }
+
+// The actions from --member and --collection exist, and one for a row can't reach the row
+// of another parent.
+const addedActionsTest = `package web_test
+
+import (
+	"fmt"
+	"net/url"
+	"testing"
+
+	"example.org/shop/domain"
+	"example.org/shop/web"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestAddedActions(t *testing.T) {
+	db := requestDB(t)
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db == nil {
+		t.Fatal("no database")
+	}
+	client := webtest.New(t, handler, "http://shop.example")
+	line := lineLogRow(t, db, client)
+	order := fmt.Sprintf("/orders/%d", line.OrderID)
+	client.Get(order+"/print-label", 200)
+	client.Get("/orders/totals", 200)
+	client.Get(fmt.Sprintf("%s/line_log/%d/history", order, line.ID), 200)
+	draft := domain.Orders.New()
+	draft.Name = "Second"
+	other, err := domain.Orders.Save(t.Context(), db, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get(fmt.Sprintf("/orders/%d/print-label", other.ID), 200)
+	client.Get(fmt.Sprintf("/orders/%d/line_log/%d/history", other.ID, line.ID), 404)
+	values := url.Values{"authenticity_token": {webtest.Token(t, client.Get("/orders/new", 200))}}
+	client.Post(order+"/approve", values, 501)
+	client.Post("/orders/import", values, 501)
+	client.Post(fmt.Sprintf("/orders/%d/approve", other.ID+1), values, 404)
+	client.Post(fmt.Sprintf("%s/line_log/%d/archive", order, line.ID), values, 501)
+	client.Post(fmt.Sprintf("/orders/%d/line_log/%d/archive", other.ID, line.ID), values, 404)
+	client.Post(fmt.Sprintf("/order_log/%d/reopen", line.OrderID), values, 501)
+	client.Post(fmt.Sprintf("/shop/orders/%d/approve", line.OrderID), values, 501)
+	client.Get(fmt.Sprintf("/shop/orders/%d/lines/%d", line.OrderID, line.ID), 200)
+	client.Get(fmt.Sprintf("/shop/orders/%d/lines/%d", other.ID, line.ID), 404)
+	client.Get(fmt.Sprintf("/shop/orders/%d/lines_only/%d/history", other.ID, line.ID), 404)
+	client.Post(fmt.Sprintf("/shop/orders/%d/lines/%d/done", line.OrderID, line.ID), values, 501)
+	client.Post(fmt.Sprintf("/shop/orders/%d/lines/%d/done", other.ID, line.ID), values, 404)
+}
+`
 
 func migrationNames(t *testing.T, app cli) []string {
 	t.Helper()
@@ -346,6 +425,10 @@ func TestControllerRefusals(t *testing.T) {
 		{"taken care of", "Venues", "--from", "venues", "id"},
 		{"--from venues title\n\nThat leaves out\n", "Venues", "--from", "venues"},
 		{"usage:", "--from=venues"},
+		{"work with --from TABLE", "Venues", "--member", "approve:post"}, {"such as approve:post", "Venues", "--from", "venues", "--member", "approve", "title"},
+		{"Choose it with --only", "Venues", "--from", "venues", "--member", "edit:get", "title"}, {"listed twice", "Venues", "--from", "venues", "--member", "open:post", "--collection", "open:get", "title"},
+		{"already use that name", "Venues", "--from", "venues", "--member", "helpers:get", "title"}, {"--root is a page about no record", "clubs/Venues", "--from", "venues", "--root", "title"},
+		{"such as\n\n  bin/grail g controller clubs/venues --from venues title", "clubs/Venues", "--from", "venues"}, {"need --from TABLE", "clubs/Venues", "index", "--only", "index"},
 	} {
 		if err := app.run(t.Context(), append([]string{"g", "controller"}, test[1:]...)); err == nil || !strings.Contains(err.Error(), test[0]) {
 			t.Errorf("%v: %v", test[1:], err)
