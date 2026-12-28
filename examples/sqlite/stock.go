@@ -193,6 +193,14 @@ type SheetOrder []job.Reference[inventory.Product, int64]
 
 const Sheets job.Queue[SheetOrder] = "inventory.sheets"
 
+// ReprintSheet prints a shelf's sheet again after a stock change in tx. A sheet that still
+// waits to print will show the change too, so ten quick changes need no ten sheets.
+func ReprintSheet(ctx context.Context, tx record.Tx, shelf string, order SheetOrder) error {
+	return Sheets.EnqueueWith(ctx, tx, order, job.Options{
+		Concurrency: job.Concurrency{Key: shelf, OnConflict: job.DiscardIfWaiting},
+	})
+}
+
 // SheetPrinter resolves all products in one read before external printing.
 // Discard the whole order if a selected product has been removed.
 func SheetPrinter(shop record.DB) job.Runner[SheetOrder] {

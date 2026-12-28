@@ -150,7 +150,7 @@ func TestRunNow(t *testing.T) {
 	t.Parallel()
 	eachEngine(t, func(t *testing.T, _ engine, db record.DB) {
 		ctx := t.Context()
-		drop := Options{Priority: -4, Concurrency: Concurrency{Key: "one", DiscardOnConflict: true}}
+		drop := Options{Priority: -4, Concurrency: Concurrency{Key: "one", OnConflict: Discard}}
 		wait := Options{Concurrency: Concurrency{Key: "two"}}
 		s := Scheduler{Static: []Task{lane(t, "drop", drop), lane(t, "wait", wait)}}
 		check(t, s.Sync(ctx, db))

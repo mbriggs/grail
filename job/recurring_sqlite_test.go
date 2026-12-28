@@ -224,7 +224,7 @@ func TestRecurringConflict(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	records := sqlite.Wrap(db)
-	opts := Options{Concurrency: Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
+	opts := Options{Concurrency: Concurrency{Group: "keys", Key: "one", OnConflict: Discard}}
 	mustOK(t, Queue[int]("other").SubmitWith(ctx, records, 7, opts))
 	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
 	mustOK(t, s.Sync(ctx, records))

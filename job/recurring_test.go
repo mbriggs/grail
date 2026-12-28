@@ -182,7 +182,7 @@ func TestRecurringFailureIsolation(t *testing.T) {
 	const q Queue[int] = "test"
 	opts := Options{Concurrency: Concurrency{Key: "busy"}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts) }))
-	opts.Concurrency.DiscardOnConflict = true
+	opts.Concurrency.OnConflict = Discard
 	discard, err := Recurring("discard", "@daily", q, 2, opts)
 	check(t, err)
 	opts.Concurrency.Limit = 2

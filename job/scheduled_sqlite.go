@@ -102,6 +102,9 @@ func (t sqliteScheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []
 	}
 	// The limit counts from the occurrence, however late the scheduler or a hook makes it.
 	args := []any{data, opts.Priority, due, t.at, within, env}
+	if waitErr := opts.checkWaiting(t.queue); waitErr != nil {
+		return 0, waitErr
+	}
 	if opts.Concurrency != (Concurrency{}) {
 		limit, limitColumnsErr := sqliteLimitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
 		if limitColumnsErr != nil {

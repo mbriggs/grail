@@ -52,8 +52,11 @@ func (q Queue[T]) sqliteBulk(ctx context.Context, tx record.Tx, n int, opts Opti
 		}
 		return sqliteEnqueueMany(ctx, sp, string(q), env, n, func(i int) (sqliteSubmission, error) {
 			e := entry(i)
-			payload, err := jobrun.Encode(e.Value)
 			o := e.Options
+			if err := o.checkWaiting(string(q)); err != nil {
+				return sqliteSubmission{}, err
+			}
+			payload, err := jobrun.Encode(e.Value)
 			if o.At.IsZero() {
 				o.At = now
 			}

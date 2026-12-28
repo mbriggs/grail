@@ -107,7 +107,7 @@ func TestBatchRetry(t *testing.T) {
 	mustOK(t, err)
 	args[0] = 9
 	id, err := StartBatch(ctx, records, BatchOptions{OnFailure: cb, OnFinish: BatchCallback{Queue: "finish"}}, func(tx record.Tx, id BatchID) error {
-		limit := Concurrency{Key: "print", DiscardOnConflict: true}
+		limit := Concurrency{Key: "print", OnConflict: Discard}
 		for i := range 2 {
 			if enqueueWithErr := q.EnqueueWith(ctx, tx, i, Options{Batch: id, Concurrency: limit}); enqueueWithErr != nil {
 				return enqueueWithErr

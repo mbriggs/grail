@@ -57,7 +57,7 @@ A task without that option waits its turn. Pass the producers that your schedule
 because their hooks run here too. The next scheduled run stays as it was.
 
 A task that only wakes a queue which other work also fills can look late when it isn't.
-With `DiscardOnConflict`, its job is dropped while another one holds the key, so the task
+With `job.Discard`, its job is dropped while another one holds the key, so the task
 is neither running nor succeeding although the work gets done. Judge such a task by its
 queue instead.
 

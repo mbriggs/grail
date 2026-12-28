@@ -45,7 +45,7 @@ func TestConcurrencyAdmission(t *testing.T) {
 		urgent.Priority = -1
 		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 5, urgent))
 		discard := limit
-		discard.Concurrency.DiscardOnConflict = true
+		discard.Concurrency.OnConflict = Discard
 		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{6, 7}, discard))
 		return q.EnqueueWith(ctx, pg.WrapTx(tx), 8, Options{Concurrency: Concurrency{Key: "account-2"}})
 	}))
@@ -314,7 +314,7 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "scheduled"
-	opt := Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "customer", DiscardOnConflict: true}}
+	opt := Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "customer", OnConflict: Discard}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, opt))
 		opt.At = time.Time{}

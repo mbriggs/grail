@@ -12,12 +12,21 @@ import (
 // disables limits. Group defaults to the enqueue queue, Limit to one,
 // and Duration to three minutes for a job waiting to start.
 type Concurrency struct {
-	Key               string
-	Group             string
-	Duration          time.Duration
-	Limit             int32
-	DiscardOnConflict bool
+	Key        string
+	Group      string
+	Duration   time.Duration
+	Limit      int32
+	OnConflict Conflict
 }
+
+// Conflict says what happens to a new job whose key is taken. SQLite stores the number.
+type Conflict uint8
+
+const (
+	Keep Conflict = iota
+	Discard
+	DiscardIfWaiting
+)
 
 func (c Concurrency) Normalize() (Concurrency, error) {
 	if c == (Concurrency{}) {
@@ -26,6 +35,9 @@ func (c Concurrency) Normalize() (Concurrency, error) {
 	if c.Key == "" || c.Limit < 0 || c.Limit == math.MaxInt32 || c.Duration < 0 || c.Duration > 0 && c.Duration < time.Microsecond {
 		return c, errors.New("job: invalid concurrency key, limit or duration")
 	}
+	if c.OnConflict > DiscardIfWaiting {
+		return c, errors.New("job: unknown Concurrency.OnConflict")
+	}
 	if c.Limit == 0 {
 		c.Limit = 1
 	}
@@ -33,6 +45,15 @@ func (c Concurrency) Normalize() (Concurrency, error) {
 		c.Duration = 3 * time.Minute
 	}
 	return c, nil
+}
+
+// CheckWaiting refuses DiscardIfWaiting where a waiting job couldn't stand for the new one.
+// plain is false for a job with a batch, a time or a start limit.
+func (c Concurrency) CheckWaiting(queue string, plain bool) error {
+	if c.OnConflict != DiscardIfWaiting || plain && c.Limit <= 1 && (c.Group == "" || c.Group == queue) {
+		return nil
+	}
+	return errors.New("job: DiscardIfWaiting doesn't work with a Limit above one, a Group, At, StartWithin or a batch")
 }
 
 func (c Concurrency) Digest(queue string) []byte {

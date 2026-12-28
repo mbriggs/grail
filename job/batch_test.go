@@ -239,7 +239,7 @@ func TestBatchAdmissionDiscards(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "admission"
 	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
-		opts := Options{Batch: id, Concurrency: Concurrency{Key: "user", DiscardOnConflict: true}}
+		opts := Options{Batch: id, Concurrency: Concurrency{Key: "user", OnConflict: Discard}}
 		if err := q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, opts); err != nil {
 			return err
 		}

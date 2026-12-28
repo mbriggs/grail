@@ -308,18 +308,27 @@ func TestRetryClearsLimit(t *testing.T) {
 	})
 }
 
-// A new web process may start before the migration. Only jobs with a limit need it.
-func TestEnqueueBeforeStartWithinMigration(t *testing.T) {
+// A new web process may start before the last migrations. Only jobs that use them need them.
+func TestEnqueueBeforeMigrations(t *testing.T) {
 	t.Parallel()
 	bothEngines(t, func(t *testing.T, db record.DB) {
 		ctx := t.Context()
 		const q Queue[int] = "codes"
-		drop := "ALTER TABLE grail_jobs.pending DROP COLUMN start_by"
-		if isSQLite(db) {
-			drop = "ALTER TABLE grail_jobs_pending DROP COLUMN start_by"
+		drop := []string{
+			"DROP TRIGGER mark_claimed ON grail_jobs.pending", "ALTER TABLE grail_jobs.pending DROP COLUMN start_by, DROP COLUMN claimed_at, DROP COLUMN discard_if_waiting",
+			"CREATE OR REPLACE FUNCTION grail_jobs.admit_ready() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'",
 		}
-		_, err := db.Exec(ctx, drop)
-		check(t, err)
+		if isSQLite(db) {
+			drop = []string{
+				"DROP TRIGGER grail_jobs_register", "DROP TRIGGER grail_jobs_mark_claimed",
+				"ALTER TABLE grail_jobs_pending DROP COLUMN start_by", "ALTER TABLE grail_jobs_pending DROP COLUMN claimed_at",
+			}
+		}
+		for _, statement := range drop {
+			_, err := db.Exec(ctx, statement)
+			check(t, err)
+		}
+		check(t, q.SubmitWith(ctx, db, 0, Options{Concurrency: Concurrency{Key: "other", OnConflict: Discard}}))
 		keyed := Options{Concurrency: Concurrency{Key: "printer"}}
 		check(t, q.Submit(ctx, db, 1))
 		check(t, q.SubmitWith(ctx, db, 2, keyed))

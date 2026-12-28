@@ -261,7 +261,7 @@ func TestBatchCallbackAdmission(t *testing.T) {
 	cb := BatchCallback{Queue: q, Concurrency: Concurrency{Key: "shared"}}
 	var ids []BatchID
 	for i := range 3 {
-		cb.Concurrency.DiscardOnConflict = i == 2
+		cb.Concurrency.OnConflict = discardIf(i == 2)
 		id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: cb}, nil)
 		check(t, err)
 		b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)

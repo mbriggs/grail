@@ -98,7 +98,7 @@ func TestBulkRollback(t *testing.T) {
 func bulkLabels(id BatchID) []Entry[int] {
 	entries := make([]Entry[int], 6)
 	for i, key := range []string{"", "a", "b", "", "b", "a"} {
-		entries[i] = Entry[int]{Value: i, Options: Options{Batch: id, Priority: int32(i), Concurrency: Concurrency{Key: key, DiscardOnConflict: i == 5}}}
+		entries[i] = Entry[int]{Value: i, Options: Options{Batch: id, Priority: int32(i), Concurrency: Concurrency{Key: key, OnConflict: discardIf(i == 5)}}}
 	}
 	entries[3].Options.At = time.Now().Add(time.Hour).Truncate(time.Millisecond).Add(time.Nanosecond)
 	return entries

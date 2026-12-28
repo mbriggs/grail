@@ -74,7 +74,7 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 	runCase := testcases.Expect(t, 2)
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	key := Concurrency{Group: "shared", Key: "user", DiscardOnConflict: true}
+	key := Concurrency{Group: "shared", Key: "user", OnConflict: Discard}
 	for _, kind := range []string{"failure", "finish"} {
 		runCase(kind, func(t *testing.T) {
 			tx, err := db.Begin(ctx)

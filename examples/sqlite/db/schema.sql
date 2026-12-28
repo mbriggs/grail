@@ -60,7 +60,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
  CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
- CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER, start_by INTEGER) STRICT
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER, start_by INTEGER, claimed_at INTEGER) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -349,19 +349,6 @@ CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
     ORDER BY priority,id LIMIT 1);
  END
 ;
-CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
- WHEN new.key_digest IS NOT NULL
- BEGIN
-  -- Siblings share one capacity. Probe one indexed row and skip the
-  -- group update entirely when the incoming limit has not changed.
-  UPDATE grail_jobs_pending SET capacity=new.capacity
-   WHERE key_digest=CASE WHEN new.capacity<>(
-    SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1
-   ) THEN new.key_digest END AND id<>new.id;
-  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
-   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
- END
-;
 CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_tasks
  BEGIN
   DELETE FROM grail_jobs_task_successes WHERE task_id=old.id;
@@ -370,6 +357,39 @@ CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_
 CREATE TRIGGER grail_jobs_register_task AFTER INSERT ON grail_jobs_recurring_tasks
  BEGIN
   UPDATE grail_jobs_recurring_tasks SET registered_at=CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_mark_claimed AFTER UPDATE OF token ON grail_jobs_pending
+ WHEN new.token IS NOT NULL AND old.claimed_at IS NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET claimed_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   discard_conflict=CASE WHEN key_digest IS NOT NULL THEN 0 END WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
+ WHEN new.key_digest IS NOT NULL
+ BEGIN
+  -- Only a job that is sure to start after this transaction can stand for the new one.
+  -- A clear that began earlier must leave that job, which is now newer work.
+  -- The plus signs make SQLite look the key up instead of walking the queue.
+  -- Go refuses a time or a start limit here, but a hook can add one to a recurring task.
+  -- Then keep the job.
+  UPDATE grail_jobs_pending SET readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE new.discard_conflict=2 AND new.start_by IS NULL
+    AND new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+    AND id=(SELECT id FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id
+     AND +queue=new.queue AND +admission IN ('ready','blocked') AND token IS NULL AND claimed_at IS NULL
+     AND failed_at IS NULL AND start_by IS NULL
+     AND available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER) LIMIT 1);
+  DELETE FROM grail_jobs_pending WHERE changes()=1 AND id=new.id;
+  -- Siblings share one capacity. Probe one indexed row and skip the
+  -- group update entirely when the incoming limit has not changed.
+  UPDATE grail_jobs_pending SET capacity=new.capacity
+   WHERE key_digest=CASE WHEN new.capacity<>(
+    SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1
+   ) THEN new.key_digest END AND id<>new.id;
+  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
  END
 ;
 INSERT INTO schema_migrations(version) VALUES (1);
@@ -406,3 +426,4 @@ INSERT INTO schema_migrations(version) VALUES (20261227020000);
 INSERT INTO schema_migrations(version) VALUES (20261228043237);
 INSERT INTO schema_migrations(version) VALUES (20261228071019);
 INSERT INTO schema_migrations(version) VALUES (20261228104640);
+INSERT INTO schema_migrations(version) VALUES (20261228120813);

@@ -97,7 +97,7 @@ func (q Queue[T]) enqueue(ctx context.Context, tx record.Tx, value T, opts Optio
 	if err != nil {
 		return err
 	}
-	limit, err := opts.Concurrency.columns(string(q))
+	limit, err := opts.limitColumns(string(q))
 	if err != nil {
 		return err
 	}
@@ -107,6 +107,11 @@ func (q Queue[T]) enqueue(ctx context.Context, tx record.Tx, value T, opts Optio
 		columns += ",concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict"
 		values += ",$5,$6,$7,$8"
 		args = append(args, limit...)
+	}
+	// Name the column only when it's needed, so other jobs can be queued before its migration has run.
+	if opts.Concurrency.OnConflict == DiscardIfWaiting {
+		columns += ",discard_if_waiting"
+		values += ",true"
 	}
 	within, err := opts.startWithin()
 	if err != nil {
@@ -148,13 +153,17 @@ func (q Queue[T]) EnqueueAllWith(ctx context.Context, tx record.Tx, values []T, 
 }
 
 func (q Queue[T]) copyAll(ctx context.Context, tx record.Tx, values []T, opts Options) error {
-	limit, err := opts.Concurrency.columns(string(q))
+	limit, err := opts.limitColumns(string(q))
 	if err != nil {
 		return err
 	}
 	columns := []string{"queue", "payload", "priority"}
 	if limit != nil {
 		columns = append(columns, "concurrency_key", "concurrency_limit", "reservation_duration", "discard_on_conflict")
+	}
+	if opts.Concurrency.OnConflict == DiscardIfWaiting {
+		columns = append(columns, "discard_if_waiting")
+		limit = append(limit, true)
 	}
 	if opts.Batch != 0 {
 		columns = append(columns, "batch_id")
@@ -237,6 +246,9 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx record.Tx, entries []Entr
 		return batchCopyRow(string(q), entries[i], now, uses)
 	}
 	columns := []string{"queue", "payload", "priority", "available_at", "concurrency_key", "concurrency_limit", "reservation_duration", "discard_on_conflict"}
+	if uses.waiting {
+		columns = append(columns, "discard_if_waiting")
+	}
 	if uses.batch {
 		columns = append(columns, "batch_id")
 	}
@@ -260,12 +272,13 @@ func batchOptions[T any](entries []Entry[T]) (shared BatchID, uses optionalColum
 		}
 		uses.batch = uses.batch || opts.Batch != 0
 		uses.key = uses.key || opts.Concurrency.Key != ""
+		uses.waiting = uses.waiting || opts.Concurrency.OnConflict == DiscardIfWaiting
 		uses.limit = uses.limit || opts.StartWithin != 0
 	}
 	return shared, uses
 }
 
-type optionalColumns struct{ batch, key, limit bool }
+type optionalColumns struct{ batch, key, waiting, limit bool }
 
 func databaseClock(ctx context.Context, tx record.Tx) (now time.Time, err error) {
 	err = record.ScanRow(ctx, tx, "SELECT statement_timestamp()", nil, &now)
@@ -291,7 +304,7 @@ func batchCopyRow[T any](queue string, e Entry[T], now time.Time, uses optionalC
 	if at.IsZero() {
 		at = now
 	}
-	limit, err := e.Options.Concurrency.columns(queue)
+	limit, err := e.Options.limitColumns(queue)
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +312,9 @@ func batchCopyRow[T any](queue string, e Entry[T], now time.Time, uses optionalC
 		limit = []any{nil, nil, nil, false}
 	}
 	row := append([]any{queue, payload, e.Options.Priority, at}, limit...)
+	if uses.waiting {
+		row = append(row, e.Options.Concurrency.OnConflict == DiscardIfWaiting)
+	}
 	if uses.batch {
 		var id any
 		if e.Options.Batch != 0 {
@@ -427,6 +443,13 @@ func (p Producer[T]) runStored(ctx context.Context, tx record.Tx, payload []byte
 	})
 }
 
+func (o Options) limitColumns(queue string) ([]any, error) {
+	if err := o.checkWaiting(queue); err != nil {
+		return nil, err
+	}
+	return o.Concurrency.columns(queue)
+}
+
 func (c Concurrency) columns(queue string) ([]any, error) {
 	c, err := c.normalized()
 	if err != nil || c.Key == "" {
@@ -434,7 +457,7 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 	}
 	wait := waitInterval(c.Duration)
 	assert.That(c.Limit > 0 && c.Duration > 0, "job: concurrency reservation lost its limit or duration")
-	return []any{c.digest(queue), c.Limit, wait, c.DiscardOnConflict}, nil
+	return []any{c.digest(queue), c.Limit, wait, c.OnConflict == Discard}, nil
 }
 
 func validateQueueName(name string) error {

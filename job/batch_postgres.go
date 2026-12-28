@@ -44,6 +44,9 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if opts.StartWithin != 0 {
 		return BatchCallback{}, errCallbackLimit
 	}
+	if err := opts.Concurrency.checkCallback(); err != nil {
+		return BatchCallback{}, err
+	}
 	if !jobrun.ValidQueue(string(q)) {
 		return BatchCallback{}, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
 	}
@@ -83,13 +86,16 @@ func (cb BatchCallback) spec() (callbackSpec, error) {
 			return s, err
 		}
 	}
+	if err := cb.Concurrency.checkCallback(); err != nil {
+		return s, err
+	}
 	c, err := cb.Concurrency.normalized()
 	if err != nil {
 		return s, err
 	}
 	if c.Key != "" {
 		s.KeyDigest = hex.EncodeToString(c.digest(s.Queue))
-		s.Limit, s.Micros, s.Discard = c.Limit, waitMicros(c.Duration), c.DiscardOnConflict
+		s.Limit, s.Micros, s.Discard = c.Limit, waitMicros(c.Duration), c.OnConflict == Discard
 	}
 	return s, nil
 }

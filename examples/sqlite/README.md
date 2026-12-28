@@ -327,7 +327,7 @@ This reserves one slot per printer as soon as a label becomes ready.
 Omit `Group` to scope keys to one queue. Set `Limit` for more slots.
 All outstanding jobs sharing a key must agree on the limit, including
 parked failures. A full printer blocks later jobs. Use
-`DiscardOnConflict: true` only for redundant work that can disappear
+`OnConflict: job.Discard` only for redundant work that can disappear
 on successful enqueue or when a scheduled job becomes due.
 
 The next waiter wins by priority then job ID. A paused queue can hold a
@@ -552,6 +552,22 @@ the job ID and an ordered `SheetOrder`. Read each item's `Record` and
 use the job ID to deduplicate deliveries at the printer. The runner
 loads distinct products in one query on each attempt. A missing product
 discards the entire order. A lookup outage leaves it eligible for retry.
+
+After a stock change, call [ReprintSheet](stock.go) in the same transaction:
+
+```go
+err := db.Transaction(ctx, func(tx record.Tx) error {
+    if _, err := stock.Adjust(ctx, tx, product.ID, -1); err != nil {
+        return err
+    }
+    return ReprintSheet(ctx, tx, "tea", SheetOrder{tea})
+})
+```
+
+It uses `OnConflict: job.DiscardIfWaiting`. If a sheet of that shelf still waits, it will show
+the new count, so no second one is queued. If one is printing, another follows. The shelf
+names the order: use another key for another list of products.
+[TestReprintSheet](sheet_job_test.go) shows both.
 
 ### Reprint the label on screen
 

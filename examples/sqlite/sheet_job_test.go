@@ -127,6 +127,51 @@ func sheetTrace(t *testing.T) string {
 	return trace.String()
 }
 
+// Several quick changes print one sheet with the last count, and a change during the print another.
+func TestReprintSheet(t *testing.T) {
+	ctx, shop := catalog(t)
+	db := shop.DB
+	order := SheetOrder{job.Ref[inventory.Product](int64(1))}
+	change := func(by int64) {
+		t.Helper()
+		if err := db.Transaction(ctx, func(tx record.Tx) error {
+			if _, err := (Stock{}).Adjust(ctx, tx, 1, by); err != nil {
+				return err
+			}
+			return ReprintSheet(ctx, tx, "tea", order)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var printed []int64
+	poll, err := SheetPrinter(db).Handle(func(_ context.Context, _ int64, order SheetOrder) error {
+		printed = append(printed, order[0].Record.InventoryCount)
+		if len(printed) == 1 {
+			change(10)
+			change(100)
+		}
+		return nil
+	}).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := inventory.Products.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(1)
+	change(1)
+	for range 2 {
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	jobtest.Idle(t, poll)
+	if n := before.InventoryCount; !slices.Equal(printed, []int64{n + 2, n + 112}) {
+		t.Fatal(n, printed)
+	}
+}
+
 func TestResolveReference(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB

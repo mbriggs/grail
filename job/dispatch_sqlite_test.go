@@ -16,7 +16,7 @@ func TestDispatchSnapshots(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
-	limit := jobrun.Concurrency{Key: "shared", DiscardOnConflict: true}
+	limit := jobrun.Concurrency{Key: "shared", OnConflict: jobrun.Discard}
 	for i := range 3 {
 		if err := sqliteEnqueueWith(ctx, db, "print", []byte{byte(i)}, nil, time.Now().Add(time.Hour), 0, int32(-i), limit, 0); err != nil {
 			t.Fatal(err)

@@ -50,6 +50,9 @@ func (cb BatchCallback) sqliteSpec() (sqliteCallback, error) {
 		}
 		c.Due = &due
 	}
+	if err := cb.Concurrency.checkCallback(); err != nil {
+		return c, err
+	}
 	if cb.Concurrency != (Concurrency{}) {
 		limit, err := jobrun.Concurrency(cb.Concurrency).Normalize()
 		if err != nil {
@@ -61,7 +64,7 @@ func (cb BatchCallback) sqliteSpec() (sqliteCallback, error) {
 		if limit.Duration%time.Millisecond != 0 {
 			c.Duration++
 		}
-		c.Discard = limit.DiscardOnConflict
+		c.Discard = limit.OnConflict == jobrun.Discard
 	}
 	return c, nil
 }

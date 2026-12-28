@@ -147,7 +147,7 @@ func sqliteLimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) 
 		ms++
 	}
 	assert.That(c.Limit > 0 && ms > 0, "job: concurrency reservation lost its limit or duration")
-	return [4]any{c.Digest(queue), c.Limit, ms, c.DiscardOnConflict}, nil
+	return [4]any{c.Digest(queue), c.Limit, ms, int(c.OnConflict)}, nil
 }
 
 type sqliteLease struct {

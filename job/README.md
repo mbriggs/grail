@@ -201,14 +201,58 @@ the job's place under a concurrency limit. A batch goes on waiting for the job.
 - Nothing limits how often a job may wait. [`StartWithin`](#jobs-that-expire) ends it, but not
   once a step is finished. Such a job has to look at the age of what it works on, as
   [Campfire](../examples/campfire/chat/webhook_http.go) does when a bot is busy.
-- Another job with the same concurrency key can run in the meantime. Don't combine a wait with
-  `DiscardOnConflict`: if the key is taken when the waiting job comes due, the job is deleted.
-  The same happens to a retry.
+- Another job with the same concurrency key can run in the meantime. If the key is taken when
+  the wait ends, the job queues behind it.
 - A time in the past counts as one second from now.
 - Inside `job.Once`, wrap the error in `job.NotApplied` if the service refused the call.
   Otherwise its outcome is unknown, and the job fails instead of waiting.
 
 In tests, `jobtest.MakeDue` ends the wait.
+
+### When the key is taken
+
+`Concurrency.OnConflict` says what happens to a new job whose key is taken. It belongs to the
+job, so jobs with the same key can choose differently.
+
+| `OnConflict` | The new job |
+|---|---|
+| `job.Keep`, the default | Queues behind the others |
+| `job.Discard` | Is dropped if there is no free place when it is due |
+| `job.DiscardIfWaiting` | Is dropped if another one waits to start |
+
+A dropped job is no error, and a recurring task skips that run. A job that has started once
+is never dropped because of its key. Its retries and waits queue instead.
+
+Use `DiscardIfWaiting` for a job that says "something changed, look again":
+
+```go
+return db.Transaction(ctx, func(tx record.Tx) error {
+    if err := saveChange(ctx, tx); err != nil {
+        return err
+    }
+    return syncs.EnqueueWith(ctx, tx, struct{}{}, job.Options{
+        Concurrency: job.Concurrency{Key: "catalog", OnConflict: job.DiscardIfWaiting},
+    })
+})
+```
+
+After the commit, a job starts that sees the change: the one that waited, or this one. A
+running job doesn't count, since it may have read the old state. For that promise:
+
+- Make the change and enqueue in one transaction. Until it commits, the waiting job can't
+  start, so enqueue near the end.
+- Let the handler read the state after it starts. The waiting job keeps its own payload, so
+  put only names or IDs in it, and make the key stand for them.
+- If you use several keys in one transaction, always use them in the same order. Otherwise two
+  transactions can block each other, and the database ends one with an error.
+
+Sometimes two jobs wait, because a worker was just taking the first. The waiting job can still
+fail, or be removed by a person or a rule, like any other. `DiscardIfWaiting` needs a `Limit`
+of one, and can't be combined with a `Group`, `At`, `StartWithin` or a batch. If a hook adds
+a time or `StartWithin` to a recurring task that has it, that run is kept.
+
+Run the `conflicts` migration before a new process schedules recurring tasks or queues with
+`DiscardIfWaiting`. Every job with a key that is stored by then counts as started.
 
 ### Rate limits
 
@@ -268,7 +312,8 @@ an email and call a service, and each part needs its own rule.
 | Database changes that commit once, together with the job | `HandleTx` |
 | A call outside the database at most once | `job.Once` around that call, in `Handle` |
 | Only one job at a time for a key, or at most N | `Concurrency` with a `Key` and a `Limit` |
-| No second job while one with the same key is there | `Concurrency` with `DiscardOnConflict`. A change made while that job runs can be missed |
+| No second job while one with the same key is there | `Concurrency` with [`OnConflict: job.Discard`](#when-the-key-is-taken). A change made while that job runs can be missed |
+| One job for many changes, and no change missed | `Concurrency` with [`OnConflict: job.DiscardIfWaiting`](#when-the-key-is-taken) |
 | No late run of a job that is worthless by then | [`StartWithin`](#jobs-that-expire) |
 | No more calls to a service than it allows, over all workers | A [`Rate`](#rate-limits) |
 | A long job that continues where it stopped | `Resume` with steps |

@@ -44,7 +44,7 @@ func TestSQLiteConcurrencyAdmission(t *testing.T) {
 		if v == 5 {
 			opts.Priority = -1
 		}
-		opts.Concurrency.DiscardOnConflict = v >= 6
+		opts.Concurrency.OnConflict = discardIf(v >= 6)
 		mustOK(t, q.SubmitWith(ctx, records, v, opts))
 	}
 	if err := q.SubmitWith(ctx, records, 9, Options{Concurrency: Concurrency{Limit: 2}}); err == nil {
@@ -300,7 +300,7 @@ func TestScheduledConflictPage(t *testing.T) {
 	first, err := takeLease(ctx, other, string(q))
 	mustOK(t, err)
 	opts.At = time.Now().Add(time.Hour)
-	opts.Concurrency.DiscardOnConflict = true
+	opts.Concurrency.OnConflict = Discard
 	mustOK(t, sqliteTransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		for i := range 500 {
 			if enqueueErr := q.EnqueueWith(ctx, tx, i, opts); enqueueErr != nil {

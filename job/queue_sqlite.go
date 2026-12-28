@@ -22,6 +22,9 @@ func (q Queue[T]) sqliteEnqueueWith(ctx context.Context, tx record.Tx, value T, 
 }
 
 func (q Queue[T]) sqliteEnqueue(ctx context.Context, tx *sqlite.Tx, value T, opts Options) error {
+	if err := opts.checkWaiting(string(q)); err != nil {
+		return err
+	}
 	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return err

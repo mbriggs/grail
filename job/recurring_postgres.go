@@ -88,7 +88,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 }
 
 func (t occurrence) insert(ctx context.Context, tx record.Tx, payload []byte, opts Options) (int64, error) {
-	limit, err := opts.Concurrency.columns(t.queue)
+	limit, err := opts.limitColumns(t.queue)
 	if err != nil {
 		return 0, err
 	}
@@ -98,15 +98,15 @@ func (t occurrence) insert(ctx context.Context, tx record.Tx, payload []byte, op
 	}
 	// The limit counts from the occurrence, however late the scheduler or a hook makes it.
 	args := []any{t.id, payload, opts.Priority, opts.due(), t.at, within}
-	columns := "concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict"
+	columns := "concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict,discard_if_waiting"
 	if limit != nil {
-		columns = "$7,$8,$9,$10"
-		args = append(args, limit...)
+		columns = "$7,$8,$9,$10,$11"
+		args = append(append(args, limit...), opts.Concurrency.OnConflict == DiscardIfWaiting)
 	}
 	extra, param, args := environmentColumn(ctx, args)
 	var id int64
 	err = record.ScanRow(ctx, tx, `INSERT INTO grail_jobs.pending(queue,payload,priority,available_at,start_by,
- task_id,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict`+extra+`)
+ task_id,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict,discard_if_waiting`+extra+`)
  SELECT queue,$2,$3,coalesce($4,statement_timestamp()),$5::timestamptz+coalesce($6::interval,start_within),id,`+columns+param+` FROM grail_jobs.recurring_tasks WHERE id=$1 RETURNING id`, args, &id)
 	if errors.Is(err, sql.ErrNoRows) && !t.manual {
 		return 0, nil
@@ -143,6 +143,9 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if limitErr := jobrun.ValidStartWithin(opts.StartWithin); limitErr != nil {
 		return Task{}, limitErr
 	}
+	if waitErr := opts.checkWaiting(string(q)); waitErr != nil {
+		return Task{}, waitErr
+	}
 	spec = schedule.Expression()
 	payload, err := jobrun.Encode(value)
 	if err != nil {
@@ -155,13 +158,14 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	return Task{key: key, spec: spec, queue: string(q), payload: payload, priority: opts.Priority, concurrency: limit, startWithin: opts.StartWithin}, nil
 }
 
-const insertTask = `INSERT INTO grail_jobs.recurring_tasks AS t(task_key,dynamic,schedule,next_at,queue,payload,priority,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict,start_within)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`
+const insertTask = `INSERT INTO grail_jobs.recurring_tasks AS t(task_key,dynamic,schedule,next_at,queue,payload,priority,concurrency_key,concurrency_limit,reservation_duration,discard_on_conflict,start_within,discard_if_waiting)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`
 const syncTask = insertTask + ` ON CONFLICT(task_key) DO UPDATE SET
  schedule=excluded.schedule,next_at=CASE WHEN t.schedule=excluded.schedule THEN t.next_at ELSE excluded.next_at END,
  queue=excluded.queue,payload=excluded.payload,priority=excluded.priority,
  concurrency_key=excluded.concurrency_key,concurrency_limit=excluded.concurrency_limit,
- reservation_duration=excluded.reservation_duration,discard_on_conflict=excluded.discard_on_conflict,start_within=excluded.start_within
+ reservation_duration=excluded.reservation_duration,discard_on_conflict=excluded.discard_on_conflict,start_within=excluded.start_within,
+ discard_if_waiting=excluded.discard_if_waiting
  WHERE NOT t.dynamic`
 
 func (t Task) arguments(dynamic bool, now time.Time) ([]any, error) {
@@ -181,7 +185,7 @@ func (t Task) arguments(dynamic bool, now time.Time) ([]any, error) {
 	}
 	args := []any{t.key, dynamic, t.spec, next, t.queue, t.payload, t.priority}
 	within, err := Options{StartWithin: t.startWithin}.startWithin()
-	return append(append(args, limit...), within), err
+	return append(append(args, limit...), within, t.concurrency.OnConflict == DiscardIfWaiting), err
 }
 
 func syncTasks(ctx context.Context, tx record.Tx, tasks []Task, zone string, now time.Time) error {

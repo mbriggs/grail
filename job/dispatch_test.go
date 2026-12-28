@@ -132,7 +132,7 @@ func TestDrainPastConflictPage(t *testing.T) {
 			db := testdb.Postgres(t, Migrations())
 			ctx := t.Context()
 			const q Queue[int] = "deliver"
-			opt := Options{Concurrency: Concurrency{Group: "shared", Key: "busy", DiscardOnConflict: true}}
+			opt := Options{Concurrency: Concurrency{Group: "shared", Key: "busy", OnConflict: Discard}}
 			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 				check(t, Queue[int]("paused").EnqueueWith(ctx, pg.WrapTx(tx), 1, opt))
 				opt.At = time.Now().Add(time.Hour)

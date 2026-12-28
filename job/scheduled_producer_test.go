@@ -171,7 +171,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[struct{}] = "reports"
-	opts := Options{Concurrency: Concurrency{Key: "one", DiscardOnConflict: true}}
+	opts := Options{Concurrency: Concurrency{Key: "one", OnConflict: Discard}}
 	task, err := Recurring("limited", "@daily", q, struct{}{}, opts)
 	check(t, err)
 	p := Producer[struct{}]{Queue: q, AroundEnqueue: func(ctx context.Context, _ record.Tx, e *Entry[struct{}], next Next) error {
