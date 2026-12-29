@@ -3,6 +3,7 @@ package actioncable
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -60,8 +61,14 @@ type Server struct {
 	ReadLimit        int64         // Maximum bytes per command. Defaults to 32 KiB.
 	ConnectTimeout   time.Duration // Defaults to ten seconds; Connect must honor its request context.
 	MaxConnections   int           // Defaults to 1024, including authenticating sockets.
-	mu               sync.Mutex
-	stopped          bool
+	// MaxPerIP is how many connections one IPv4 address or IPv6 /64 network can have. It
+	// defaults to an eighth of MaxConnections, and at least one. Set it to MaxConnections
+	// if most people share an address, as in an office. Without web.TrustProxies, everyone
+	// behind a proxy shares the proxy's.
+	MaxPerIP int
+	from     map[string]int
+	mu       sync.Mutex
+	stopped  bool
 }
 
 // Connection is private to one socket. Check runs on heartbeats and,
@@ -149,10 +156,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel(nil)
 	c := &session{
 		ctx: ctx, cancel: cancel, listener: s.Listener,
-		subs:   make(map[string]*subscription),
-		events: make(chan event),
-		max:    s.MaxSubscriptions,
-		logger: s.Logger,
+		subs:    make(map[string]*subscription),
+		events:  make(chan event),
+		max:     s.MaxSubscriptions,
+		logger:  s.Logger,
+		network: forwarded.Network(r),
 	}
 	if c.logger == nil {
 		c.logger = slog.Default()
@@ -240,13 +248,16 @@ func (s *Server) register(c *session) bool {
 	if limit == 0 {
 		limit = 1024
 	}
-	if s.stopped || len(s.clients) >= limit {
+	share := cmp.Or(s.MaxPerIP, max(1, limit/8))
+	// Nothing tells the visitors behind a socket apart.
+	if s.stopped || len(s.clients) >= limit || c.network != "" && s.from[c.network] >= share {
 		return false
 	}
 	if s.clients == nil {
-		s.clients = make(map[*session]struct{})
+		s.clients, s.from = make(map[*session]struct{}), make(map[string]int)
 	}
 	s.clients[c] = struct{}{}
+	s.from[c.network]++
 	return true
 }
 
@@ -254,6 +265,10 @@ func (s *Server) unregister(c *session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.clients, c)
+	assert.That(s.from[c.network] > 0, "actioncable: a connection left a network that has none")
+	if s.from[c.network]--; s.from[c.network] == 0 {
+		delete(s.from, c.network)
+	}
 	if s.stopped && len(s.clients) == 0 {
 		close(s.drained)
 	}
@@ -295,6 +310,7 @@ type session struct {
 	handoffs    atomic.Uint64 // odd while the sole reader waits for the event loop
 	max         int
 	writeFailed bool
+	network     string // Counts toward Server.MaxPerIP. Empty if unknown.
 }
 
 func (c *session) write(v any) error {
@@ -546,7 +562,7 @@ var ErrConfiguration = errors.New("actioncable: invalid server configuration")
 
 // Check validates static settings without invoking a connection callback.
 func (s *Server) Check() error {
-	if s == nil || s.Connect == nil && s.ConnectNative == nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.ConnectTimeout < 0 {
+	if s == nil || s.Connect == nil && s.ConnectNative == nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.MaxPerIP < 0 || s.ConnectTimeout < 0 {
 		return ErrConfiguration
 	}
 	if s.Listener != nil && s.Listener.Check() != nil {

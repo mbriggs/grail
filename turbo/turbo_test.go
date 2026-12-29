@@ -298,6 +298,7 @@ func TestStreamNames(t *testing.T) {
 		"no check": second(same.Private("private", func(context.Context, string, string) (bool, error) { return true, nil })),
 		"secret":   second(turbo.New(turbo.Config[string]{DB: s.db, Secret: "short"})),
 		"previous": second(turbo.New(turbo.Config[string]{DB: s.db, Secret: secret, Previous: []string{""}})),
+		"negative": second(turbo.New(turbo.Config[string]{DB: s.db, Secret: secret, MaxPerIP: -1})),
 	} {
 		if err == nil {
 			t.Error("accepted", name)

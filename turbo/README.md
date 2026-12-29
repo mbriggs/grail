@@ -151,6 +151,9 @@ transaction that finishes its job.
 - Set `SECRET_KEY_BASE` in production, with the same value on every server.
   To change it, keep the old one in `turbo.Config.Previous` while pages that were
   open then may still reconnect.
+- One process keeps 1024 pages connected, and one address an eighth of those. An IPv6
+  /64 network counts as one address. Set `MaxPerIP` in `turbo.Config` to `MaxConnections`
+  if most people share an office's address. Pages past a limit still load, but don't update.
 - Pages connected to the process that wrote see a change at once. Other servers
   find it by polling, which includes every change a worker sends.
 - A key must survive JSON unchanged. A struct with unexported fields is refused

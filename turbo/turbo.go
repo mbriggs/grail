@@ -54,6 +54,10 @@ type Config[V any] struct {
 	Previous []string
 	// CheckInterval separates checks on an idle connection. Defaults to a minute.
 	CheckInterval time.Duration
+	// MaxConnections and MaxPerIP limit open pages, in total and for one address or IPv6
+	// /64 network. They default to 1024 and an eighth of the total. Raise MaxPerIP if
+	// most people share an address, as in an office.
+	MaxConnections, MaxPerIP int
 }
 
 // Streams owns the application's streams and serves their WebSocket.
@@ -106,7 +110,10 @@ func New[V any](config Config[V]) (*Streams[V], error) {
 		config: config, names: names, hub: hub, streams: map[string]subscriber[V]{},
 		listener: &cable.Listener{Source: cable.Log{DB: config.DB}, Hub: hub},
 	}
-	s.server = &actioncable.Server{Connect: s.connect}
+	s.server = &actioncable.Server{Connect: s.connect, MaxConnections: config.MaxConnections, MaxPerIP: config.MaxPerIP}
+	if err := s.server.Check(); err != nil {
+		return nil, fmt.Errorf("turbo: a limit is negative: %w", err)
+	}
 	return s, nil
 }
 

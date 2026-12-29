@@ -20,7 +20,8 @@ import (
 func NewServer(store events.Store, names *signed.Verifier[int64], cookie web.SessionCookie) *actioncable.Server {
 	stream := &cable.Listener{Source: store.Log(), Hub: store.Hub}
 	s := streams{Store: store, names: names, cookie: cookie, listener: stream}
-	return &actioncable.Server{Listener: stream, Connect: s.connect}
+	// A team often shares its office's address, so one address gets half the places.
+	return &actioncable.Server{Listener: stream, Connect: s.connect, MaxConnections: 1024, MaxPerIP: 512}
 }
 
 type streams struct {
