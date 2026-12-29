@@ -12,6 +12,10 @@ type BatchID int64
 
 // Stats classifies every pending job once. Expired leases are reclaimable
 // but remain separate from unclaimed ready jobs until a worker takes them.
+//
+// Latency is how long the queue has needed a worker: since the oldest ready job could have
+// started, or since the claim of a dead worker ended. A blocked job counts if it had its
+// turn and nobody started it, until a worker takes a job with its key.
 type Stats struct {
 	Paused                                              bool
 	Ready, Scheduled, Blocked, Claimed, Expired, Failed int64
@@ -22,7 +26,7 @@ type Stats struct {
 // whose worker died. A paused queue keeps them waiting. Blocked jobs aren't in it.
 func (s Stats) Waiting() int64 { return s.Ready + s.Expired }
 
-// HumanLatency describes the age of the oldest ready job in whole seconds.
+// HumanLatency describes Latency in whole seconds.
 func (s Stats) HumanLatency() string {
 	label := calendar.Decompose(s.Latency.Truncate(time.Second)).String()
 	if s.Latency == math.MaxInt64 {

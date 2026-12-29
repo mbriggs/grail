@@ -16,8 +16,8 @@ queues, err := admin.Stats(ctx, db)
 page, err := job.List(ctx, db, job.Filter{Queue: "mail", State: job.StateFailed}, job.Located{}, 50)
 ```
 
-Run the `waited` migration before new code that calls `job.Find` or `job.List`: install it with
-`grail generate install job`, then `db:migrate`.
+New code needs the `waited` migration for `job.Find` and `job.List`, and `turns` for the numbers
+of a queue. Install them with `grail generate install job` and run `db:migrate` first.
 
 Leave out the queue or the state to get any. Pass the last job of a page to get the next
 one. Failed jobs start with the latest failure, and all others with the highest ID. Each call
@@ -41,10 +41,16 @@ worker took longer ago. It leaves out a job that was taken before the `waited` m
 `StartedAt` is zero.
 
 Every job counts once. `Waiting()` adds up the ready and the expired jobs, which a worker takes
-next unless the queue is paused, and `Latency` says how long the oldest ready one has waited. In a paused queue whose jobs
-share a concurrency key, the turn passes to the next job from time to time. That job then counts
-from when the one before it could have started, or from its own time if that was later. So `Latency` can be too short there, also after a lower
-limit took the turn from several jobs at once. Use it to see that work is stuck, not since when.
+next unless the queue is paused.
+
+`Latency` says how long the queue has needed a worker: since the oldest ready job could have
+started, or since the claim of a dead worker ended. Jobs that share a concurrency key take turns,
+and a job that nobody starts loses its turn to the next. It still counts from its own time,
+although it is blocked by then, until a worker takes a job with that key. So `Latency` can be
+above zero while `Waiting()` is zero, and work that takes long doesn't raise it for the jobs
+behind it. Look for that with `StartedBefore`. `HandleTx` is for short work, and a long one does
+raise `Latency`: on PostgreSQL its job counts as ready until it ends, and on SQLite as one of a
+dead worker after a minute.
 
 A page of a list needs no count of its own: the number is in `admin.Stats`. That
 reads all jobs in the database, about 60 ms for a million on a laptop with PostgreSQL. A list of

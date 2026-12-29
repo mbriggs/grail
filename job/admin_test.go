@@ -94,6 +94,10 @@ func TestClearReady(t *testing.T) {
 	}
 	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
+	if stats.Latency <= 0 || stats.Latency > time.Minute { // The expired job needs a worker.
+		t.Error(stats.Latency)
+	}
+	stats.Latency = 0
 	if stats != (Stats{Paused: true, Claimed: 1, Expired: 1, Failed: 1, Scheduled: 1}) {
 		t.Fatal(stats)
 	}

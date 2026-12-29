@@ -130,18 +130,19 @@ var countNames = []string{"ready", "scheduled", "blocked_jobs", "claimed", "expi
 
 // counts gives a column for each of countNames, then oldest.
 func counts(sqlite bool) string {
-	finite, endless := " AND isfinite(available_at)", " AND NOT isfinite(available_at)"
+	// A blocked job that lost its turn waits for a worker, since a claim ends that.
+	finite, endless, lost := " AND isfinite(available_at)", " AND NOT isfinite(available_at)", "blocked AND lost_turn"
 	if sqlite {
-		finite, endless = "", " AND false"
+		finite, endless, lost = "", " AND false", "admission='blocked' AND lost_turn=1"
 	}
 	list := rules(sqlite)
 	var b strings.Builder
 	for i, r := range list {
 		b.WriteString("count(*) FILTER (WHERE " + r.when + ") AS " + countNames[i] + ",")
 	}
-	ready := list[0].when
-	b.WriteString("count(*) FILTER (WHERE " + ready + endless + ") AS endless,")
-	b.WriteString("min(available_at) FILTER (WHERE " + ready + finite + ") AS oldest")
+	waits := "(" + list[0].when + " OR " + list[4].when + " OR " + lost + ")"
+	b.WriteString("count(*) FILTER (WHERE " + waits + endless + ") AS endless,")
+	b.WriteString("min(available_at) FILTER (WHERE " + waits + finite + ") AS oldest")
 	return b.String()
 }
 

@@ -36,7 +36,7 @@ func TestSQLiteConflictMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "jobs.db")
 	m := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
 	mustOK(t, m.Migrate(ctx))
-	mustOK(t, m.Rollback(ctx, 2))
+	mustOK(t, m.Rollback(ctx, 3))
 	db, err := sql.Open("sqlite", path+"?_txlock=immediate")
 	mustOK(t, err)
 	defer testcases.Close(t, db)
