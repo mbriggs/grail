@@ -125,6 +125,14 @@ func TestStartedAt(t *testing.T) {
 			if !started().Equal(old) || time.Since(old) < 12*time.Hour {
 				t.Errorf("renewed: %v became %v", old, started())
 			}
+			before := func(at time.Time) int {
+				found, err := List(ctx, db, Filter{StartedBefore: at}, Located{}, 9)
+				check(t, err)
+				return len(found)
+			}
+			if before(time.Now().Add(-12*time.Hour)) != 1 || before(old) != 0 || before(old.Add(500*time.Microsecond)) != 1 {
+				t.Error("the list doesn't follow StartedBefore")
+			}
 			return broken
 		})
 		if _, err := pollHandler(t, ctx, db, handler); !errors.Is(err, broken) {
@@ -132,6 +140,9 @@ func TestStartedAt(t *testing.T) {
 		}
 		if at := started(); !at.IsZero() {
 			t.Errorf("waits for its next attempt, but started at %v", at)
+		}
+		if found, err := List(ctx, db, Filter{StartedBefore: time.Now().Add(time.Hour)}, Located{}, 9); err != nil || len(found) != 0 {
+			t.Errorf("nobody has the job, but the list has %v, %v", found, err)
 		}
 		dueNow(t, db)
 		_, err := pollHandler(t, ctx, db, q.Handle(func(ctx context.Context, _ int64, _ string) error {

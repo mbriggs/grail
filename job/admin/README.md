@@ -36,8 +36,9 @@ private data. `LastError` is your application's own text, so check what that can
 | `StateFailed` | gave up, and waits for `Retry` or `Discard` |
 
 `StartedAt` tells a job that hangs from one that runs normally, even if its worker still renews
-the claim. Look at every page of `StateClaimed` for one that started too long ago. It is zero
-for a job that was taken before the `waited` migration, so check `IsZero` first.
+the claim. `job.Filter{StartedBefore: time.Now().Add(-12 * time.Hour)}` lists the ones that a
+worker took longer ago. It leaves out a job that was taken before the `waited` migration, whose
+`StartedAt` is zero.
 
 Every job counts once. `Waiting()` adds up the ready and the expired jobs, which a worker takes
 next unless the queue is paused, and `Latency` says how long the oldest ready one has waited. In a paused queue whose jobs

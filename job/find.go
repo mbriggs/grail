@@ -38,6 +38,9 @@ type Located struct {
 type Filter struct {
 	Queue string
 	State State
+	// StartedBefore picks the jobs that a worker took before then, to find those that hang.
+	// It leaves out a job without a StartedAt.
+	StartedBefore time.Time
 }
 
 // Find looks jobs up by ID, in ID order, for people and agents that know only the ID.
@@ -72,23 +75,13 @@ func List(ctx context.Context, db record.DB, filter Filter, after Located, size 
 	if err != nil {
 		return nil, err
 	}
-	where, args := " WHERE true", []any{}
+	where, args, err := filter.where(sqlite)
+	if err != nil {
+		return nil, err
+	}
 	arg := func(value any) string {
 		args = append(args, value)
-		if sqlite {
-			return "?" + strconv.Itoa(len(args))
-		}
-		return "$" + strconv.Itoa(len(args))
-	}
-	if filter.Queue != "" {
-		where += " AND queue=" + arg(filter.Queue)
-	}
-	if filter.State != "" {
-		rule, ok := jobrun.StateRule(sqlite, filter.State)
-		if !ok {
-			return nil, fmt.Errorf("job: unknown state %q", filter.State)
-		}
-		where += " AND " + rule
+		return placeholder(sqlite, len(args))
 	}
 	order := " ORDER BY id DESC"
 	if filter.State == StateFailed {
@@ -111,6 +104,40 @@ func List(ctx context.Context, db record.DB, filter Filter, after Located, size 
 	}
 	where += order + " LIMIT " + arg(size)
 	return located(ctx, db, sqlite, where, args...)
+}
+
+func (f Filter) where(sqlite bool) (where string, args []any, err error) {
+	where = " WHERE true"
+	if f.Queue != "" {
+		args = append(args, f.Queue)
+		where += " AND queue=" + placeholder(sqlite, len(args))
+	}
+	if f.State != "" {
+		rule, ok := jobrun.StateRule(sqlite, f.State)
+		if !ok {
+			return "", nil, fmt.Errorf("job: unknown state %q", f.State)
+		}
+		where += " AND " + rule
+	}
+	if f.StartedBefore.IsZero() {
+		return where, args, nil
+	}
+	// started_at stays after the attempt, so ask for a claim too.
+	if sqlite { // It keeps milliseconds.
+		args = append(args, f.StartedBefore.Add(time.Millisecond-1).UnixMilli())
+		where += " AND token IS NOT NULL AND failed_at IS NULL AND started_at<"
+	} else {
+		args = append(args, scheduledAt(f.StartedBefore))
+		where += " AND claim_token IS NOT NULL AND failed_at IS NULL AND started_at<"
+	}
+	return where + placeholder(sqlite, len(args)), args, nil
+}
+
+func placeholder(sqlite bool, n int) string {
+	if sqlite {
+		return "?" + strconv.Itoa(n)
+	}
+	return "$" + strconv.Itoa(n)
 }
 
 func inspected(db record.DB) (sqlite bool, err error) {
