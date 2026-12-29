@@ -53,7 +53,8 @@ web.App{
 
 GET and HEAD on `/ready` answer `ready`, or 503 and `unavailable`, before the host check as
 well. The error goes to the reports at most once a minute, and never to the caller. A check
-has two seconds. Its result counts for a second, however many ask. `Release` is optional. It
+has two seconds. Its result counts for a second, however many ask. In a test that
+changes the database, build a new handler to ask again. `Release` is optional. It
 turns the answer into `ready <release>`, so that a deploy can tell which version runs, and
 anyone else can too. `record.Ping` doesn't notice a missing table or a full disk.
 
