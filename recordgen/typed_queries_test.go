@@ -107,7 +107,7 @@ SELECT '2026-01-02' AS stamp;`, Describe: func(s string) (recordgen.Description,
 func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables []schema.Table, file recordgen.QueryFile, setup, imports, url string) {
 	t.Helper()
 	file.Dir = dir
-	input := "package models\ntype Rename struct { CurrentLabel string; Replacement *string `db:\"label\"`; Ignored bool `db:\"-\"`; local int }\ntype selection struct { IDs []int64 `db:\"ids\"` }\n"
+	input := "package models\ntype Rename struct { CurrentLabel string; Replacement *string `db:\"label\"`; Ignored bool `db:\"-\"`; local int }\ntype selection struct { IDs []int64 `db:\"ids\"` }\ntype TicketInput struct { ID string }\ntype TicketSummary struct { ID string; Related []string }\n"
 	if err := os.WriteFile(filepath.Join(dir, "input.go"), []byte(input), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +139,29 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
  if err!=nil||matchItem==nil||matchItem.ID!=2||!Items.IsPersisted(*matchItem){t.Fatal(matchItem,err)}
  if n,err:=ItemsAbove(2).Count(ctx,tx);err!=nil||n!=0{t.Fatal(n,err)}
  if _,err:=above.UpdateAll(ctx,tx,Items.Label.Set("changed"));err==nil{t.Fatal("updated a function")}
+ const a,b="00000000-0000-0000-0000-00000000000a","00000000-0000-0000-0000-00000000000b"
+ one,err:=ticket(ctx,tx,"00000000-0000-0000-0000-00000000000A")
+ if err!=nil||one.ID!=a||one.Parent!=nil{t.Fatal(one,err)}
+ skip:=b
+ for _,tt:=range []struct{ids []string;skip *string;want string}{{[]string{a,b},nil,a+b},{[]string{a,b},&skip,a},{nil,nil,""}}{
+  found,err:=tickets(ctx,tx,tt.ids,tt.skip)
+  if err!=nil||strings.Join(found,"")!=tt.want{t.Fatal(tt.ids,found,err)}
+ }
+ summary,err:=ticketSummary(ctx,tx,TicketInput{ID:b})
+ if err!=nil||summary.ID!=b||len(summary.Related)!=1||summary.Related[0]!=b{t.Fatal(summary,err)}
+ key,err:=nativeTicket(ctx,tx,pgtype.UUID{Bytes:[16]byte{15:10},Valid:true})
+ if err!=nil||key==nil||key.String()!=a{t.Fatal(key,err)}
+ for name,bad:=range map[string]func(record.Tx)error{
+  "cast":func(tx record.Tx)error{_,err:=ticket(ctx,tx,"nope");return err},
+  "empty":func(tx record.Tx)error{_,err:=ticketSummary(ctx,tx,TicketInput{});return err},
+  "list":func(tx record.Tx)error{_,err:=tickets(ctx,tx,[]string{a,"nope"},nil);return err},
+ }{
+  failed,err:=raw.Begin(ctx)
+  if err!=nil{t.Fatal(err)}
+  var refused *pgconn.PgError
+  if err:=bad(adapter.WrapTx(failed));!errors.As(err,&refused)||refused.Code!="22P02"{t.Fatal(name,err)}
+  if err:=failed.Rollback(ctx);err!=nil{t.Fatal(err)}
+ }
 `
 	}
 	test := `package models

@@ -487,11 +487,18 @@ func (g *generator) queryType(target Target, f SQLField, decl string, result, im
 			decl = "*" + typ
 		}
 	}
-	if inferred != "" && typ != inferred {
+	if inferred != "" && typ != inferred && !uuidText(inferred, typ) {
 		return "", fmt.Errorf("%s: expected %s, got %s", f.Name, inferred, decl)
 	}
 	return g.validateQueryType(target, f, typ, decl, result, importType)
 }
+
+// uuidText accepts strings for UUIDs, which pgx sends as text and reads in their usual form.
+// PostgreSQL refuses one that isn't a UUID, as it does in a cast.
+func uuidText(inferred, declared string) bool {
+	return inferred == "pgtype.UUID" && declared == "string" || inferred == "[]pgtype.UUID" && declared == "[]string"
+}
+
 func (g *generator) validateQueryType(target Target, f SQLField, typ, decl string, result, importType bool) (string, error) {
 	if strings.HasPrefix(decl, "*pgtype.Multirange[") {
 		return "", fmt.Errorf("%s: use %s without a pointer, nil represents NULL", f.Name, typ)

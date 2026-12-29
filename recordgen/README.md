@@ -97,6 +97,10 @@ generated function reads fields directly and passes nil pointers as NULL.
   generation. Declare parameters in Go argument order and repeat a name
   in SQL as needed. Grail infers types from PostgreSQL. See
   [Stockroom](../examples/store/inventory/queries.sql) for an example.
+- A PostgreSQL `uuid` is a `pgtype.UUID` unless you declare a `string`, `*string` or
+  `[]string`. `-- params: id string` with `WHERE id = @id` needs no cast, and an ID
+  that isn't a UUID fails with SQLSTATE 22P02, as it does in a cast. For a list with NULL in
+  it, leave the declaration out and use the `[]pgtype.UUID`.
 - A nil list binds as an empty one, so `id <> ALL(@skip::bigint[])` skips nothing. To
   pass NULL for a missing list, declare a pointer such as `*[]int64`.
 - For a list, declare `-- params: ids []int64`. Use
