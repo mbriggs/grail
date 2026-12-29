@@ -100,10 +100,18 @@ belongs in `Run`, or it stops both.
 
 ## Ask before something is lost
 
-A `Destructive` change answers with its preview first. A newer client shows it to the
-person, and sends back their answer. Otherwise the agent gets a token to go on with. It
-lasts half an hour, and using it again within two days returns the first answer. The
-preview is worked out again before the change, and the agent starts over if it differs.
+A `Destructive` change asks the person first. Their client shows them its preview and
+sends back their answer. The preview is worked out again before the change, and they are
+asked again if it differs.
+
+A client can ask if it speaks the protocol's version of 2026-07-28 and offers form
+elicitation. Any other is refused, and the agent reads why. That includes most programs
+that run with nobody there.
+
+With `AllowAgentConfirm` in the `Settings`, the agent of a client that can't ask gets the
+preview and a token, and goes on by itself. The token lasts half an hour, and using it
+again within two days returns the first answer. Text in a record can talk an agent into
+that, so allow it only if you could make good what these tools lose.
 
 If the write searches for what it changes, return what the preview found and act on that:
 
@@ -133,7 +141,7 @@ preview that counts is made in the transaction of the change, so its locks last 
 that is done. A lock taken in `Run` comes too late, unless you check the rows again there.
 
 The client says whether the person agreed. That isn't proof that anyone clicked, so ask
-in your own page when you need proof. `RequirePerson` refuses clients that can't ask.
+in your own page when you need proof.
 
 ## Answer another question
 

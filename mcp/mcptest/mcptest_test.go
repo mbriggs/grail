@@ -67,7 +67,7 @@ func TestAgent(t *testing.T) {
 	if a := agent.Call("look", nil); a.Fields["user"] != 7.0 || a.Images != 1 || a.Code != "" {
 		t.Fatal(a)
 	}
-	if a := agent.Call("reset", nil); a.Fields["confirm"] == nil {
+	if a := agent.Call("reset", nil); a.Code != "forbidden" {
 		t.Fatal(a)
 	}
 	agree := false

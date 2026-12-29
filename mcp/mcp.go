@@ -48,9 +48,11 @@ type Settings[C Caller] struct {
 	Explain func(error) *Error
 	// WorkerRunning lets wait stop early when nothing would move the work along.
 	WorkerRunning func(ctx context.Context, db record.DB) (bool, error)
-	// RequirePerson refuses destructive writes from a client that can't ask the person.
-	// Without it, such a client's agent gets the preview, and a token to go on with.
-	RequirePerson bool
+	// AllowAgentConfirm lets an agent confirm a destructive write itself, when its client
+	// can't ask the person: it gets the preview, and a token to go on with. Without it,
+	// such a client can't use those writes. Text that an agent reads can mislead it, so
+	// allow this only if the loss could be made good.
+	AllowAgentConfirm bool
 	// MaxMessage is the most bytes in a request. Zero means 1 MiB.
 	MaxMessage int64
 	// CallTime is how long a call can take, whatever the web server allows. Zero means a

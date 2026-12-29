@@ -39,10 +39,11 @@ func (p *pending[C, T, A]) confirmed(ctx context.Context) (any, error) {
 			return nil, &Error{Code: Declined, Message: "the person didn't agree, so nothing changed"}
 		}
 		return nil, &Error{Code: InvalidParams, Message: "the person's answer is missing, so nothing changed"}
-	case token != "" && !p.s.settings.RequirePerson:
+	case token != "" && p.s.settings.AllowAgentConfirm:
 		return p.carryOut(ctx, token, false)
-	case !p.in.canAsk && p.s.settings.RequirePerson:
-		return nil, &Error{Code: Forbidden, Message: p.w.Tool + " needs a client that can ask the person"}
+	case !p.in.canAsk && !p.s.settings.AllowAgentConfirm:
+		return nil, &Error{Code: Forbidden, Final: true, Message: p.w.Tool + " needs a person to agree, and this client can't ask them. " +
+			"Nothing changed. Tell the person what you wanted to do, so that they can do it in the application or with a client that supports form elicitation"}
 	}
 	db := p.s.settings.DB
 	row, err := p.load(ctx, db)
@@ -141,7 +142,11 @@ func (v Preview) text() string {
 }
 
 func (p *pending[C, T, A]) again(why string) error {
-	return &Error{Code: ConfirmRequired, Message: why + "; call " + p.w.Tool + " without confirm for a new preview", Fix: []Call{{p.w.Tool, p.ask}}}
+	how := " again, so that the person is asked again"
+	if p.s.settings.AllowAgentConfirm {
+		how = " without confirm for a new preview"
+	}
+	return &Error{Code: ConfirmRequired, Message: why + "; call " + p.w.Tool + how, Fix: []Call{{p.w.Tool, p.ask}}}
 }
 
 func (p *pending[C, T, A]) carryOut(ctx context.Context, token string, person bool) (any, error) {

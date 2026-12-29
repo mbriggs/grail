@@ -41,7 +41,7 @@ func TestPreviewTargetsNothingFound(t *testing.T) {
 	both(t, nil, func(t *testing.T, s *store) {
 		for name, targets := range map[string]any{"nil": []int64(nil), "nil structs": []item(nil), "empty": []int64{}} {
 			set := settings()
-			set.DB, set.Now = s.db, s.now
+			set.DB, set.Now, set.AllowAgentConfirm = s.db, s.now, true
 			w := sweep(nil)
 			w.Preview = func(context.Context, record.DB, caller, mcp.None, noArgs) (mcp.Preview, error) {
 				return mcp.Preview{Targets: targets, Run: func(context.Context, record.Tx) (map[string]any, error) { return map[string]any{"closed": 0}, nil }}, nil
@@ -65,7 +65,7 @@ func TestPreviewTargets(t *testing.T) {
 	both(t, nil, func(t *testing.T, s *store) {
 		var late bool
 		set := settings()
-		set.DB, set.Now = s.db, s.now
+		set.DB, set.Now, set.AllowAgentConfirm = s.db, s.now, true
 		s.server = serve(t, set, sweep(func(ctx context.Context, db record.DB) error {
 			if !late {
 				return nil
@@ -122,7 +122,7 @@ func TestPreviewRunMistake(t *testing.T) {
 		}
 		for name, w := range map[string]mcp.Write[caller, mcp.None, noArgs]{"both": twice, "neither": none, "no targets": untold, "unexported fields": hidden, "a nil pointer": empty} {
 			set := settings()
-			set.DB, set.Now = s.db, s.now
+			set.DB, set.Now, set.AllowAgentConfirm = s.db, s.now, true
 			s.server = serve(t, set, w)
 			before := s.reported.Load()
 			if a := call(t, s, editor, "sweep", `{}`); !strings.Contains(a.Body, "Internal error") || s.reported.Load() != before+1 {

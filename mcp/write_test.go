@@ -181,6 +181,9 @@ func open(t *testing.T, db record.DB, change func(*mcp.Settings[caller])) *store
 	return s
 }
 
+// trusting lets agents confirm destructive writes.
+func trusting(set *mcp.Settings[caller]) { set.AllowAgentConfirm = true }
+
 func both(t *testing.T, change func(*mcp.Settings[caller]), run func(*testing.T, *store)) {
 	t.Helper()
 	t.Run("postgres", func(t *testing.T) {
@@ -393,7 +396,7 @@ func TestWriteScopes(t *testing.T) {
 }
 
 func TestToken(t *testing.T) {
-	both(t, nil, func(t *testing.T, s *store) {
+	both(t, trusting, func(t *testing.T, s *store) {
 		preview := call(t, s, editor, "close", `{"item":"item:1"}`)
 		token, _ := preview.Text["confirm"].(string)
 		if token == "" || preview.Text["preview"].(map[string]any)["summary"] != "Close first?" {
@@ -438,9 +441,12 @@ func TestToken(t *testing.T) {
 }
 
 func TestPerson(t *testing.T) {
-	strict := func(set *mcp.Settings[caller]) { set.RequirePerson = true }
-	both(t, strict, func(t *testing.T, s *store) {
-		if a := call(t, s, editor, "close", `{"item":"item:1"}`); a.Text["code"] != "forbidden" {
+	both(t, nil, func(t *testing.T, s *store) {
+		if a := call(t, s, editor, "close", `{"item":"item:1"}`); a.Text["code"] != "forbidden" || !strings.Contains(a.Body, "form elicitation") {
+			t.Fatal(a.Body)
+		}
+		// An agent isn't told of a token that it can't use, and can't send one.
+		if a := call(t, s, editor, "close", `{"item":"item:1","confirm":"x"}`); a.Text["code"] != "invalid_params" || s.runs.Load() != 0 {
 			t.Fatal(a.Body)
 		}
 		web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -484,7 +490,7 @@ func TestPerson(t *testing.T) {
 }
 
 func TestPersonState(t *testing.T) {
-	both(t, nil, func(t *testing.T, s *store) {
+	both(t, trusting, func(t *testing.T, s *store) {
 		can := `{"elicitation":{"form":{}}}`
 		ask := func(extra string) answer {
 			return send(t, s, editor, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"close","arguments":{"item":"item:1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -616,7 +622,7 @@ func TestWriteDeclarations(t *testing.T) {
 }
 
 func TestMovingKey(t *testing.T) {
-	both(t, nil, func(t *testing.T, s *store) {
+	both(t, trusting, func(t *testing.T, s *store) {
 		args := `{"item":"item:top","name":"new",` + id1 + `}`
 		if a := call(t, s, editor, "rename", args); a.Text["ref"] != "item:1" {
 			t.Fatal(a.Body)

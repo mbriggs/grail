@@ -25,7 +25,8 @@ const (
 	// Once takes an ID that the agent chose. Sending it again within two days returns the
 	// first answer.
 	Once Safety = "once"
-	// Destructive shows a preview first, and goes on once the person agrees.
+	// Destructive shows a preview first, and goes on once the person agrees. With
+	// Settings.AllowAgentConfirm, an agent can agree in their place.
 	Destructive Safety = "destructive"
 )
 
@@ -89,7 +90,7 @@ type Prepared struct {
 // None is for a write that is on no one record.
 type None struct{}
 
-// Preview is what can't be undone. The person reads it before they agree.
+// Preview is what can't be undone, for whoever has to agree.
 type Preview struct {
 	Summary      string         `json:"summary"`
 	Counts       map[string]any `json:"counts,omitempty"`
@@ -214,7 +215,7 @@ func (w Write[C, T, A]) bind(s *Server[C], on target[C, T]) (offerer[C, T], erro
 	if why := w.mistake(on); why != "" {
 		return nil, fmt.Errorf("write %q %s", w.Tool, why)
 	}
-	input, err := w.input(on)
+	input, err := w.input(on, s.settings.AllowAgentConfirm)
 	if err != nil {
 		return nil, fmt.Errorf("write %q: %w", w.Tool, err)
 	}
@@ -239,7 +240,7 @@ func (w Write[C, T, A]) bind(s *Server[C], on target[C, T]) (offerer[C, T], erro
 	}, nil
 }
 
-func (w Write[C, T, A]) input(on target[C, T]) (*schema, error) {
+func (w Write[C, T, A]) input(on target[C, T], agentConfirms bool) (*schema, error) {
 	input, err := schemaFor[A]()
 	if err != nil {
 		return nil, err
@@ -274,6 +275,9 @@ func (w Write[C, T, A]) input(on target[C, T]) (*schema, error) {
 	case Once:
 		add("request_id", &schema{Type: "string", Pattern: uuidPattern, Description: "a UUID you choose; send it again to retry"}, true)
 	case Destructive:
+		if !agentConfirms {
+			break
+		}
 		add("confirm", &schema{Type: "string", Description: "the token that the preview returned; leave it out to preview"}, false)
 	}
 	return input, nil
