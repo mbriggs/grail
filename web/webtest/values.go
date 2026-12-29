@@ -212,6 +212,22 @@ func namedControls(doc *html.Node, name string) []*html.Node {
 	return controls
 }
 
+// Attributes returns every value of an attribute in a page, in the order of its elements, such
+// as "data-reorder-id". It leaves out what is inside a template element.
+func Attributes(t testing.TB, w *httptest.ResponseRecorder, name string) []string {
+	t.Helper()
+	name = strings.ToLower(name) // As the parser has them.
+	var values []string
+	for n := range document(t, w).Descendants() {
+		for _, a := range n.Attr {
+			if a.Key == name && !inTemplate(n) {
+				values = append(values, a.Val)
+			}
+		}
+	}
+	return values
+}
+
 func inTemplate(n *html.Node) bool {
 	for parent := range n.Ancestors() {
 		if parent.DataAtom == atom.Template {

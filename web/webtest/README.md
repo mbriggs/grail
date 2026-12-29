@@ -164,6 +164,13 @@ webtest.AssertControlValue(t, rejected, "version", "0")
 webtest.AssertChecked(t, rejected, "item[notify]", true)
 ```
 
+`Attributes` reads what a page gives its scripts or links to. It returns every value of the
+attribute in the page's order, without template content.
+
+```go
+ids := webtest.Attributes(t, page, "data-reorder-id")
+```
+
 Generated request tests save a record, open its edit page and compare every
 submitted field with `AssertValues(t, page, "item", fields)`. It fails if the
 save dropped a value or the page has no control for it. A field you leave out

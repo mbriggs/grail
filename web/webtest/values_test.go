@@ -2,6 +2,7 @@ package webtest_test
 
 import (
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/mbriggs/grail/web"
@@ -53,4 +54,15 @@ func TestSelectDefaults(t *testing.T) {
 	webtest.AssertValue(t, w, "p[category]", "7")
 	webtest.AssertValue(t, w, "p[prompt]", "")
 	webtest.AssertValue(t, w, "p[old]", "Unavailable")
+}
+
+func TestAttributes(t *testing.T) {
+	w := httptest.NewRecorder()
+	w.Body.WriteString(`<ul><li data-id="2">b<li DATA-ID="1&amp;">a<li data-id=""><li></ul><template><p data-id="9"></template><p data-id="2">`)
+	if got := webtest.Attributes(t, w, "data-ID"); !slices.Equal(got, []string{"2", "1&", "", "2"}) {
+		t.Errorf("%q", got)
+	}
+	if got := webtest.Attributes(t, w, "id"); len(got) != 0 {
+		t.Error(got)
+	}
 }
