@@ -84,7 +84,7 @@ func Refill(t testing.TB, db record.DB, rate job.Rate) {
 
 const sqliteNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)"
 
-func update(t testing.TB, db record.DB, queue, postgres, sqlite string) int64 {
+func check(t testing.TB, db record.DB, queue string) {
 	t.Helper()
 	if queue == "" {
 		t.Fatal("jobtest: missing queue name")
@@ -92,6 +92,11 @@ func update(t testing.TB, db record.DB, queue, postgres, sqlite string) int64 {
 	if db == nil {
 		t.Fatal("jobtest: missing database")
 	}
+}
+
+func update(t testing.TB, db record.DB, queue, postgres, sqlite string) int64 {
+	t.Helper()
+	check(t, db, queue)
 	query := postgres
 	if db.Dialect() == arel.SQLite {
 		query = sqlite
