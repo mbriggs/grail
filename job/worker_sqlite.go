@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 var (
@@ -130,7 +131,7 @@ func (r sqliteClaimRunner) start(ctx context.Context, c sqliteLease, tx bool, ha
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			failure = fmt.Errorf("job: handler panic: %v\n%s", v, debug.Stack())
+			failure = fmt.Errorf("job: handler panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 		}
 	}()
 	if c.EnvironmentErr != nil {

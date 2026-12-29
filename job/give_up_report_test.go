@@ -45,6 +45,8 @@ func TestGiveUpReports(t *testing.T) {
 					t.Errorf("%s, %s: %d reports", name, kind, len(got))
 				} else if e := got[0]; e.Handled || e.Source != "application.active_job" || e.Fields["queue"] != "lanes" || e.Fields["job_id"] == "" || e.Fields["attempt"] != "1" || !strings.Contains(e.Err.Error(), "broken") {
 					t.Errorf("%s, %s: %+v", name, kind, e.Fields)
+				} else if at := strings.Contains(string(e.Stack), "\npanic("); at != (kind == "panic") || strings.Contains(e.Message(), "goroutine ") {
+					t.Errorf("%s, %s: %s at %s", name, kind, e.Message(), e.Stack)
 				}
 			}
 		}

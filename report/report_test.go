@@ -75,6 +75,49 @@ type circular struct{}
 func (c *circular) Unwrap() error { return c }
 func (c *circular) Error() string { return "cycle" }
 
+// A tracker shows where a panic happened, and not where it was reported.
+func TestPanicStack(t *testing.T) {
+	var got []Event
+	ctx := WithSubscriber(t.Context(), "capture", func(_ context.Context, e Event) { got = append(got, e) })
+	cause := errors.New("private")
+	crash := &Panic{Value: cause, Stack: []byte("goroutine 1 [running]:\nshop.sell()")}
+	for _, err := range []error{crash, fmt.Errorf("job panic: %w", crash), errors.Join(errors.New("first"), fmt.Errorf("job policy panic: %w", crash)), errors.New("plain")} {
+		Send(ctx, err, Options{})
+	}
+	second := &Panic{Value: "again", Stack: []byte("goroutine 2 [running]:")}
+	both := Event{Err: errors.Join(fmt.Errorf("job panic: %w", crash), second, second)}
+	if string(stackOf(both.Err)) != string(crash.Stack) || both.Message() != "job panic: private\nagain\nagain" {
+		t.Errorf("%q", both.Message())
+	}
+	for i, message := range []string{"private", "job panic: private", "first\njob policy panic: private", "plain"} {
+		if at, want := string(got[i].Stack), i < 3; (at == string(crash.Stack)) != want || got[i].Message() != message {
+			t.Errorf("%q at %s", got[i].Message(), at)
+		}
+	}
+	if !bytes.Contains(stackOf(&Panic{Value: "bare"}), []byte("TestPanicStack")) {
+		t.Error("no stack at all")
+	}
+	if errors.Is(crash, cause) || (Event{Err: errors.New("two\nlines")}).Message() != "two\nlines" {
+		t.Error("a panic passes for its value, or a line went")
+	}
+	got = got[:4]
+	Send(WithMiddleware(ctx, func(_ context.Context, e Event) Fields { clear(e.Stack); return nil }), crash, Options{})
+	if crash.Stack[0] != 'g' {
+		t.Error("a filter changed the panic")
+	}
+	loop := &cycle{}
+	loop.error = loop
+	Send(ctx, loop, Options{})
+	if len(got) != 6 {
+		t.Error("lost an error that wraps itself")
+	}
+}
+
+type cycle struct{ error }
+
+func (c *cycle) Error() string { return "cycle" }
+func (c *cycle) Unwrap() error { return c.error }
+
 func TestScopeConcurrency(t *testing.T) {
 	var count atomic.Int32
 	ctx := Scope(WithSubscriber(t.Context(), "count", func(context.Context, Event) { count.Add(1) }))

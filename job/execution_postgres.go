@@ -134,7 +134,7 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx recor
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
+			err = fmt.Errorf("job panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 		}
 	}()
 	steps, err := r.start(attempt, c)
@@ -339,7 +339,7 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 			defer func() {
 				if v := recover(); v != nil {
 					assert.Rethrow(v)
-					err = fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())
+					err = fmt.Errorf("job stop callback panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 				}
 			}()
 			inner := inTransaction(ctx)

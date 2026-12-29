@@ -47,7 +47,9 @@ Event fields override inherited fields. `WithMiddleware` can filter or add
 fields before delivery. If a filter panics or returns nil, the next filter
 receives an empty map so partially redacted fields cannot escape. A panic
 logs a generic message and delivery of the original error continues.
-Subscribers receive independent copies of fields and stack bytes.
+Subscribers receive independent copies of fields and stack bytes. The stack is where the
+error was reported, or where a panic in a job happened. `Message()` is the error's text
+without the stack of such a panic.
 Their context retains the caller’s values without its cancellation or
 deadline. Set a timeout on any I/O you do in a subscriber.
 Subscribers run synchronously in registration order and may be
@@ -65,7 +67,7 @@ For private local debugging run `bin/grail server --debug-errors`. This
 also logs the error message and, when available, the PostgreSQL `sqlstate`
 or SQLite `error_code`. The server enables it for the app and its worker
 only in development. Other fields still require explicit selection and the
-stack stays out of the log. Messages may include credentials or user data,
+stack stays out of the log, except for a panic in a job, whose message ends with it. Messages may include credentials or user data,
 so keep this output out of shared logs. For a standalone process, pass
 `report.WithEnvironment(ctx, os.Getenv)` to the worker at startup. To
 enable diagnostics set both `GRAIL_ENV=development` and `GRAIL_DEBUG_ERRORS=1` for that run.

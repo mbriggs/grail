@@ -183,7 +183,7 @@ func (r sqliteClaimRunner) stop(ctx context.Context, db *sql.DB, c sqliteLease, 
 			defer func() {
 				if v := recover(); v != nil {
 					assert.Rethrow(v)
-					err = &sqliteWorkFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
+					err = &sqliteWorkFailure{fmt.Errorf("job stop callback panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})}
 				}
 			}()
 			if settled, err = r.Stop(inTransaction(ctx), work, c, *d); err != nil {

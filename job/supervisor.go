@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.
@@ -313,7 +314,7 @@ func (p Process) run(ctx context.Context, db processStore) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			err = fmt.Errorf("job process panic: %v\n%s", v, debug.Stack())
+			err = fmt.Errorf("job process panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 			threadError(operationContext(ctx), "process", Event{ProcessName: p.name, Err: err})
 		}
 	}()

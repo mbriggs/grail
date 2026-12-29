@@ -590,6 +590,11 @@ A job that gives up is reported once, as unhandled, with the source
 will be tried again isn't reported, unless its rule sets `Report`. Don't report `Failed`
 events from an observer as well, or a tracker counts each of them twice.
 
+After a panic in a handler, a rule or `OnStop`, `Stack` in the report is where the panic happened, and `Message()` is the text
+without it. `errors.AsType[*report.Panic]` has the value. A rule never takes a panic with an
+error for that error. A panic in a producer's hook or a batch callback's is reported
+without its value and stack.
+
 ### Supervisor and scheduler failures
 
 Monitor process health, overdue work and enqueue failures independently.

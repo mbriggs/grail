@@ -139,7 +139,7 @@ func callOnce(ctx context.Context, call func(context.Context) error) (err error)
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			err = fmt.Errorf("panic: %v\n%s", v, debug.Stack())
+			err = fmt.Errorf("panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 		}
 	}()
 	return call(ctx)

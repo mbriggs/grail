@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 )
 
 // Rule matches one class of errors. A retry rule needs a stable Name.
@@ -168,7 +169,7 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			result = resolution{action: park, cause: errors.Join(err, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
+			result = resolution{action: park, cause: errors.Join(err, fmt.Errorf("job policy panic: %w", &report.Panic{Value: v, Stack: debug.Stack()}))}
 		}
 	}()
 	if settled, ok := c.resolveWithoutRules(err); ok {

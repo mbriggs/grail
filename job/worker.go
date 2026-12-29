@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/report"
 )
 
 // Poll attempts one job and reports whether it found work. A worker with
@@ -129,7 +130,7 @@ func (w Worker) Run(ctx context.Context) error {
 			defer func() {
 				if v := recover(); v != nil {
 					assert.Rethrow(v)
-					failures[i] = fmt.Errorf("job poller panic: %v\n%s", v, debug.Stack())
+					failures[i] = fmt.Errorf("job poller panic: %w", &report.Panic{Value: v, Stack: debug.Stack()})
 					stop()
 				}
 			}()

@@ -59,7 +59,8 @@ type Options struct {
 }
 
 // Event carries the original error and the reporting stack. Both may contain
-// sensitive information. Each subscriber owns its Fields and Stack copies.
+// sensitive information. Each subscriber owns its Fields and Stack copies. Stack is where a
+// recovered panic in a job happened, and otherwise where the error was reported.
 type Event struct {
 	Err      error
 	Fields   Fields
@@ -67,6 +68,46 @@ type Event struct {
 	Source   string
 	Stack    []byte
 	Handled  bool
+}
+
+// Message is the error's text without the stacks of panics.
+func (e Event) Message() string {
+	text := e.Err.Error()
+	for _, p := range panics(e.Err) {
+		text = strings.ReplaceAll(text, "\n"+string(p.Stack), "")
+	}
+	return text
+}
+
+// Panic is a panic in application code that Grail recovered, such as one in a job. Its
+// text ends with the stack. The value isn't in the error's chain, so a panic with an error
+// is never taken for that error.
+type Panic struct {
+	Value any
+	Stack []byte
+}
+
+func (p *Panic) Error() string { return fmt.Sprintf("%v\n%s", p.Value, p.Stack) }
+
+// panics lists those with a stack in an error, the first cause of a join first.
+func panics(err error) []*Panic {
+	var found []*Panic
+	causes, _ := errtree.Identities(err)
+	for _, cause := range slices.Backward(causes) { // The walk takes the last cause first.
+		//nolint:errorlint // One node of the bounded walk. errors.As would follow a cycle.
+		if p, ok := cause.(*Panic); ok && len(p.Stack) > 0 {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
+// stackOf is where the first panic in an error happened, or else where it is reported.
+func stackOf(err error) []byte {
+	if found := panics(err); len(found) > 0 {
+		return slices.Clone(found[0].Stack)
+	}
+	return debug.Stack()
 }
 
 // Subscriber runs synchronously and may be called concurrently.
@@ -251,7 +292,7 @@ func Send(ctx context.Context, err error, opts Options) {
 			opts.Severity = Error
 		}
 	}
-	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: debug.Stack()}
+	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: stackOf(err)}
 	for _, m := range cfg.middleware {
 		e.Fields = m.apply(ctx, e)
 	}

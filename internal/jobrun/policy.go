@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/report"
 )
 
 const Unlimited = -1
@@ -81,7 +82,7 @@ func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause 
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			d = Decision{Index: -1, Cause: errors.Join(cause, fmt.Errorf("job policy panic: %v\n%s", v, debug.Stack()))}
+			d = Decision{Index: -1, Cause: errors.Join(cause, fmt.Errorf("job policy panic: %w", &report.Panic{Value: v, Stack: debug.Stack()}))}
 			matched = true
 		}
 	}()
