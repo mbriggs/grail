@@ -51,6 +51,9 @@ func TestStates(t *testing.T) {
 		}
 		for _, l := range all {
 			waits := l.State == StateReady || l.State == StateBlocked || l.State == StateScheduled
+			if hasWorker := l.State == StateClaimed || l.State == StateExpired; hasWorker == l.StartedAt.IsZero() {
+				t.Errorf("job %d is %s and started at %v", l.JobID, l.State, l.StartedAt)
+			}
 			if l.State != want[l.JobID] || waits == l.DueAt.IsZero() || (l.Failure != nil) != (l.State == StateFailed) || l.EnqueuedAt.IsZero() {
 				t.Errorf("job %d is %+v, want %s", l.JobID, l, want[l.JobID])
 			}
@@ -65,6 +68,9 @@ func TestStates(t *testing.T) {
 		one.Latency, queues[0].Latency = 0, 0
 		if one != queues[0].Stats {
 			t.Errorf("one queue has %+v, and among all it has %+v", one, queues[0].Stats)
+		}
+		if one.Waiting() != 2 { // The ready job and the expired one.
+			t.Errorf("%d jobs wait for a worker", one.Waiting())
 		}
 		for state, count := range map[State]int64{StateReady: one.Ready, StateScheduled: one.Scheduled, StateBlocked: one.Blocked,
 			StateClaimed: one.Claimed, StateExpired: one.Expired, StateFailed: one.Failed} {

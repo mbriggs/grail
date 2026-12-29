@@ -16,6 +16,9 @@ queues, err := admin.Stats(ctx, db)
 page, err := job.List(ctx, db, job.Filter{Queue: "mail", State: job.StateFailed}, job.Located{}, 50)
 ```
 
+Run the `waited` migration before new code that calls `job.Find` or `job.List`: install it with
+`grail generate install job`, then `db:migrate`.
+
 Leave out the queue or the state to get any. Pass the last job of a page to get the next
 one. Failed jobs start with the latest failure, and all others with the highest ID. Each call
 sees the jobs as they are by then, so a list can differ from the count shown next to it, and a
@@ -32,7 +35,17 @@ private data. `LastError` is your application's own text, so check what that can
 | `StateExpired` | had a worker that died, and is taken by the next poll |
 | `StateFailed` | gave up, and waits for `Retry` or `Discard` |
 
-Every job counts once, so to show what a worker takes next, add up ready and expired. `admin.Stats`
+`StartedAt` tells a job that hangs from one that runs normally, even if its worker still renews
+the claim. Look at every page of `StateClaimed` for one that started too long ago. It is zero
+for a job that was taken before the `waited` migration, so check `IsZero` first.
+
+Every job counts once. `Waiting()` adds up the ready and the expired jobs, which a worker takes
+next unless the queue is paused, and `Latency` says how long the oldest ready one has waited. In a paused queue whose jobs
+share a concurrency key, the turn passes to the next job from time to time. That job then counts
+from when the one before it could have started, or from its own time if that was later. So `Latency` can be too short there, also after a lower
+limit took the turn from several jobs at once. Use it to see that work is stuck, not since when.
+
+A page of a list needs no count of its own: the number is in `admin.Stats`. That
 reads all jobs in the database, about 60 ms for a million on a laptop with PostgreSQL. A list of
 scheduled jobs can take as long when there are few of them, because they have no index.
 
@@ -72,7 +85,8 @@ because of the unclear call. A staff page can leave those out until then.
   you retry does once it succeeds. It is nil when no success is known, as for a new task.
 - `Running` means that a worker has one of its jobs now, so a task that takes hours
   isn't reported as late. On SQLite, a `HandleTx` job stops showing after a minute.
-- `Retrying` means that one of its jobs failed and waits for its next attempt. A job that
+- `Retrying` means that one of its jobs failed and waits for its next attempt. It stays true if
+  that attempt is due and no worker takes it, so look at the queue's `Latency` too. A job that
   only returned `job.WaitUntil` hasn't failed, and doesn't count.
 - `Next(after)` works out the schedule from any time. A task is late if it isn't running
   or retrying, and `Next(*LastSuccess)` is well past. Without a

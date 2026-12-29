@@ -60,7 +60,7 @@ CREATE TABLE grail_jobs_pending (
  CHECK (admission IN ('ready','scheduled','blocked','admit')), retry_counts TEXT
  CHECK (retry_counts IS NULL OR json_type(retry_counts)='object'), batch_id INTEGER REFERENCES grail_jobs_batches(id), continuation BLOB
  CHECK (continuation IS NULL OR json_type(CAST(continuation AS TEXT))='object'), enqueued_at INTEGER, scheduled_at INTEGER, environment BLOB
- CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER, start_by INTEGER, claimed_at INTEGER) STRICT
+ CHECK (environment IS NULL OR json_type(CAST(environment AS TEXT))='object'), task_id INTEGER, start_by INTEGER, claimed_at INTEGER, started_at INTEGER) STRICT
 ;
 CREATE TABLE product_photos (
     product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
@@ -325,18 +325,6 @@ CREATE TRIGGER grail_jobs_admit AFTER UPDATE OF admission ON grail_jobs_pending
   DELETE FROM grail_jobs_pending WHERE id=new.id AND admission='blocked' AND discard_conflict=1;
  END
 ;
-CREATE TRIGGER grail_jobs_release AFTER UPDATE OF reserved_until ON grail_jobs_pending
- WHEN old.reserved_until IS NOT NULL AND new.reserved_until IS NULL
-  AND (SELECT count(*) FROM grail_jobs_pending WHERE key_digest=old.key_digest
-       AND reserved_until IS NOT NULL)<old.capacity
- BEGIN
-  UPDATE grail_jobs_pending SET admission='ready',available_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
-   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
-   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
-   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
-    AND id<>old.id ORDER BY priority,id LIMIT 1);
- END
-;
 CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
  WHEN old.reserved_until IS NOT NULL
   AND (SELECT count(*) FROM grail_jobs_pending WHERE key_digest=old.key_digest
@@ -357,13 +345,6 @@ CREATE TRIGGER grail_jobs_forget_successes AFTER DELETE ON grail_jobs_recurring_
 CREATE TRIGGER grail_jobs_register_task AFTER INSERT ON grail_jobs_recurring_tasks
  BEGIN
   UPDATE grail_jobs_recurring_tasks SET registered_at=CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id=new.id;
- END
-;
-CREATE TRIGGER grail_jobs_mark_claimed AFTER UPDATE OF token ON grail_jobs_pending
- WHEN new.token IS NOT NULL AND old.claimed_at IS NULL
- BEGIN
-  UPDATE grail_jobs_pending SET claimed_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
-   discard_conflict=CASE WHEN key_digest IS NOT NULL THEN 0 END WHERE id=new.id;
  END
 ;
 CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
@@ -390,6 +371,32 @@ CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
    ) THEN new.key_digest END AND id<>new.id;
   UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
    THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_mark_claimed AFTER UPDATE OF token ON grail_jobs_pending
+ WHEN new.token IS NOT NULL AND new.token IS NOT old.token
+ BEGIN
+  UPDATE grail_jobs_pending SET started_at=CAST(unixepoch('subsec')*1000 AS INTEGER),
+   claimed_at=coalesce(claimed_at,CAST(unixepoch('subsec')*1000 AS INTEGER)),
+   discard_conflict=CASE WHEN old.claimed_at IS NOT NULL THEN discard_conflict
+    WHEN key_digest IS NOT NULL THEN 0 END WHERE id=new.id;
+ END
+;
+CREATE TRIGGER grail_jobs_release AFTER UPDATE OF reserved_until ON grail_jobs_pending
+ WHEN old.reserved_until IS NOT NULL AND new.reserved_until IS NULL
+  AND (SELECT count(*) FROM grail_jobs_pending WHERE key_digest=old.key_digest
+       AND reserved_until IS NOT NULL)<old.capacity
+ BEGIN
+  UPDATE grail_jobs_pending SET admission='ready',
+   -- If nobody started the last job, as in a paused queue, the next one of that queue could
+   -- have started since then too, so its waiting time doesn't begin again.
+   available_at=CASE WHEN old.token IS NULL AND queue=old.queue
+    THEN min(max(old.available_at,available_at),CAST(unixepoch('subsec')*1000 AS INTEGER))
+    ELSE CAST(unixepoch('subsec')*1000 AS INTEGER) END,
+   reserved_until=CAST(unixepoch('subsec')*1000 AS INTEGER)+duration_ms,
+   readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
+   WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
+    AND id<>old.id ORDER BY priority,id LIMIT 1);
  END
 ;
 INSERT INTO schema_migrations(version) VALUES (1);
@@ -427,3 +434,4 @@ INSERT INTO schema_migrations(version) VALUES (20261228043237);
 INSERT INTO schema_migrations(version) VALUES (20261228071019);
 INSERT INTO schema_migrations(version) VALUES (20261228104640);
 INSERT INTO schema_migrations(version) VALUES (20261228120813);
+INSERT INTO schema_migrations(version) VALUES (20261229145113);

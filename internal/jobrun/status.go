@@ -18,6 +18,10 @@ type Stats struct {
 	Latency                                             time.Duration
 }
 
+// Waiting counts the jobs whose time has come and that no worker has: ready ones, and those
+// whose worker died. A paused queue keeps them waiting. Blocked jobs aren't in it.
+func (s Stats) Waiting() int64 { return s.Ready + s.Expired }
+
 // HumanLatency describes the age of the oldest ready job in whole seconds.
 func (s Stats) HumanLatency() string {
 	label := calendar.Decompose(s.Latency.Truncate(time.Second)).String()

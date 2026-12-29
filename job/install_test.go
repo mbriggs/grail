@@ -82,7 +82,7 @@ func TestJobBaseline(t *testing.T) {
 	r := migrate.Runner{Connect: migratepg.Connect, URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	files, err := r.Status(ctx)
 	check(t, err)
-	names := []string{"job_baseline", "capacity", "reservations", "expiry", "shrink", "task_success", "task_registered", "effects", "start_within", "rates", "conflicts"}
+	names := []string{"job_baseline", "capacity", "reservations", "expiry", "shrink", "task_success", "task_registered", "effects", "start_within", "rates", "conflicts", "waited"}
 	if len(files) != len(names) {
 		t.Fatal(files)
 	}

@@ -649,7 +649,7 @@ runner := job.Runner[Upload]{
 
 `stop.Settle` removes a job that would otherwise stay among the failures, where someone can
 retry it with its saved progress. Use it when the record says all that's needed. The failure
-is still reported and counts in the job's batch. A job that a rule or a deadline discards is
+is still reported and counts in the job's batch, and `Poll` and `Drain` still return it. A job that a rule or a deadline discards is
 removed either way, without a report unless the rule asks for one.
 
 The job stays, even after `stop.Settle`, if the callback returns an error or if a call it made

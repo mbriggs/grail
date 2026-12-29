@@ -26,6 +26,10 @@ type Located struct {
 	EnqueuedAt time.Time `json:",omitzero"`
 	// DueAt is when a job that waits could start, or could have.
 	DueAt time.Time `json:",omitzero"`
+	// StartedAt is when a worker took a job that is claimed or expired. Renewing the claim
+	// keeps it, and the next attempt gets its own. It is zero if the worker took the job
+	// before the migration that records it.
+	StartedAt time.Time `json:",omitzero"`
 	// Failure is set for a parked job. Pass its ID to Retry or Discard on the queue.
 	Failure *Failure `json:",omitzero"`
 }
@@ -119,34 +123,34 @@ func inspected(db record.DB) (sqlite bool, err error) {
 func located(ctx context.Context, db record.DB, sqlite bool, rest string, args ...any) ([]Located, error) {
 	if sqlite {
 		return record.Collect(ctx, db, `SELECT id,queue,`+jobrun.StateColumn(true)+`,failures,attempts,priority,failed_at,coalesce(last_error,''),
- enqueued_at,scheduled_at,available_at FROM grail_jobs_pending`+rest, args, func(row record.Scanner) (Located, error) {
+ enqueued_at,scheduled_at,available_at,started_at FROM grail_jobs_pending`+rest, args, func(row record.Scanner) (Located, error) {
 			var generation int64
-			var failed, submitted, scheduled, available sql.NullInt64
+			var failed, submitted, scheduled, available, started sql.NullInt64
 			var l Located
 			err := row.Scan(&l.JobID, &l.Queue, &l.State, &generation, &l.Attempts, &l.Priority, &failed, &l.LastError,
-				&submitted, &scheduled, &available)
+				&submitted, &scheduled, &available, &started)
 			at := func(ms sql.NullInt64) sql.NullTime {
 				return sql.NullTime{Time: time.UnixMilli(ms.Int64).UTC(), Valid: ms.Valid}
 			}
-			l.complete(FailureID{JobID: l.JobID, Generation: generation}, at(failed), at(submitted), at(scheduled), at(available))
+			l.complete(FailureID{JobID: l.JobID, Generation: generation}, at(failed), at(submitted), at(scheduled), at(available), at(started))
 			return l, err
 		})
 	}
 	return record.Collect(ctx, db, `SELECT id,queue,`+jobrun.StateColumn(false)+`,coalesce(failure_id,0),attempts,priority,failed_at,coalesce(last_error,''),
  CASE WHEN isfinite(enqueued_at) THEN enqueued_at END,CASE WHEN isfinite(scheduled_at) THEN scheduled_at END,
- CASE WHEN isfinite(available_at) THEN available_at END FROM grail_jobs.pending`+rest, args, func(row record.Scanner) (Located, error) {
+ CASE WHEN isfinite(available_at) THEN available_at END,started_at FROM grail_jobs.pending`+rest, args, func(row record.Scanner) (Located, error) {
 		var failure int64
-		var failed, submitted, scheduled, available sql.NullTime
+		var failed, submitted, scheduled, available, started sql.NullTime
 		var l Located
 		err := row.Scan(&l.JobID, &l.Queue, &l.State, &failure, &l.Attempts, &l.Priority, &failed, &l.LastError,
-			&submitted, &scheduled, &available)
-		l.complete(FailureID{ID: failure}, failed, submitted, scheduled, available)
+			&submitted, &scheduled, &available, &started)
+		l.complete(FailureID{ID: failure}, failed, submitted, scheduled, available, started)
 		return l, err
 	})
 }
 
 // complete sets the times that mean something in the job's state.
-func (l *Located) complete(id FailureID, failed, submitted, scheduled, available sql.NullTime) {
+func (l *Located) complete(id FailureID, failed, submitted, scheduled, available, started sql.NullTime) {
 	utc := func(t sql.NullTime) time.Time {
 		if !t.Valid {
 			return time.Time{}
@@ -154,10 +158,13 @@ func (l *Located) complete(id FailureID, failed, submitted, scheduled, available
 		return t.Time.UTC()
 	}
 	l.EnqueuedAt = utc(submitted)
-	if l.State == StateFailed {
+	switch l.State {
+	case StateFailed:
 		l.Failure = &Failure{ID: id, JobID: l.JobID, Attempts: l.Attempts, Priority: l.Priority, FailedAt: utc(failed),
 			LastError: l.LastError, EnqueuedAt: l.EnqueuedAt, ScheduledAt: utc(scheduled)}
-	} else if l.State != StateClaimed && l.State != StateExpired { // Theirs is when the claim ends.
+	case StateClaimed, StateExpired: // Here available_at is when the claim ends.
+		l.StartedAt = utc(started)
+	case StateReady, StateScheduled, StateBlocked:
 		l.DueAt = utc(available)
 	}
 }

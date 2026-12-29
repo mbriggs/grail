@@ -99,8 +99,13 @@ func TestSettle(t *testing.T) {
 				reports := 0
 				watched := report.WithSubscriber(ctx, "tracker", func(context.Context, report.Event) { reports++ })
 				watched = WithObserver(watched, func(_ context.Context, e Event) { kinds = append(kinds, e.Kind) })
-				if worked, _ := pollHandler(t, watched, db, h); !worked { //nolint:errcheck // The rows show what happened.
+				worked, pollErr := pollHandler(t, watched, db, h)
+				if !worked {
 					t.Fatal(label, "found no job")
+				}
+				// Settle changes where the job ends, and Poll still returns what went wrong.
+				if tt.cause != nil && !errors.Is(pollErr, tt.cause) {
+					t.Errorf("%s: Poll returned %v", label, pollErr)
 				}
 				// A late job is discarded whatever OnStop does, and nothing broke.
 				end, wantReports := Failed, 1

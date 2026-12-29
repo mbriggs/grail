@@ -83,7 +83,7 @@ func TestConflictMigration(t *testing.T) {
 	pool := testdb.Postgres(t, Migrations())
 	db := pg.Wrap(pool)
 	r := migrate.Runner{Connect: migratepg.Connect, URL: pool.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
-	check(t, r.Rollback(ctx, 1))
+	check(t, r.Rollback(ctx, 2))
 	const q Queue[int] = "sync"
 	drop := Options{Concurrency: Concurrency{Key: "one", OnConflict: Discard}, At: time.Now().Add(time.Hour)}
 	check(t, db.Transaction(ctx, func(tx record.Tx) error { return q.EnqueueAllWith(ctx, tx, []int{1, 2}, drop) }))
