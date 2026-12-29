@@ -195,3 +195,27 @@ views := web.MustLoadApplicationViews(webtest.Files(t), "", editorBody.WithoutLa
 [Campfire](../../examples/campfire/web/internal/controllertest/controller.go)
 also passes the files to `web.LoadAssets`. Each feature registers its own
 routes. Use the full application handler to check how those routes interact.
+
+## Check every route
+
+`Routes` lists what the application answers. Keep who may use each route in a table, and a
+route that somebody adds without a decision fails the test:
+
+```go
+roles := map[string]string{
+    "GET /orders":        "staff",
+    "DELETE /users/{id}": "admin",
+    // ...
+}
+for _, route := range webtest.Routes(t, handler) {
+    if roles[route] == "" {
+        t.Errorf("say who may use %s", route)
+    }
+}
+```
+
+Then request each one as somebody without the role. The list has the patterns as they were
+registered, with those of `App.Public`, `App.API` and Grail's health checks. A handler that
+stands for many paths, such as `/assets/`, is one line. Pass the handler from `App.Handler`, since
+one of your own around it hides the routes. `App.Wrap` runs a handler around the browser routes,
+and paths that it answers by itself aren't in the list.

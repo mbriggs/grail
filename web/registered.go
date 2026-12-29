@@ -95,12 +95,18 @@ func (routes orderedRoutes) registered(a App) ([]deverror.Route, bool) {
 	if a.Health {
 		extra = []deverror.Route{{Pattern: "GET /up"}, {Pattern: "GET /up.json"}}
 	}
+	if a.Ready != nil {
+		extra = append(extra, deverror.Route{Pattern: "GET /ready"})
+	}
 	for _, group := range routes.groups {
 		switch g := group.(type) {
 		case Routes:
 			muxes = append(muxes, g.mux)
 		case prefixedMember:
-			members, _ := registered(g.mux)
+			members, ok := registered(g.mux)
+			if !ok {
+				return nil, false
+			}
 			for _, route := range members {
 				at := strings.LastIndex(route.Pattern, "/") + 1
 				route.Pattern = route.Pattern[:at] + g.prefix + route.Pattern[at:]
@@ -117,6 +123,29 @@ func (routes orderedRoutes) registered(a App) ([]deverror.Route, bool) {
 		return slices.ContainsFunc(extra, func(e deverror.Route) bool { return k.Pattern == e.Pattern })
 	})
 	return sortRoutes(append(known, extra...)), true
+}
+
+// appHandler lets webtest list an application's routes.
+type appHandler struct {
+	http.Handler
+	routes func() ([]deverror.Route, bool)
+}
+
+// RegisteredRoutes is for webtest.Routes. It returns false if a handler hides its routes.
+func (h appHandler) RegisteredRoutes() ([]deverror.Route, bool) { return h.routes() }
+
+func (a App) known(mux http.Handler) ([]deverror.Route, bool) {
+	switch m := mux.(type) {
+	case nil:
+		return orderedRoutes{api: a.API}.registered(a)
+	case *http.ServeMux:
+		return orderedRoutes{api: a.API, groups: []RouteGroup{NewRoutes(m)}}.registered(a)
+	case orderedRoutes:
+		m.api = a.API
+		return m.registered(a)
+	default:
+		return nil, false
+	}
 }
 
 // attachMiss tells the development server that no route took the request.
