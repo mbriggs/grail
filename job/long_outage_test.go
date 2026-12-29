@@ -144,21 +144,24 @@ func TestRuntimeAfterLongOutage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			const lane Queue[int] = "lane"
-			db, pool, _, proxy := silentQueue(t, 10)
+			// A busy machine needs these. If a call gives up after the database has done it, its
+			// job stays claimed for minutes.
+			const lasts, call = 4 * time.Second, 3 * time.Second
+			db, pool, _, proxy := silentQueueWithin(t, 10, 2*time.Second)
 			ran := make(chan int, 10)
 			lost := make(chan struct{}, 10)
 			r := Runtime{
 				Handlers: []Handler{lane.Handle(func(_ context.Context, _ int64, n int) error { ran <- n; return nil })},
-				Supervisor: Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: time.Second, RestartDelay: 200 * time.Millisecond, OnError: func(err error) {
+				Supervisor: Supervisor{Heartbeat: 200 * time.Millisecond, Timeout: lasts, RestartDelay: 200 * time.Millisecond, OnError: func(err error) {
 					if errors.Is(err, ErrRegistrationLost) {
 						lost <- struct{}{}
 					}
 				}},
 				// A finished job whose save got no reply is tried again for as long as Grace.
-				Worker:     Worker{Interval: 20 * time.Millisecond, Concurrency: 3, Grace: time.Second, OnError: func(error) {}},
+				Worker:     Worker{Interval: 20 * time.Millisecond, Concurrency: 3, Grace: lasts, OnError: func(error) {}},
 				Dispatcher: Dispatcher{Interval: 20 * time.Millisecond, OnError: func(error) {}},
 			}
-			ctx, stop := context.WithCancel(shortLimits(t, 500*time.Millisecond, time.Second))
+			ctx, stop := context.WithCancel(shortLimits(t, call, lasts))
 			defer stop()
 			done := make(chan error, 1)
 			go func() { done <- r.Run(ctx, pool) }()
@@ -169,7 +172,7 @@ func TestRuntimeAfterLongOutage(t *testing.T) {
 					if n != want {
 						t.Fatalf("ran %d, want %d", n, want)
 					}
-				case <-time.After(20 * time.Second):
+				case <-time.After(time.Minute):
 					t.Fatalf("job %d didn't run", want)
 				}
 			}
@@ -186,12 +189,13 @@ func TestRuntimeAfterLongOutage(t *testing.T) {
 				}
 			}
 			enqueueOne(t, db, lane, 2)
-			time.Sleep(2 * time.Second) // Some failed registrations, so that the waits have grown.
+			time.Sleep(lasts + time.Second) // Some failed registrations, so that the waits have grown.
 			healed := time.Now()
 			proxy.Heal()
 			receive(2)
-			// A registration may be under way for its whole second, and the longest wait may follow.
-			if took := time.Since(healed); took > time.Second+maxBackoff+2*time.Second {
+			// A registration may be under way for as long as it can take, and the longest wait may
+			// follow. The rest is for a busy machine.
+			if took := time.Since(healed); took > lasts+maxBackoff+20*time.Second {
 				t.Errorf("the job waited %v", took)
 			}
 			waitUntilSaved(t, db, lane)

@@ -28,11 +28,16 @@ func shortLimits(t *testing.T, call, app time.Duration) context.Context {
 // silentQueue returns the database and a second pool that a test can freeze.
 func silentQueue(t *testing.T, conns int32) (db, pool record.DB, raw *pgxpool.Pool, proxy *testcases.Proxy) {
 	t.Helper()
+	return silentQueueWithin(t, conns, 300*time.Millisecond)
+}
+
+func silentQueueWithin(t *testing.T, conns int32, connect time.Duration) (db, pool record.DB, raw *pgxpool.Pool, proxy *testcases.Proxy) {
+	t.Helper()
 	direct := pgtest.Postgres(t, Migrations())
 	raw, proxy = pgproxy.Open(t, direct, func(cfg *pgxpool.Config) {
 		cfg.MaxConns = conns
-		cfg.ConnConfig.ConnectTimeout = 300 * time.Millisecond
-		cfg.PingTimeout = 300 * time.Millisecond
+		cfg.ConnConfig.ConnectTimeout = connect
+		cfg.PingTimeout = connect
 	})
 	t.Cleanup(func() {
 		proxy.Heal()
