@@ -31,6 +31,6 @@ func(j <%.Name%>Job) Handler()job.Handler{
 }
 <%if .Every%>
 func <%.Name%>Schedule()(job.Task,error){
- return job.Recurring(string(<%.Name%>Queue),<%printf "%q" .Every%>,<%.Name%>Queue,<%.Name%>Args{},job.Options{})
+ return <%.Name%>Queue.Recurring(<%printf "%q" .Every%>,<%.Name%>Args{},job.Options{})
 }
 <%end%>

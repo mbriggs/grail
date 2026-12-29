@@ -492,6 +492,24 @@ and callback errors. Restore the required worker before retrying.
 
 ## Recurring tasks
 
+Give a queue a schedule. By default its runs don't overlap: one that is due while the last
+one still waits or runs is skipped.
+
+```go
+nightly, err := Prunes.Recurring("0 4 * * *", PruneArgs{}, job.Options{})
+```
+
+The task has the queue's name, which is also its concurrency key, so a job that you enqueue
+with that key counts too. The other options stay as you set them. A `Limit` above one lets
+runs overlap, and `DiscardIfWaiting` lets one wait while another runs. A `Concurrency.Key`
+of your own is used with its `OnConflict`, so without one a run queues behind the others.
+
+A run that has waited to start for longer than `Concurrency.Duration`, three minutes by
+default, no longer keeps the next one out. Both then run, one after the other. Set it higher
+if the queue can be that far behind.
+
+For two tasks on one queue, use `job.Recurring` with a name for each.
+
 Use five cron fields, optional leading seconds, a descriptor such as
 `@hourly` or an elapsed interval such as `@every 30s`. Intervals require
 positive whole seconds. Replace English registrations with cron.

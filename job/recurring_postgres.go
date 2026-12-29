@@ -129,6 +129,21 @@ func (t occurrence) recordExecution(ctx context.Context, tx record.Tx, id int64)
 	return id, nil
 }
 
+// Recurring makes a task with the queue's name. Unless the options say otherwise, its runs
+// don't overlap: one that is due while the last one waits or runs is skipped. Without a
+// Concurrency.Key it takes the queue's name, and Discard in place of Keep. The rest stays,
+// and so does a key of yours with its OnConflict. For two tasks on one queue, call the
+// function Recurring.
+func (q Queue[T]) Recurring(spec string, value T, opts Options) (Task, error) {
+	if opts.Concurrency.Key == "" {
+		opts.Concurrency.Key = string(q)
+		if opts.Concurrency.OnConflict == Keep {
+			opts.Concurrency.OnConflict = Discard
+		}
+	}
+	return Recurring(string(q), spec, q, value, opts)
+}
+
 // Recurring binds a queue to a cron expression.
 // Use CRON_TZ= or a trailing IANA name or UTC offset.
 // The default is UTC unless overridden by Scheduler.TimeZone.
