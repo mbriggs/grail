@@ -15,7 +15,9 @@ var ErrEffectRunning = errors.New("job: the job of this call is still running")
 
 // Effect is a call made with job.Once that has no saved outcome. JobID is zero for a call
 // from outside a job. Running means that a worker has the job now, so the call may still
-// end by itself. It is always false for a call from outside a job.
+// end by itself. It is always false for a call from outside a job. Active means that the
+// job hasn't given up. It runs, or it will run again and then usually fails with
+// ErrOutcomeUnknown, so a staff page can leave the call out until then.
 type Effect struct {
 	StartedAt time.Time
 	Key       string
@@ -23,10 +25,14 @@ type Effect struct {
 	Queue     string
 	JobID     int64
 	Running   bool
+	Active    bool
 }
 
 const (
 	effectRunning = `EXISTS (SELECT FROM grail_jobs.pending p WHERE p.id=e.job_id AND p.claim_token IS NOT NULL AND p.available_at>statement_timestamp())`
+
+	effectActive       = `EXISTS (SELECT FROM grail_jobs.pending p WHERE p.id=e.job_id AND p.failed_at IS NULL)`
+	sqliteEffectActive = `EXISTS (SELECT 1 FROM grail_jobs_pending p WHERE p.id=e.job_id AND p.failed_at IS NULL)`
 
 	sqliteEffectRunning = `EXISTS (SELECT 1 FROM grail_jobs_pending p WHERE p.id=e.job_id AND p.token IS NOT NULL AND p.available_at>` + jobrun.SQLiteNow + `)`
 )
@@ -43,19 +49,19 @@ func OpenEffects(ctx context.Context, db record.DB, after Effect, size int) ([]E
 		if !after.StartedAt.IsZero() {
 			since = after.StartedAt.UnixMilli()
 		}
-		return record.Collect(ctx, db, `SELECT key,attempt,queue,coalesce(job_id,0),started_at,`+sqliteEffectRunning+` FROM grail_jobs_effects e
+		return record.Collect(ctx, db, `SELECT key,attempt,queue,coalesce(job_id,0),started_at,`+sqliteEffectRunning+`,`+sqliteEffectActive+` FROM grail_jobs_effects e
  WHERE finished_at IS NULL AND (started_at,key)>(?1,?2) ORDER BY started_at,key LIMIT ?3`, []any{since, after.Key, size}, func(row record.Scanner) (Effect, error) {
 			var e Effect
 			var started int64
-			err := row.Scan(&e.Key, &e.Attempt, &e.Queue, &e.JobID, &started, &e.Running)
+			err := row.Scan(&e.Key, &e.Attempt, &e.Queue, &e.JobID, &started, &e.Running, &e.Active)
 			e.StartedAt = time.UnixMilli(started).UTC()
 			return e, err
 		})
 	case arel.PostgreSQL:
-		return record.Collect(ctx, db, `SELECT key,attempt,queue,coalesce(job_id,0),started_at,`+effectRunning+` FROM grail_jobs.effects e
+		return record.Collect(ctx, db, `SELECT key,attempt,queue,coalesce(job_id,0),started_at,`+effectRunning+`,`+effectActive+` FROM grail_jobs.effects e
  WHERE finished_at IS NULL AND (started_at,key)>($1,$2) ORDER BY started_at,key LIMIT $3`, []any{after.StartedAt, after.Key, size}, func(row record.Scanner) (Effect, error) {
 			var e Effect
-			err := row.Scan(&e.Key, &e.Attempt, &e.Queue, &e.JobID, &e.StartedAt, &e.Running)
+			err := row.Scan(&e.Key, &e.Attempt, &e.Queue, &e.JobID, &e.StartedAt, &e.Running, &e.Active)
 			e.StartedAt = e.StartedAt.UTC()
 			return e, err
 		})

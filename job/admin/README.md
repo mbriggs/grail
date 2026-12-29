@@ -5,6 +5,39 @@ PostgreSQL or `db := sqlite.Wrap(pool)` for an existing SQLite pool.
 A `record.Tx` also works when several calls share a transaction.
 The adapter chooses the SQL dialect. Unsupported dialects return `record.ErrDialectMismatch`.
 
+## Every queue and its jobs
+
+`admin.Stats(ctx, db)` returns the numbers of every queue at one time, sorted by name. A
+queue that is paused is there even without jobs. `job.List` returns the jobs behind a number:
+
+```go
+queues, err := admin.Stats(ctx, db)
+// ...
+page, err := job.List(ctx, db, job.Filter{Queue: "mail", State: job.StateFailed}, job.Located{}, 50)
+```
+
+Leave out the queue or the state to get any. Pass the last job of a page to get the next
+one. Failed jobs start with the latest failure, and all others with the highest ID. Each call
+sees the jobs as they are by then, so a list can differ from the count shown next to it, and a
+job that fails again while someone pages moves to the top. Each
+job has its state, attempts, last error and times. It leaves out the payload, which can hold
+private data. `LastError` is your application's own text, so check what that can contain.
+
+| State | The job |
+| --- | --- |
+| `StateReady` | can start now |
+| `StateScheduled` | waits for its time or its next attempt |
+| `StateBlocked` | waits for another job with its concurrency key |
+| `StateClaimed` | runs now |
+| `StateExpired` | had a worker that died, and is taken by the next poll |
+| `StateFailed` | gave up, and waits for `Retry` or `Discard` |
+
+Every job counts once, so to show what a worker takes next, add up ready and expired. `admin.Stats`
+reads all jobs in the database, about 60 ms for a million on a laptop with PostgreSQL. A list of
+scheduled jobs can take as long when there are few of them, because they have no index.
+
+## The other lists
+
 Use `admin.Queues(ctx, db)`, `admin.Processes(ctx, db)` and
 `admin.RecurringTasks(ctx, db)`. The lists include paused
 queues and expired registrations.
@@ -16,7 +49,7 @@ Pass each `Failure.ID` whole to `Retry` or `Discard`. An ID from the other
 engine is an error and changes nothing.
 
 People and agents often know only a job's ID. `job.Find(ctx, db, ids...)` returns its
-queue, and the failure to pass to `Retry` or `Discard` if it has one. A job that
+queue and state, and the failure to pass to `Retry` or `Discard` if it has one. A job that
 finished or was discarded is no longer there.
 
 ## Unclear calls
@@ -27,6 +60,9 @@ Give the listed effect to `MarkEffectDone` or `ReleaseEffect`. Both return false
 was settled meanwhile. `ReleaseEffect` allows a second call, so ask the person first, and
 returns `ErrEffectRunning` while a worker has the job.
 
+`Active` means that the call's job hasn't given up. It runs, or runs again soon and then fails
+because of the unclear call. A staff page can leave those out until then.
+
 ## Recurring tasks
 
 `admin.RecurringTasks` answers whether a schedule works, not only whether it fires:
@@ -36,8 +72,10 @@ returns `ErrEffectRunning` while a worker has the job.
   you retry does once it succeeds. It is nil when no success is known, as for a new task.
 - `Running` means that a worker has one of its jobs now, so a task that takes hours
   isn't reported as late. On SQLite, a `HandleTx` job stops showing after a minute.
+- `Retrying` means that one of its jobs failed and waits for its next attempt. A job that
+  only returned `job.WaitUntil` hasn't failed, and doesn't count.
 - `Next(after)` works out the schedule from any time. A task is late if it isn't running
-  and `Next(*LastSuccess)` is well past. Without a
+  or retrying, and `Next(*LastSuccess)` is well past. Without a
   `LastSuccess`, count from `RegisteredAt` instead, so that a task which fails every time
   is noticed.
 - `RegisteredAt` is when the task was added. Tasks from before the `task_registered`

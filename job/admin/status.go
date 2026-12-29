@@ -31,7 +31,13 @@ type TaskStatus struct {
 	Priority     int32
 	Dynamic      bool
 	Running      bool
+	// Retrying means that one of its jobs failed and waits for its next attempt. A job that
+	// only returned WaitUntil hasn't failed.
+	Retrying bool
 }
+
+// QueueStats has the numbers of queue.Stats for the named queue.
+type QueueStats = jobrun.QueueStats
 
 // Next returns the first scheduled instant after the argument, however late the
 // scheduler is.

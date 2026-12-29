@@ -29,21 +29,34 @@ func Queues(ctx context.Context, db record.DB) ([]string, error) {
 	}
 }
 
+// Stats counts the jobs of every queue at one time, by name. It includes paused queues
+// without jobs. It reads every job in the database, so a page shouldn't ask each second.
+func Stats(ctx context.Context, db record.DB) ([]QueueStats, error) {
+	d := dialect(db)
+	if d != arel.SQLite && d != arel.PostgreSQL {
+		return nil, record.ErrDialectMismatch
+	}
+	return jobrun.AllQueues(ctx, db, d == arel.SQLite)
+}
+
 // RecurringTasks lists the database's configured schedules in key order.
 func RecurringTasks(ctx context.Context, db record.DB) ([]TaskStatus, error) {
 	switch dialect(db) {
 	case arel.SQLite:
 		return sqliteRecurringTasks(ctx, db)
 	case arel.PostgreSQL:
+		// The empty key of retry_counts has the times that a job went on after a saved step.
+		// Those are attempts, but not failures.
 		return record.Collect(ctx, db, `SELECT task_key,dynamic,schedule,queue,priority,next_at,registered_at,
  (SELECT max(run_at) FROM grail_jobs.recurring_executions e WHERE e.task_key=t.task_key),
  (SELECT max(succeeded_at) FROM grail_jobs.task_successes s WHERE s.task_id=t.id),
  EXISTS (SELECT FROM grail_jobs.pending p WHERE p.task_id=t.id AND p.claim_token IS NOT NULL AND p.available_at>statement_timestamp())
  OR `+jobrun.TaskLockID("t.id")+` IN (SELECT objid::bigint FROM pg_locks WHERE locktype='advisory' AND classid=`+jobrun.TaskLockClass+` AND objsubid=2
-  AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))
+  AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())),
+ EXISTS (SELECT FROM grail_jobs.pending p WHERE p.task_id=t.id AND p.claim_token IS NULL AND p.failed_at IS NULL AND p.attempts>coalesce((p.retry_counts->>'')::integer,0) AND p.last_error IS NOT NULL)
  FROM grail_jobs.recurring_tasks t ORDER BY task_key`, nil, func(row record.Scanner) (TaskStatus, error) {
 			var task TaskStatus
-			scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.RegisteredAt, &task.LastRun, &task.LastSuccess, &task.Running)
+			scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.RegisteredAt, &task.LastRun, &task.LastSuccess, &task.Running, &task.Retrying)
 			return task, scanErr
 		})
 	default:

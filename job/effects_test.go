@@ -75,7 +75,7 @@ func TestSettledJobRetries(t *testing.T) {
 			return Once(ctx, db, "mail:1", func(context.Context) error {
 				calls++
 				running, err := jobadmin.OpenEffects(ctx, db, jobadmin.Effect{}, 10)
-				if err != nil || len(running) != 1 || !running[0].Running {
+				if err != nil || len(running) != 1 || !running[0].Running || !running[0].Active {
 					t.Error(running, err)
 					return errors.New("timeout")
 				}
@@ -90,7 +90,7 @@ func TestSettledJobRetries(t *testing.T) {
 			t.Fatal(err)
 		}
 		open, err := jobadmin.OpenEffects(ctx, db, jobadmin.Effect{}, 10)
-		if err != nil || len(open) != 1 || open[0].Queue != "mail" || open[0].JobID == 0 || open[0].Running {
+		if err != nil || len(open) != 1 || open[0].Queue != "mail" || open[0].JobID == 0 || open[0].Running || open[0].Active {
 			t.Fatal(open, err)
 		}
 		if ok, finishErr := jobadmin.MarkEffectDone(ctx, db, open[0]); !ok || finishErr != nil {
@@ -105,6 +105,31 @@ func TestSettledJobRetries(t *testing.T) {
 		}
 		if worked, err := pollHandler(t, ctx, db, handler); !worked || err != nil || calls != 1 {
 			t.Fatal(worked, err, calls)
+		}
+	})
+}
+
+// A job that someone retried can still end the doubt about its call, so it isn't given up.
+func TestActiveEffect(t *testing.T) {
+	t.Parallel()
+	bothEngines(t, func(t *testing.T, db record.DB) {
+		ctx := t.Context()
+		const q Queue[int] = "mail"
+		handler := q.Handle(func(ctx context.Context, _ int64, _ int) error {
+			return Once(ctx, db, "mail:1", func(context.Context) error { return errors.New("timeout") })
+		})
+		check(t, q.Submit(ctx, db, 1))
+		if _, err := pollHandler(t, ctx, db, handler); !errors.Is(err, ErrOutcomeUnknown) {
+			t.Fatal(err)
+		}
+		failed, err := q.Failures(ctx, db, 0, 1)
+		check(t, err)
+		if n, retryErr := q.Retry(ctx, db, failed[0].ID); n != 1 || retryErr != nil {
+			t.Fatal(n, retryErr)
+		}
+		open, err := jobadmin.OpenEffects(ctx, db, jobadmin.Effect{}, 10)
+		if err != nil || len(open) != 1 || !open[0].Active || open[0].Running {
+			t.Fatal(open, err)
 		}
 	})
 }

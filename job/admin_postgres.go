@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -66,6 +67,7 @@ func (q Queue[T]) Failures(ctx context.Context, db record.DB, after int64, limit
 		var f Failure
 		var submitted, due sql.NullTime
 		err := row.Scan(&f.ID.ID, &f.JobID, &f.Attempts, &f.Priority, &f.FailedAt, &f.LastError, &submitted, &due)
+		f.FailedAt = f.FailedAt.UTC()
 		f.EnqueuedAt, f.ScheduledAt = submitted.Time.UTC(), due.Time.UTC()
 		return f, err
 	})
@@ -385,30 +387,5 @@ func (q Queue[T]) Stats(ctx context.Context, db record.DB) (Stats, error) {
 	if err := q.checkPostgres(db); err != nil {
 		return Stats{}, err
 	}
-	var s Stats
-	var now time.Time
-	var oldest sql.NullTime
-	var infinite bool
-	err := record.ScanRow(ctx, db, `SELECT EXISTS (SELECT FROM grail_jobs.pauses WHERE queue=$1),
- count(*) FILTER (WHERE waiting AND due),
- count(*) FILTER (WHERE waiting AND NOT due),
- count(*) FILTER (WHERE blocked),
- count(*) FILTER (WHERE claimed AND NOT due),
- count(*) FILTER (WHERE claimed AND due),
- count(*) FILTER (WHERE failed),
- statement_timestamp(), min(available_at) FILTER (WHERE waiting AND due AND isfinite(available_at)),
- count(*) FILTER (WHERE waiting AND due AND NOT isfinite(available_at))>0
- FROM (SELECT failed_at IS NULL AND claim_token IS NULL AND NOT blocked AS waiting, blocked,
- claim_token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
- available_at, available_at<=statement_timestamp() AND (concurrency_key IS NULL OR slot IS NOT NULL) AS due
- FROM grail_jobs.pending WHERE queue=$1) AS jobs`, []any{string(q)}, &s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest, &infinite)
-	if err != nil {
-		return Stats{}, err
-	}
-	if infinite {
-		s.Latency = math.MaxInt64
-	} else if oldest.Valid {
-		s.Latency = now.Sub(oldest.Time)
-	}
-	return s, nil
+	return jobrun.CountQueue(ctx, db, false, string(q))
 }
