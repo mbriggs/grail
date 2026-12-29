@@ -141,9 +141,9 @@ func (v Preview) text() string {
 	return b.String()
 }
 
-func (p *pending[C, T, A]) again(why string) error {
+func (p *pending[C, T, A]) again(person bool, why string) error {
 	how := " again, so that the person is asked again"
-	if p.s.settings.AllowAgentConfirm {
+	if p.s.settings.AllowAgentConfirm && !person {
 		how = " without confirm for a new preview"
 	}
 	return &Error{Code: ConfirmRequired, Message: why + "; call " + p.w.Tool + how, Fix: []Call{{p.w.Tool, p.ask}}}
@@ -154,10 +154,10 @@ func (p *pending[C, T, A]) carryOut(ctx context.Context, token string, person bo
 	// A token that did its work gives the answer again for as long as that is kept.
 	given, err := p.s.confirms.VerifyAt(token, now.Add(-requestLife))
 	if err != nil {
-		return nil, p.again("the token is wrong") //nolint:nilerr // Why doesn't matter.
+		return nil, p.again(person, "the token is wrong") //nolint:nilerr // Why doesn't matter.
 	}
 	if given.Actor != p.who.Actor() || given.Tool != p.w.Tool || given.Args != p.asked || given.Person != person {
-		return nil, p.again("the token is for another call")
+		return nil, p.again(person, "the token is for another call")
 	}
 	_, late := p.s.confirms.VerifyAt(token, now)
 	var done written
@@ -173,7 +173,7 @@ func (p *pending[C, T, A]) carryOut(ctx context.Context, token string, person bo
 			return err
 		}
 		if late != nil {
-			return p.again("the token has expired")
+			return p.again(person, "the token has expired")
 		}
 		row, err := p.hold(ctx, tx)
 		if err != nil {
@@ -181,7 +181,7 @@ func (p *pending[C, T, A]) carryOut(ctx context.Context, token string, person bo
 		}
 		if p.ref(row) != given.Ref {
 			name, _ := p.ask[p.on.kind].(string)
-			return p.again(strconv.Quote(name) + " names another record now")
+			return p.again(person, strconv.Quote(name)+" names another record now")
 		}
 		preview, sum, err := p.look(ctx, tx, row)
 		if err != nil {
