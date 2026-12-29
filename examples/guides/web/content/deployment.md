@@ -11,6 +11,7 @@ bin/grail db:check
 mkdir -m 700 ../shop-build
 go build -trimpath -o ../shop-build/server .
 go build -trimpath -o ../shop-build/worker ./cmd/worker
+go build -trimpath -o ../shop-build/migrate ./cmd/migrate
 ```
 
 The same commands build both applications. SQLite binaries omit the PostgreSQL driver.
@@ -68,7 +69,7 @@ Only configure trusted proxies when a proxy actually controls access to the list
 
 ## Roll out a revision {#rollout}
 
-1. Rehearse the [SQLite](/guides/backup) or [PostgreSQL](/guides/postgres-restore) restore. Run migrations from the release checkout once, using the target environment. Keep changes compatible with processes still serving the previous revision.
+1. Rehearse the [SQLite](/guides/backup) or [PostgreSQL](/guides/postgres-restore) restore. Run `./migrate` once, with the same `GRAIL_ENV` as the server. On PostgreSQL it can sign in as the owner of the tables, so that the server and worker don’t have to. Keep changes compatible with processes still serving the previous revision.
 2. Supply both processes with the same database and persistent reset key. Replace the demonstration origin, sender and relay. Check the worker again. Test a real delivery to a controlled mailbox before accepting customer requests.
 3. Supervise `./server` and `./worker` separately. Start only the queues you configured. The default worker handles password mail. Register [stock reviews](/guides/restocks#worker) when the warehouse is ready.
 4. Drain traffic before sending SIGTERM. Allow at least the server’s ten-second shutdown window. Check active jobs and delivery outcomes before retrying work. Match [request IDs](/guides/reporting) across logs and keep reset URLs private.
@@ -88,6 +89,8 @@ A worker with too few database connections can run a long job twice. While a `Ha
 A `Handle` job also needs a connection to save its result. If the database is away at that moment, Grail keeps trying until the claim ends, which is usually 40 to 60 seconds. After that the finished job runs again. Once a stopping worker's grace period is over, Grail tries for five more seconds. A worker that is killed can't save anything, so guard an outside effect with [job.Once](https://pkg.go.dev/github.com/mbriggs/grail/job#Once) or make it safe to repeat.
 
 A `HandleTx` job holds a connection for as long as it runs, and other jobs may hold more. Add up what your jobs can hold at the same time in one process, then leave a few connections free for claims, renewals and the dispatcher. pgx's default is the larger of four and the number of CPUs. Set the size in the URL with `pool_max_conns=20`. All processes together must stay below PostgreSQL's `max_connections`.
+
+To stop a slow query from holding a connection of the web server, add `statement_timeout=15000` to its `DATABASE_URL`. That is 15 seconds. Leave it out for the worker and `./migrate`, whose statements can take longer, and for `bin/grail`, because `pg_dump` refuses the setting in a URL.
 
 ## Decide whether to send again {#smtp}
 

@@ -62,7 +62,7 @@ PostgreSQL jobs
 ` + jobsUsage + "\n\n" + sqliteJobsUsage + `
 
 Use --sqlite FILE for migrations, status, prepare, setup, seed, snapshots and records.
-Otherwise set DATABASE_URL to a PostgreSQL URL. GRAIL_ENV defaults to development.
+Otherwise set DATABASE_URL to a PostgreSQL URL, or PGDATABASE and PostgreSQL's other variables. GRAIL_ENV defaults to development.
 Configure record packages in grail.json. The default is domain/records.gen.go.
 Use --dump=false to skip automatic development snapshots and Go generation.`
 
@@ -188,7 +188,7 @@ func (c cli) projectCommand(ctx context.Context, args []string) error {
 		if sqliteDefault != "" {
 			return runSQLiteJobs(ctx, c.path(sqliteDefault), args, os.Stdout)
 		}
-		return jobs(ctx, c.getenv("DATABASE_URL"), args, os.Stdout)
+		return jobs(ctx, c.databaseURL(), args, os.Stdout)
 	}
 	return c.databaseCommand(ctx, args, sqliteDefault, dir)
 }
@@ -237,7 +237,7 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if env == "" {
 		env = "development"
 	}
-	r := migrate.Runner{Connect: migratepg.Connect, URL: c.getenv("DATABASE_URL"), Environment: env, Progress: os.Stdout}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: c.databaseURL(), Environment: env, Progress: os.Stdout}
 
 	op := args[0]
 	opts := dbOptions{cli: c, r: r, op: op, paths: dir, schema: c.path("db/schema.sql"), steps: 1, dump: env == "development"}
@@ -352,7 +352,10 @@ func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefau
 		}
 	}
 	if r.URL == "" && r.SQLitePath == "" {
-		return errors.New("DATABASE_URL is required")
+		return errors.New("DATABASE_URL or PGDATABASE is required")
+	}
+	if err := announceDatabase(os.Stderr, r.URL); err != nil {
+		return err
 	}
 	o.target = v
 	return o.execute(ctx)

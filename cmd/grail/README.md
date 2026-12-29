@@ -108,7 +108,15 @@ to change pool settings. Both engines embed the migrations in
 `db/migrations.go`. Keep only migrations and the initial `.keep` file
 in `db/migrate`. If that directory exists at startup, Grail checks it
 too, so a migration added since the build still blocks startup.
-PostgreSQL binaries need `DATABASE_URL` and can run outside the checkout.
+PostgreSQL binaries need `DATABASE_URL` and can run outside the checkout. Without one
+they use `PGDATABASE`, together with `PGHOST`, `PGUSER`, `PGPASSWORD` and PostgreSQL's
+other variables. `bin/grail` does the same and prints which database it chose. `PGHOST`
+alone isn't enough, since it doesn't name a database.
+
+A new application also has `cmd/migrate`, a small program that applies the migrations built
+into it. Use it [where there is no Go or checkout](../../examples/guides/web/content/deployment.md#rollout),
+as in a container image. For an earlier application, generate a new one and copy
+`cmd/migrate/main.go`. On SQLite it needs `GRAIL_SQLITE_PATH`. On PostgreSQL also copy `DatabaseURL` from its `internal/boot/database.go`.
 
 For SQLite, run `bin/grail db:prepare` before starting either process.
 The SQLite launcher and standalone binaries use `db/<environment>.sqlite3`.

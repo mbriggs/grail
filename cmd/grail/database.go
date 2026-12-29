@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -182,6 +183,35 @@ func (c cli) seed(ctx context.Context, r migrate.Runner) error {
 		return err
 	}
 	return r.Seed(ctx, string(data))
+}
+
+// fromVariables has pgx and PostgreSQL's own tools take everything from PGDATABASE, PGHOST
+// and the other variables.
+const fromVariables = "postgres://"
+
+// databaseURL needs PGDATABASE, since a host alone would lead to a database nobody named.
+func (c cli) databaseURL() string {
+	if url := c.getenv("DATABASE_URL"); url != "" {
+		return url
+	}
+	if c.getenv("PGDATABASE") != "" {
+		return fromVariables
+	}
+	return ""
+}
+
+// announceDatabase names a database that came from variables, which a shell can have set for
+// something else.
+func announceDatabase(to io.Writer, url string) error {
+	if url != fromVariables {
+		return nil
+	}
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return errors.New("invalid PostgreSQL variables, such as PGPORT")
+	}
+	_, err = fmt.Fprintf(to, "DATABASE_URL isn't set. Using the database %q on %s from PGDATABASE.\n", cfg.Database, cfg.Host)
+	return err
 }
 
 // Parse errors can contain the complete connection string, including passwords.

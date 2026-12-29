@@ -134,7 +134,7 @@ func toolURL(raw string) (string, string, bool, error) {
 		if err != nil {
 			return "", "", false, fmt.Errorf("invalid PostgreSQL URL option")
 		}
-		if strings.HasPrefix(key, "pool_") || key == "statement_cache_capacity" || key == "description_cache_capacity" || key == "default_query_exec_mode" {
+		if driverOption(key) {
 			continue
 		}
 		if key != "password" {
@@ -148,7 +148,19 @@ func toolURL(raw string) (string, string, bool, error) {
 		set = true
 	}
 	u.RawQuery = strings.Join(options, "&")
+	if u.Host == "" && u.User == nil && u.Path == "" {
+		u.Path = "/" // Go writes postgres:// as postgres:, which the tools take for a database's name.
+	}
 	return u.String(), pw, set, nil
+}
+
+// driverOption reports a setting that pgx takes from a URL and libpq refuses.
+func driverOption(key string) bool {
+	switch key {
+	case "statement_cache_capacity", "description_cache_capacity", "default_query_exec_mode":
+		return true
+	}
+	return strings.HasPrefix(key, "pool_")
 }
 
 func (r Runner) tool(cmd *exec.Cmd) error {

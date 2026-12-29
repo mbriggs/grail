@@ -9,10 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -175,6 +177,73 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 		bootFailure(t, command(name), "pending_at_boot.sql")
 	}
+	checkMigrateCommand(t, launchContext(), backend, app, dir, env)
+	worker := command("worker")
+	worker.Args = append(worker.Args, "check")
+	if out, err := worker.CombinedOutput(); err != nil {
+		t.Fatal("after the migrate command", err, string(out))
+	}
+}
+
+// An image has no Go or checkout, only the binary and PostgreSQL's own variables.
+func checkMigrateCommand(t *testing.T, ctx context.Context, backend, app, dir string, env []string) {
+	t.Helper()
+	binary := filepath.Join(dir, "migrate")
+	build := testcases.GoCommand(ctx, "build", "-o", binary, "./cmd/migrate")
+	build.Dir, build.Env = app, env
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	command := func(override ...string) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, binary)                  // #nosec G204 -- Built above in the test's own directory.
+		cmd.Dir, cmd.Env = t.TempDir(), append(env, override...) //nolint:gocritic // The test builds a separate variant of the input.
+		return cmd
+	}
+	help := command()
+	help.Args = append(help.Args, "--help")
+	bootFailure(t, help, "usage: migrate")
+	settings := []string{"GRAIL_SQLITE_PATH=" + filepath.Join(app, "db/development.sqlite3")}
+	if backend == "sqlite" {
+		bootFailure(t, command("GRAIL_SQLITE_PATH="), "GRAIL_SQLITE_PATH")
+	} else {
+		bootFailure(t, command("DATABASE_URL=postgres://localhost:bad/shop?password=private-credential"), "invalid database settings")
+		bootFailure(t, command("DATABASE_URL=", "PGDATABASE=", "PGHOST=localhost"), "PGDATABASE")
+		settings = databaseVariables(t, env)
+	}
+	for _, want := range []string{"pending_at_boot", "The database is up to date."} {
+		out, err := command(settings...).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), want) {
+			t.Fatalf("got %v, want %q: %s", err, want, out)
+		}
+	}
+	if backend == "sqlite" {
+		return
+	}
+	// The worker and the command line take the same variables, and so does pg_dump.
+	for name, args := range map[string][]string{"worker": {"check"}, "grail": {"db:schema:dump", "--schema", filepath.Join(t.TempDir(), "schema.sql")}} {
+		cmd := command(settings...)
+		cmd.Path, cmd.Args, cmd.Dir = filepath.Join(dir, name), append([]string{name}, args...), app
+		out, err := cmd.CombinedOutput()
+		if err != nil || (name == "grail") != strings.Contains(string(out), "from PGDATABASE") {
+			t.Errorf("%s with PostgreSQL's variables: %v, %s", name, err, out)
+		}
+	}
+}
+
+func databaseVariables(t *testing.T, env []string) []string {
+	t.Helper()
+	var url string
+	for _, pair := range env {
+		if value, ok := strings.CutPrefix(pair, "DATABASE_URL="); ok {
+			url = value
+		}
+	}
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{"GRAIL_SQLITE_PATH=", "DATABASE_URL=", "PGDATABASE=" + cfg.Database, "PGHOST=" + cfg.Host, "PGPORT=" + strconv.Itoa(int(cfg.Port)),
+		"PGUSER=" + cfg.User, "PGPASSWORD=" + cfg.Password, "PGSSLMODE=disable"}
 }
 
 func bootFailure(t *testing.T, cmd *exec.Cmd, want string) {

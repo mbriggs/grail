@@ -1,0 +1,49 @@
+// Command migrate brings the database up to date with the migrations in this binary. Run it
+// once per release, before the new server and worker start. It can sign in as the owner of
+// the tables, while the server and worker use an account that can't change them.
+package main
+
+import (
+ "cmp"
+ "context"
+ "errors"
+ "fmt"
+ "io/fs"
+ "os"
+ "os/signal"
+ "syscall"
+
+ <%if .SQLite%>_ "modernc.org/sqlite"
+ <%else%>"github.com/jackc/pgx/v5/pgconn"
+ "<%.Module%>/internal/boot"
+ "github.com/mbriggs/grail/migrate/pg"
+ <%end%>
+ database "<%.Module%>/db"
+ "github.com/mbriggs/grail/migrate"
+)
+
+func main(){
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+ defer stop()
+ if err:=run(ctx);err!=nil{
+ fmt.Fprintln(os.Stderr,"migrate:",err)
+ stop()
+ os.Exit(1)
+ }
+}
+
+func run(ctx context.Context)error{
+ if len(os.Args)!=1{return errors.New("usage: migrate, without arguments, applies every pending migration")}
+ runner:=migrate.Runner{Sources:[]fs.FS{database.Migrations},Environment:cmp.Or(os.Getenv("GRAIL_ENV"),"development"),Progress:os.Stdout}
+ <%if .SQLite%>if runner.SQLitePath=os.Getenv("GRAIL_SQLITE_PATH");runner.SQLitePath==""{return errors.New("set GRAIL_SQLITE_PATH to the database file")}
+ <%else%>url,err:=boot.DatabaseURL()
+ if err!=nil{return err}
+ runner.URL,runner.Connect=url,pg.Connect
+ <%end%>if err:=runner.Migrate(ctx);err!=nil{
+ <%if not .SQLite%>// A malformed URL can include credentials in the parser diagnostic.
+ if _,ok:=errors.AsType[*pgconn.ParseConfigError](err);ok{return errors.New("invalid database settings")}
+ <%end%>return err
+ }
+ fmt.Println("The database is up to date.")
+ return nil
+}

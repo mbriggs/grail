@@ -56,6 +56,8 @@ By default, DDL and the version change commit together per file. A failure stops
 | `db:seed` | Run db/seeds.sql inside a transaction |
 | `db:reset`, `db:migrate:reset` | PostgreSQL only. Drop and recreate, then prepare from a snapshot or replay migration files respectively |
 
+Commands read `DATABASE_URL`. Without it they use `PGDATABASE` with PostgreSQL's other variables, and print which database that is.
+
 Set `GRAIL_ENV` explicitly outside development. The default is development. Drop and reset require `GRAIL_CONFIRM_DROP` equal to the database name and refuse production or environment mismatch. A migration can itself contain destructive SQL in any environment. Use a direct PostgreSQL connection or session pooling for the advisory lock.
 
 Use `--scope billing` to select a package, `--path` for a system path list of migration roots, `--schema` to select a snapshot and `--quiet` to suppress timing. Development migration commands refresh the snapshot and records automatically. Pass `--dump=false` to skip both. If you never keep the snapshot, set `"schema_dump": false` in `grail.json`. Records are still generated, and `db:schema:dump` still writes the file when you ask. Schema dumping and code generation happen after commit. If either fails, fix the issue and rerun the corresponding command. Keep applied files immutable. Grail tracks versions, without checksums.

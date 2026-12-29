@@ -1108,7 +1108,7 @@ async function checkDeployment(page) {
     const env=shopEnv(app)
     const target=app===shop?"shop-build":"pgshop-build"
     run(app,build.replaceAll("../shop-build","../"+target),env)
-    for (const name of ["server","worker"]) {
+    for (const name of ["server","worker","migrate"]) {
       const binary=join(workspace,target,name)
       const info=JSON.parse(execFileSync("go",["version","-m","-json",binary],{encoding:"utf8"}))
       const has=path=>info.Deps.some(dep=>dep.Path===path)

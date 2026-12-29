@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -65,7 +66,10 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) (result
 		return err
 	}
 	if raw == "" {
-		return errors.New("set DATABASE_URL for PostgreSQL jobs")
+		return errors.New("set DATABASE_URL or PGDATABASE for PostgreSQL jobs")
+	}
+	if err = announceDatabase(os.Stderr, raw); err != nil {
+		return err
 	}
 	conn, err := connectDatabase(ctx, raw)
 	if err != nil {
