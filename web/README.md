@@ -571,6 +571,14 @@ list can't see a counter that the controller holds, so call `RateLimit.Attempt` 
 `cache.Store{DB: tx}` a limit counts in the transaction that saves the work, and rolls back
 with it. Failed attempts then don't count, so that can't stop guessing.
 
+Somebody with many addresses can still guess at one account. A second limit for each
+email stops that, but it also lets them use up the owner's attempts and keep them out. If
+you add one, keep the limit by address for every attempt, and let the owner past the second.
+For that, save the email in an `EncryptedCookie` when somebody signs in, and skip the
+second limit only if the cookie has the same email as the form. The generated password
+reset has such a limit. It sends one address at most three links in 15 minutes, and doesn't
+end links that were sent. A request that fails counts too.
+
 To count only work that was accepted, check before it and record after it. A request
 that failed or was refused then uses nothing up.
 

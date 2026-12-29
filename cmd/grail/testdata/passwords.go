@@ -162,7 +162,14 @@ func TestPasswordReset(t *testing.T) {
 	if len(attempts) != 3 || requestID == "" || requestID == firstID || attempts[2] != requestID || job.CurrentEnvironment(ctx).RequestID != "" {
 		t.Fatal("another reset inherited a previous request ID")
 	}
-	for range 6 {
+	// Three requests were for this address, so another gets the same answer and no email.
+	if got := send(email, 303); got != "/passwords/new?sent=1" {
+		t.Fatal("the limit for one address shows:", got)
+	}
+	if err := worker.Drain(ctx); err != nil || len(attempts) != 3 {
+		t.Fatal("sent more than three emails to one address", len(attempts), err)
+	}
+	for range 5 {
 		send("missing@example.org", 303)
 	}
 	send(email, 429)
