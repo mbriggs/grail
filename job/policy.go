@@ -1,6 +1,7 @@
 package job
 
 import (
+	"errors"
 	"math"
 	"math/rand/v2"
 	"time"
@@ -61,4 +62,21 @@ type Stop struct {
 	JobID     int64
 	Attempts  int
 	Discarded bool
+	settled   *bool
+}
+
+// Settle removes a job that would stay among the failures, once OnStop has returned nil. The
+// failure still counts in its batch and is still reported, but nobody can retry the job. It
+// stays if OnStop returns an error, or if a call it made with Once has an unknown outcome,
+// because somebody has to find out what happened. A discarded job is removed anyway.
+// Call Settle before OnStop returns, and not from another goroutine.
+func (s Stop) Settle() {
+	if s.settled != nil {
+		*s.settled = true
+	}
+}
+
+// settles reports a failed job that its callback has dealt with.
+func (s Stop) settles() bool {
+	return *s.settled && !s.Discarded && !errors.Is(s.Cause, ErrOutcomeUnknown)
 }

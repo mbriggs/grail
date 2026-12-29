@@ -178,6 +178,7 @@ func (r sqliteClaimRunner) stop(ctx context.Context, db *sql.DB, c sqliteLease, 
 		if err := c.watchCommit(tx, d); err != nil {
 			return err
 		}
+		settled := false
 		err := sqliteTransactionFunc(ctx, tx, func(work *sqlite.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
@@ -185,7 +186,7 @@ func (r sqliteClaimRunner) stop(ctx context.Context, db *sql.DB, c sqliteLease, 
 					err = &sqliteWorkFailure{fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())}
 				}
 			}()
-			if err := r.Stop(inTransaction(ctx), work, c, *d); err != nil {
+			if settled, err = r.Stop(inTransaction(ctx), work, c, *d); err != nil {
 				return &sqliteWorkFailure{err}
 			}
 			return nil
@@ -196,6 +197,13 @@ func (r sqliteClaimRunner) stop(ctx context.Context, db *sql.DB, c sqliteLease, 
 		} else if err != nil {
 			return err
 		}
-		return c.applyDecision(ctx, tx, *d)
+		if err = c.applyDecision(ctx, tx, *d); err != nil || !settled {
+			return err
+		}
+		// Failing it first counts it in its batch. After a crash only the open mark shows
+		// that a call may have been made.
+		_, err = tx.ExecContext(ctx, `DELETE FROM grail_jobs_pending WHERE id=? AND failed_at IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM grail_jobs_effects e WHERE e.job_id=grail_jobs_pending.id AND e.finished_at IS NULL)`, c.ID)
+		return err
 	})
 }

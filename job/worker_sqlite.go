@@ -27,7 +27,8 @@ var (
 type sqliteClaimRunner struct {
 	Resume *jobrun.Resume
 	Decide func(map[string]int, error) (jobrun.Decision, bool)
-	Stop   func(context.Context, *sqlite.Tx, sqliteLease, jobrun.Decision) error
+	// Stop reports whether the callback has dealt with the job, so that it can go.
+	Stop func(context.Context, *sqlite.Tx, sqliteLease, jobrun.Decision) (bool, error)
 	// Unstarted gets the payload of a job whose handler wasn't called.
 	Unstarted func([]byte)
 	Queue     string

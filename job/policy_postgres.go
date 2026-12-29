@@ -38,7 +38,8 @@ type Rule[T any] struct {
 // It runs after handler rollback, in the acknowledgement transaction. The value is
 // the job's own, nil only if it can't be decoded. Resolve hasn't run on it if the job
 // never started, as when it is too late, and may have half done its work if it failed. If the transaction is lost, OnStop runs again
-// with the same value, so don't change it.
+// with the same value, so don't change it. A job that isn't
+// discarded stays among the failures unless OnStop calls Stop.Settle.
 type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.

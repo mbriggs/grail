@@ -695,7 +695,8 @@ writes. A decoding failure passes nil for the label. A successful
 `Handle` consumes the job. Without one, exhaustion parks the job.
 `Runner.OnStop` takes the same arguments. It runs after a successful rule callback or
 on its own for a terminal decision, such as after a crash in the last attempt. A callback error or panic rolls back both callbacks
-and parks the job if the worker still owns it. Keep these writes short.
+and parks the job if the worker still owns it. `stop.Settle` removes a job that would be
+parked, once the callbacks have succeeded. Keep these writes short.
 The worker holds SQLite's writer until acknowledgement.
 
 ### Recover failed labels

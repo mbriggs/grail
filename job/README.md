@@ -617,15 +617,25 @@ runner := job.Runner[Upload]{
         if upload == nil { // The stored data can't be decoded.
             return nil
         }
+        stop.Settle()
         _, err := Uploads.Update(ctx, tx, upload.ID, Uploads.Status.Set("failed"))
         return err
     },
 }
 ```
 
+`stop.Settle` removes a job that would otherwise stay among the failures, where someone can
+retry it with its saved progress. Use it when the record says all that's needed. The failure
+is still reported and counts in the job's batch. A job that a rule or a deadline discards is
+removed either way, without a report unless the rule asks for one.
+
+The job stays, even after `stop.Settle`, if the callback returns an error or if a call it made
+with `job.Once` [has an unknown outcome](#call-at-most-once). In that second case the
+callback's writes are kept, so check `errors.Is(stop.Cause, job.ErrOutcomeUnknown)` before you
+record that nothing happened. After a crash the cause can't tell you, but the job still stays.
+
 Both callbacks take the same arguments, so one function can serve either. A rule's `Handle`
-runs first, and if both are set, both run, unless `Handle` fails. After `OnStop` alone, a failed job stays among the
-failures, where someone can retry it. The data is nil only if it can't be decoded. A panic
+runs first, and if both are set, both run, unless `Handle` fails. The data is nil only if it can't be decoded. A panic
 over that counts as an error from the callback, and the job stays among the failures.
 `Runner.Resolve` hasn't run on the data of a job that never started, so a `Reference` in it
 has its key but no `Record`. If `Resolve` failed, it may have half done its work.

@@ -30,7 +30,7 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 		attempt := worker
 		if callbacks {
 			attempt.Unstarted = func(payload []byte) { decoded = r.unstarted(payload) }
-			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c sqliteLease, d jobrun.Decision) error {
+			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c sqliteLease, d jobrun.Decision) (bool, error) {
 				return r.sqliteStop(ctx, tx, c, d, decoded)
 			}
 		}
@@ -86,15 +86,17 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 	}}, nil
 }
 
-func (r Runner[T]) sqliteStop(ctx context.Context, tx *sqlite.Tx, c sqliteLease, d jobrun.Decision, decoded *T) error {
-	stop := Stop{JobID: c.ID, Attempts: c.Attempt, Rule: d.Name, Cause: d.Cause, Discarded: d.Discard}
+func (r Runner[T]) sqliteStop(ctx context.Context, tx *sqlite.Tx, c sqliteLease, d jobrun.Decision, decoded *T) (settled bool, err error) {
+	stop := Stop{JobID: c.ID, Attempts: c.Attempt, Rule: d.Name, Cause: d.Cause, Discarded: d.Discard, settled: new(bool)}
 	if d.Index >= 0 {
 		if err := r.Rules[d.Index].Handle(ctx, tx, decoded, stop); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if r.OnStop != nil {
-		return r.OnStop(ctx, tx, decoded, stop)
+		if err := r.OnStop(ctx, tx, decoded, stop); err != nil {
+			return false, err
+		}
 	}
-	return nil
+	return stop.settles(), nil
 }

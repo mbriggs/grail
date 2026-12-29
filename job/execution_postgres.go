@@ -334,7 +334,7 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 		if err != nil {
 			return err
 		}
-		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard}
+		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard, settled: new(bool)}
 		callbackErr, storage := workSavepoint(ctx, tx, func(work record.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
@@ -360,7 +360,14 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 			result.action = park
 			result.cause = errors.Join(result.cause, callbackErr)
 		}
-		return attempt.acknowledge(ctx, tx, c)
+		if err = attempt.acknowledge(ctx, tx, c); err != nil || callbackErr != nil || !event.settles() {
+			return err
+		}
+		// Failing it first counts it in its batch and frees its concurrency slot. After a crash
+		// only the open mark shows that a call may have been made.
+		_, err = tx.Exec(ctx, `DELETE FROM grail_jobs.pending p WHERE id=$1 AND failed_at IS NOT NULL
+ AND NOT EXISTS (SELECT FROM grail_jobs.effects e WHERE e.job_id=p.id AND e.finished_at IS NULL)`, c.id)
+		return err
 	})
 }
 
