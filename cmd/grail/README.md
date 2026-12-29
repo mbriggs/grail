@@ -765,7 +765,8 @@ To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
 `web.App` assigns the ID before handling a request so error reports include it.
 
-For SMTP, unset `MAIL_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
+For SMTP, unset `MAIL_OUTBOX`, set `SMTP_ADDRESS` to the relay host and either
+`GRAIL_ENV=production` or [`MAIL_ONLY_TO`](../../mailer/README.md#mail-outside-production). Then
 [check the compiled worker](../../examples/guides/web/content/deployment.md).
 The generated worker already supports STARTTLS and implicit TLS. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in

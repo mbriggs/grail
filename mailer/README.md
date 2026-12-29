@@ -231,6 +231,40 @@ and `SMTP_PASSWORD`. Omit both for an unauthenticated relay. Each submission
 has a 30-second limit and honors earlier context cancellation. A lost
 acknowledgement can still mean the message was delivered.
 
+### Mail outside production
+
+A staging system often has a copy of the production database, with real addresses. Set
+`MAIL_ONLY_TO` to the people who may get mail from it:
+
+```sh
+export MAIL_ONLY_TO="dana@example.org, @staff.example.org"
+```
+
+An entry that starts with `@` allows a whole domain, without its subdomains. `OpenDelivery`
+then removes everyone else from To, Cc and Bcc. A message with nobody left isn't sent. The
+job still succeeds, and the log says how many people were left out, but not who. A generated worker
+refuses to start with `SMTP_ADDRESS` unless this is set or `GRAIL_ENV` is `production`.
+
+If you send through a service's own API, give your function to `mailer.OnlyTo`. Call
+`job.Once` inside that function, so that it remembers only the messages somebody got:
+
+```go
+send := func(ctx context.Context, m mailer.Message) error {
+    return job.Once(ctx, db, "mail:"+m.ID, func(ctx context.Context) error { return service.Send(ctx, m) })
+}
+if os.Getenv("GRAIL_ENV") != "production" {
+    var err error
+    if send, err = mailer.OnlyTo(os.Getenv("MAIL_ONLY_TO"), send); err != nil {
+        return err
+    }
+}
+```
+
+An empty list is an error, so a missing setting can't let everything through. If you add someone to the
+list later, they don't get the messages that were already sent to the others.
+
+### Your own connection
+
 For custom connection policy, give `SendSMTP` an open `*smtp.Client` from Go's `net/smtp`. The application
 owns the connection, including its deadline, TLS and authentication.
 For a dedicated client, keep the submission result separate from cleanup.

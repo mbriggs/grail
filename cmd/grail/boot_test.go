@@ -71,11 +71,14 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	if out, err := check.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Worker configuration is valid." {
 		t.Fatal(err, string(out))
 	}
-	relay := command("worker", "MAIL_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
+	relay := command("worker", "MAIL_ONLY_TO=@example.org", "MAIL_OUTBOX=", "SMTP_ADDRESS=smtp.example.org", "SMTP_PORT=2525", "SMTP_TLS=true", "SMTP_DOMAIN=", "SMTP_USERNAME=", "SMTP_PASSWORD=")
 	relay.Args = append(relay.Args, "check")
 	if out, err := relay.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
+	staging := command("worker", "MAIL_ONLY_TO=", "MAIL_OUTBOX=", "SMTP_ADDRESS=smtp.example.org")
+	staging.Args = append(staging.Args, "check")
+	bootFailure(t, staging, "set MAIL_ONLY_TO")
 	// The rest of the queues must run in an app that never set up resets.
 	off := command("worker", "MAIL_OUTBOX=", "RESET_KEY=", "RESET_ORIGIN=", "RESET_FROM=")
 	off.Args = append(off.Args, "check")

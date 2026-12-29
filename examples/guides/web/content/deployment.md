@@ -38,10 +38,11 @@ export RESET_FROM="Shop <support@example.org>"
 export SMTP_ADDRESS=smtp.example.org
 export SMTP_PORT=587
 export SMTP_TLS=false
+export MAIL_ONLY_TO=you@example.org
 ./worker check
 ```
 
-The check opens the database and validates settings without contacting the relay. Here `false` selects STARTTLS. For implicit TLS use `true` and your relay’s port. Put only the host in `SMTP_ADDRESS`. Configure both `SMTP_USERNAME` and `SMTP_PASSWORD` if the relay requires authentication.
+The check opens the database and validates settings without contacting the relay. `MAIL_ONLY_TO` names who may get mail. Keep it on every system that isn’t production, since a copy of the database has your customers’ addresses. In production leave it out and set `GRAIL_ENV=production`. Here `false` selects STARTTLS. For implicit TLS use `true` and your relay’s port. Put only the host in `SMTP_ADDRESS`. Configure both `SMTP_USERNAME` and `SMTP_PASSWORD` if the relay requires authentication.
 
 Try the local delivery setting alongside SMTP. This check should fail because the worker needs a single destination.
 

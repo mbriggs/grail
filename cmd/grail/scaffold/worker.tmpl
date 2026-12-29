@@ -56,11 +56,15 @@ func run()(result error){
 }
 
 // openMail reads MAIL_OUTBOX or SMTP_ADDRESS. A worker that sends no mail can leave
-// both unset. A job that tries to send then fails and is retried.
+// both unset. A job that tries to send then fails and is retried. A copy of the production
+// database has real addresses, so a relay needs GRAIL_ENV=production or a list of who gets mail.
 func openMail()(*mailer.Delivery,error){
  if os.Getenv("MAIL_OUTBOX")==""&&os.Getenv("SMTP_ADDRESS")==""<%if .Domain%>&&os.Getenv("RESET_KEY")==""<%end%>{
  slog.Info("mail is off, set MAIL_OUTBOX or SMTP_ADDRESS to send it")
  return &mailer.Delivery{},nil
+ }
+ if os.Getenv("SMTP_ADDRESS")!=""&&os.Getenv("GRAIL_ENV")!="production"&&os.Getenv("MAIL_ONLY_TO")==""{
+ return nil,errors.New("set MAIL_ONLY_TO to the addresses that may get mail, or GRAIL_ENV=production to send to everyone")
  }
  return mailer.OpenDelivery(os.Getenv,"MAIL_OUTBOX")
 }

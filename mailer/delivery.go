@@ -25,11 +25,24 @@ type Delivery struct {
 // SMTP uses STARTTLS on port 587 by default. SMTP_TLS=true selects
 // implicit TLS. Set SMTP_PORT to override the port and SMTP_DOMAIN for
 // the client's EHLO name. SMTP_USERNAME and SMTP_PASSWORD enable PLAIN
-// authentication after certificate verification.
+// authentication after certificate verification. MAIL_ONLY_TO limits who gets mail, as in OnlyTo.
 func OpenDelivery(getenv func(string) string, outbox string) (*Delivery, error) {
 	if getenv == nil || outbox == "" {
 		return nil, errors.New("mailer: missing delivery configuration")
 	}
+	d, err := openDestination(getenv, outbox)
+	if err != nil {
+		return nil, err
+	}
+	if list := getenv("MAIL_ONLY_TO"); list != "" {
+		if d.send, err = OnlyTo(list, d.send); err != nil {
+			return nil, errors.Join(fmt.Errorf("MAIL_ONLY_TO: %w", err), d.Close())
+		}
+	}
+	return d, nil
+}
+
+func openDestination(getenv func(string) string, outbox string) (*Delivery, error) {
 	dir, host := getenv(outbox), strings.TrimSpace(getenv("SMTP_ADDRESS"))
 	switch {
 	case dir != "" && host != "":

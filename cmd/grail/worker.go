@@ -91,7 +91,7 @@ func (c cli) passwordWorker(r resource, plans map[string]string, update *scaffol
 
 // generatedWorker returns the template that src came from.
 func generatedWorker(bare resource, src []byte) (string, error) {
-	for _, version := range []string{"worker", "worker_before_close", "worker_before_runtime", "worker_before_mail"} {
+	for _, version := range []string{"worker", "worker_before_recipients", "worker_before_close", "worker_before_runtime", "worker_before_mail"} {
 		rendered, err := bare.render(version)
 		if err != nil {
 			return "", err
