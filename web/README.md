@@ -286,8 +286,11 @@ Keep secrets out of redisplay. The whole request has its own limits, which must
 leave room for the file. Set them with `MaxBytes` and `MaxMultipartBytes`. The server
 stops reading a request after 30 seconds. If your files take longer to send, set
 `UploadTime`, such as `10 * time.Minute`. It covers only forms with files and a valid
-token. `MaxUploads` bounds
-concurrent multipart parsing and handling, with a default of eight requests.
+token, and a sender that is silent for 30 seconds is still cut off. Anyone can get a token
+from a page with a form, so strangers have that long too. `MaxUploads` bounds
+concurrent multipart parsing and handling, with a default of eight requests. One address
+gets at most half of them. Set `MaxUploadsPerIP` to change that, for example to
+`MaxUploads` if most people share an office's address.
 Put the authenticity token before files in the first 64 KiB of the form,
 or send it in the `X-CSRF-Token` header. Grail checks it before spooling
 uploads to temporary storage.

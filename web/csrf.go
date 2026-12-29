@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -33,12 +34,18 @@ type FormProtection struct {
 	// MaxUploads limits concurrent multipart parsing and handlers.
 	// Zero defaults to eight concurrent requests.
 	MaxUploads int
-	MaxBytes   int64
+	// MaxUploadsPerIP is how many of those one RemoteNetwork can have, so that nobody
+	// takes them all. Zero gives it half, rounded up. Set it to MaxUploads if most people
+	// share an address, as in an office. Without TrustProxies, everyone behind a proxy
+	// shares the proxy's.
+	MaxUploadsPerIP int
+	MaxBytes        int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
 	MaxMultipartBytes int64
 	// UploadTime replaces the server's read timeout for a multipart form with a valid
-	// token, and the response gets as long as usual afterwards. Zero keeps the
-	// server's timeouts.
+	// token, and the response gets as long as usual afterwards. A sender that is silent
+	// for 30 seconds is still cut off. Anyone can get a token from a page with a form, so
+	// strangers have this long too. Zero keeps the server's timeouts.
 	UploadTime time.Duration
 }
 
@@ -91,7 +98,7 @@ var errFormConfiguration = errors.New("web: invalid form protection configuratio
 
 // Check validates byte budgets and mux patterns during application startup.
 func (p FormProtection) Check() (err error) {
-	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 || p.UploadTime < 0 {
+	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 || p.MaxUploadsPerIP < 0 || p.UploadTime < 0 {
 		return errFormConfiguration
 	}
 	// ServeMux.Handle reports invalid and conflicting patterns by panic.
@@ -115,8 +122,8 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 	if p.MaxBytes < 0 || p.MaxMultipartBytes < 0 {
 		panic("web: negative form byte limit")
 	}
-	if p.MaxUploads < 0 || p.UploadTime < 0 {
-		panic("web: negative MaxUploads or UploadTime")
+	if p.MaxUploads < 0 || p.MaxUploadsPerIP < 0 || p.UploadTime < 0 {
+		panic("web: negative MaxUploads, MaxUploadsPerIP or UploadTime")
 	}
 	if p.MaxUploads == 0 {
 		p.MaxUploads = 8
@@ -166,14 +173,13 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 		}
 		multipartLimit, err := p.prepareBrowserForm(w, r, streams, token)
 		if multipartLimit > 0 {
-			release, busy := uploads.Try()
+			release, busy := p.admit(uploads, r)
 			if busy != nil {
-				_ = busy(w) // uploadsBusy writes the rejection and always returns nil.
+				busy.respond(w)
 				return
 			}
 			defer release()
-			p.allowUploadTime(w)
-			err = parseMultipart(r, multipartLimit)
+			err = p.parseUpload(w, r, multipartLimit)
 		}
 		if r.MultipartForm != nil {
 			defer removeUploads(r, r.MultipartForm)
@@ -344,16 +350,21 @@ func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
 	}
 }
 
-// allowUploadTime gives a slow connection longer to send a file. Only a request that
-// passed the token check gets here, so a stranger can't hold one open.
-func (p FormProtection) allowUploadTime(w http.ResponseWriter) {
-	if p.UploadTime == 0 {
-		return
+func (p FormProtection) parseUpload(w http.ResponseWriter, r *http.Request, limit int64) error {
+	defer waitFor(w, r, p.UploadTime)()
+	return parseMultipart(r, limit)
+}
+
+// admit takes a place for a multipart form, unless its sender's network has its share.
+// The token before it only proves that the sender read a page, so this is all that keeps
+// a stranger from taking every place.
+func (p FormProtection) admit(uploads *UploadLimit, r *http.Request) (release func(), busy *ThrottleError) {
+	share := cmp.Or(p.MaxUploadsPerIP, (p.MaxUploads+1)/2)
+	if RemoteNetwork(r) == "" {
+		share = 0 // Nothing tells the visitors behind a socket apart.
 	}
-	// A recorder in a test has no deadlines to move.
-	conn, end := http.NewResponseController(w), time.Now().Add(p.UploadTime)
-	_ = conn.SetReadDeadline(end)
-	_ = conn.SetWriteDeadline(end.Add(serverTimeout))
+	release, err := uploads.enter(r, share)
+	return release, throttled(err)
 }
 
 func (p FormProtection) browserLimit(r *http.Request, streams *http.ServeMux, multipart bool) int64 {

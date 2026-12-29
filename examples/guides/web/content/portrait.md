@@ -225,7 +225,8 @@ web.FormProtection{
 
 The extra 64 KiB covers multipart headers and the form token. Ordinary
 URL-encoded forms keep their 64 KiB limit. Each handler admits two file
-uploads at a time after CSRF checks. A third gets 503 with `Retry-After: 1`.
+uploads at a time after CSRF checks, and one from each address. Another gets 503 with
+`Retry-After: 1`.
 Choose the slot count for the memory each image decode can use.
 
 Append this to `web/views/session/show.html.grail`.

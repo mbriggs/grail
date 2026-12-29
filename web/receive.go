@@ -10,7 +10,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"net/netip"
 	"sync"
 	"time"
 )
@@ -99,9 +98,9 @@ func (l *UploadLimit) enter(r *http.Request, perIP int) (leave func(), err error
 		}
 		return free, nil
 	}
-	address, err := uploadAddress(r)
-	if err != nil {
-		return nil, err
+	address := RemoteNetwork(r)
+	if address == "" {
+		return nil, errors.New("web: PerIP needs the client's address. Behind a proxy on a socket, name it with TrustProxies")
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -123,27 +122,21 @@ func (l *UploadLimit) enter(r *http.Request, perIP int) (leave func(), err error
 	}, nil
 }
 
-func uploadAddress(r *http.Request) (string, error) {
-	ip, err := netip.ParseAddr(RemoteIP(r))
-	if err != nil {
-		return "", errors.New("web: PerIP needs the client's address. Behind a proxy on a socket, name it with TrustProxies")
+// waitFor gives a body up to limit to arrive, as long as its sender isn't silent. Call
+// arrived once it was read. A limit of zero keeps the server's time.
+func waitFor(w http.ResponseWriter, r *http.Request, limit time.Duration) (arrived func()) {
+	if limit == 0 {
+		return func() {}
 	}
-	if ip.Is4() {
-		return ip.String(), nil
-	}
-	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String(), nil
+	body := &patientBody{ReadCloser: r.Body, conn: http.NewResponseController(w), end: time.Now().Add(limit)}
+	allowed := writeTimeout(r.Context())
+	body.answerWithin(limit, allowed)
+	r.Body = body
+	return func() { body.answerWithin(0, allowed) }
 }
 
 func receive(w http.ResponseWriter, r *http.Request, o ReceiveOptions) error {
-	if o.Time > 0 {
-		body := &patientBody{ReadCloser: r.Body, conn: http.NewResponseController(w), end: time.Now().Add(o.Time)}
-		allowed := writeTimeout(r.Context())
-		body.answerWithin(o.Time, allowed)
-		// Go drops the read deadline once the body has arrived. Leave it alone then,
-		// since a new one would cancel the work.
-		defer body.answerWithin(0, allowed)
-		r.Body = body
-	}
+	defer waitFor(w, r, o.Time)()
 	r.Body = http.MaxBytesReader(w, r.Body, o.MaxBytes)
 	err := parseMultipart(r, o.MaxBytes)
 	if err == nil {
@@ -164,15 +157,26 @@ type patientBody struct {
 	io.ReadCloser
 	conn *http.ResponseController
 	end  time.Time
+	over bool
 }
 
 func (b *patientBody) Read(p []byte) (int, error) {
+	if b.over {
+		return 0, io.EOF
+	}
 	next := time.Now().Add(uploadIdle)
 	if b.end.Before(next) {
 		next = b.end
 	}
 	_ = b.conn.SetReadDeadline(next)
-	return b.ReadCloser.Read(p)
+	n, err := b.ReadCloser.Read(p)
+	if errors.Is(err, io.EOF) {
+		// Go goes on reading, to notice when the client leaves, and a deadline would
+		// cancel the work. Go drops its own deadline, but only at the first end.
+		b.over = true
+		_ = b.conn.SetReadDeadline(time.Time{})
+	}
+	return n, err
 }
 
 // answerWithin moves the write deadline to the server's own time from after now.

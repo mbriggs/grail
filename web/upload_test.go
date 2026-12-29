@@ -195,7 +195,7 @@ func TestMultipartEdit(t *testing.T) {
 func TestUploadSlots(t *testing.T) {
 	entered, release := make(chan struct{}, 2), make(chan struct{})
 	var calls atomic.Int32
-	handler := web.FormProtection{MaxUploads: 2}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{MaxUploads: 2, MaxUploadsPerIP: 2}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
 			testcases.WriteString(t, w, web.Token(r))
 			return
