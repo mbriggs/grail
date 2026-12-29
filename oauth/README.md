@@ -71,8 +71,11 @@ transaction. The generated controller does both. If you write your own:
   transaction. Otherwise an approval can slip past a password change.
 - Show `Request.Host()`. An app picks its own name, but codes go only to an address
   that it registered.
-- Skip the page only when `Client.Trusted` is set. `AddClient` refuses to trust an app on
-  a user's computer, because any other program there could pose as it.
+- Skip the page only when `Client.Trusted` is set. `AddClient` trusts only a `Confidential`
+  client. Without a secret, whoever takes over a session could turn it into lasting
+  access, with nobody asked. It also refuses to trust an app on a user's computer, because
+  any other program there could pose as it. A client without a secret that was trusted
+  before goes through the page again. Its connections stay.
 - Keep Turbo off the form with `data: {turbo: "false"}`. The answer goes to another
   site, which Turbo's requests can't follow.
 

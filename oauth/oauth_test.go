@@ -893,7 +893,7 @@ func TestMetadata(t *testing.T) {
 		t.Error(got)
 	}
 	s.client.Do(httptest.NewRequestWithContext(t.Context(), "POST", "/oauth/register", nil), 404)
-	if _, err := s.server.AddClient(t.Context(), oauth.NewClient{Name: "Tool", Redirects: []string{"http://localhost/"}, Trusted: true}); err == nil {
+	if _, err := s.server.AddClient(t.Context(), oauth.NewClient{Name: "Tool", Redirects: []string{"http://localhost/"}, Trusted: true, Confidential: true}); err == nil {
 		t.Error("trusted a program that anyone on the computer can pose as")
 	}
 	if _, err := s.server.AddClient(t.Context(), oauth.NewClient{Name: "Tool", Redirects: []string{"https://tool.example/"}, Scopes: []string{"typo"}}); err == nil {

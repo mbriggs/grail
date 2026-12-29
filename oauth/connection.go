@@ -48,6 +48,7 @@ func (s *Server) Connections(ctx context.Context, user int64) (list []Connected,
 		}
 		c.Redirects, c.Scopes, c.CreatedAt = strings.Fields(redirects), strings.Fields(limits), time.Unix(added, 0)
 		c.Introspects = strings.Fields(introspects)
+		c.Trusted = c.Trusted && c.Confidential
 		i, seen := at[c.ID]
 		if !seen {
 			i = len(list)

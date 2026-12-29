@@ -28,7 +28,7 @@ func TestConnectApp(t *testing.T){
  if err!=nil{t.Fatal(err)}
  app,err:=server.AddClient(ctx,oauth.NewClient{Name:"Calendar",Redirects:[]string{redirect}})
  if err!=nil{t.Fatal(err)}
- trusted,err:=server.AddClient(ctx,oauth.NewClient{Name:"Our own app",Redirects:[]string{redirect},Trusted:true})
+ trusted,err:=server.AddClient(ctx,oauth.NewClient{Name:"Our own app",Redirects:[]string{redirect},Trusted:true,Confidential:true})
  if err!=nil{t.Fatal(err)}
  handler,err:=web.Routes(db)
  if err!=nil{t.Fatal(err)}

@@ -24,7 +24,8 @@ type Client struct {
 	Redirects []string
 	// Scopes limit what it can ask for. An empty list allows any.
 	Scopes []string
-	// Trusted lets the application skip its approval page.
+	// Trusted lets the application skip its approval page. Only a Confidential client is
+	// ever Trusted, whatever an earlier version saved.
 	Trusted bool
 	// Registered means that the client added itself, so its name proves nothing.
 	Registered bool
@@ -76,6 +77,9 @@ func (s *Server) checkClient(c NewClient) error {
 	}
 	if c.Machine && (len(c.Scopes) == 0 || len(c.Redirects) > 0 || c.Trusted) {
 		return errors.New("oauth: a Machine client names its scopes, and no user approves it, so it has no Redirects and isn't Trusted")
+	}
+	if c.Trusted && !c.Confidential {
+		return errors.New("oauth: a Trusted client must be Confidential. Nobody is asked when it connects, so without a secret anyone with a user's session could get lasting access in its name")
 	}
 	if len(c.Introspects) > 0 && !s.settings.Introspection {
 		return errors.New("oauth: set Settings.Introspection, so that a client can use Introspects")
@@ -217,5 +221,6 @@ func findClient(ctx context.Context, db record.DB, id string) (Client, error) {
 		&c.key, &c.Name, &redirects, &scopes, &c.Trusted, &c.Registered, &c.Document, &c.Confidential, &c.Machine, &introspects, &created)
 	c.Redirects, c.Scopes, c.CreatedAt = strings.Fields(redirects), strings.Fields(scopes), time.Unix(created, 0)
 	c.Introspects = strings.Fields(introspects)
+	c.Trusted = c.Trusted && c.Confidential
 	return c, err
 }
