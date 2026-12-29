@@ -23,7 +23,7 @@ var signInPage = web.Page("session/new",(*SessionsController).New)
 
 func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
  if app.Limits==nil{
- app.Limits=memory.NewCounters(1<<20) // For this process. Share a cache's counters to count across several.
+ app.Limits=memory.NewCounters(16<<20) // For this process. Share a cache's counters to count across several.
  }
  c:=SessionsController{ApplicationController:app}
  c.Heading="Account"

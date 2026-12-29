@@ -546,8 +546,9 @@ a child that doesn't bind it. Any other name stops the application at startup.
 
 ### Limit requests
 
-`web.Limit` counts requests from one address. Declare it as a filter, and set
-`Limits` on `web.Controller`.
+`web.Limit` counts requests from one address, or from one /64 network with IPv6, since a
+visitor usually has all of that. `web.RemoteNetwork` gives the same key for a limit of
+your own. Declare the limit as a filter, and set `Limits` on `web.Controller`.
 
 ```go
 {Before: web.Limit(web.RateLimit{Scope: "sign-in", Max: 10, Within: 3 * time.Minute}, (*SessionsController).tooMany),
@@ -809,7 +810,9 @@ See [authentication](../examples/guides/web/content/authentication.md).
 ## Reverse proxies
 
 By default `RemoteIP` and `IsHTTPS` use the peer and TLS state. Configure
-`TrustProxies` with only the proxies that set the forwarded headers.
+`TrustProxies` with only the proxies that set the forwarded headers. Without it, everyone
+behind a proxy has the proxy's address, so they share one place in each limit by address,
+including those for uploads and live updates.
 
 ## Encrypted cookies
 

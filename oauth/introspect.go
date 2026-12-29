@@ -62,7 +62,7 @@ func (s *Server) describe(ctx context.Context, client Client, form url.Values) (
 }
 
 func (s *Server) introspect(w http.ResponseWriter, r *http.Request) {
-	ctx, address := r.Context(), web.RemoteIP(r)
+	ctx, address := r.Context(), web.RemoteNetwork(r)
 	// Whoever failed too often waits, even with the right secret, or it would tell them
 	// that they guessed it.
 	err := strangerLimit.Check(ctx, s.settings.Limits, address)

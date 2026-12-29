@@ -9,13 +9,7 @@ import (
 	"github.com/mbriggs/grail/internal/forwarded"
 )
 
-func peer(r *http.Request) netip.Addr {
-	if addr, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		return addr.Addr().Unmap()
-	}
-	addr, _ := netip.ParseAddr(r.RemoteAddr)
-	return addr.Unmap()
-}
+func peer(r *http.Request) netip.Addr { return forwarded.Peer(r) }
 
 // RemoteIP returns the client IP after explicitly configured proxy processing.
 // Direct requests never interpret forwarding headers.
@@ -28,6 +22,12 @@ func RemoteIP(r *http.Request) string {
 	}
 	return r.RemoteAddr
 }
+
+// RemoteNetwork is what to count a visitor by. It is RemoteIP for IPv4. An IPv6 address
+// gives its /64 network, since one visitor usually has all of that and could change
+// address for every try. It is empty for a request without an address, such as one from
+// a proxy on a socket.
+func RemoteNetwork(r *http.Request) string { return forwarded.Network(r) }
 
 // IsHTTPS reports the browser-facing scheme without modifying r.TLS.
 func IsHTTPS(r *http.Request) bool {

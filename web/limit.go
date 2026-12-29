@@ -160,9 +160,9 @@ func (l RateLimit) refusal() *ThrottleError {
 	return &ThrottleError{Scope: l.Scope, Status: http.StatusTooManyRequests, RetryAfter: l.Within}
 }
 
-var errNoCounter = errors.New("web: a limit needs Limits on web.Controller, such as memory.NewCounters(1<<20). A Limits field of your own hides it")
+var errNoCounter = errors.New("web: a limit needs Limits on web.Controller, such as memory.NewCounters(16<<20). A Limits field of your own hides it")
 
-// Limit is a Before filter that counts requests from one address, using
+// Limit is a Before filter that counts requests from one RemoteNetwork, using
 // Controller.Limits. Past the limit it answers with refuse, or returns a
 // ThrottleError if that is nil, which needs the type: Limit[*SessionsController](limit, nil).
 // Limits that share a Scope share a count.
@@ -174,7 +174,7 @@ var errNoCounter = errors.New("web: a limit needs Limits on web.Controller, such
 // one there counts only visitors that a parent's sign-in check let through.
 func Limit[P controller](limit RateLimit, refuse func(P, context.Context) (Response, error)) func(P, context.Context) (Response, error) {
 	return LimitBy(limit, func(c P, _ context.Context) (string, error) {
-		if address := RemoteIP(c.currentRequest()); address != "" {
+		if address := RemoteNetwork(c.currentRequest()); address != "" {
 			return address, nil
 		}
 		return "", errors.New("web: can't limit a request without an address. Behind a proxy on a socket, name it with TrustProxies")

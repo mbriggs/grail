@@ -28,7 +28,7 @@ func mountMCP(public *http.ServeMux,app controllers.ApplicationController,tokens
  access,_:=oauth.Current(r.Context())
  return strconv.FormatInt(access.ConnectionID,10)
  },server)
- public.Handle(agents.Path,limited(app.Limits,web.RateLimit{Scope:"agents-address",Max:300,Within:time.Minute},web.RemoteIP,tokens.Protect(agents.Path,perConnection)))
+ public.Handle(agents.Path,limited(app.Limits,web.RateLimit{Scope:"agents-address",Max:300,Within:time.Minute},web.RemoteNetwork,tokens.Protect(agents.Path,perConnection)))
  return nil
 }
 

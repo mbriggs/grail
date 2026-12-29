@@ -101,7 +101,7 @@ func (s *Server) serverMetadata(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) limited(limit web.RateLimit, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		address := web.RemoteIP(r)
+		address := web.RemoteNetwork(r)
 		if address == "" {
 			fail(w, r, errors.New("oauth: can't limit a request without an address. Behind a proxy on a socket, name it with TrustProxies"))
 			return

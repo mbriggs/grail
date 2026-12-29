@@ -62,7 +62,7 @@ func NewApplicationController(store events.Store, files fs.FS, devDir string, as
 		return ApplicationController{}, err
 	}
 	return ApplicationController{
-		Controller: web.Controller{Assets: assets, Limits: memory.NewCounters(1 << 20)},
+		Controller: web.Controller{Assets: assets, Limits: memory.NewCounters(16 << 20)},
 		Store:      store, Files: files, ViewDir: devDir,
 		Alerts: alerts, Destination: destination,
 		Upgrade: web.MustLoadApplicationViews(files, devDir, UpgradePage),
@@ -264,7 +264,7 @@ func Attempts(scope string) web.RateLimit {
 
 // AllowAttempt counts an attempt from an action that must read the form first.
 func (c *ApplicationController) AllowAttempt(ctx context.Context, scope string) (bool, error) {
-	return Attempts(scope).Allow(ctx, c.Limits, web.RemoteIP(c.Request))
+	return Attempts(scope).Allow(ctx, c.Limits, web.RemoteNetwork(c.Request))
 }
 
 type Feedback struct{ Alert, Notice string }

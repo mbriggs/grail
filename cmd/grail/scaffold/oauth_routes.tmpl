@@ -24,7 +24,7 @@ func oauthRoutes(mux,public *http.ServeMux,app controllers.ApplicationController
  issuer:=os.Getenv("OAUTH_ISSUER")
  if issuer==""{return nil}
  if app.Limits==nil{
- app.Limits=memory.NewCounters(1<<20) // For this process. Share a cache's counters to count across several.
+ app.Limits=memory.NewCounters(16<<20) // For this process. Share a cache's counters to count across several.
  }
  server,err:=controllers.NewOAuth(app.DB,issuer,app.Limits)
  if err!=nil{return err}
