@@ -84,6 +84,9 @@ large := source.Thumbnail(512, 512)
 small := source.Thumbnail(192, 192)
 ```
 
+`DecodeImage` refuses a JPEG with more than 100 scans. Encoders write about ten, and a
+small file with thousands can keep a processor busy for minutes.
+
 Check both results before saving. Use `source.Format` for the detected
 format and `source.Fit(width, height)` for a custom encoder. Treat the
 returned pixels as read-only because a fit can reuse the source image.
