@@ -254,6 +254,22 @@ runs. Each round measures the everyday run, changes one thing about its slowest 
 clearly faster, the same tests ran, and they still catch the planted mistakes. So S4 waits until this is done.
 Start with `cmd/grail` (145 seconds), Campfire's `web` (113) and `chat` (101), and `job` (98).
 
+**Round 1, built.** The everyday run went from about 3:05 to 1:52. The same 9,411 tests and subtests ran, with the same results.
+
+| Tests alone | Before | After |
+| --- | --- | --- |
+| Nothing changed since the last run | 141 s | 94 s |
+| After a change to `record`, which most packages use | 254 s | 173 s |
+
+- The race detector no longer watches the C code of SQLite that was translated to Go, or password hashing. Campfire's
+  test of a room with 65,536 members went from 54 seconds to about 6. A planted race on a value given to the driver
+  is still reported. A race inside those packages, or on memory that they read directly, no longer would be.
+- Two tests in `cmd/grail` ran alone for 35 seconds while 200 others waited. They now run beside them.
+- Applications that these tests generate compile without optimization. One has more than 40 packages.
+- The four longest packages start first, and nine run at a time instead of six.
+
+Going from nine packages to twelve made it slower, and leaving out `vet` or the coverage of other packages saved almost nothing.
+
 ## Second pass
 
 - `web/browsertest/browser.mjs` can start one browser for several scripts and join it through `GRAIL_BROWSER_WS`. Nothing in Grail

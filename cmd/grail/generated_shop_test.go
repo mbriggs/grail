@@ -2,12 +2,20 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+// shopFlags are the GOFLAGS for a generated application. Compiling its many small packages
+// without optimization is much faster. All commands need the same flags to reuse each other's
+// packages. Without a pattern, -gcflags covers only the packages a command names.
+func shopFlags(module string) string {
+	return strings.TrimSpace(os.Getenv("GOFLAGS") + " -trimpath '-gcflags=" + module + "/...=-N -l -dwarf=false' '-ldflags=-s -w'")
+}
 
 // generatedShop is a generated SQLite application that a test can change and run.
 type generatedShop struct {
@@ -21,7 +29,7 @@ func newGeneratedShop(t *testing.T) generatedShop {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": source, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": "db/development.sqlite3"}}
+	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOFLAGS": shopFlags("example.org/shop"), "GOWORK": "off", "GRAIL_ROOT": source, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": "db/development.sqlite3"}}
 	if err := run(t.Context(), []string{"new", "--source", source, "--module", "example.org/shop", "--sqlite", app.dir}); err != nil {
 		t.Fatal(err)
 	}

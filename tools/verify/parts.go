@@ -102,12 +102,25 @@ func (r runner) untracked() (string, error) {
 	return r.read("git", "ls-files", "--others", "--exclude-standard", "--", ":!docs")
 }
 
+// uninstrumented packages run without the race detector, which makes them several times slower.
+// SQLite is C translated to Go, with its own locking. The detector still watches the driver and
+// everything that calls these packages.
+var uninstrumented = []string{"modernc.org/sqlite/lib", "modernc.org/libc/...", "golang.org/x/crypto/..."}
+
+// longest are the packages that take the longest. The run ends sooner if they start first.
+var longest = []string{module + "/cmd/grail", module + "/job", module + "/examples/campfire/web", module + "/examples/campfire/chat"}
+
 // tests runs every test once and scores each function with the coverage.
 func tests(r runner) error {
 	profile := filepath.Join(r.tmp, "coverage")
-	if err := r.withoutReferences().with("GOMAXPROCS=7").goTest(live, "-race", "-shuffle=on", "-count=1", "-timeout=20m",
-		fmt.Sprintf("-p=%d", min(6, max(2, runtime.NumCPU()))), fmt.Sprintf("-parallel=%d", min(4, max(1, runtime.NumCPU()/2))),
-		"-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
+	args := []string{"-race", "-shuffle=on", "-count=1", "-timeout=20m",
+		fmt.Sprintf("-p=%d", min(9, max(2, runtime.NumCPU()/2))), fmt.Sprintf("-parallel=%d", min(6, max(1, runtime.NumCPU()/2))),
+		"-covermode=atomic", "-coverpkg=" + all, "-coverprofile=" + profile}
+	for _, pkg := range uninstrumented {
+		args = append(args, "-gcflags="+pkg+"=-race=false")
+	}
+	args = append(append(args, longest...), all)
+	if err := r.withoutReferences().with("GOMAXPROCS=7").goTest(live, args...); err != nil {
 		return err
 	}
 	return crap.Check(r.log, os.DirFS("."), module, profile)

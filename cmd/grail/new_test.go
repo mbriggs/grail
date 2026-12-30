@@ -109,14 +109,11 @@ func checkNewApp(t *testing.T, browser bool) {
 			t.Parallel()
 			app := filepath.Join(t.TempDir(), "my shop")
 			args := []string{"new", "--source", root, "--module", "example.com/shop"}
-			// Share one set of build flags, so each stage, including lint and the
-			// server's own builds, reuses packages an earlier one compiled. Without
-			// a pattern, -gcflags covers only the packages a command names.
-			goflags := os.Getenv("GOFLAGS") + " -trimpath '-gcflags=example.com/shop/...=-N -l -dwarf=false' '-ldflags=-s -w'"
+			goflags := shopFlags("example.com/shop")
 			if raceEnabled {
 				goflags += " -race"
 			}
-			env := append(os.Environ(), "GOFLAGS="+strings.TrimSpace(goflags), "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development", "SHOP_IMPORT_KEY=demo-import-key")
+			env := append(os.Environ(), "GOFLAGS="+goflags, "GRAIL_ROOT="+root, "GOWORK=off", "GRAIL_ENV=development", "SHOP_IMPORT_KEY=demo-import-key")
 			if backend == "sqlite" {
 				args = append(args, "--sqlite")
 				env = append(env, "GRAIL_SQLITE_PATH=", "DATABASE_URL=invalid")

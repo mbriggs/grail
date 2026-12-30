@@ -181,6 +181,7 @@ gives. Two runs wait for each other, also from different checkouts. The time of 
   [coverage](#crap-ceiling). A test may only skip if its name starts with `TestRails`, `TestSolid` or `TestBrowser`,
   since those need something that this run does without. Results that Rails gave earlier are compared here too, and
   so are [field orders](tools/checks/layouts.txt) that stored data depends on.
+  The race detector leaves out SQLite's translated C code and password hashing, which it makes several times slower.
 - **lint** also fails if a file outside `docs` isn't in Git.
 - **drivers** compares two SQLite drivers. The second has [its own module](record/sqlite/testdata/drivers), so
   applications don't get it.

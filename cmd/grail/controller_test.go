@@ -74,6 +74,7 @@ func sqliteTables(ddl string) string {
 }
 
 func TestControllerForExistingTable(t *testing.T) {
+	t.Parallel()
 	for _, engine := range []string{"sqlite", "postgres"} {
 		t.Run(engine, func(t *testing.T) {
 			t.Parallel()
@@ -87,7 +88,7 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
+	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOFLAGS": shopFlags("example.org/shop"), "GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args, ddl := []string{"new", "--source", root, "--module", "example.org/shop"}, existingTables
 	if sqlite {
 		app.env["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
