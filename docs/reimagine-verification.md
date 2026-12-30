@@ -115,24 +115,27 @@ Recorded Rails results are still compared before each commit.
 
 **Agreed by Matt, 29 December.**
 
-### 6. Fail on a skipped test, and drop most lists (open)
+### 6. Fail on a skipped test, and report removed ones instead of keeping lists (agreed)
 
 **Today:** `tools/testlog` has 834 lines, 1,494 of tests and 331 of lists. The lists name about 120 tests that must
 exist, by kind of evidence. They also hold minimum numbers of comparisons, field orders, and 205 old Campfire tests
 with their successors.
 
 **Why:** in December tests were moved and rewritten by the hundred, and one that vanished or skipped looked like a pass.
+The logs that remain show no missing test caught by a list. The main list doesn't mention OAuth.
 
 **Simpler:** the runner reads Go's test output, shows failures with their seed, fails on a skip that the run doesn't expect,
-and fails if a part ran no tests. Keep the checks on the repository itself: documentation links, package map, imports,
-recorded Rails results, field orders and leak checks.
+and fails if a part ran no tests. It compares the code with the last batch that passed the slow run and prints each test that
+was deleted or renamed. The report on a batch repeats them. Keep the checks on the repository itself: documentation links,
+package map, imports, recorded Rails results, field orders and leak checks.
 
 **Size:** 2,660 to about 900.
 
-**Worse:** nothing complains when someone deletes or renames an important test. Only the diff shows it.
-A test that loses its SQLite half goes unnoticed too.
+**Worse:** a missing test is reported, but doesn't stop the run. A test that loses its SQLite half goes unnoticed.
 
-**From an application:** it would miss tests for jobs, OAuth and migrations. A short list of required tests for those three would do.
+**From an application:** it would miss tests for jobs, OAuth and migrations. The printed list covers them.
+
+**Agreed by Matt, 29 December.**
 
 ### 7. A linter for complexity instead of our own coverage score (open)
 
