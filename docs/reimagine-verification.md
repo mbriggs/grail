@@ -186,7 +186,7 @@ Agreed by Matt, 29 December.
   to design them. Since they were finished, `job` changed in 31 commits and one
   touched a model. First put each of the 18 faults that the models include into the real code, and add a Go test where none
   fails. Keep the method: a new protocol gets a throwaway model, and its counterexamples become Go tests. **Worse:** nothing
-  tries every order of events in a small world any more. The schedule tests try many.
+  proves any more that a socket's shutdown or a source change always finishes. Tests show it only within a time limit.
 - **S4 (agreed)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
   runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (agreed)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
@@ -199,12 +199,22 @@ Agreed by Matt, 29 December.
 - **S10 (agreed)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one. The check for known
   vulnerabilities needs the network, so it moves to the slow run.
 
+## Tests that replace the models
+
+Agreed by Matt, 29 December, after Codex and Antigravity compared TLA+, proof tools for Go and tests on the real code.
+
+- **Every short order.** For job limits, SQLite leases, cache refreshes and cable retention, a test runs every sequence of about five steps
+  against the real database and checks the rules after each step. Slow operations are split into a start and a finish, so another step
+  can come between. Each gets about 15 seconds. One that catches only what other tests catch replaces some of them, or goes.
+- **Forced collisions.** One connection holds a lock while another runs a cleanup or claims a job, as `TestSweepWaitsForNobody` does for OAuth.
+- **Sockets.** `actioncable` keeps its tests that force one moment, since the order of finished steps doesn't reach its faults.
+
 ## Order of the build
 
-From the reviews by Codex and Antigravity, 29 December. The old commands keep working until step 7, and `deep` checks each batch until then.
+From the reviews by Codex and Antigravity. Matt said to begin on 29 December. The old commands keep working until step 7, and `deep` checks each batch until then.
 
 1. **Preparation.** The time limits (S1), the Windows build (S2) and the GitHub workflow (8), each in its own commit.
-2. **Models (S3).** First Go tests for their 18 faults, then the deletion.
+2. **Models (S3).** First the tests above, which have to catch the 18 faults, then the deletion.
 3. **Names (5).** Five `TestLiveRails...` tests and their like get the new names, together with their recorded results. `TestNewApp` runs a browser
    inside an ordinary test, so that part becomes its own test. The marked tests keep running in three engines, the rest in Chromium,
    and the guides once. The everyday run clears the settings for Rails and browsers, so it never uses them by accident.
