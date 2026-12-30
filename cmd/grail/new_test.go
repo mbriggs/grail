@@ -484,8 +484,6 @@ func checkNewApp(t *testing.T, browser bool) {
 			copySource("reset_lock", "../domain/reset_lock_test.go")
 			checkResetWait(backend, edit)
 			if browser {
-				edit("web/passwords_test.go", `"net/url"`, `"net/url"
- "net/http"`)
 				edit("web/passwords_test.go", "// browser reset", `t.Run("Browser",func(t *testing.T){
  mux:=http.NewServeMux()
  routes,err:=web.Routes(db)
