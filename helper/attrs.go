@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,8 +48,8 @@ type Attrs struct {
 func (a Attrs) WithDefaults(defaults Attrs) Attrs {
 	given := a.names()
 	out, own := reflect.ValueOf(&a).Elem(), reflect.ValueOf(defaults)
-	for i := range own.NumField() {
-		if name := simpleAttribute(own.Type().Field(i)); name != "" && !given[name] {
+	for i, name := range simpleAttributes {
+		if name != "" && !given[name] {
 			out.Field(i).Set(own.Field(i))
 		}
 	}
@@ -99,12 +98,21 @@ func simpleAttribute(field reflect.StructField) string {
 	return strings.ToLower(field.Name)
 }
 
+// simpleAttributes has that name for each field of Attrs, in order.
+var simpleAttributes = func() []string {
+	var names []string
+	for field := range reflect.TypeFor[Attrs]().Fields() {
+		names = append(names, simpleAttribute(field))
+	}
+	return names
+}()
+
 // names lists the attributes that a sets, spelled as they are written.
 func (a Attrs) names() map[string]bool {
 	names := map[string]bool{}
 	fields := reflect.ValueOf(a)
-	for i := range fields.NumField() {
-		if name := simpleAttribute(fields.Type().Field(i)); name != "" && !fields.Field(i).IsZero() {
+	for i, name := range simpleAttributes {
+		if name != "" && !fields.Field(i).IsZero() {
 			names[name] = true
 		}
 	}
@@ -135,7 +143,20 @@ func missing(given map[string]bool, prefix string, group, defaults map[string]an
 	return out
 }
 
-var attributeName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.:-]*$`)
+// validName is a small letter or one of first, then also digits and the rest. Every tag checks its
+// names, and a regular expression takes several times as long.
+func validName(name, first, rest string) bool {
+	for i := range len(name) {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', strings.IndexByte(first, c) >= 0:
+		case i > 0 && (c >= '0' && c <= '9' || strings.IndexByte(rest, c) >= 0):
+		default:
+			return false
+		}
+	}
+	return name != ""
+}
 
 // These accept a URL or code. A helper that needs one checks its value.
 var reservedAttributes = []string{"href", "src", "srcset", "srcdoc", "action", "formaction", "xlink:href", "ping", "poster", "background", "cite", "data", "codebase", "http-equiv"}
@@ -144,20 +165,20 @@ var reservedAttributes = []string{"href", "src", "srcset", "srcdoc", "action", "
 // check literal names with it when they load.
 func CheckAttribute(name string) error {
 	lower := strings.ToLower(name)
-	if !attributeName.MatchString(name) || lower == "data-" || lower == "aria-" || strings.HasPrefix(lower, "on") || slices.Contains(reservedAttributes, lower) {
+	if !validName(name, "_ABCDEFGHIJKLMNOPQRSTUVWXYZ", ".:-") || lower == "data-" || lower == "aria-" || strings.HasPrefix(lower, "on") || slices.Contains(reservedAttributes, lower) {
 		return fmt.Errorf("helper: attribute %q is not allowed here", name)
 	}
 	return nil
 }
 
 type tag struct {
-	seen map[string]bool
+	seen []string // A tag has few attributes, so a search is faster than a map.
 	err  error
 	out  strings.Builder
 }
 
 func openTag(name string, a Attrs, own ...string) *tag {
-	t := &tag{seen: map[string]bool{}}
+	t := &tag{seen: make([]string, 0, 8)}
 	t.out.WriteString("<" + name)
 	// A helper's own attributes win. Pairs come first so a caller cannot repeat one.
 	for i := 0; i+1 < len(own); i += 2 {
@@ -175,12 +196,14 @@ func (t *tag) fail(err error) {
 
 func (t *tag) set(name, value string) {
 	key := strings.ToLower(name)
-	if t.seen[key] {
+	if slices.Contains(t.seen, key) {
 		t.fail(fmt.Errorf("helper: duplicate attribute %q", name))
 		return
 	}
-	t.seen[key] = true
-	t.out.WriteString(" " + name + `="` + escape(value) + `"`)
+	t.seen = append(t.seen, key)
+	for _, part := range [...]string{" ", name, `="`, escape(value), `"`} {
+		t.out.WriteString(part)
+	}
 }
 
 func (t *tag) attrs(a Attrs) {
@@ -239,7 +262,11 @@ func (t *tag) wrap(name, body string) (template.HTML, error) {
 	if t.err != nil {
 		return "", t.err
 	}
-	return trusted(t.out.String() + ">" + body + "</" + name + ">"), nil
+	t.out.Grow(len(body) + len(name) + len("></>"))
+	for _, part := range [...]string{">", body, "</", name, ">"} {
+		t.out.WriteString(part)
+	}
+	return trusted(t.out.String()), nil
 }
 
 // scalar accepts text and numbers, including an application's own named types.

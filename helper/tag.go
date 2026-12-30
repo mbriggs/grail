@@ -4,12 +4,9 @@ import (
 	"errors"
 	"html/template"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 )
-
-var elementName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 var voidElements = []string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
@@ -17,7 +14,7 @@ var voidElements = []string{"area", "base", "br", "col", "embed", "hr", "img", "
 // first and a caller's options cannot repeat them. Body must be escaped HTML.
 // Check any URL before passing it as an own attribute.
 func Element(name string, body template.HTML, options Attrs, own ...string) (template.HTML, error) {
-	if !elementName.MatchString(name) || name == "script" || name == "style" {
+	if !validName(name, "", "-") || name == "script" || name == "style" {
 		return "", errors.New("helper: cannot write a " + name + " element")
 	}
 	t := openTag(name, options, own...)

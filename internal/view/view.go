@@ -2,6 +2,7 @@
 package view
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"html/template"
@@ -45,12 +46,18 @@ func (b *renderedBuffer) html() template.HTML {
 }
 
 func capture(t executable, f frame) (template.HTML, error) {
-	var b renderedBuffer
-	if err := t.Execute(&b, f); err != nil {
+	b := captures.Get().(*bytes.Buffer)
+	defer captures.Put(b)
+	b.Reset()
+	if err := t.Execute(b, f); err != nil {
 		return "", err
 	}
-	return b.html(), nil
+	// #nosec G203 -- The template succeeded, so this is its escaped output.
+	return template.HTML(b.String()), nil
 }
+
+// captures keep the memory that a block's content grew into for the next block.
+var captures = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 
 var htmlType = reflect.TypeFor[template.HTML]()
 var errorType = reflect.TypeFor[error]()
