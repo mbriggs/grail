@@ -541,6 +541,13 @@ func TestDiscardFailedDatabases(t *testing.T) {
 		}
 	}
 	for _, sources := range [][]fs.FS{nil, {fstest.MapFS{"1_seed.sql": {Data: []byte("CREATE TABLE seeded AS SELECT 1 AS id")}}}} {
+		if len(sources) > 0 {
+			key, err := sourcesKey(sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, "grail_tmpl_"+key[:16])
+		}
 		var name string
 		t.Run("reset", func(t *testing.T) {
 			db := Postgres(t, sources...)

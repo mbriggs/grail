@@ -73,8 +73,15 @@ func (r Runner) acquire(ctx context.Context) (Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	var version int
+	err = record.ScanRow(ctx, conn, "SELECT current_setting('server_version_num')::int/10000", nil, &version)
+	if err == nil && version < 18 {
+		err = fmt.Errorf("migrate: Grail needs PostgreSQL 18 or newer, and this server runs version %d", version)
+	}
 	var acquired bool
-	err = record.ScanRow(ctx, conn, "SELECT pg_try_advisory_lock($1)", []any{migrationLockID}, &acquired)
+	if err == nil {
+		err = record.ScanRow(ctx, conn, "SELECT pg_try_advisory_lock($1)", []any{migrationLockID}, &acquired)
+	}
 	if err != nil || !acquired {
 		_ = conn.Close(context.WithoutCancel(ctx))
 		if err != nil {

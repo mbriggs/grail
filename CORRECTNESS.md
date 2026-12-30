@@ -209,7 +209,7 @@ coverage, server or trace artifacts. Failed Linux slices keep their inner logs u
 
 Local runs share a per-user lock across worktrees. While another run is active,
 the verifier prints `WAIT` once a minute. `fast` stays available. Timings start
-after the wait. At most two PostgreSQL majors run together.
+after the wait.
 
 Each invocation appends one JSON line to `~/.local/state/grail/verify.jsonl`
 or `$XDG_STATE_HOME/grail/verify.jsonl`. Set `GRAIL_VERIFY_HISTORY` to choose

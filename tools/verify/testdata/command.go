@@ -72,7 +72,7 @@ func main() {
 		return
 	}
 	if name == "psql" {
-		fmt.Println("15")
+		fmt.Println("18")
 		return
 	}
 	if name != "go" {

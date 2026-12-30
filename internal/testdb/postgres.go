@@ -135,9 +135,9 @@ func getAdminState(ctx context.Context, raw string) (*adminState, error) {
 		p.Close()
 		return nil, err
 	}
-	if version < 150000 {
+	if version < 180000 {
 		p.Close()
-		return nil, fmt.Errorf("testdb: PostgreSQL 15 or newer required for CREATE DATABASE STRATEGY FILE_COPY, got %d", version/10000)
+		return nil, fmt.Errorf("testdb: Grail needs PostgreSQL 18 or newer, and this server runs version %d", version/10000)
 	}
 	st := &adminState{pool: p}
 	adminStates[raw] = st

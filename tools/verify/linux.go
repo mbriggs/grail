@@ -116,13 +116,13 @@ func matrix(r runner, alongside ...task) error {
 
 func postgresTasks() []task {
 	var tasks []task
-	for major := 15; major <= 18; major++ {
+	for major := 18; major <= 18; major++ {
 		v := strconv.Itoa(major)
 		if os.Getenv("GRAIL_PG_MAJOR") != "" && os.Getenv("GRAIL_PG_MAJOR") != v {
 			continue
 		}
 		tasks = append(tasks, task{"postgres-" + v, func(r runner) error {
-			seed := setting("GRAIL_SIM_SEED", fmt.Sprint(time.Now().UTC().Unix()/86400*1000+int64(major-15)*250))
+			seed := setting("GRAIL_SIM_SEED", fmt.Sprint(time.Now().UTC().Unix()/86400*1000+int64(major-18)*250))
 			_, _ = fmt.Fprintf(r.out, "GRAIL_SIM_SEED=%s\n", seed)
 			return linux(r, "durable", "PATH=/usr/lib/postgresql/"+v+"/bin:/usr/local/go/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin", "GRAIL_PG_MAJOR="+v, "GRAIL_SIM_SEED="+seed, "GRAIL_SIM_RUNS="+setting("GRAIL_SIM_RUNS", "250"))
 		}})
@@ -222,7 +222,7 @@ func replayAndFuzz(r runner, duration string) error {
 func durable(r runner) (err error) {
 	major := os.Getenv("GRAIL_PG_MAJOR")
 	if !supportedMajor(major) {
-		return errors.New("expected PG 15-18")
+		return errors.New("expected PG 18")
 	}
 	return cluster(r, major, "/usr/lib/postgresql/"+major+"/bin/")
 }
@@ -274,7 +274,7 @@ func pooled(r runner, major, pass, dir string) error {
 }
 
 func supportedMajor(major string) bool {
-	return major == "15" || major == "16" || major == "17" || major == "18"
+	return major == "18"
 }
 
 func poolConfig(r runner, pass string) error {

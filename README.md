@@ -5,7 +5,8 @@ generates typed records from SQL, checks registered templates at startup and let
 you enqueue work in the same transaction as a record change.
 
 Grail is pre-release. Use Go 1.27.5 or newer on macOS or Linux.
-The local Linux verifier tests that baseline. Grail uses `encoding/json/v2` with strict input
+The local Linux verifier tests that baseline. On PostgreSQL, use version 18
+or newer. Migrations refuse an older server. Grail uses `encoding/json/v2` with strict input
 decoding and [compatibility options](DECISIONS.md#json) for stored values.
 
 The checkout uses `go.work` for four independent example modules. Run

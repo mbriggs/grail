@@ -223,7 +223,7 @@ round a value as it stores it.
 
 ## Start on PostgreSQL {#postgresql}
 
-Use a local PostgreSQL role that can create databases and install matching client tools. Choose unused development and test database names. Run these commands from the Grail checkout.
+Grail needs PostgreSQL 18 or newer. Use a local role that can create databases and install matching client tools. Choose unused development and test database names. Run these commands from the Grail checkout.
 
 The PostgreSQL shop lives in `pgshop`. Both shops use the module name `example.com/shop` so you can copy tests between them. Keep the projects in separate directories and run commands inside the shop you want to use.
 

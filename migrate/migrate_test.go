@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -277,5 +278,29 @@ func TestMigrationIsolation(t *testing.T) {
 	must(t, conn.QueryRow(ctx, "SELECT to_regclass('public.items') IS NOT NULL").Scan(&ok))
 	if !ok {
 		t.Fatal("search_path leaked to second migration")
+	}
+}
+
+// A database can put its own function before the built-in one, so this server claims
+// to be an old one.
+func TestOldPostgres(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	raw, conn := database(t)
+	_, err := conn.Exec(ctx, "CREATE SCHEMA old; CREATE FUNCTION old.current_setting(text) RETURNS text LANGUAGE sql AS $$SELECT '170004'$$")
+	must(t, err)
+	old, err := url.Parse(raw)
+	must(t, err)
+	query := old.Query()
+	query.Set("options", "-c search_path=old,pg_catalog")
+	old.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
+	r := migrate.Runner{Connect: migratepg.Connect, URL: old.String(), Sources: []fs.FS{fstest.MapFS{"1_a.sql": sql("CREATE TABLE public.a(id int)")}}}
+	if err := r.Migrate(ctx); err == nil || err.Error() != "migrate: Grail needs PostgreSQL 18 or newer, and this server runs version 17" {
+		t.Fatal(err)
+	}
+	var untouched bool
+	must(t, conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NULL").Scan(&untouched))
+	if !untouched {
+		t.Fatal("an old server was changed")
 	}
 }

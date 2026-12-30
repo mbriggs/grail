@@ -49,7 +49,7 @@ func fixture(t *testing.T) runner {
 	t.Setenv("GRAIL_TEST_URL", "")
 	t.Setenv("GRAIL_N1", "old")
 	t.Setenv("GRAIL_N2", "prior")
-	t.Setenv("GRAIL_PG_MAJOR", "15")
+	t.Setenv("GRAIL_PG_MAJOR", "18")
 	t.Setenv("GRAIL_BROWSER_ENGINE", "chromium")
 	t.Setenv("GRAIL_AXE", bin+"/go")
 	t.Setenv("GRAIL_PLAYWRIGHT", bin)
@@ -175,7 +175,7 @@ func TestControlCommands(t *testing.T) {
 	if err := assertion([]byte(`{"Action":"fail","Test":"TestExample"}`), "TestExample", "bad state"); err == nil {
 		t.Fatal("missing expected assertion")
 	}
-	if err := cluster(r, "15", ""); err != nil {
+	if err := cluster(r, "18", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"../invalid", "p", "p/example.go"} {
@@ -258,16 +258,16 @@ func TestProgress(t *testing.T) {
 	stop := p.watch(t.Context())
 	defer stop()
 	now := time.Now()
-	p.start("postgres-16", now)
+	p.start("postgres-18", now)
 	p.heartbeat(now.Add(3 * time.Minute))
 	log := "GRAIL_SIM_SEED=12\n" + strings.Repeat("detail\n", 90) + "BenchmarkPassing 1 2 ns/op\nok  package\nGRAIL_SIM_SEED=98\n"
-	if p.finish("postgres-16", now, log, errors.New("lost reply")) == nil {
+	if p.finish("postgres-18", now, log, errors.New("lost reply")) == nil {
 		t.Fatal("ignored failure")
 	}
-	if strings.Count(stderr.String(), "detail") != 58 || strings.Contains(stderr.String(), "ok  package") || strings.Contains(stderr.String(), "BenchmarkPassing") || !strings.Contains(stderr.String(), "START postgres-16\n... running: postgres-16 (3m0s)") {
+	if strings.Count(stderr.String(), "detail") != 58 || strings.Contains(stderr.String(), "ok  package") || strings.Contains(stderr.String(), "BenchmarkPassing") || !strings.Contains(stderr.String(), "START postgres-18\n... running: postgres-18 (3m0s)") {
 		t.Fatal(stderr.String())
 	}
-	if p.results[0].Rerun != "GRAIL_PG_MAJOR=16 GRAIL_SIM_SEED=98 GRAIL_SIM_RUNS=1 bin/verify postgres" {
+	if p.results[0].Rerun != "GRAIL_PG_MAJOR=18 GRAIL_SIM_SEED=98 GRAIL_SIM_RUNS=1 bin/verify postgres" {
 		t.Fatal(p.results)
 	}
 	for _, tier := range []string{"deep", "release"} {
@@ -384,14 +384,14 @@ func TestFailureArtifacts(t *testing.T) {
 	var diagnostics bytes.Buffer
 	r.out = &diagnostics
 	t.Setenv("VERIFY_BREAK_CONTAINER", "1")
-	if err := linux(r, "durable", "GRAIL_PG_MAJOR=17"); err == nil {
+	if err := linux(r, "durable", "GRAIL_PG_MAJOR=18"); err == nil {
 		t.Fatal("lost container failure")
 	}
 	p := progress{dir: t.TempDir()}
 	if err := p.keep(r.tmp); err != nil {
 		t.Fatal(err)
 	}
-	matches, err := filepath.Glob(filepath.Join(p.dir, "containers", "postgres-17", "server.log"))
+	matches, err := filepath.Glob(filepath.Join(p.dir, "containers", "postgres-18", "server.log"))
 	if err != nil || len(matches) != 1 {
 		t.Fatal(matches, err)
 	}
