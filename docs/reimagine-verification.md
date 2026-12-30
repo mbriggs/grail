@@ -65,7 +65,7 @@ SQL written only for older versions can go.
 
 **Agreed by Matt, 29 December.**
 
-### 3. Endurance runs only in the slow run (open)
+### 3. One endurance run, only in the slow run (agreed)
 
 **Today:** Campfire and Stockroom serve requests for 15 minutes, once with the race detector and once
 without, watching memory, open files and goroutines. 704 lines.
@@ -76,9 +76,11 @@ without, watching memory, open files and goroutines. 704 lines.
 
 **Size:** about 60 lines less. **Time:** 15 minutes less on the Mac.
 
-**Worse:** a race that needs minutes of load goes unseen. Antigravity would delete the harness. The two variants failed once each in 44 runs, on the first day.
+**Worse:** a race that needs minutes of load goes unseen. Antigravity would delete the harness.
 
-### 4. Fuzzing only in the slow run (open)
+**Agreed by Matt, 29 December.** The two variants failed once each in 44 runs, on the first day.
+
+### 4. Fuzzing only in the slow run (agreed)
 
 **Today:** all 62 targets get 5 seconds in `full` and 3 minutes in `deep`, where that takes 22 minutes.
 Extra code retries short runs, orders targets by saved inputs and proves that new inputs ran.
@@ -92,6 +94,8 @@ Whoever changes a parser fuzzes it by name.
 **Size:** about 250 to 60. **Time:** 3 minutes less before a commit. The two overlapped with other work.
 
 **Worse:** a bad input turns up after the commit. All 13 recorded failures came from `full` or `discovery`, none from `deep`.
+
+**Agreed by Matt, 29 December,** with item 1: one minute for each target, and longer when asked.
 
 ### 5. Compare with Rails and browsers without repeating every test (open)
 
