@@ -199,6 +199,24 @@ Agreed by Matt, 29 December.
 - **S10 (agreed)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one. The check for known
   vulnerabilities needs the network, so it moves to the slow run.
 
+## Order of the build
+
+From the reviews by Codex and Antigravity, 29 December. The old commands keep working until step 7, and `deep` checks each batch until then.
+
+1. **Preparation.** The time limits (S1), the Windows build (S2) and the GitHub workflow (8), each in its own commit.
+2. **Models (S3).** First Go tests for their 18 faults, then the deletion.
+3. **Names (5).** Five `TestLiveRails...` tests and their like get the new names, together with their recorded results. `TestNewApp` runs a browser
+   inside an ordinary test, so that part becomes its own test. The marked tests keep running in three engines, the rest in Chromium,
+   and the guides once. The everyday run clears the settings for Rails and browsers, so it never uses them by accident.
+4. **CRAP (7)** and then **the lists (6)**, each with the planted mistake that targets it. The search for schedule tests, the recorded Rails
+   results and the check for fuzz inputs read the lists today, so they change first.
+5. **PostgreSQL 18 (2),** with the check in `internal/testdb` and the container. Removing SQL for older versions is a separate commit.
+6. **Upgrade (S6).** The old side needs an adapter that fits the commit an application runs. The last commit that passed the slow run and the last that an application
+   deployed are two different things.
+7. **The two commands (1, 3, 4, S5, S10),** then the old ones go.
+8. **Documents (S7, S8, S9).** About 120 links in `docs/parity.md` alone lead to the coverage history. They'll point to its last version in Git.
+9. **The Framework,** then the speed work, then the planted mistakes (S4).
+
 ## Making it faster
 
 Matt's idea, 29 December: improve the time step by step, by measurement (agreed). After the build, since the build removes most of the
