@@ -62,6 +62,8 @@ neither TLS nor the pooler, not even for 18. If the slow run takes too long, 16 
 
 **Worse:** a query that only 15 refuses is found after the commit.
 
+**Asked:** can Grail require PostgreSQL 18? The deployed application uses only 18. Then one version runs, still with TLS and the pooler.
+
 ### 3. Endurance runs only in the slow run (open)
 
 **Today:** Campfire and Stockroom serve requests for 15 minutes, once with the race detector and once
@@ -120,6 +122,8 @@ recorded Rails results, field orders and leak checks.
 **Worse:** nothing complains when someone deletes or renames an important test. Only the diff shows it.
 A test that loses its SQLite half goes unnoticed too.
 
+**From an application:** it would miss tests for jobs, OAuth and migrations. A short list of required tests for those three would do.
+
 ### 7. A linter for complexity instead of our own coverage score (open)
 
 **Today:** `tools/crap` (976 lines, 406 of tests) scores each function by complexity and coverage, limit 15.
@@ -133,20 +137,6 @@ The linter counts a callback as part of its function, ours counts it separately,
 **Size:** 1,380 to about 5 lines of settings.
 
 **Worse:** untested functions pass. Today a function of complexity 14 needs about 83% coverage, and every library function some.
-
-### 7. A linter for complexity instead of our own coverage score (open)
-
-**Today:** `tools/crap` (976 lines, 406 of tests) scores each function by complexity and coverage, limit 15.
-A function that no test reaches fails too.
-
-**Why:** the port of Campfire left long functions and untested ones.
-
-**Simpler:** the complexity linter in golangci-lint with the same limit, and a small check on Go's coverage
-file that lists functions no test reaches.
-
-**Size:** 1,380 to about 100.
-
-**Worse:** a function of complexity 14 with half its lines untested would pass. Today it fails.
 
 ### 8. No verification on GitHub (agreed)
 
@@ -175,7 +165,8 @@ The everyday run must never need a second machine, since a laptop can be asleep 
   remain they found one fault, their own. Planting mistakes stays part of reviewing a change.
 - **S5 (open)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
 - **S6 (open)** Keep the check that old and new workers share a database, in the slow run. It takes 864 lines and two old checkouts beside
-  this one. Antigravity would delete it. An application is about to deploy that way.
+  this one. Antigravity would delete it. Applications need it: each deploy migrates first, while
+  the old web processes keep serving. One check from the last commit an application took to the new one would cover it, and could replace the two old checkouts.
 - **S7 (open)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
 - **S8 (open)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
 - **S9 (open)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
