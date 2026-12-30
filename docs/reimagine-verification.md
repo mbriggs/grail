@@ -182,7 +182,8 @@ Agreed by Matt, 29 December.
   `TestSQLiteEncryption`, `TestSubscriptionLifetimes`, `TestSQLiteRecurringCoalescesDowntime`). Give them seconds, as `db607ee2` did.
 - **S2 (agreed)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
 - **S3 (agreed)** Delete the seven TLA+ models, their runner and most of `docs/formal.md`, about 1,100 lines, and with them Java and the
-  pinned download. One model came with a real fix, for SQLite leases. Since they were finished, `job` changed in 31 commits and one
+  pinned download. None is known to have found a fault in existing code. The one for SQLite leases helped
+  to design them. Since they were finished, `job` changed in 31 commits and one
   touched a model. First put each of the 18 faults that the models include into the real code, and add a Go test where none
   fails. Keep the method: a new protocol gets a throwaway model, and its counterexamples become Go tests. **Worse:** nothing
   tries every order of events in a small world any more. The schedule tests try many.
