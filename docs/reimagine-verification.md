@@ -128,19 +128,20 @@ file that lists functions no test reaches.
 
 **Worse:** a function of complexity 14 with half its lines untested would pass. Today it fails.
 
-### 8. A GitHub run that can pass (open)
+### 8. No verification on GitHub (agreed)
 
 **Today:** four jobs on every push. `coverage` takes 22 to 28 minutes on four cores, and its tests run out of time.
 Red has become normal.
 
-**Why:** it checks a clean Linux machine, which this Mac can't.
+**Decided by Matt, 29 December:** verification runs locally, or across local machines. `.github/workflows/verify.yml` goes.
+The workflow that publishes the guides stays.
 
-**Simpler:** build, lint and run the tests without the race detector and coverage, one package at a time on that
-machine. Whoever pushes looks at it, and a red run is fixed first. Guides stay.
+**Open:** which other machines can take part, and what they run. A second machine suits the slow run and Linux,
+which would leave the Mac free.
 
-**Size:** about the same. **Time:** unknown until tried.
+**Size:** 97 lines less.
 
-**Worse:** races and coverage are checked only here, on the Mac.
+**Worse:** nothing checks a clean checkout after a push. The local run has to notice a file that nobody committed.
 
 ## Small items
 
