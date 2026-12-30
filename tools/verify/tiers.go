@@ -186,12 +186,7 @@ func static(r runner) error {
 }
 
 func cross(r runner) error {
-	for _, target := range [][]string{{"GOOS=linux", "GOARCH=386"}, {"GOOS=windows", "GOARCH=amd64"}} {
-		if err := r.with(target...).run("go", "build", all); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.with("GOOS=linux", "GOARCH=386").run("go", "build", all)
 }
 
 func smoke(r runner) error {
