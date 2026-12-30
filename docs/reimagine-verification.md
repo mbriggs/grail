@@ -158,7 +158,7 @@ untested functions again.
 
 **Agreed by Matt, 29 December.**
 
-### 8. No verification on GitHub (agreed)
+### 8. No verification on GitHub (built, `c62d3fac`)
 
 **Today:** four jobs on every push. `coverage` takes 22 to 28 minutes on four cores, and its tests run out of time.
 Red has become normal.
@@ -178,9 +178,9 @@ The everyday run must never need a second machine, since a laptop can be asleep 
 
 Agreed by Matt, 29 December.
 
-- **S1 (agreed)** Tests with limits under a second fail on a busy machine (`TestSidebarIdentity`,
-  `TestSQLiteEncryption`, `TestSubscriptionLifetimes`, `TestSQLiteRecurringCoalescesDowntime`). Give them seconds, as `db607ee2` did.
-- **S2 (agreed)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
+- **S1 (built, `e5e9f4eb`)** `TestSidebarIdentity` and `TestSQLiteEncryption` ran out of time on a busy machine, and get 30 seconds. Two others from the
+  logs, `TestSubscriptionLifetimes` and `TestSQLiteRecurringCoalescesDowntime`, had real causes that were fixed before this list.
+- **S2 (built, `07b9aeda`)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
 - **S3 (agreed)** Delete the seven TLA+ models, their runner and most of `docs/formal.md`, about 1,100 lines, and with them Java and the
   pinned download. None is known to have found a fault in existing code. The one for SQLite leases helped
   to design them. Since they were finished, `job` changed in 31 commits and one
