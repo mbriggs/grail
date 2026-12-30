@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -220,29 +219,6 @@ func TestMissingPathParameter(t *testing.T) {
 		}
 		if tc.status == 500 && (failure == nil || failure.Error() != `web: route "/products/{product}" has no {id} parameter`) {
 			t.Error(failure)
-		}
-	}
-}
-
-func TestWithIDs(t *testing.T) {
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("accepted one name twice")
-			}
-		}()
-		WithIDs("id", "id", func(*memberActions, context.Context, int64, int64) (Response, error) { return Head(204), nil })
-	}()
-	mux := http.NewServeMux()
-	action := WithIDs("id", "review", func(_ *memberActions, _ context.Context, parent, child int64) (Response, error) {
-		return RenderText(fmt.Sprint(parent, " ", child), 200), nil
-	})
-	mux.HandleFunc("/products/{id}/reviews/{review}", BindActions(memberActions{}, Methods[*memberActions]{Show: action}).Show)
-	for path, want := range map[string]string{"/products/3/reviews/4": "3 4", "/products/x/reviews/4": "", "/products/3/reviews/0": ""} {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path+"?allowed", nil))
-		if want != "" && w.Body.String() != want || want == "" && w.Code != 404 {
-			t.Error(path, w.Code, w.Body)
 		}
 	}
 }

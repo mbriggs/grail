@@ -24,29 +24,6 @@ func WithID[P controller, D any, K recordID](action func(P, context.Context, K) 
 	return WithPathID("id", action)
 }
 
-// WithIDs passes the IDs of a nested route such as /products/{id}/reviews/{review}.
-// Check in the query that the child belongs to the parent.
-func WithIDs[P controller, D any](parent, child string, action func(c P, ctx context.Context, parent, child int64) (D, error)) func(P, context.Context) (D, error) {
-	if parent == "" || child == "" || parent == child || action == nil {
-		panic("web: WithIDs requires two different path names and an action")
-	}
-	return nameMethod(func(c P, ctx context.Context) (D, error) {
-		var zero D
-		outer, err := routeID(c.currentRequest(), parent)
-		if err != nil {
-			return zero, err
-		}
-		inner, err := routeID(c.currentRequest(), child)
-		if err != nil {
-			return zero, err
-		}
-		forgetReturn(c.currentRequest())
-		out, err := action(c, ctx, outer, inner)
-		noteReturn(c.currentRequest(), err, action)
-		return out, err
-	}, action)
-}
-
 // routeID reads one path ID and reports a route that has no such parameter.
 func routeID(r *http.Request, name string) (int64, error) {
 	id, err := PathID(r, name)

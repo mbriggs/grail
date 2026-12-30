@@ -39,8 +39,8 @@ func TestHandlerNames(t *testing.T) {
 			Show: (*namedController).Show, Edit: hidden,
 			Custom: map[string]func(*namedController, context.Context) (Response, error){"Hello": (*namedController).Welcome},
 			Member: map[string]func(*namedController, context.Context) (Response, error){
-				"DELETE seats/{seat}": WithPathID("seat", (*namedController).Remove), "POST seats": WithIDs("room", "seat", (*namedController).Swap),
-				"PATCH seats": WithVersion((*namedController).Swap), "GET hidden": hidden,
+				"DELETE seats/{seat}": WithPathID("seat", (*namedController).Remove),
+				"PATCH seats":         WithVersion((*namedController).Swap), "GET hidden": hidden,
 			},
 		}, wrap...)
 	}
@@ -79,7 +79,6 @@ func TestHandlerNames(t *testing.T) {
 		{Pattern: "GET /rooms/{room}/@{message}", Handler: pkg + "(*namedController).Show"},
 		{Pattern: "GET /rooms/{room}/edit", Handler: pkg + "(*namedController)#Edit"},
 		{Pattern: "DELETE /rooms/{room}/seats/{seat}", Handler: pkg + "(*namedController).Remove"},
-		{Pattern: "POST /rooms/{room}/seats", Handler: pkg + "(*namedController).Swap"},
 		{Pattern: "PATCH /rooms/{room}/seats", Handler: pkg + "(*namedController).Swap"},
 		{Pattern: "GET /rooms/{room}/hidden", Handler: pkg + "(*namedController)"},
 		{Pattern: "GET /shared"},
