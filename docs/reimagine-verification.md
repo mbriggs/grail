@@ -183,7 +183,9 @@ Agreed by Matt, 29 December.
 - **S2 (built, `07b9aeda`)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
 - **S3 (built, `f45355bb`)** The seven TLA+ models, their runner and most of `docs/formal.md` are gone, 1,155 lines, and with them Java and the
   pinned download. Their 18 faults, planted in the code of both engines, were all caught by the tests we had. The guide keeps a list of
-  them. A new protocol gets a throwaway model, and its counterexamples become Go tests.
+  them. Every five-step order of cache refreshes is now a test, because it caught a fault that nothing else did. The same test for job limits,
+  SQLite leases and cable retention caught nothing new, so we dropped those. Removing each `SKIP LOCKED` in turn showed seven cleanups without a
+  collision test. They have one now. A new protocol gets a throwaway model, and its counterexamples become Go tests.
 - **S4 (agreed)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
   runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (agreed)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.

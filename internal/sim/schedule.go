@@ -86,3 +86,40 @@ func Shrink[T any](ops []T, reproduces func([]T) bool) []T {
 	}
 	return result
 }
+
+// Every replays all sequences of the given length and reduces the first failure.
+// Replay checks each step, so the shorter sequences are covered too. Possible, if
+// set, skips a sequence once its last operation has nothing to act on.
+func Every[T any](ops []T, length int, possible func([]T) bool, replay func([]T) (string, error)) error {
+	prefix := make([]T, 0, length)
+	var visit func() error
+	visit = func() error {
+		if len(prefix) == length {
+			invariant, err := replay(prefix)
+			if err == nil {
+				return nil
+			}
+			short := Shrink(prefix, func(candidate []T) bool {
+				for i := range candidate {
+					if possible != nil && !possible(candidate[:i+1]) {
+						return false
+					}
+				}
+				kind, failure := replay(candidate)
+				return failure != nil && kind == invariant
+			})
+			return fmt.Errorf("%s: %w, reduced trace %+v", invariant, err, short)
+		}
+		for _, op := range ops {
+			prefix = append(prefix, op)
+			if possible == nil || possible(prefix) {
+				if err := visit(); err != nil {
+					return err
+				}
+			}
+			prefix = prefix[:len(prefix)-1]
+		}
+		return nil
+	}
+	return visit()
+}

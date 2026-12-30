@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"bytes"
 	"errors"
 	"math/rand/v2"
 	"slices"
@@ -65,5 +66,27 @@ func TestModelSchedule(t *testing.T) {
 	long := ModelSchedule(5, 50, draw)
 	if len(normal) != 50 || len(long) != 100 || !slices.Equal(normal, long[:50]) || !slices.Equal(long, Schedule(5, 100, draw)) {
 		t.Fatal("model seed changed")
+	}
+}
+
+func TestEvery(t *testing.T) {
+	var seen []string
+	pass := func(ops []byte) (string, error) { seen = append(seen, string(ops)); return "", nil }
+	if err := Every([]byte("ab"), 2, nil, pass); err != nil || !slices.Equal(seen, []string{"aa", "ab", "ba", "bb"}) {
+		t.Fatal(seen, err)
+	}
+	// A 'b' needs an 'a' first, in the sequences and in the reduced one.
+	possible := func(ops []byte) bool { return bytes.HasPrefix(ops, []byte("a")) }
+	err := Every([]byte("ba"), 4, possible, func(ops []byte) (string, error) {
+		if len(ops) > 0 && !possible(ops) {
+			t.Errorf("replayed %q", ops)
+		}
+		if bytes.Count(ops, []byte("b")) == 2 {
+			return "two", errors.New("found two")
+		}
+		return "", nil
+	})
+	if err == nil || err.Error() != "two: found two, reduced trace [97 98 98]" {
+		t.Fatal(err)
 	}
 }

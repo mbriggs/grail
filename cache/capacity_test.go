@@ -113,3 +113,27 @@ func TestCapacityLockedHead(t *testing.T) {
 		t.Fatal(n, ids)
 	}
 }
+
+// Each increment removes a few expired counters. It holds them until it commits, so it
+// mustn't wait for one that another transaction has.
+func TestCounterCleanupWaitsForNobody(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, cache.Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := db.Exec(ctx, "INSERT INTO grail_cache.counters SELECT n::text::bytea,1,now()-interval '1 hour' FROM generate_series(1,3) n")
+	check(t, err)
+	tx, err := db.Begin(ctx)
+	check(t, err)
+	defer testdb.Rollback(t, tx)
+	_, err = tx.Exec(ctx, "SELECT FROM grail_cache.counters WHERE key='2' FOR UPDATE")
+	check(t, err)
+	p := cache.Store{DB: pg.Wrap(db)}
+	_, err = p.Increment(ctx, "visits", time.Hour)
+	check(t, err)
+	var left int
+	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_cache.counters").Scan(&left))
+	if left != 2 {
+		t.Fatalf("%d counters, want the locked one and the new one", left)
+	}
+}

@@ -82,6 +82,11 @@ func TestRecurringClaims(t *testing.T) {
 	if n != 0 {
 		t.Fatal(n)
 	}
+	hooked := s
+	hooked.Producers = []ScheduledProducer{Producer[string]{Queue: q}.Scheduled()}
+	if n, err = hooked.Tick(other, pg.Wrap(db)); n != 0 || err != nil {
+		t.Fatal(n, err)
+	}
 	check(t, tx.Rollback(ctx))
 	n, err = s.Tick(ctx, pg.Wrap(db))
 	check(t, err)
