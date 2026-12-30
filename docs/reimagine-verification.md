@@ -137,19 +137,26 @@ package map, imports, recorded Rails results, field orders and leak checks.
 
 **Agreed by Matt, 29 December.**
 
-### 7. A linter for complexity instead of our own coverage score (open)
+### 7. Keep CRAP, with a limit of 30 and less code (agreed)
 
 **Today:** `tools/crap` (976 lines, 406 of tests) scores each function by complexity and coverage, limit 15.
-A function that no test reaches fails too.
+A function that no test reaches fails too, unless a list excuses it.
 
-**Why:** the port of Campfire left long functions and untested ones.
+**Why:** the port of Campfire left long functions and untested ones. In 44 of 57 saved failures only the score or that second
+rule complained. With a limit of 30, one of the 44 fails: a generator with twelve functions that no test reached.
 
-**Simpler:** the complexity linter in golangci-lint, and no coverage gate. Coverage stays available as a report.
-The linter counts a callback as part of its function, ours counts it separately, so the limit has to be measured first.
+**Simpler:** the same score from the same test run, with the usual limit of 30. The second rule and its list go, and so do the
+settings file, the allowlists, the report modes and running the tests itself. The message says what to do:
+`chooseBase: complexity 12, 0% tested. Test at least 50% of it, or split it.`
 
-**Size:** 1,380 to about 5 lines of settings.
+**Size:** 1,380 to about 400.
 
-**Worse:** untested functions pass. Today a function of complexity 14 needs about 83% coverage, and every library function some.
+**Worse:** an untested function passes up to a complexity of 5, and a fully tested one up to 30.
+
+**Rejected:** separate limits for complexity and coverage. On the 80 saved entries they flag at least twice as many, and simple
+untested functions again.
+
+**Agreed by Matt, 29 December.**
 
 ### 8. No verification on GitHub (agreed)
 
@@ -174,17 +181,18 @@ The everyday run must never need a second machine, since a laptop can be asleep 
 - **S2 (open)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
 - **S3 (open)** Keep the seven TLA+ models beside the code, and run them by name when a protocol changes. They need Java, Python and a
   pinned file, and nobody missed them for a day. The runner loses 128 lines.
-- **S4 (open)** Delete the 67 planted mistakes and their runner. They break when the code they replace changes. In the logs that
-  remain they found one fault, their own. Planting mistakes stays part of reviewing a change.
+- **S4 (open)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
+  runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (open)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
-- **S6 (open)** Keep the check that old and new workers share a database, in the slow run. It takes 864 lines and two old checkouts beside
-  this one. Antigravity would delete it. Applications need it: each deploy migrates first, while
-  the old web processes keep serving. One check from the last commit an application took to the new one would cover it, and could replace the two old checkouts.
+- **S6 (open)** Check in the slow run that old and new processes share a database, from the last commit that an application took to the new one.
+  This replaces two fixed old checkouts and most of 864 lines. Applications need it: each deploy migrates first, while the old web
+  processes keep serving.
 - **S7 (open)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
 - **S8 (open)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
 - **S9 (open)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
 
-- **S10 (open)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one.
+- **S10 (open)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one. The check for known
+  vulnerabilities needs the network, so it moves to the slow run.
 
 ## Making it faster
 
