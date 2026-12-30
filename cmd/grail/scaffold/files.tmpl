@@ -4,6 +4,7 @@ import (
  "embed"
 
  "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/web"
  "<%.Module%>/web/controllers"
 )
 
@@ -11,5 +12,11 @@ import (
 var files embed.FS
 
 func application(db record.DB) controllers.ApplicationController {
- return controllers.ApplicationController{DB:db, Files:files}
+ return controllers.ApplicationController{
+ // Pages are sent with gzip. In an action whose page shows a secret, such as an API key,
+ // set c.Compress to false, since the size of a compressed page can give it away.
+ Controller:web.Controller{Compress:true},
+ DB:db,
+ Files:files,
+ }
 }

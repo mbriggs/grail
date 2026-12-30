@@ -785,8 +785,10 @@ or more are compressed with gzip for clients that take it.
 ### Compress private pages
 
 Other answers aren't compressed unless you ask, since the size of one can give away a
-secret in it. Large pages gain a lot: 727 KB of HTML became 55 KB in one application. Turn it on
-for a group of pages in their base controller.
+secret in it. Large pages gain a lot: 727 KB of HTML became 55 KB in one application.
+`grail new` turns it on for every page, in `web/files.go`. In an older application, first look
+for the pages below that should stay uncompressed, then turn it on for a group of pages in
+their base controller.
 
 ```go
 base := StaffController{Controller: web.Controller{Views: views, Compress: true}}

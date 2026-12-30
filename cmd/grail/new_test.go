@@ -478,6 +478,9 @@ func checkNewApp(t *testing.T, browser bool) {
 			copySource("email", "email_test.go")
 			checkEmailIdentity(backend, edit)
 			copySource("passwords", "passwords_test.go")
+			// Pages under a kilobyte are never compressed, so make them longer.
+			padding := `<meta name="padding" content="` + strings.Repeat("mug ", 300) + `">`
+			edit("web/views/layouts/application.html.grail", `<meta charset="utf-8">`, `<meta charset="utf-8">`+padding)
 			copySource("reset_lock", "../domain/reset_lock_test.go")
 			checkResetWait(backend, edit)
 			if browser {
@@ -503,7 +506,7 @@ func checkNewApp(t *testing.T, browser bool) {
 			}
 			// Give only the sign-in action a guest layout. Rejections render
 			// that page from Create, while Show keeps the application layout.
-			if err := shop.WriteFile("web/views/layouts/guest.html.grail", []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0600); err != nil {
+			if err := shop.WriteFile("web/views/layouts/guest.html.grail", []byte("<!doctype html>"+padding+`<main id="guest">{{ data }}</main>`), 0600); err != nil {
 				t.Fatal(err)
 			}
 			edit("web/sessions_test.go", `if !strings.Contains(guest.Get("/session/new?return_to`, `if strings.Count(guest.Get("/session/new",200).Body.String(), `+"`<div class=\"row\">`"+`)!=2 {t.Fatal("unstyled sign-in rows")}

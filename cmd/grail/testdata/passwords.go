@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"mime"
 	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
 	"net/mail"
 	"net/url"
 	"os"
@@ -107,6 +109,19 @@ func TestPasswordReset(t *testing.T) {
 	if requestForm.Header().Get("Referrer-Policy") != "no-referrer" || requestForm.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing reset request privacy headers")
 	}
+	// The shop compresses its pages, but not one that shows a secret.
+	compressed := func(path string) bool {
+		if size := client.Get(path, 200).Body.Len(); size < 1024 {
+			t.Fatal("too short to compress anyway:", path, size)
+		}
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		return client.Do(r, 200).Header().Get("Content-Encoding") == "gzip"
+	}
+	if !compressed("/session/new") {
+		t.Fatal("the sign-in page isn't compressed")
+	}
 	csrf := webtest.Token(t, requestForm)
 	var requestID string
 	send := func(address string, status int) string {
@@ -176,6 +191,9 @@ func TestPasswordReset(t *testing.T) {
 	form := client.Get(path, 200)
 	if form.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")
+	}
+	if compressed(path) {
+		t.Fatal("the size of the page can give away the reset link")
 	}
 	resetToken := strings.TrimPrefix(strings.TrimSuffix(path, "/edit"), "/passwords/")
 	update := "/passwords"
