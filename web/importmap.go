@@ -27,8 +27,15 @@ type Pins map[string]string
 // Importmap tells the browser where each imported name is. It belongs to one
 // Assets snapshot and does not change afterward.
 type Importmap struct {
-	pins   map[string]string
-	source string
+	pins     map[string]string
+	policy   string // The map's hash in a Content-Security-Policy.
+	source   template.HTML
+	preloads []preload
+}
+
+type preload struct {
+	url  string
+	link template.HTML
 }
 
 // NewImportmap resolves every pin to its fingerprinted URL. It also maps the
@@ -54,7 +61,21 @@ func NewImportmap(assets *Assets, pins Pins) (*Importmap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.source = string(source)
+	// #nosec G203 -- The JSON is escaped for HTML.
+	//grail:ignore raw-html-sink The JSON is escaped for HTML
+	m.source = template.HTML(`<script type="importmap">` + string(source) + "</script>\n")
+	sum := sha256.Sum256(source)
+	m.policy = "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	for _, url := range slices.Compact(slices.Sorted(maps.Values(m.pins))) {
+		if !strings.HasPrefix(url, "/") {
+			continue
+		}
+		link, err := helper.Element("link", "", helper.Attrs{}, "rel", "modulepreload", "href", url)
+		if err != nil {
+			return nil, err
+		}
+		m.preloads = append(m.preloads, preload{url, link + "\n"})
+	}
 	return m, nil
 }
 
@@ -125,10 +146,7 @@ func (a *Assets) scripts() map[string]string {
 
 // hash admits the map in a Content-Security-Policy. It admits no script, since
 // the bytes are not valid JavaScript.
-func (m *Importmap) hash() string {
-	sum := sha256.Sum256([]byte(m.source))
-	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}
+func (m *Importmap) hash() string { return m.policy }
 
 // tags writes the map, a preload for each pinned asset, then the entry script.
 // Browsers ignore an import map that follows a module or preload.
@@ -137,23 +155,27 @@ func (m *Importmap) tags(entry string) (template.HTML, error) {
 	if src == "" {
 		return "", fmt.Errorf("web: nothing is pinned as %q", entry)
 	}
-	// #nosec G203 -- NewImportmap escaped the JSON for HTML.
-	//grail:ignore raw-html-sink NewImportmap escaped the JSON for HTML
-	out := template.HTML(`<script type="importmap">` + m.source + "</script>")
-	urls := slices.Compact(slices.Sorted(maps.Values(m.pins)))
-	for _, url := range urls {
-		if url == src || !strings.HasPrefix(url, "/") {
-			continue
-		}
-		link, err := helper.Element("link", "", helper.Attrs{}, "rel", "modulepreload", "href", url)
-		if err != nil {
-			return "", err
-		}
-		out += "\n" + link
-	}
 	// The policy keeps blocking inline scripts, so load the entry by URL.
 	script, err := helper.ModuleScript(src)
-	return out + "\n" + script, err
+	if err != nil {
+		return "", err
+	}
+	size := len(m.source) + len(script)
+	for _, p := range m.preloads {
+		size += len(p.link)
+	}
+	var out strings.Builder
+	out.Grow(size)
+	out.WriteString(string(m.source))
+	for _, p := range m.preloads {
+		if p.url != src {
+			out.WriteString(string(p.link))
+		}
+	}
+	out.WriteString(string(script))
+	// #nosec G203 -- Every part is HTML already.
+	//grail:ignore raw-html-sink Every part is HTML already
+	return template.HTML(out.String()), nil
 }
 
 // ImportmapTags loads the page's scripts, starting with the one pinned as
