@@ -463,7 +463,7 @@ path. Never inspect rendered SQL to infer a predicate or discard scope
 to simplify a write.
 
 Baseline on Go 1.27.3 darwin/arm64, Apple M5 Pro, GOMAXPROCS=3, after
-b56778a. One [Campfire compile](../../tools/verify/bench.go) took 7.49 s and produced
+b56778a. One [Campfire compile](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go) took 7.49 s and produced
 230,197,534 archive bytes and 447,415 symbols. Three 300 ms runs of
 [BenchmarkQuery](../../arel/benchmark_test.go) took 283–291 ns and 664 B in 22
 allocations to compose, 722–728 ns and 1,568 B in 34 allocations including

@@ -108,12 +108,12 @@ named helper there when another feature needs the same test environment.
 | Test a retry, a lost worker, what is queued, a channel or a page | Use public helpers, such as `jobtest.Waiting` for the jobs on a queue. An application's tests need no Grail internals or queue table names | [jobtest](../job/jobtest/README.md), [cabletest](../actioncable/cabletest/README.md), [browsertest](../web/browsertest/README.md) and their callers in Campfire and Stockroom |
 | Bind a room, message or boost target | Use the same ID adapters for filters and actions. Keep membership checks and response negotiation in the application | [Campfire message frames](../examples/campfire/web/messages_test.go), [boost frames](../examples/campfire/web/boosts_test.go) and [room queries](../examples/campfire/web/history_test.go) |
 
-Run `bin/verify fast` while editing. For the generated shop run
+Run `bin/verify ./cmd/grail` while editing. For the generated shop alone run
 `go test -count=1 ./cmd/grail -run '^(TestNewApp|TestScaffoldColumnEdits|TestControllerSize)$' -v`.
-With no dedicated `GRAIL_TEST_URL` the PostgreSQL branch skips. The
-[verification tiers](../CORRECTNESS.md#running-the-checks) provision a server.
-Run `bin/verify browsers` for cross-browser flows and `bin/verify guides`
-for every command and edit in the guides. The guides also run with each batch.
+With no `GRAIL_TEST_URL` the PostgreSQL branch skips. The
+[two runs](../CORRECTNESS.md#running-the-checks) start a server of their own.
+Run `bin/verify chromium firefox webkit` for browser flows and `bin/verify guides`
+for every command and edit in the guides.
 
 ## What the examples taught us
 

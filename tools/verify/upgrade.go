@@ -17,11 +17,15 @@ const upgradeTests = "./tools/testdata/upgrade"
 
 // upgrade runs the deployed program next to this checkout's on shared databases.
 func upgrade(r runner) error {
+	commit := os.Getenv("GRAIL_DEPLOYED")
+	if commit == "" {
+		commit = deployed
+	}
 	dir, old := r.tmp+"/upgrade", r.tmp+"/deployed"
 	if err := errors.Join(os.Mkdir(dir, 0700), os.Mkdir(old, 0700)); err != nil {
 		return err
 	}
-	if err := r.run("git", "archive", "-o", old+".tar", setting("GRAIL_DEPLOYED", deployed)); err != nil {
+	if err := r.run("git", "archive", "-o", old+".tar", commit); err != nil {
 		return err
 	}
 	if err := r.run("tar", "-xf", old+".tar", "-C", old); err != nil {
@@ -46,9 +50,7 @@ func deploy(r runner, dir string) error {
 	defer cancel()
 	r.ctx = ctx
 	phase := func(name, program string) error {
-		cmd := r.with("PHASE="+name).command("go", "tool", "test2json", "-p", "upgrade", dir+"/"+program, "-test.v=test2json", "-test.timeout=90s")
-		cmd.Dir = dir
-		return r.check(cmd, []string{"-no-skips", "-require", "upgrade.TestUpgrade"})
+		return r.in(dir).with("PHASE="+name).test(nil, "go", "tool", "test2json", "-p", "upgrade", dir+"/"+program, "-test.v=test2json", "-test.timeout=90s")
 	}
 	done := make(chan error, 1)
 	go func() { done <- phase("old", "old") }()

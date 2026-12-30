@@ -1,4 +1,4 @@
-package testlog
+package checks
 
 import (
 	"strings"
@@ -21,6 +21,9 @@ func TestDriverDependencies(t *testing.T) {
 			standard.exclude(t, dep, "web", "mailer")
 		}
 		standard.exclude(t, modulePrefix+"web", "mailbox")
+		for _, dep := range []string{"github.com/jackc/pgx/v5", "modernc.org/sqlite", modulePrefix + "record"} {
+			standard.exclude(t, dep, "mailer")
+		}
 		for name := range standard.list(t) {
 			if name != "cmd/grail" {
 				// SQLite statement inspection uses the driver's libc bindings.

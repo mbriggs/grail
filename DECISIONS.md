@@ -18,7 +18,7 @@ declarations with `GOWORK=off go mod tidy -diff` in that module.
 
 Application binaries include the database adapters imported by their
 startup code. SQLite servers and workers build without pgx by default.
-The [dependency tests](tools/testlog/driver_test.go) check the application
+The [dependency tests](tools/checks/driver_test.go) check the application
 graph, including imports reached through shared packages.
 
 Test helpers live in their own packages so applications don't link them. They

@@ -658,7 +658,7 @@ not measured for these application fixes.
 ## Public module path
 
 D57 changes the module name from `grail` to `github.com/mbriggs/grail`.
-The [compile benchmark](../../tools/verify/bench.go) used Go 1.27.3 on darwin/arm64
+The [compile benchmark](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go) used Go 1.27.3 on darwin/arm64
 with six compiler workers, before and after changing imports at `aaf3bfd`.
 
 | Workload | Archive bytes before → after | Symbol lines on both | Compile seconds before → after |
@@ -681,7 +681,7 @@ Runtime allocations were unmeasured.
 ## Cost of shrinking the surface
 
 Two independent experiments compiled the production Campfire chat package
-with Go 1.27.3, GOMAXPROCS=3 and the [compile benchmark](../../tools/verify/bench.go)
+with Go 1.27.3, GOMAXPROCS=3 and the [compile benchmark](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go)
 procedure. Resolve dependencies first, then time only go tool compile with
 three compiler workers. Each pair ran baseline, variant, variant, baseline.
 Counts include all go tool nm output lines. Each experiment used a temporary
@@ -738,7 +738,7 @@ generator added 141 net lines. Regeneration added 201 lines to Campfire,
 insert, keyed update or unchanged refresh statement, with no owner lookup
 round trip. SQLite compares through the parent inside the statement.
 
-On Go 1.27.3 darwin/arm64, [Campfire compilation](../../tools/verify/bench.go)
+On Go 1.27.3 darwin/arm64, [Campfire compilation](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go)
 grew from 245,404,462 to 263,133,632 archive bytes and from 484,772 to
 515,305 symbols. Three-run medians were 6.65 and 7.18 seconds, respectively.
 The latter ranged from 7.06 to 8.77 seconds after verification finished.
@@ -1718,7 +1718,7 @@ on the strength of a smaller archive.
 
 Can we shrink the method sets without moving public calls? Compile all
 production Campfire chat files at `b83393e` with Go 1.27.3 on darwin/arm64,
-six workers and warm dependencies as in [bench-compile](../../tools/verify/bench.go).
+six workers and warm dependencies as in [bench-compile](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go).
 Use overlays when resolving imports for each variant. Count all entries
 from `go tool nm` on the resulting application archive.
 

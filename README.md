@@ -72,6 +72,6 @@ Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
 [Campfire](examples/campfire/README.md) for SQLite chat or
 [SQLite inventory](examples/sqlite/README.md) for embedded workflows.
 
-Verify locally with `bin/verify` while editing and `bin/verify full` before committing.
-Run `bin/verify deep` for stress and compatibility checks and `bin/verify release` from a clean checkout. For optional overnight exploration run `bin/verify discovery`. See [correctness](CORRECTNESS.md),
-[design](DESIGN.md), [coverage](VERIFICATION_MATRIX.md) and the [roadmap](docs/roadmap.md).
+Run `bin/verify` before each commit, and `bin/verify slow` on the committed code before an application
+takes it. See [correctness](CORRECTNESS.md),
+[design](DESIGN.md) and the [roadmap](docs/roadmap.md).

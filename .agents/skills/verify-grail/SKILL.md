@@ -1,26 +1,11 @@
 ---
 name: verify-grail
-description: Run deep or release locally and diagnose failed Grail checks.
+description: Set up the slow run locally and diagnose failed Grail checks.
 disable-model-invocation: true
 ---
 
-## Local setup
-
-Start OrbStack (`orb start`), Docker Desktop (`docker desktop start`) or Podman (`podman machine start`). Check `docker info` or `podman info`. Grail builds Linux containers and starts PostgreSQL 18 with PgBouncer.
-
-- `bin/verify deep` needs `GRAIL_TEST_URL` unset and [browser and Rails dependencies](../../../CORRECTNESS.md#running-the-checks). The [upgrade check](../../../tools/verify/upgrade.go) needs the deployed commit in the local history.
-- Run `bin/verify release` in a clean worktree. It compiles 100 tables, runs both two-hour soaks, then checks PostgreSQL 18 and cold module downloads. Archive the dated JSON.
-
-## Diagnose each failed slice
-
-Follow START and heartbeats on stderr. Open each failed `log` in stdout JSON’s `log_dir` under `/tmp/grail-verify-*`. Preserve evidence before using `rerun` to test a hypothesis.
-
-| Failure | What to check |
-| --- | --- |
-| Test or lint | Isolate the failing assertion or rule with the same tags and shuffle seed. |
-| PostgreSQL | Check `containers/postgres-N/log`, then replay a failing schedule with `GRAIL_PG_MAJOR=N GRAIL_SIM_SEED=S GRAIL_SIM_RUNS=1 bin/verify postgres`. |
-| Race or soak | Trace conflicting accesses or the blocked operation in the four-second dump. Keep resource samples and race mode. Shorten `GRAIL_SOAK` to isolate the stall. |
-| Browser | Match the engine and last event. Synchronize on the missing state transition. |
-| Fuzz | Minimize the input into `testdata/fuzz/Name`. Run `go test -race -count=1 -run=Name/hash` in that package. |
-| Controls | Distinguish a stale edit or build error from a surviving change. Prove the assertion fails only on the mutant. |
-| Coverage or bench | Inspect the profile or compare times in `~/.local/state/grail/verify.jsonl` under matching load. Keep the gate intact. |
+1. Start Docker, for example with `orb start`. Follow [Running the checks](../../../CORRECTNESS.md#running-the-checks) for the browsers and Rails.
+2. Commit first. `bin/verify slow` refuses changed files, so run it in a clean worktree at a stable path next to `../rails` if this checkout has any.
+3. For each part that failed, read its whole log. Find the cause before you repeat it as [Reproducing a failure](../../../CORRECTNESS.md#reproducing-a-failure) says.
+4. Run the part again by name, then the whole run.
+5. Report the commit that passed, and each test that `removed` printed.

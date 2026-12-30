@@ -2,7 +2,7 @@
 
 # Grail decision log
 
-Use the [design principles](../../DESIGN.md#governing-principles) to evaluate alternatives. A resolved decision sets direction. The [coverage ledger](../../VERIFICATION_MATRIX.md) records verified behavior.
+Use the [design principles](../../DESIGN.md#governing-principles) to evaluate alternatives. A resolved decision sets direction. The [coverage ledger](https://github.com/mbriggs/grail/blob/d5bbce92/VERIFICATION_MATRIX.md) records verified behavior.
 
 Record consequential changes to application code or compatibility here with a proposal, an example, a recommendation and the tradeoff. Routine extensions of existing behavior can proceed with regression tests.
 
@@ -398,7 +398,7 @@ does. The [compiler tests](../../recordgen/association_test.go) check both adapt
 
 Deliver Rails capabilities through [framework packages, generators and
 integrations](../../DESIGN.md#scope-and-non-goals). This sets scope. The
-[coverage ledger](../../VERIFICATION_MATRIX.md) records what works today.
+[coverage ledger](https://github.com/mbriggs/grail/blob/d5bbce92/VERIFICATION_MATRIX.md) records what works today.
 
 | Grail provides | Applications or providers choose |
 | --- | --- |
@@ -2831,7 +2831,7 @@ stub transaction stayed at 14 and 504, with one insert on either engine
 and no additional queries. The split adds four framework lines, four
 example lines, 27 test lines, a package and `Message.CheckCapture` for
 validation without transport fields. Generated code is unchanged.
-Injecting a record import failed [dependency verification](../../tools/testlog/inventory_test.go).
+Injecting a record import failed [dependency verification](https://github.com/mbriggs/grail/blob/d5bbce92/tools/testlog/inventory_test.go).
 
 Give the first committed message for each job a stable place in the
 mailbox. Repeated content from distinct jobs remains visible, as with
@@ -3006,7 +3006,7 @@ limit at upload and keeps its existing transaction, signed links and
 fallbacks. `storage.Preview` serves generated PNG and WebP bytes without
 a format switch in either controller. Existing PNG callers keep their API.
 
-On [three Once fixtures](../../VERIFICATION_MATRIX.md), mayahiro/go-webp at quality 75
+On [three Once fixtures](https://github.com/mbriggs/grail/blob/d5bbce92/VERIFICATION_MATRIX.md), mayahiro/go-webp at quality 75
 produced 14,014 bytes in total, versus 16,412 with gen2brain/vpx and
 19,084 with KarpelesLab/gowebp. The latter two encoded faster but also
 register global image decoders. Prefer the smaller encoder-only dependency
@@ -3592,7 +3592,7 @@ Campfire removes eight net lines from registration and delivery checks
 before adding the mismatch test and a 45-line operator command.
 The generated shop used the same functions without changes to generated
 code or database traffic. Build, binary and allocation costs remain
-unmeasured. [Checks](../../VERIFICATION_MATRIX.md) cover Ruby interoperability and
+unmeasured. [Checks](https://github.com/mbriggs/grail/blob/d5bbce92/VERIFICATION_MATRIX.md) cover Ruby interoperability and
 local Chromium delivery. Provider acceptance remains open.
 
 ### D131. Bind broadcasts to a typed view and a snapshot

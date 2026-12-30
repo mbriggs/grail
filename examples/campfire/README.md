@@ -1306,18 +1306,16 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
-To check all eleven maps, configure the [external checks](../../CORRECTNESS.md#running-the-checks)
+To check all eleven maps, configure the [live checks](../../CORRECTNESS.md#running-the-checks)
 including `GRAIL_PLAYWRIGHT`. Run this from Grail’s root with the pinned
 Once checkout and its test bundle available.
 
 ```sh
-GRAIL_CAMPFIRE_ROOT=../once-campfire bin/verify external
+GRAIL_CAMPFIRE_ROOT=../once-campfire bin/verify rails chromium
 ```
 
-The runner loads the Rails test definitions, checks each case against
-the maps and requires every mapped Go test to pass in each run. It uses
-the same disposable PostgreSQL cluster and browser setup as the other
-external checks. Run the Rails tests separately as above. Compare the
+A test loads the Rails test definitions and checks each case against
+the maps. The two parts run the mapped Go tests, and none may skip. Run the Rails tests separately as above. Compare the
 assertions to decide whether the behaviors agree.
 
 For a focused comparison, run `bundle exec ruby -Itest

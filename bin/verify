@@ -1,5 +1,4 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-# Keep the revision and dirty flag in timing history when Go caches the executable.
-exec go run -buildvcs=true ./tools/verify "$@"
+exec go run ./tools/verify "$@"

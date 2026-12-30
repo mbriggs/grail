@@ -209,7 +209,7 @@ changes and link to it from the other relevant documents.
   Show public imports, a runnable example, expected results and recovery.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.
-  Declare required suites in `tools/testlog/contracts.txt`. Use `CORRECTNESS.md` for reusable verification techniques.
+  Use `CORRECTNESS.md` for reusable verification techniques.
 - **Research** goes in `docs/research/<topic>.md` when measurements,
   fault experiments or rejected designs need a longer explanation. Link
   the result from the existing study or decision. Preserve existing anchors
@@ -227,7 +227,6 @@ changes and link to it from the other relevant documents.
 | [Roadmap](docs/roadmap.md) | What should we work on next, and how will we know it is done? |
 | [Decision log](DECISIONS.md) | Which consequential choices are open or settled, and why? |
 | [Correctness](CORRECTNESS.md) | How do we establish, reproduce and maintain evidence? |
-| [Coverage](VERIFICATION_MATRIX.md) | Which behaviors have we demonstrated and which gaps remain? |
 | [Migrations](MIGRATIONS.md) | How do I change and inspect schemas? |
 | [Arel](arel/README.md) | How do I compose queries? |
 | [Records](record/README.md) | How do I work with generated models? |

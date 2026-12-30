@@ -1,7 +1,6 @@
-package testlog
+package checks
 
 import (
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -11,32 +10,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"testing"
 )
 
+// A comparison lists the live tools that a test asks for and the helpers it calls.
 type comparison struct {
 	uses  []string
 	calls []string
 }
-
-// Read once per verification process. The same checker runs from the
-// workspace root and in package tests under tools/.
-var inventory = sync.OnceValues(func() (map[string]comparison, error) {
-	root, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	for {
-		if _, err = os.Stat(filepath.Join(root, "go.work")); err == nil {
-			break
-		}
-		if filepath.Dir(root) == root {
-			return nil, fmt.Errorf("cannot find Grail workspace: %w", err)
-		}
-		root = filepath.Dir(root)
-	}
-	return discover(os.DirFS(root))
-})
 
 func discover(tree fs.FS) (map[string]comparison, error) {
 	functions := map[string]comparison{}
@@ -139,5 +120,43 @@ func indexFunctions(functions map[string]comparison, file *ast.File, pkg string)
 			continue
 		}
 		functions[pkg+fn.Name.Name] = inspectReferences(fn, pkg)
+	}
+}
+
+// The name of a test decides whether it may skip before a commit and which part of the slow
+// run has it. A recorded Rails result also needs the live test that made it.
+func checkLiveTests(t *testing.T, recorded map[string]bool) {
+	t.Helper()
+	entries, err := discover(os.DirFS("../.."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, entry := range entries {
+		_, name, _ := strings.Cut(key, ".")
+		browser := strings.HasPrefix(name, "TestBrowser")
+		if !browser && !strings.HasPrefix(name, "TestRails") && !strings.HasPrefix(name, "TestSolid") {
+			t.Errorf("%s uses %v, so its name must start with TestRails, TestSolid or TestBrowser", key, entry.uses)
+		}
+		if browser != slices.Contains(entry.uses, "GRAIL_PLAYWRIGHT") {
+			t.Errorf("%s uses %v: a TestBrowser opens a browser, and no other test does", key, entry.uses)
+		}
+	}
+	for name := range recorded {
+		if !slices.Contains(entries[name].uses, "GRAIL_RAILS_ROOT") {
+			t.Errorf("%s has a recorded result, but no test compares it with Rails", name)
+		}
+	}
+}
+
+func checkExampleImports(t *testing.T, pkg listedPackage) {
+	t.Helper()
+	if !strings.HasPrefix(pkg.ImportPath, modulePrefix+"examples/") {
+		return
+	}
+	for _, dep := range pkg.Imports {
+		if !strings.HasPrefix(dep, modulePrefix+"internal/") {
+			continue
+		}
+		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)
 	}
 }

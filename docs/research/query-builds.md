@@ -35,7 +35,7 @@ than two seconds.
 | PostgreSQL | 9.724 s | 1.683, 1.675, 1.945, 1.919, 2.215 | 1.919 s | 420 MB |
 | SQLite | 10.478 s | 1.501, 1.456, 1.580, 1.685, 1.515 | 1.515 s | 404 MB |
 
-The [Campfire chat compilation](../../tools/verify/bench.go) took 2.726,
+The [Campfire chat compilation](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go) took 2.726,
 2.704 and 2.712 seconds. Peak RSS was 941 MB. The archive contained
 137,464 symbols in 65.4 MB. That measurement recompiles the entire
 package, including its generated records, without linking or running tests.
@@ -304,7 +304,7 @@ excluded.
 
 ## Which layer to investigate next
 
-Use `bin/verify bench` to check current compile budgets. Symbol sizes
+The commands above ran at `d5bbce92`, the last commit with `bin/verify bench`. Symbol sizes
 exclude compiler export data and cannot attribute compile time.
 
 In an exploratory chat archive before the record import change,

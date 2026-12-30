@@ -1,302 +1,302 @@
-// Command verify runs Grail's local verification tiers.
+// Command verify checks Grail. Run bin/verify before each commit, and bin/verify slow on the
+// committed code before applications take it. Both take the names of parts to run alone, and
+// bin/verify ./job runs the tests of one package.
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
-
-	"github.com/mbriggs/grail/tools/testlog"
 )
 
-const prefix = "github.com/mbriggs/grail/"
-const all = prefix + "..."
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := verify(ctx, os.Args[1:], os.Stderr)
+	stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
 
+// A part is one check with its own log.
+type part struct {
+	run      func(runner) error
+	name     string
+	needs    string // programs, and $VARIABLES that name an existing path
+	database bool
+}
+
+// Parts of a wave run at once, up to its limit.
+type wave struct {
+	parts []part
+	limit int
+}
+
+// A runner starts the commands of one part.
 type runner struct {
-	progress *progress
-	detail   *sliceResult
-	ctx      context.Context //nolint:containedctx // Every subprocess inherits cancellation from this verification run.
-	out      io.Writer
-	tmp      string
-	metrics  string
+	ctx      context.Context //nolint:containedctx // Every command stops with the run.
+	out      io.Writer       // what the user sees
+	log      io.Writer       // everything the part's commands print
+	packages map[string]int64
+	dir      string // where commands start, if not here
+	tmp      string // deleted after the run
+	logs     string // kept if the run fails
 	env      []string
-	fuzzJobs int
+	times    int
 }
 
 func (r runner) with(vars ...string) runner {
-	r.env = append(slices.Clone(r.env), vars...)
+	r.env = slices.Concat(r.env, vars)
+	return r
+}
+
+func (r runner) in(dir string) runner {
+	r.dir = dir
 	return r
 }
 
 func (r runner) command(name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(r.ctx, name, args...) //nolint:gosec // Local verification uses checked-in commands, configured tool paths and private scratch files.
+	cmd := exec.CommandContext(r.ctx, name, args...) //nolint:gosec // The parts name every command.
+	cmd.Dir = r.dir
 	cmd.Env = append(cmd.Environ(), r.env...)
-	cmd.Stderr = r.out
+	cmd.Stdout, cmd.Stderr = r.log, r.log
 	return cmd
 }
 
 func (r runner) run(name string, args ...string) error {
 	cmd := r.command(name, args...)
-	cmd.Stdout = r.out
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w", cmd, err)
 	}
 	return nil
 }
 
-func (r runner) setup(name string, args ...string) error {
-	var output taskLog
-	child := r
-	child.out = &output
-	if err := child.run(name, args...); err != nil {
-		_, _ = r.out.Write(output.data.Bytes())
+func (r runner) read(name string, args ...string) (string, error) {
+	cmd := r.command(name, args...)
+	cmd.Stdout = nil
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", cmd, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func verify(ctx context.Context, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("verify", flag.ContinueOnError)
+	flags.SetOutput(out)
+	times := flags.Int("times", 1, "fuzz, serve and repeat schedules this many times longer")
+	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	return nil
-}
-
-func (r runner) events(check []string, args ...string) error {
-	return r.check(r.command("go", append([]string{"test", "-json"}, args...)...), check)
-}
-
-func (r runner) check(cmd *exec.Cmd, check []string) error {
-	pipe, err := cmd.StdoutPipe()
+	if *times < 1 {
+		return errors.New("-times must be positive")
+	}
+	name, waves, err := choose(flags.Args())
 	if err != nil {
 		return err
 	}
-	if err = cmd.Start(); err != nil {
-		return err
+	if missing := missing(waves); len(missing) > 0 {
+		return fmt.Errorf("install or set %s first. See CORRECTNESS.md", strings.Join(missing, ", "))
 	}
-	var times testlog.PackageTimes
-	if r.detail != nil && (r.detail.Name == "coverage" || r.detail.Name == "fast") {
-		times = make(testlog.PackageTimes)
-		r.detail.PackageMS = times
-	}
-	status := times.Run(append([]string{"-quiet"}, check...), pipe, r.out, r.out)
-	// A malformed requirement may make the validator return before EOF.
-	_, drainErr := io.Copy(io.Discard, pipe)
-	err = errors.Join(drainErr, cmd.Wait())
-	if status != 0 {
-		return errors.Join(err, errors.New("test event validation failed"))
-	}
-	return err
-}
-
-// Child processes may write concurrently during a rolling upgrade.
-type taskLog struct {
-	data bytes.Buffer
-	mu   sync.Mutex
-}
-
-func (l *taskLog) Write(data []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.data.Write(data)
-}
-
-type task struct {
-	name string
-	work func(runner) error
-}
-
-func (r runner) parallel(limit int, tasks []task) error {
-	if limit < 1 || len(tasks) == 0 {
-		return errors.New("empty verification plan or invalid concurrency")
-	}
-	pending := make(chan task, len(tasks))
-	for _, job := range tasks {
-		pending <- job
-	}
-	close(pending)
-	var mu sync.Mutex
-	var failures []error
-	var workers sync.WaitGroup
-	for range min(limit, len(tasks)) {
-		workers.Go(func() {
-			for job := range pending {
-				if r.ctx.Err() != nil {
-					return
-				}
-				err := r.perform(job, &mu)
-				if err != nil {
-					mu.Lock()
-					failures = append(failures, fmt.Errorf("%s: %w", job.name, err))
-					mu.Unlock()
-				}
-			}
-		})
-	}
-	workers.Wait()
-	return errors.Join(append(failures, r.ctx.Err())...)
-}
-
-func setting(name, fallback string) string {
-	if v := os.Getenv(name); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func (r runner) database(work func(runner) error) (err error) {
-	if os.Getenv("GRAIL_TEST_URL") != "" {
-		return work(r)
-	}
-	dir := filepath.Join(r.tmp, "data")
-	if err = r.setup("initdb", "--no-sync", "-D", dir, "-U", "grail", "-A", "trust", "-E", "UTF8", "--locale=C"); err != nil {
-		return err
-	}
-	opts := "-k " + r.tmp + " -h '' -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off -c max_connections=500"
-	defer func() {
-		if _, statErr := os.Stat(filepath.Join(dir, "postmaster.pid")); statErr == nil {
-			cleanup := r
-			cleanup.ctx = context.WithoutCancel(r.ctx)
-			err = errors.Join(err, cleanup.setup("pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop"))
-		}
-	}()
-	if err = r.setup("pg_ctl", "-D", dir, "-l", r.tmp+"/server.log", "-o", opts, "-w", "start"); err != nil {
-		return err
-	}
-	return work(r.with("GRAIL_TEST_EPHEMERAL=1", "GRAIL_TEST_URL=postgres://grail@/postgres?host="+r.tmp+"&sslmode=disable"))
-}
-
-func fast(r runner) error {
-	repeat := setting("GRAIL_REPEAT", "1")
-	var names, required, pkgs []string
-	for pkg, tests := range testlog.Suites() {
-		pkgs = append(pkgs, pkg)
-		for _, test := range tests {
-			names = append(names, test)
-			required = append(required, pkg+"."+test)
-		}
-	}
-	slices.Sort(pkgs)
-	return r.events([]string{"-require", strings.Join(required, " "), "-repeat", repeat}, append([]string{"-count=" + repeat, "-shuffle=on", "-run", "^(" + strings.Join(names, "|") + ")$"}, pkgs...)...)
-}
-
-func (r runner) perform(job task, mu *sync.Mutex) error {
-	start := time.Now()
-	var log taskLog
-	child := r
-	child.out = &log
-	child.progress = nil
-	child.detail = &sliceResult{Name: job.name}
-	if r.progress != nil {
-		r.progress.start(job.name, start)
-	}
-	err := job.work(child)
-	if r.progress != nil {
-		return r.progress.complete(*child.detail, start, log.data.String(), err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
+	release, err := lock(ctx, out)
 	if err != nil {
-		_, _ = fmt.Fprintf(r.out, "FAIL %s\n%s", job.name, log.data.Bytes())
-	}
-	return err
-}
-
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := execute(ctx, os.Args[1:], os.Stdout, os.Stderr)
-	stop()
-	if err != nil {
-		os.Exit(1)
-	}
-}
-
-func execute(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	start := time.Now()
-	if len(args) == 0 {
-		args = []string{"fast"}
-	}
-	mode := args[0]
-	if !validName(mode) {
-		mode = "invalid"
-	}
-	p := &progress{tier: mode, out: stderr}
-	release, err := hostSlot(ctx, mode, stderr)
-	if err != nil {
-		p.dir, _ = os.MkdirTemp("/tmp", "grail-verify-"+mode+"-"+start.UTC().Format("20060102T150405Z")+"-")
-		return p.publish(start, stdout, p.finish("setup", start, "", err))
+		return err
 	}
 	defer release()
-	start = time.Now()
-	stop := p.watch(ctx)
-	err = p.run(ctx, args, start)
-	stop()
-	return p.publish(start, stdout, err)
+	return perform(runner{ctx: ctx, out: out, log: out, times: *times}, name, waves)
 }
 
-func validName(name string) bool {
-	return name != "" && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+func choose(args []string) (string, []wave, error) {
+	switch {
+	case len(args) == 0:
+		return "everyday", everyday, nil
+	case args[0] == "slow" && len(args) == 1:
+		return "slow", append([]wave{{parts: []part{{name: "clean", run: clean}}, limit: 1}}, slow...), nil
+	case args[0] == "slow":
+		args = args[1:]
+	case strings.HasPrefix(args[0], "./"):
+		return "packages", []wave{{limit: 1, parts: []part{{name: "packages", needs: database, database: true, run: func(r runner) error {
+			return r.goTest(live, slices.Concat([]string{"-race", "-shuffle=on", "-count=1"}, args)...)
+		}}}}}, nil
+	}
+	chosen := wave{limit: 1}
+	for _, name := range args {
+		found := false
+		for _, w := range slices.Concat(everyday, slow) {
+			for _, p := range w.parts {
+				if p.name == name {
+					chosen.parts, found = append(chosen.parts, p), true
+				}
+			}
+		}
+		if !found {
+			return "", nil, fmt.Errorf("unknown part %q", name)
+		}
+	}
+	return strings.Join(args, " "), []wave{chosen}, nil
 }
 
-func (p *progress) run(ctx context.Context, args []string, start time.Time) error {
-	tmp, err := os.MkdirTemp("/tmp", "grail-check.")
-	if err != nil {
-		return p.finish("setup", start, "", err)
+// missing lists what the parts need and this machine lacks.
+func missing(waves []wave) []string {
+	var names []string
+	for _, w := range waves {
+		for _, p := range w.parts {
+			for need := range strings.FieldsSeq(p.needs) {
+				var err error
+				if variable, ok := strings.CutPrefix(need, "$"); ok {
+					_, err = os.Stat(references()[variable])
+				} else {
+					_, err = exec.LookPath(need)
+				}
+				if err != nil {
+					names = append(names, need)
+				}
+			}
+		}
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	p.dir, err = os.MkdirTemp("/tmp", "grail-verify-"+p.tier+"-"+start.UTC().Format("20060102T150405Z")+"-")
-	if err != nil {
-		return p.finish("setup", start, "", err)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func perform(r runner, name string, waves []wave) (err error) {
+	entry := record{Started: time.Now().UTC(), Run: name, Times: r.times, Platform: runtime.GOOS + "/" + runtime.GOARCH, Go: runtime.Version(), Parts: map[string]int64{}, Packages: map[string]int64{}}
+	if entry.Revision, err = r.read("git", "rev-parse", "HEAD"); err != nil {
+		return err
 	}
-	var setup taskLog
-	r := runner{ctx: ctx, out: &setup, tmp: tmp, progress: p}
+	changes, err := r.read("git", "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+	entry.Dirty = changes != ""
+	// PostgreSQL's socket path has to be short.
+	if r.tmp, err = os.MkdirTemp("/tmp", "grail-check-"); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(r.tmp)) }()
+	if r.logs, err = os.MkdirTemp("/tmp", "grail-verify-"); err != nil {
+		return err
+	}
+	r = r.with("GOMAXPROCS=3")
 	if !strings.Contains(os.Getenv("GORACE"), "atexit_sleep_ms=") {
 		r = r.with("GORACE=" + os.Getenv("GORACE") + " atexit_sleep_ms=0")
 	}
-	if p.tier != "fast" {
-		r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "3"))
+	work := func(r runner) error {
+		for _, w := range waves {
+			r.wave(w, &entry)
+		}
+		return r.ctx.Err()
 	}
-	err = r.plan(args)
+	if slices.ContainsFunc(waves, func(w wave) bool { return slices.ContainsFunc(w.parts, func(p part) bool { return p.database }) }) {
+		err = r.postgres(work)
+	} else {
+		err = work(r)
+	}
+	entry.MS = time.Since(entry.Started).Milliseconds()
+	if err != nil {
+		entry.Failed = append(entry.Failed, "run")
+	}
+	if historyErr := entry.save(); historyErr != nil {
+		_, _ = fmt.Fprintln(r.out, "timing history:", historyErr)
+	}
+	elapsed := time.Since(entry.Started).Round(time.Second)
+	if len(entry.Failed) > 0 {
+		return errors.Join(err, fmt.Errorf("%s failed after %s: %s. Logs are in %s", name, elapsed, strings.Join(entry.Failed, ", "), r.logs))
+	}
+	state := ""
+	if entry.Dirty {
+		state = " with changes"
+	}
+	_, _ = fmt.Fprintf(r.out, "%s passed in %s on %s%s\n", name, elapsed, entry.Revision[:min(8, len(entry.Revision))], state)
+	return os.RemoveAll(r.logs)
+}
+
+func (r runner) wave(w wave, entry *record) {
+	var mu sync.Mutex
+	slots := make(chan struct{}, w.limit)
+	var running sync.WaitGroup
+	for _, p := range w.parts {
+		slots <- struct{}{}
+		if r.ctx.Err() != nil {
+			break
+		}
+		running.Go(func() {
+			defer func() { <-slots }()
+			child := r
+			child.packages = map[string]int64{}
+			start := time.Now()
+			err := child.part(p)
+			mu.Lock()
+			defer mu.Unlock()
+			entry.Parts[p.name] = time.Since(start).Milliseconds()
+			for name, ms := range child.packages {
+				entry.Packages[p.name+" "+name] = ms
+			}
+			if err != nil {
+				entry.Failed = append(entry.Failed, p.name)
+			}
+		})
+	}
+	running.Wait()
+}
+
+func (r runner) part(p part) error {
+	start := time.Now()
+	path := filepath.Join(r.logs, p.name+".log")
+	log, err := os.Create(path) //nolint:gosec // The run's own log folder.
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(r.out, "start", p.name)
+	r.log = log
+	err = p.run(r)
+	elapsed := time.Since(start).Round(100 * time.Millisecond)
 	if err == nil {
-		return nil
+		_, _ = fmt.Fprintf(r.out, "ok    %s %s\n", p.name, elapsed)
+		return log.Close()
 	}
-	if !p.failed() {
-		err = p.finish("setup", start, setup.data.String(), err)
-	}
-	return errors.Join(err, p.keep(tmp))
+	_, _ = fmt.Fprintln(log, err)
+	err = errors.Join(err, log.Close())
+	text, readErr := os.ReadFile(path) //nolint:gosec // The run's own log folder.
+	lines := strings.Split(strings.TrimSpace(string(text)), "\n")
+	_, _ = fmt.Fprintf(r.out, "FAIL  %s %s, all of it in %s\n%s\n", p.name, elapsed, path, strings.Join(lines[max(0, len(lines)-60):], "\n"))
+	return errors.Join(err, readErr)
 }
 
-func (p *progress) failed() bool {
-	for _, s := range p.results {
-		if !s.Passed {
-			return true
+// postgres runs work with a fast, disposable PostgreSQL server.
+func (r runner) postgres(work func(runner) error) (err error) {
+	dir := filepath.Join(r.tmp, "data")
+	log, err := os.Create(filepath.Join(r.logs, "postgres.log"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, log.Close()) }()
+	server := r
+	server.log = log
+	if err = server.run("initdb", "--no-sync", "-D", dir, "-U", "grail", "-A", "trust", "-E", "UTF8", "--locale=C"); err != nil {
+		return err
+	}
+	defer func() {
+		if _, statErr := os.Stat(filepath.Join(dir, "postmaster.pid")); statErr == nil {
+			server.ctx = context.WithoutCancel(r.ctx)
+			err = errors.Join(err, server.run("pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop"))
 		}
+	}()
+	options := "-k " + r.tmp + " -h '' -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off -c max_connections=500"
+	if err = server.run("pg_ctl", "-D", dir, "-l", filepath.Join(r.logs, "server.log"), "-o", options, "-w", "start"); err != nil {
+		return err
 	}
-	return false
-}
-
-func (p *progress) keep(tmp string) error {
-	var errs []error
-	for _, name := range []string{"server.log", "coverage", "log", "containers"} {
-		src := filepath.Join(tmp, name)
-		if _, err := os.Stat(src); err == nil {
-			errs = append(errs, os.Rename(src, filepath.Join(p.dir, name)))
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func (r runner) plan(args []string) error {
-	if n, err := strconv.Atoi(setting("GRAIL_REPEAT", "1")); err != nil || n < 1 {
-		return errors.New("GRAIL_REPEAT must be positive")
-	}
-	mode := r.progress.tier
-	if commands[mode].composite {
-		return r.dispatch(mode, args[1:])
-	}
-	return r.parallel(1, []task{{mode, func(child runner) error { return child.dispatch(mode, args[1:]) }}})
+	return work(r.with("GRAIL_TEST_EPHEMERAL=1", "GRAIL_TEST_URL=postgres://grail@/postgres?host="+r.tmp+"&sslmode=disable"))
 }

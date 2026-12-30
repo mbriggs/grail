@@ -1,4 +1,4 @@
-package testlog
+package checks
 
 import (
 	"go/ast"

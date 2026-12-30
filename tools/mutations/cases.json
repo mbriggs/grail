@@ -57,7 +57,6 @@
   ["signed/verifier.go", "signed.TestVerifierDigestRotation", "if matched < 0 || strings.ContainsAny(body, \"\\r\\n\") {", "if strings.ContainsAny(body, \"\\r\\n\") {", "accepted "],
   ["storage/disk.go", "storage.TestDiskNames", "if d.Root == nil || !d.Owns(key) || src == nil || !validDiskFile(name, limit) {", "if d.Root == nil || src == nil || !validDiskFile(name, limit) {", "<nil>"],
   ["testdb/queries.go", "testdb.TestSQLiteQueries", "tx.observe(\"ROLLBACK\")", "tx.observe(\"COMMIT\")", "transaction statements"],
-  ["tools/testlog/main.go", "tools/testlog.TestParityProof", "c.observeEngine(e.testKey)", "", "accepted=true want false"],
   ["web/client_errors.go", "web.TestClientErrors", "return known.Error(), true", "return err.Error(), true", "secret: review the edit"],
   ["web/csrf.go", "web.TestMaskedSessionToken", "if !matches(token, r.PostForm.Get(\"authenticity_token\")) && !matches(token, r.Header.Get(\"X-CSRF-Token\")) {", "if false {", "POST got 204 want 403"],
   ["web/server.go", "web.TestServePublicListener", "server.IdleTimeout = time.Minute", "server.IdleTimeout = time.Second", "missing server deadlines"],

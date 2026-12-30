@@ -680,7 +680,7 @@ not measured for these application fixes.
 ## Public module path
 
 D57 changes the module name from `grail` to `github.com/mbriggs/grail`.
-The [compile benchmark](../tools/verify/bench.go) used Go 1.27.3 on darwin/arm64
+The [compile benchmark](https://github.com/mbriggs/grail/blob/d5bbce92/tools/verify/bench.go) used Go 1.27.3 on darwin/arm64
 with six compiler workers, before and after changing imports at `aaf3bfd`.
 
 | Workload | Archive bytes before → after | Symbol lines on both | Compile seconds before → after |

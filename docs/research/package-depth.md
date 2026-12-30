@@ -106,6 +106,6 @@ flowchart TD
    The CLI supplies SQL lint checks. Neither renderer needs the Go type
    checker.
 
-The [dependency tests](../../tools/testlog/driver_test.go) guard adapter
+The [dependency tests](../../tools/checks/driver_test.go) guard adapter
 isolation in the default build. The generated shop tests check the linked
 modules in the server and worker binaries for both databases.

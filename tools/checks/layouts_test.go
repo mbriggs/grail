@@ -1,4 +1,4 @@
-package testlog
+package checks
 
 import (
 	"go/ast"
@@ -10,8 +10,9 @@ import (
 	"testing"
 )
 
-func checkFixedLayouts(t *testing.T) {
-	lines := strings.Split(strings.TrimSpace(readContract(t, "layouts.txt")), "\n")
+// Positional literals and stored formats depend on these field orders.
+func TestFixedLayouts(t *testing.T) {
+	lines := strings.Split(strings.TrimSpace(read(t, "layouts.txt")), "\n")
 	if len(lines) == 0 || !slices.IsSorted(lines) {
 		t.Fatal("expected a sorted, nonempty list of fixed layouts")
 	}

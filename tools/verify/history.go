@@ -1,104 +1,118 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"runtime"
-	"runtime/debug"
+	"syscall"
 	"time"
 )
 
-// Keep history separate from the public summary and the checkout. A single
-// append writes a complete record even with concurrent local invocations.
-type timing struct {
-	Started   time.Time        `json:"started_at"`
-	Revision  string           `json:"revision,omitempty"`
-	Platform  string           `json:"platform"`
-	GoVersion string           `json:"go_version"`
-	SliceMS   map[string]int64 `json:"slice_ms"`
-	summary
-	ElapsedMS int64 `json:"elapsed_ms"`
-	Dirty     bool  `json:"dirty"`
-	LinuxSoak bool  `json:"linux_soak,omitempty"`
+// A record is one line of the timing history.
+type record struct {
+	Started  time.Time        `json:"started"`
+	Parts    map[string]int64 `json:"parts_ms"`
+	Packages map[string]int64 `json:"packages_ms,omitempty"`
+	Run      string           `json:"run"`
+	Revision string           `json:"revision"`
+	Platform string           `json:"platform"`
+	Go       string           `json:"go"`
+	Failed   []string         `json:"failed,omitempty"`
+	MS       int64            `json:"ms"`
+	Times    int              `json:"times"`
+	Dirty    bool             `json:"dirty"`
 }
 
-func historyPath() (string, error) {
-	if path := os.Getenv("GRAIL_VERIFY_HISTORY"); path != "" {
-		return path, nil
-	}
-	dir, err := stateDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "verify.jsonl"), nil
-}
-
-func stateDir() (string, error) {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
+func stateFile(name string) (string, error) {
+	dir := os.Getenv("XDG_STATE_HOME")
+	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
 		}
-		state = filepath.Join(home, ".local", "state")
+		dir = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(state, "grail"), nil
+	dir = filepath.Join(dir, "grail")
+	return filepath.Join(dir, name), os.MkdirAll(dir, 0700) //nolint:gosec // The user's own state folder.
 }
 
-func recordTiming(start time.Time, result summary) error {
-	if os.Getenv("GRAIL_VERIFY_INNER") == "1" {
-		return nil
+func open(name string, flags int) (*os.File, error) {
+	path, err := stateFile(name)
+	if err != nil {
+		return nil, err
 	}
-	path, err := historyPath()
+	return os.OpenFile(path, flags|os.O_CREATE, 0600) //nolint:gosec // The user's own state folder.
+}
+
+func (entry record) save() error {
+	line, err := json.Marshal(entry)
 	if err != nil {
 		return err
 	}
-	elapsed, err := time.ParseDuration(result.Elapsed)
+	file, err := open("verify.jsonl", os.O_APPEND|os.O_WRONLY)
 	if err != nil {
 		return err
 	}
-	entry := timing{summary: result, Started: start.UTC(), Platform: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), ElapsedMS: elapsed.Milliseconds()}
-	entry.LinuxSoak = result.Tier == "discovery" || result.Tier == "deep" || result.Tier == "release" || os.Getenv("GRAIL_VERIFY_LINUX") == "1"
-	entry.SliceMS = make(map[string]int64, len(result.Slices))
-	for _, slice := range result.Slices {
-		duration, parseErr := time.ParseDuration(slice.Elapsed)
-		if parseErr != nil {
-			return parseErr
+	_, err = file.Write(append(line, '\n'))
+	return errors.Join(err, file.Close())
+}
+
+// lastPassed returns the commit of the last whole slow run that passed on this machine.
+func lastPassed() (string, error) {
+	path, err := stateFile("verify.jsonl")
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // The user's own state folder.
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	revision := ""
+	for line := range bytes.Lines(data) {
+		var entry record
+		if err := json.Unmarshal(line, &entry); err != nil {
+			return "", err
 		}
-		entry.SliceMS[slice.Name] = duration.Milliseconds()
-	}
-	entry.buildMetadata()
-	return appendTiming(path, entry)
-}
-
-func (entry *timing) buildMetadata() {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			switch setting.Key {
-			case "vcs.revision":
-				entry.Revision = setting.Value
-			case "vcs.modified":
-				entry.Dirty = setting.Value == "true"
-			}
+		if entry.Run == "slow" && len(entry.Failed) == 0 {
+			revision = entry.Revision
 		}
 	}
-
+	return revision, nil
 }
 
-func appendTiming(path string, entry timing) error {
-	data, err := json.Marshal(entry)
+// lock waits until no other checkout verifies, since two runs would slow each other down
+// enough to fail. Closing the file releases it, even if the process dies.
+func lock(ctx context.Context, out io.Writer) (func(), error) {
+	file, err := open("verify.lock", os.O_RDWR)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
+	release := func() { _ = file.Close() }
+	for waited := false; ; waited = true {
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return release, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			release()
+			return nil, err
+		}
+		if !waited {
+			_, _ = fmt.Fprintln(out, "waiting for another run")
+		}
+		select {
+		case <-ctx.Done():
+			release()
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600) //nolint:gosec // The local user selects the history path.
-	if err != nil {
-		return err
-	}
-	_, writeErr := file.Write(append(data, '\n'))
-	return errors.Join(writeErr, file.Close())
 }
