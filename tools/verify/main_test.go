@@ -57,8 +57,13 @@ func pretend(log, name string, args []string) error {
 		}
 	}
 	switch {
+	case strings.Contains(line, "-fuzz=") && os.Getenv("VERIFY_IDLE") == "":
+		fmt.Println("fuzz: elapsed: 3s, execs: 325017 (108336/sec), new interesting: 11 (total: 202)")
 	case strings.Contains(line, "-overlay="):
 		fmt.Println(`{"Action":"output","Package":"p","Test":"TestOne","Output":"caught\n"}`)
+		if !strings.Contains(os.Getenv("VERIFY_COMMANDS"), "passes") {
+			fmt.Println(`{"Action":"fail","Package":"p","Test":"TestOne"}`)
+		}
 		return errors.New("a mistake")
 	case strings.Contains(line, "-json"), strings.Contains(line, "test2json"):
 		fmt.Println(`{"Action":"pass","Package":"p","Test":"TestOne"}`)
@@ -66,6 +71,8 @@ func pretend(log, name string, args []string) error {
 		fmt.Print("before:job/a_test.go:func TestOld(t *testing.T) {\nbefore:job/a_test.go:func TestMoved(t *testing.T) {\nbefore:job/a_test.go:func TestOne(t *testing.T) {\n")
 	case strings.HasPrefix(line, "git grep"):
 		fmt.Print("job/a_test.go:func TestOne(t *testing.T) {\ncache/b_test.go:func TestMoved(t *testing.T) {\n")
+	case line == "git diff HEAD":
+		fmt.Print(os.Getenv("VERIFY_DIFF"))
 	case strings.HasPrefix(line, "git rev-parse"):
 		fmt.Println("0123456789")
 	case strings.HasPrefix(line, "docker port"):
@@ -94,6 +101,7 @@ func commands(t *testing.T) func() string {
 	t.Setenv("VERIFY_COMMANDS", log)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("GRAIL_PLAYWRIGHT", dir)
 	for name := range references() {
 		t.Setenv(name, dir)
@@ -134,7 +142,7 @@ func TestParts(t *testing.T) {
 	for _, want := range []string{
 		"go test ./job -run=^$ -fuzz=^TestOne$ -fuzztime=2m0s",
 		"-tags=soak -count=1 -timeout=45m0s",
-		"bundle exec go test -json -race -shuffle=on -count=1 -p=1 -timeout=20m -run=^TestBrowsers -skip=^TestBrowserTutorial$ ./job ./cache",
+		"bundle exec go test -json -race -shuffle=on -count=1 -p=1 -timeout=20m -run=^TestBrowsers -skip=^TestBrowserTutorial$ ./cache ./job",
 		"docker rm -f -v grail-postgres-",
 		"golangci-lint run",
 		"go build github.com/mbriggs/grail/...",
@@ -217,9 +225,38 @@ func TestPlant(t *testing.T) {
 	if err := r.plant(m, t.TempDir()); err == nil {
 		t.Error("accepted another failure")
 	}
+	m.message = "caught"
+	t.Setenv("VERIFY_COMMANDS", filepath.Join(t.TempDir(), "passes"))
+	if err := r.plant(m, t.TempDir()); err == nil {
+		t.Error("accepted a mistake that failed something else")
+	}
 	m.before = "not in the file"
 	if err := r.plant(m, t.TempDir()); err == nil {
 		t.Error("accepted a mistake that can't be planted")
+	}
+}
+
+func TestFuzzWithoutNewInputs(t *testing.T) {
+	commands(t)
+	t.Setenv("VERIFY_IDLE", "1")
+	if err := fuzz(runner{ctx: t.Context(), log: io.Discard, times: 1}); err == nil || !strings.Contains(err.Error(), "no new inputs") {
+		t.Fatal(err)
+	}
+}
+
+func TestSourceChange(t *testing.T) {
+	commands(t)
+	edit := part{name: "edit", run: func(runner) error { return os.Setenv("VERIFY_DIFF", "an edit") }}
+	r := runner{ctx: t.Context(), out: io.Discard, log: io.Discard, times: 1}
+	t.Setenv("VERIFY_DIFF", "")
+	if err := perform(r, "slow", []wave{{limit: 1, parts: []part{edit}}}); err == nil || !strings.Contains(err.Error(), "changed during the run") {
+		t.Fatal(err)
+	}
+	if err := perform(r, "slow", nil); err == nil || !strings.Contains(err.Error(), "committed code") {
+		t.Fatal(err)
+	}
+	if last, err := lastPassed(); last != "" || err != nil {
+		t.Fatal(last, err)
 	}
 }
 

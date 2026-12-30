@@ -13,32 +13,41 @@ import (
 
 const databasePackages = "./internal/testdb ./record ./record/pg ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./oauth ./mcp ./examples/campfire/chat ./examples/store/..."
 
+func container() string {
+	if installed("docker") {
+		return "docker"
+	}
+	return "podman"
+}
+
 // durable runs the database packages on a server set up like production's, in a container.
 func durable(r runner) (err error) {
-	if err = r.run("docker", "build", "-t", "grail-postgres:local", "tools/verify/postgres"); err != nil {
+	if err = r.run(container(), "build", "-t", "grail-postgres:local", "tools/verify/postgres"); err != nil {
 		return err
 	}
 	password, id := rand.Text(), "grail-postgres-"+rand.Text()
-	if err = r.with("PASSWORD="+password).run("docker", "run", "-d", "--name="+id, "--shm-size=1g", "-e", "PASSWORD", "-p", "127.0.0.1::5432", "-p", "127.0.0.1::6432", "grail-postgres:local"); err != nil {
+	if err = r.with("PASSWORD="+password).run(container(), "run", "-d", "--name="+id, "--shm-size=1g", "-e", "PASSWORD", "-p", "127.0.0.1::5432", "-p", "127.0.0.1::6432", "grail-postgres:local"); err != nil {
 		return err
 	}
 	defer func() {
 		end := r
-		end.ctx = context.WithoutCancel(r.ctx)
+		var cancel context.CancelFunc
+		end.ctx, cancel = context.WithTimeout(context.WithoutCancel(r.ctx), time.Minute)
+		defer cancel()
 		if err != nil {
-			err = errors.Join(err, end.run("docker", "logs", "--tail=200", id))
+			err = errors.Join(err, end.run(container(), "logs", "--tail=200", id))
 		}
-		err = errors.Join(err, end.run("docker", "rm", "-f", "-v", id))
+		err = errors.Join(err, end.run(container(), "rm", "-f", "-v", id))
 	}()
 	return r.useContainer(id, password)
 }
 
 func (r runner) useContainer(id, password string) error {
-	direct, err := r.read("docker", "port", id, "5432/tcp")
+	direct, err := r.read(container(), "port", id, "5432/tcp")
 	if err != nil {
 		return err
 	}
-	pool, err := r.read("docker", "port", id, "6432/tcp")
+	pool, err := r.read(container(), "port", id, "6432/tcp")
 	if err != nil {
 		return err
 	}
@@ -47,7 +56,7 @@ func (r runner) useContainer(id, password string) error {
 		return err
 	}
 	certificate := filepath.Join(r.tmp, "server.crt")
-	if err := r.run("docker", "cp", id+":/tmp/db/server.crt", certificate); err != nil {
+	if err := r.run(container(), "cp", id+":/tmp/db/server.crt", certificate); err != nil {
 		return err
 	}
 	direct = "postgres://grail:" + password + "@" + direct + "/postgres?sslmode=verify-full&sslrootcert=" + certificate
@@ -88,6 +97,13 @@ func durableTests(r runner) error {
 		seed = fmt.Sprint(time.Now().UTC().Unix() / 86400 * 1000)
 	}
 	_, _ = fmt.Fprintf(r.log, "GRAIL_SIM_SEED=%s\n", seed)
-	r = r.with("GRAIL_PLANNER_SCALE=large", "GRAIL_SIM_SEED="+seed, fmt.Sprintf("GRAIL_SIM_RUNS=%d", 250*r.times))
+	runs := os.Getenv("GRAIL_SIM_RUNS")
+	if runs == "" {
+		runs = fmt.Sprint(250 * r.times)
+	}
+	if r.times > 1 {
+		r = r.with("GRAIL_SIM_LONG=1") // Twice the steps in each schedule.
+	}
+	r = r.with("GRAIL_PLANNER_SCALE=large", "GRAIL_SIM_SEED="+seed, "GRAIL_SIM_RUNS="+runs)
 	return r.goTest(live, append(strings.Fields("-race -shuffle=on -count=1 -parallel=4 -p=3 -timeout="+(time.Duration(r.times)*45*time.Minute).String()), strings.Fields(databasePackages)...)...)
 }

@@ -35,7 +35,7 @@ func main() {
 type part struct {
 	run      func(runner) error
 	name     string
-	needs    string // programs, and $VARIABLES that name an existing path
+	needs    string // programs, a|b for either of two, and $VARIABLES that name an existing path
 	database bool
 }
 
@@ -124,7 +124,7 @@ func choose(args []string) (string, []wave, error) {
 	case len(args) == 0:
 		return "everyday", everyday, nil
 	case args[0] == "slow" && len(args) == 1:
-		return "slow", append([]wave{{parts: []part{{name: "clean", run: clean}}, limit: 1}}, slow...), nil
+		return "slow", slow, nil
 	case args[0] == "slow":
 		args = args[1:]
 	case strings.HasPrefix(args[0], "./"):
@@ -155,13 +155,7 @@ func missing(waves []wave) []string {
 	for _, w := range waves {
 		for _, p := range w.parts {
 			for need := range strings.FieldsSeq(p.needs) {
-				var err error
-				if variable, ok := strings.CutPrefix(need, "$"); ok {
-					_, err = os.Stat(references()[variable])
-				} else {
-					_, err = exec.LookPath(need)
-				}
-				if err != nil {
+				if !slices.ContainsFunc(strings.Split(need, "|"), installed) {
 					names = append(names, need)
 				}
 			}
@@ -171,22 +165,41 @@ func missing(waves []wave) []string {
 	return slices.Compact(names)
 }
 
+func installed(need string) bool {
+	var err error
+	if variable, ok := strings.CutPrefix(need, "$"); ok {
+		_, err = os.Stat(references()[variable])
+	} else {
+		_, err = exec.LookPath(need)
+	}
+	return err == nil
+}
+
+// source identifies the code in this checkout. An edit or a commit during a run would mix
+// two versions, and match the coverage with the wrong lines.
+func (r runner) source() (revision, changes string, err error) {
+	revision, revisionErr := r.read("git", "rev-parse", "HEAD")
+	diff, diffErr := r.read("git", "diff", "HEAD")
+	untracked, untrackedErr := r.untracked()
+	return revision, diff + untracked, errors.Join(revisionErr, diffErr, untrackedErr)
+}
+
 func perform(r runner, name string, waves []wave) (err error) {
 	entry := record{Started: time.Now().UTC(), Run: name, Times: r.times, Platform: runtime.GOOS + "/" + runtime.GOARCH, Go: runtime.Version(), Parts: map[string]int64{}, Packages: map[string]int64{}}
-	if entry.Revision, err = r.read("git", "rev-parse", "HEAD"); err != nil {
-		return err
-	}
-	changes, err := r.read("git", "status", "--porcelain")
+	revision, changes, err := r.source()
 	if err != nil {
 		return err
 	}
-	entry.Dirty = changes != ""
+	entry.Revision, entry.Dirty = revision, changes != ""
+	if name == "slow" && entry.Dirty {
+		return errors.New("the slow run is for committed code, and this checkout has changes")
+	}
 	// PostgreSQL's socket path has to be short.
 	if r.tmp, err = os.MkdirTemp("/tmp", "grail-check-"); err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(r.tmp)) }()
-	if r.logs, err = os.MkdirTemp("/tmp", "grail-verify-"); err != nil {
+	if r.logs, err = os.MkdirTemp("", "grail-verify-"); err != nil {
 		return err
 	}
 	r = r.with("GOMAXPROCS=3")
@@ -203,6 +216,9 @@ func perform(r runner, name string, waves []wave) (err error) {
 		err = r.postgres(work)
 	} else {
 		err = work(r)
+	}
+	if after, edits, sourceErr := r.source(); sourceErr != nil || after != revision || edits != changes {
+		err = errors.Join(err, sourceErr, errors.New("the source changed during the run"))
 	}
 	entry.MS = time.Since(entry.Started).Milliseconds()
 	if err != nil {
@@ -290,7 +306,9 @@ func (r runner) postgres(work func(runner) error) (err error) {
 	}
 	defer func() {
 		if _, statErr := os.Stat(filepath.Join(dir, "postmaster.pid")); statErr == nil {
-			server.ctx = context.WithoutCancel(r.ctx)
+			var cancel context.CancelFunc
+			server.ctx, cancel = context.WithTimeout(context.WithoutCancel(r.ctx), time.Minute)
+			defer cancel()
 			err = errors.Join(err, server.run("pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop"))
 		}
 	}()

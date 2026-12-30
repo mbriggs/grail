@@ -19,6 +19,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
@@ -60,11 +61,15 @@ func TestUpgrade(t *testing.T) {
 		history := scripts(t, job.Migrations(), cache.Migrations(), cable.Migrations())
 		url := os.Getenv("UPGRADE_URL")
 		check(t, migrate.Runner{Connect: migratepg.Connect, URL: url, Sources: []fs.FS{history}}.Migrate(t.Context()))
-		// Migrations need a direct connection. The rest also works through a pooler.
+		// Migrations need a direct connection. The rest also works through a pooler, without
+		// prepared statements.
 		if pool := os.Getenv("UPGRADE_POOL"); pool != "" {
 			url = pool
 		}
-		db, err := pgxpool.New(t.Context(), url)
+		config, err := pgxpool.ParseConfig(url)
+		check(t, err)
+		config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
+		db, err := pgxpool.NewWithConfig(t.Context(), config)
 		check(t, err)
 		t.Cleanup(db.Close)
 		check(t, migrate.Check(t.Context(), pg.Wrap(db), history))

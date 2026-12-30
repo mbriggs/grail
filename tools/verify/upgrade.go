@@ -32,7 +32,7 @@ func upgrade(r runner) error {
 		return err
 	}
 	for name, source := range map[string]string{"old": old, "new": "."} {
-		if err := r.with("GOWORK=off").run("go", "-C", source, "test", "-c", "-o", filepath.Join(dir, name), upgradeTests); err != nil {
+		if err := r.with("GOWORK=off").run("go", "-C", source, "test", "-trimpath", "-c", "-o", filepath.Join(dir, name), upgradeTests); err != nil {
 			return err
 		}
 	}
@@ -50,6 +50,8 @@ func deploy(r runner, dir string) error {
 	defer cancel()
 	r.ctx = ctx
 	phase := func(name, program string) error {
+		r := r
+		r.packages = map[string]int64{} // Two phases run at once.
 		return r.in(dir).with("PHASE="+name).test(nil, "go", "tool", "test2json", "-p", "upgrade", dir+"/"+program, "-test.v=test2json", "-test.timeout=90s")
 	}
 	done := make(chan error, 1)

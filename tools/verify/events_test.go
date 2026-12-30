@@ -10,9 +10,10 @@ func TestEvents(t *testing.T) {
 		events, log, err string
 	}{
 		"passes":      {`{"Action":"run","Package":"p","Test":"TestA"}{"Action":"pass","Package":"p","Test":"TestA"}{"Action":"pass","Package":"p","Elapsed":1.5}`, "", ""},
-		"may skip":    {`{"Action":"pass","Package":"p","Test":"TestA"}{"Action":"skip","Package":"p","Test":"TestRailsA/sub"}{"Action":"skip","Package":"q"}`, "", ""},
+		"may skip":    {`{"Action":"pass","Package":"p","Test":"TestA"}{"Action":"attr","Package":"p","Test":"TestRailsA/sub","Key":"grail.missing","Value":"GRAIL_RAILS_ROOT"}{"Action":"skip","Package":"p","Test":"TestRailsA/sub"}{"Action":"skip","Package":"q"}`, "", ""},
+		"no reason":   {`{"Action":"pass","Package":"p","Test":"TestA"}{"Action":"skip","Package":"p","Test":"TestRailsA"}`, "SKIPPED p.TestRailsA\n", "1 tests"},
 		"skips":       {`{"Action":"pass","Package":"p","Test":"TestB"}{"Action":"output","Package":"p","Test":"TestA","Output":"no tool\n"}{"Action":"skip","Package":"p","Test":"TestA"}`, "SKIPPED p.TestA\nno tool\n", "1 tests"},
-		"only skips":  {`{"Action":"skip","Package":"p","Test":"TestBrowserA"}{"Action":"pass","Package":"p"}`, "", "no tests ran"},
+		"only skips":  {`{"Action":"attr","Package":"p","Test":"TestBrowserA","Key":"grail.missing"}{"Action":"skip","Package":"p","Test":"TestBrowserA"}{"Action":"pass","Package":"p"}`, "", "no tests ran"},
 		"nothing":     {`{"Action":"pass","Package":"p"}`, "", "no tests ran"},
 		"fails":       {`{"Action":"output","Package":"p","Output":"-test.shuffle 7\n"}{"Action":"output","Package":"p","Test":"TestA","Output":"wrong\n"}{"Action":"fail","Package":"p","Test":"TestA"}`, "FAIL p.TestA -shuffle=7\nwrong\n", "2 tests"},
 		"build":       {`{"Action":"build-output","ImportPath":"p","Output":"undefined: x\n"}{"Action":"build-fail","ImportPath":"p"}`, "undefined: x\n", "1 tests"},
@@ -38,5 +39,13 @@ func TestEvents(t *testing.T) {
 				t.Fatal(times)
 			}
 		})
+	}
+}
+
+func TestEmptyPackage(t *testing.T) {
+	var log strings.Builder
+	events := `{"Action":"pass","Package":"p","Test":"TestA"}{"Action":"pass","Package":"p"}{"Action":"pass","Package":"q"}`
+	if err := checkEvents(strings.NewReader(events), &log, nil, map[string]int64{}); err == nil || log.String() != "NO TESTS IN q\n" {
+		t.Fatal(err, log.String())
 	}
 }

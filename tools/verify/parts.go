@@ -28,7 +28,7 @@ const (
 // Before each commit. These need no network, container, browser or Ruby.
 var everyday = []wave{{limit: 2, parts: []part{
 	{name: "tests", run: tests, needs: database, database: true},
-	{name: "lint", run: lint, needs: "golangci-lint"},
+	{name: "lint", run: lint, needs: database + " golangci-lint", database: true},
 	{name: "drivers", run: drivers},
 	{name: "upgrade", run: upgrade, needs: "tar", database: true},
 	{name: "32-bit", run: func(r runner) error { return r.with("GOOS=linux", "GOARCH=386").run("go", "build", all) }},
@@ -46,14 +46,14 @@ var slow = []wave{
 	{limit: 4, parts: []part{
 		{name: "endurance", run: endurance, needs: database, database: true},
 		{name: "guides", run: guides, needs: database + " " + browser, database: true},
-		{name: "rails", run: railsTests, needs: database + " " + rails + browser, database: true},
+		{name: "rails", run: railsTests, needs: database + " " + rails, database: true},
 		{name: "chromium", run: browserTests("chromium", "^TestBrowser"), needs: database + " " + rails + browser, database: true},
 		{name: "firefox", run: browserTests("firefox", "^TestBrowsers"), needs: database + " " + rails + browser, database: true},
 		{name: "webkit", run: browserTests("webkit", "^TestBrowsers"), needs: database + " " + rails + browser, database: true},
 	}},
 	{limit: 2, parts: []part{
 		{name: "fuzz", run: fuzz},
-		{name: "postgres", run: durable, needs: "psql docker"},
+		{name: "postgres", run: durable, needs: "psql docker|podman"},
 	}},
 }
 
@@ -97,41 +97,25 @@ func modules() []string {
 	return []string{"./...", "./examples/campfire/...", "./examples/guides/...", "./examples/store/...", "./examples/sqlite/..."}
 }
 
-func clean(r runner) error {
-	changes, err := r.read("git", "status", "--porcelain")
-	if err == nil && changes != "" {
-		err = fmt.Errorf("the slow run is for committed code, and these files have changes:\n%s", changes)
-	}
-	return err
+// untracked lists files that pass here and are missing for everybody else.
+func (r runner) untracked() (string, error) {
+	return r.read("git", "ls-files", "--others", "--exclude-standard", "--", ":!docs")
 }
 
-// tests runs every test once and scores each function with the coverage. An edit during the
-// run would match the coverage with the wrong lines.
+// tests runs every test once and scores each function with the coverage.
 func tests(r runner) error {
-	before, err := r.read("git", "diff", "HEAD")
-	if err != nil {
-		return err
-	}
 	profile := filepath.Join(r.tmp, "coverage")
-	if err = r.withoutReferences().with("GOMAXPROCS=7").goTest(live, "-race", "-shuffle=on", "-count=1", "-timeout=20m",
+	if err := r.withoutReferences().with("GOMAXPROCS=7").goTest(live, "-race", "-shuffle=on", "-count=1", "-timeout=20m",
 		fmt.Sprintf("-p=%d", min(6, max(2, runtime.NumCPU()))), fmt.Sprintf("-parallel=%d", min(4, max(1, runtime.NumCPU()/2))),
 		"-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
 		return err
-	}
-	after, err := r.read("git", "diff", "HEAD")
-	if err != nil {
-		return err
-	}
-	if before != after {
-		return errors.New("the source changed during the run. Run it again")
 	}
 	return crap.Check(r.log, os.DirFS("."), module, profile)
 }
 
 func lint(r runner) error {
 	var failures []error
-	// A forgotten file passes here and is missing for everybody else.
-	untracked, err := r.read("git", "ls-files", "--others", "--exclude-standard", "--", ":!docs")
+	untracked, err := r.untracked()
 	if untracked != "" {
 		err = fmt.Errorf("these files aren't in Git:\n%s", untracked)
 	}
@@ -140,9 +124,10 @@ func lint(r runner) error {
 	failures = append(failures, err)
 	for _, mod := range append(mods, "go.mod") {
 		failures = append(failures, r.with("GOWORK=off").run("go", "-C", filepath.Dir(mod), "mod", "tidy", "-diff"))
+		failures = append(failures, r.with("GOWORK=off").run("go", "-C", filepath.Dir(mod), "mod", "verify"))
 	}
+	failures = append(failures, r.goTest(nil, "-count=1", "-tags=starterlint", "-run=^TestStarterLint$", "./cmd/grail"))
 	for _, args := range [][]string{
-		{"go", "test", "-count=1", "-tags=starterlint", "-run=^TestStarterLint$", "./cmd/grail"},
 		{"go", "run", "./cmd/grail", "fmt", "--check", "."},
 		{"go", "run", "./cmd/grail", "lint", "."},
 		append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m"}, modules()...),
@@ -155,7 +140,11 @@ func lint(r runner) error {
 
 // drivers has its own module, so that the second SQLite driver stays out of Grail's.
 func drivers(r runner) error {
-	return r.with("GOWORK=off").test(nil, "go", "-C", "record/sqlite/testdata/drivers", "test", "-json", "-race", "-count=1", ".")
+	r = r.with("GOWORK=off")
+	if err := r.run("go", "-C", "record/sqlite/testdata/drivers", "mod", "verify"); err != nil {
+		return err
+	}
+	return r.test(nil, "go", "-C", "record/sqlite/testdata/drivers", "test", "-json", "-race", "-count=1", ".")
 }
 
 // edits times how fast a generated shop shows a change.
@@ -191,8 +180,11 @@ func liveTests(r runner, pattern string) error {
 	}
 	var packages []string
 	for _, id := range found {
-		packages = append(packages, id.Package)
+		if id.Test != "TestBrowserTutorial" { // guides
+			packages = append(packages, id.Package)
+		}
 	}
+	slices.Sort(packages)
 	args := []string{"exec", "go", "test", "-json", "-race", "-shuffle=on", "-count=1", "-p=1", "-timeout=20m", "-run=" + pattern, "-skip=^TestBrowserTutorial$"}
 	return r.withReferences().with("BUNDLE_GEMFILE="+gems).test(nil, "bundle", append(args, slices.Compact(packages)...)...)
 }
@@ -201,7 +193,11 @@ var declaration = regexp.MustCompile(`(?m)^(?:[^:\n]+:)?([^:\n]+)/[^/\n]+_test\.
 
 // declared finds tests by the start of their name, in this checkout or in a commit.
 func (r runner) declared(prefix string, commit ...string) ([]testID, error) {
-	args := append([]string{"grep", "-E", "^func " + prefix + `[A-Za-z0-9_]*\(`}, commit...)
+	args := []string{"grep", "-E"}
+	if len(commit) == 0 {
+		args = append(args, "--untracked")
+	}
+	args = append(append(args, "^func "+prefix+`[A-Za-z0-9_]*\(`), commit...)
 	out, err := r.read("git", append(args, "--", "*_test.go", ":!*/testdata/*")...)
 	if err != nil {
 		return nil, err
@@ -226,26 +222,28 @@ func removed(r runner) error {
 		_, _ = fmt.Fprintln(r.out, "no slow run has passed here yet, so set GRAIL_SINCE to a commit to see which tests are gone")
 		return nil
 	}
-	before, err := r.declared("(Test|Fuzz)", since)
+	before, err := r.declared("(Test|Fuzz)[A-Z]", since)
 	if err != nil {
 		return err
 	}
-	now, err := r.declared("(Test|Fuzz)")
+	now, err := r.declared("(Test|Fuzz)[A-Z]")
 	if err != nil {
 		return err
 	}
 	for _, id := range before {
-		if slices.Contains(now, id) {
+		if slices.Contains(now, id) || id.Test == "TestMain" {
 			continue
 		}
 		moved := ""
-		if i := slices.IndexFunc(now, func(other testID) bool { return other.Test == id.Test }); i >= 0 {
+		if i := slices.IndexFunc(now, func(other testID) bool { return other.Test == id.Test && !slices.Contains(before, other) }); i >= 0 {
 			moved = ", now in " + now[i].Package
 		}
 		_, _ = fmt.Fprintf(r.out, "gone since %s: %s %s%s\n", since[:min(8, len(since))], id.Package, id.Test, moved)
 	}
 	return nil
 }
+
+var newInputs = regexp.MustCompile(`execs: [1-9]`)
 
 // fuzz gives each target a minute. The saved inputs also run as ordinary tests.
 func fuzz(r runner) error {
@@ -264,6 +262,10 @@ func fuzz(r runner) error {
 		cmd.Stdout, cmd.Stderr = &out, &out
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("%s: %w\n%s", path.Join(id.Package, id.Test), err, &out)
+		}
+		// Go also succeeds if the target isn't built, or if its saved inputs take all the time.
+		if !newInputs.Match(out.Bytes()) {
+			return fmt.Errorf("%s tried no new inputs\n%s", path.Join(id.Package, id.Test), &out)
 		}
 		return nil
 	})

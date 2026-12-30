@@ -12,7 +12,7 @@ import (
 )
 
 // Tests with these names need Rails, a Solid gem or a browser. They may skip before a
-// commit, since the slow run has them all and allows none to skip.
+// commit if they say which tool is missing. The slow run has them all and allows none to skip.
 var live = regexp.MustCompile("^Test(Rails|Solid|Browser)")
 
 func (r runner) goTest(maySkip *regexp.Regexp, args ...string) error {
@@ -39,8 +39,8 @@ type testID struct{ Package, Test string }
 
 type event struct {
 	testID
-	Action, Output string
-	Elapsed        float64
+	Action, Output, Key string
+	Elapsed             float64
 }
 
 type events struct {
@@ -48,15 +48,17 @@ type events struct {
 	maySkip *regexp.Regexp
 	output  map[testID][]string // of tests and packages that haven't ended
 	seeds   map[string]string
+	missing map[testID]bool // tests without a tool that they need
+	ran     map[string]int  // passing tests by package
 	times   map[string]int64
-	passed  int
 	wrong   int
 }
 
 // checkEvents writes what went wrong to log. A test that skips is wrong unless its name
-// may, and so are a test that never ends and a run without tests.
+// may, and so are a test that never ends and a run without tests. If none may skip, the run
+// names its packages, so each of them needs a test too.
 func checkEvents(in io.Reader, log io.Writer, maySkip *regexp.Regexp, times map[string]int64) error {
-	c := events{log: log, maySkip: maySkip, output: map[testID][]string{}, seeds: map[string]string{}, times: times}
+	c := events{log: log, maySkip: maySkip, output: map[testID][]string{}, seeds: map[string]string{}, missing: map[testID]bool{}, ran: map[string]int{}, times: times}
 	decoder := jsontext.NewDecoder(in)
 	for {
 		var e event
@@ -75,7 +77,7 @@ func checkEvents(in io.Reader, log io.Writer, maySkip *regexp.Regexp, times map[
 	if c.wrong > 0 {
 		return fmt.Errorf("%d tests or packages failed, skipped or never ended", c.wrong)
 	}
-	if c.passed == 0 {
+	if len(c.ran) == 0 {
 		return errors.New("no tests ran")
 	}
 	return nil
@@ -85,6 +87,8 @@ func (c *events) handle(e event) {
 	switch e.Action {
 	case "start", "run":
 		c.output[e.testID] = nil
+	case "attr":
+		c.missing[e.testID] = e.Key == "grail.missing"
 	case "build-output":
 		_, _ = fmt.Fprint(c.log, e.Output)
 	case "build-fail":
@@ -104,10 +108,12 @@ func (c *events) end(e event) {
 	switch {
 	case e.Action == "fail":
 		c.report("FAIL", e.testID)
-	case e.Action == "skip" && e.Test != "" && (c.maySkip == nil || !c.maySkip.MatchString(root)):
+	case e.Action == "skip" && e.Test != "" && !(c.missing[e.testID] && c.maySkip != nil && c.maySkip.MatchString(root)):
 		c.report("SKIPPED", e.testID)
 	case e.Action == "pass" && e.Test != "" && !sub:
-		c.passed++
+		c.ran[e.Package]++
+	case e.Test == "" && c.maySkip == nil && c.ran[e.Package] == 0:
+		c.report("NO TESTS IN", e.testID)
 	}
 	delete(c.output, e.testID)
 	if e.Test == "" {

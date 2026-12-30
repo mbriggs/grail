@@ -20,5 +20,5 @@ server_tls_sslmode = verify-full
 server_tls_ca_file = /tmp/db/server.crt
 default_pool_size = 2
 POOL
-pgbouncer -d pool.ini
+pgbouncer pool.ini &
 exec postgres -D db -k /tmp -c listen_addresses='*' -c ssl=on -c fsync=on -c synchronous_commit=on -c autovacuum=on -c timezone=America/Toronto -c max_connections=250

@@ -61,22 +61,29 @@ func (r runner) plant(m mistake, dir string) error {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		return errors.Join(err, errors.New("no test failed"))
 	}
-	if text := outputOf(out, test); !strings.Contains(text, m.message) {
+	if text, failed := outputOf(out, test); !failed || !strings.Contains(text, m.message) {
 		return fmt.Errorf("failed without saying %q:\n%s", m.message, text)
 	}
 	return nil
 }
 
-// outputOf returns what one test printed. A mistake can also break the build or another test.
-func outputOf(events []byte, test string) string {
+// outputOf returns what one test printed and whether it failed. A mistake can also break the
+// build or another test. A panic outside the test's goroutine only fails the package.
+func outputOf(events []byte, test string) (string, bool) {
 	var out strings.Builder
+	var failed, packageFailed bool
 	for line := range bytes.Lines(events) {
 		var e event
-		if json.Unmarshal(line, &e) == nil && (e.Test == test || strings.HasPrefix(e.Test, test+"/")) {
+		if json.Unmarshal(line, &e) != nil {
+			continue
+		}
+		if e.Test == test || strings.HasPrefix(e.Test, test+"/") {
 			out.WriteString(e.Output)
 		}
+		failed = failed || e.Action == "fail" && e.Test == test
+		packageFailed = packageFailed || e.Action == "fail" && e.Test == "" && e.Package != ""
 	}
-	return out.String()
+	return out.String(), failed || packageFailed && strings.Contains(out.String(), "panic: ")
 }
 
 func (m mistake) overlay(dir string) (string, error) {

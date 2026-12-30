@@ -163,7 +163,7 @@ Verification runs locally, and comes in two runs.
 | Command | When | What it needs |
 | --- | --- | --- |
 | `bin/verify` | Before each commit | Go, golangci-lint, FFmpeg and the programs of PostgreSQL 18. No network, container, browser or Ruby. |
-| `bin/verify slow` | Once for each batch, on committed code | Docker, Node, a browser of each engine, Rails and govulncheck as well. |
+| `bin/verify slow` | Once for each batch, on committed code | Docker or Podman, Node, a browser of each engine, Rails and govulncheck as well. |
 
 An application takes a commit once the slow run has passed on it.
 
@@ -179,9 +179,9 @@ gives. Two runs wait for each other, also from different checkouts. The time of 
 
 - **tests** runs every test with the race detector on PostgreSQL and SQLite, and scores each function with the
   [coverage](#crap-ceiling). A test may only skip if its name starts with `TestRails`, `TestSolid` or `TestBrowser`,
-  since those need something that this run does without. Results that Rails gave earlier are compared here too.
-- **lint** also fails if a file outside `docs` isn't in Git, and if a [fixed field order](tools/checks/layouts.txt)
-  changes.
+  since those need something that this run does without. Results that Rails gave earlier are compared here too, and
+  so are [field orders](tools/checks/layouts.txt) that stored data depends on.
+- **lint** also fails if a file outside `docs` isn't in Git.
 - **drivers** compares two SQLite drivers. The second has [its own module](record/sqlite/testdata/drivers), so
   applications don't get it.
 - **upgrade** runs the Grail that [applications run now](tools/verify/upgrade.go) next to this checkout, on shared
