@@ -23,7 +23,7 @@ const cancelled = /ABORTED|cancell?ed/i
 const aboutFile = /^Failed to load resource|(Failed to fetch|error loading) dynamically imported module|Importing a module script failed/
 
 // Playwright runs its own script in every frame, which a sandboxed one refuses.
-const sandboxed = /^Blocked script execution in 'about:srcdoc'/
+const sandboxed = /^Blocked script execution in .* because the document's frame is sandboxed/
 
 type Fixtures = {
   app: App

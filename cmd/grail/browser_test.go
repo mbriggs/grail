@@ -25,8 +25,10 @@ test("works: a reset link arrives by mail", async ({ page, app }) => {
 
 test("works: a page previews mail in a sandboxed frame", async ({ page }) => {
   await page.goto("/session")
-  await page.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<iframe sandbox srcdoc="<p>hi">') })
-  await expect(page.frameLocator("iframe").getByText("hi")).toBeVisible()
+  await page.route("**/letter", (route) => route.fulfill({ contentType: "text/html", body: "<p>dear" }))
+  await page.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<iframe sandbox srcdoc="<p>hi"></iframe><iframe id="letter" sandbox src="/letter"></iframe>') })
+  await expect(page.frameLocator("iframe[srcdoc]").getByText("hi")).toBeVisible()
+  await expect(page.frameLocator("#letter").getByText("dear")).toBeVisible()
 })
 
 test("breaks: a page misses a file", async ({ page }) => {
