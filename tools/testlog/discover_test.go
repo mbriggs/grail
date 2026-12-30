@@ -9,7 +9,6 @@ import (
 func TestReferenceDiscovery(t *testing.T) {
 	tree := fstest.MapFS{
 		"demo/live_test.go": {Data: []byte(`package demo
- // grail:cross runs this test on every engine.
  func TestLive(t *testing.T){
    helper(t)
    t.Run("nested",func(t *testing.T){ testcases.Reference(t,"GRAIL_PLAYWRIGHT") })
@@ -27,7 +26,7 @@ func TestReferenceDiscovery(t *testing.T) {
 	}
 	entries, err := discover(tree)
 	entry := entries["demo.TestLive"]
-	if err != nil || len(entries) != 1 || !entry.cross || !slices.Equal(entry.uses, []string{"GRAIL_PLAYWRIGHT", "GRAIL_RAILS_ROOT"}) {
+	if err != nil || len(entries) != 1 || !slices.Equal(entry.uses, []string{"GRAIL_PLAYWRIGHT", "GRAIL_RAILS_ROOT"}) {
 		t.Fatal(entries, err)
 	}
 	tree["demo/bad_test.go"] = &fstest.MapFile{Data: []byte("invalid")}

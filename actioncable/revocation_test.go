@@ -19,8 +19,7 @@ import (
 // Both readers start rendering the same retained event. A replacement
 // membership must not authorize a frame for the old subscription, even
 // when no separate revocation event reaches the socket.
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserStreamRevocation(t *testing.T) {
+func TestBrowsersStreamRevocation(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	bundle := railsBundle(t)
 	db := testdb.Postgres(t, cable.Migrations())

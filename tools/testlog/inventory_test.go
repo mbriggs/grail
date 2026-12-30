@@ -74,7 +74,15 @@ func checkReferenceInventory(t *testing.T, tests map[string]bool) {
 		if !tests[key] {
 			t.Errorf("reference outside an active test: %s", key)
 		}
-		if entry.cross && !slices.Contains(entry.uses, "GRAIL_PLAYWRIGHT") {
+		// The name decides whether a test may skip before a commit and runs against the live tools.
+		_, name, _ := strings.Cut(key, ".")
+		if !strings.HasPrefix(name, "TestRails") && !strings.HasPrefix(name, "TestSolid") && !browserTest(name) {
+			t.Errorf("%s uses %v, so its name must start with TestRails, TestSolid or TestBrowser", key, entry.uses)
+		}
+		if slices.Contains(entry.uses, "GRAIL_PLAYWRIGHT") != browserTest(name) {
+			t.Errorf("%s uses %v: only a TestBrowser may open a browser", key, entry.uses)
+		}
+		if crossTest(name) && !slices.Contains(entry.uses, "GRAIL_PLAYWRIGHT") {
 			t.Errorf("%s needs a live browser", key)
 		}
 		for _, name := range entry.uses {

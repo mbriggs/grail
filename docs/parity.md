@@ -826,7 +826,7 @@ owns the room membership query, size policy and SQLite file table.
 History loads the name and preview flag in the message query. Originals
 and PNG previews use [storage](../storage/README.md) for range handling.
 Campfire owns its image viewer and native file sharing controls.
-TestBrowserMessageFiles uses real Chromium downloads with a simulated
+TestBrowsersMessageFiles uses real Chromium downloads with a simulated
 share sheet. Once’s six sharing tests and file menu case passed with
 45 assertions. Grail uses the filename as the title in both the viewer
 and the menu. Chromium checks that switching pictures after a refused
@@ -848,7 +848,7 @@ replacement or deletion.
 [Media playback](../examples/campfire/web/testdata/media.mjs) exercises
 seeking and playback in Chromium with WAV and WebM. Once's audio,
 video and message helper tests passed 114 assertions. Campfire owns
-the microphone and preview UI. [TestBrowserVoiceNotes](../examples/campfire/web/testdata/voice.mjs)
+the microphone and preview UI. [TestBrowsersVoiceNotes](../examples/campfire/web/testdata/voice.mjs)
 feeds a Web Audio tone to Chromium's MediaRecorder, checks permission
 races and track release, and plays the stored clip. Disabling WebM repair
 failed the duration check. Once's five recording tests passed 48 assertions.

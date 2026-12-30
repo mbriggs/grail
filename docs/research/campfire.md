@@ -652,7 +652,7 @@ also cover the worker's video output and voice recording.
 ```sh
 for engine in webkit firefox; do
   ONCE_MEDIA_BROWSER=$engine go test -race -count=1 ./examples/campfire/web \
-    -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowserMessageFiles$/^(upload_and_manage|touch_sharing)$|^TestBrowserComposer$/^boosts_and_emoji$' || exit 1
+    -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowsersMessageFiles$/^(upload_and_manage|touch_sharing)$|^TestBrowserComposer$/^boosts_and_emoji$' || exit 1
 done
 ```
 

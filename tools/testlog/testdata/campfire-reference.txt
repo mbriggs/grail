@@ -7,29 +7,29 @@
 internal/campfirepg.TestBrowserDirects examples/campfire/web.TestBrowserGroupPing examples/campfire/web.TestBrowserRoomPeople examples/campfire/web.TestBrowserProfileMemberships examples/campfire/web.TestStalePingSelection examples/campfire/web.TestRoomManagement
 internal/campfirepg.TestBrowserClosedRoomFilter examples/campfire/web.TestRoomPeople examples/campfire/web.TestBrowserRoomPeople
 internal/campfirepg.TestBrowserSettings examples/campfire/web.TestBrowserAccountSettings
-internal/campfirepg.TestBrowserReturnAfterLogin examples/campfire/web.TestBrowserLogin
+internal/campfirepg.TestBrowserReturnAfterLogin examples/campfire/web.TestBrowsersLogin
 # Rails separates avatar uploads from credential edits. Check both forms.
-internal/campfirepg.TestBrowserPasswordReset examples/campfire/web.TestBrowserLogin examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestProfileCredentials
+internal/campfirepg.TestBrowserPasswordReset examples/campfire/web.TestBrowsersLogin examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestProfileCredentials
 internal/campfirepg.TestBrowserEmoji examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserBoostPrompt
-internal/campfirepg.TestBrowserSending examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestBrowserComposer
-internal/campfirepg.TestBrowserComposer examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserMessageCode
+internal/campfirepg.TestBrowserSending examples/campfire/web.TestBrowsersDelivery examples/campfire/web.TestBrowserComposer
+internal/campfirepg.TestBrowserComposer examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowsersMessageCode
 internal/campfirepg.TestBrowserMessageEscaping examples/campfire/web.TestBrowserMessageIdentity
 internal/campfirepg.TestBrowserBoosts examples/campfire/web.TestBoostFrames examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserBoostPrompt
 # Rails offers download and share instead of Reply for file posts.
-internal/campfirepg.TestBrowserReply examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserMessageFiles
-internal/campfirepg.TestBrowserSharing examples/campfire/web.TestBrowserMessageFiles
-internal/campfirepg.TestBrowserAudio examples/campfire/web.TestBrowserMessageMedia
+internal/campfirepg.TestBrowserReply examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowsersMessageFiles
+internal/campfirepg.TestBrowserSharing examples/campfire/web.TestBrowsersMessageFiles
+internal/campfirepg.TestBrowserAudio examples/campfire/web.TestBrowsersMessageMedia
 internal/campfirepg.TestBrowserAppearance examples/campfire/web.TestBrowserAppearance
-internal/campfirepg.TestBrowserUploads examples/campfire/web.TestBrowserMessageFiles
-internal/campfirepg.TestBrowserPaste examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowserMessageFiles
+internal/campfirepg.TestBrowserUploads examples/campfire/web.TestBrowsersMessageFiles
+internal/campfirepg.TestBrowserPaste examples/campfire/web.TestBrowserComposer examples/campfire/web.TestBrowsersMessageFiles
 internal/campfirepg.TestBrowserPresence examples/campfire/web.TestBrowserPresence
-internal/campfirepg.TestBrowserReconnect examples/campfire/web.TestBrowserDelivery
+internal/campfirepg.TestBrowserReconnect examples/campfire/web.TestBrowsersDelivery
 internal/campfirepg.TestBrowserCatchUp examples/campfire/web.TestBrowserCatchUp examples/campfire/web.TestBrowserMissedMessages
-internal/campfirepg.TestBrowserReconciliation examples/campfire/web.TestBrowserMessageIdentity examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestBrowserHistoryMerge
+internal/campfirepg.TestBrowserReconciliation examples/campfire/web.TestBrowserMessageIdentity examples/campfire/web.TestBrowsersDelivery examples/campfire/web.TestBrowserHistoryMerge
 internal/campfirepg/web.TestBrowserInlineEditor examples/campfire/web.TestBrowserInlineEditor
 internal/campfirepg/web.TestBrowserAssetDeployment examples/campfire/web.TestBrowserAssetDeployment examples/campfire/web.TestBrowserRoomDeployment
-internal/campfirepg/web.TestBrowserRoomReload web.TestBrowserDevelopmentViews
-internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowserStreamRevocation examples/campfire/web.TestBrowserModeration examples/campfire/web.TestBrowserRoomResubscription
+internal/campfirepg/web.TestBrowserRoomReload web.TestBrowsersDevelopmentViews
+internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowsersStreamRevocation examples/campfire/web.TestBrowserModeration examples/campfire/web.TestBrowserRoomResubscription
 
 # Rails comparisons and captured traces
 # The PostgreSQL prototype's joined session snapshot is specific to its schema.
@@ -54,7 +54,7 @@ internal/campfirepg.TestInvalidRegistration examples/campfire/web.TestRegistrati
 internal/campfirepg.TestCredentialRollback examples/campfire/accounts.TestCredentialCommit examples/campfire/accounts.TestSessionCredentialFence examples/store/web.TestProductRollbackFailure web.TestFailureAfterRollback
 # Rails verifies stateless email links. Consumption of token rows was fixture-specific.
 internal/campfirepg.TestRegistrationCommitBoundary examples/campfire/accounts.TestVerifiedJoinCommit examples/campfire/web.TestVerifiedSignup examples/campfire/web.TestInvitation
-internal/campfirepg/web.TestReturnPath examples/campfire/web.TestBrowserLogin examples/campfire/web.TestSessionTransfer examples/campfire/web.TestPasswordRecovery web.TestReturnTo web.TestRedirectToLogin web.TestEncryptedCookie
+internal/campfirepg/web.TestReturnPath examples/campfire/web.TestBrowsersLogin examples/campfire/web.TestSessionTransfer examples/campfire/web.TestPasswordRecovery web.TestReturnTo web.TestRedirectToLogin web.TestEncryptedCookie
 internal/campfirepg.TestInvitationTrace examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
 internal/campfirepg.TestVerificationLifetime examples/campfire/accounts.TestVerificationExpiry examples/campfire/accounts.TestDelayedAccountMail
 internal/campfirepg.TestVerificationRecipient examples/campfire/accounts.TestVerificationRecipient examples/campfire/web.TestVerifiedSignup examples/campfire/accounts.TestAccountMailAddressChange mailer.TestLongRecipientLink
@@ -98,7 +98,7 @@ internal/campfirepg.TestSidebarOrdering examples/campfire/chat.TestSidebarOrder 
 internal/campfirepg.TestCustomEmoji examples/campfire/web.TestCustomEmoji examples/campfire/web.TestEmojiNameRace examples/campfire/chat.TestEmojiCatalog
 internal/campfirepg.TestCustomEmojiRendering examples/campfire/chat.TestLiteralEmoji examples/campfire/web.TestCachedShortcode examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestCustomEmojiSuggestions examples/campfire/web.TestCustomEmoji examples/campfire/chat.TestEmojiAttachments
-internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestAttachmentCaptionSearch examples/campfire/web.TestReplaceMessageFile examples/campfire/web.TestBrowserMessageMedia
+internal/campfirepg.TestMediaTrace examples/campfire/web.TestMessageFiles examples/campfire/web.TestAttachmentCaptionSearch examples/campfire/web.TestReplaceMessageFile examples/campfire/web.TestBrowsersMessageMedia
 internal/campfirepg.TestSearchDocumentUpgrade examples/campfire/chat.TestReindexBatches examples/campfire/chat.TestReindexRecovery examples/campfire/web.TestSearchDocuments
 internal/campfirepg.TestSearchTrace examples/campfire/web.TestSearches examples/campfire/web.TestBrowserSearch
 internal/campfirepg/web.TestOnlyEmoji examples/campfire/chat.TestOnlyEmoji
@@ -113,8 +113,8 @@ internal/campfirepg.TestMessagePages examples/campfire/web.TestMessageHistory ex
 internal/campfirepg.TestRoomRoutePrecedence examples/campfire/web.TestRoomPatterns examples/campfire/web.TestRoomPrecedence examples/campfire/web.TestMessageHistory
 internal/campfirepg.TestMessageTransaction examples/campfire/chat.TestMessageCreation examples/campfire/web.TestMessageEditRollback
 internal/campfirepg.TestMessageMembershipDuringWrite examples/campfire/chat.TestMessageWriteDuringRemoval examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestMembershipRevocation
-internal/campfirepg.TestMessageTrace examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestMessageHistory examples/campfire/web.TestMessageAdministration examples/campfire/web.TestMessageDelivery examples/campfire/chat.TestRoomMessageCounts examples/campfire/chat.TestMessageSearch
-internal/campfirepg.TestMessageCorrelation examples/campfire/web.TestClientMessageIDs examples/campfire/web.TestBrowserMessageIdentity examples/campfire/web.TestBrowserDelivery
+internal/campfirepg.TestMessageTrace examples/campfire/web.TestBrowsersDelivery examples/campfire/web.TestMessageHistory examples/campfire/web.TestMessageAdministration examples/campfire/web.TestMessageDelivery examples/campfire/chat.TestRoomMessageCounts examples/campfire/chat.TestMessageSearch
+internal/campfirepg.TestMessageCorrelation examples/campfire/web.TestClientMessageIDs examples/campfire/web.TestBrowserMessageIdentity examples/campfire/web.TestBrowsersDelivery
 internal/campfirepg.TestInlineMessage examples/campfire/web.TestRichMessageText examples/campfire/web.TestUnverifiedMentions examples/campfire/chat.TestRoomMentions examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestInlineWriteLocks examples/campfire/chat.TestMovedMention examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestMessageWriteDuringRemoval examples/campfire/chat.TestRoomMentions examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg.TestTimelineQueries examples/campfire/web.TestRoomQueries examples/campfire/web.TestTimelineAccess
@@ -128,7 +128,7 @@ internal/campfirepg/web.TestMessageMissingPreload examples/campfire/web.TestRoom
 internal/campfirepg/web.TestAttachmentHelperDiagnostics examples/campfire/web/controllers/messages.TestSharedMessageViews examples/campfire/web/controllers/messages.TestTimelineDuringReload internal/view.TestPartialHelperDiagnostics
 internal/campfirepg/web.TestMessagePreparation examples/campfire/web.TestMessageCards examples/campfire/chat.TestHistoryPreviews examples/campfire/web.TestMessageAdministration
 internal/campfirepg.TestTwoRoomSubscriptions examples/campfire/web.TestBrowserCampfire examples/campfire/chat.TestMembershipRevocation examples/campfire/web.TestSocketSession
-internal/campfirepg.TestLiveMessages examples/campfire/web.TestMessageDelivery examples/campfire/web.TestBrowserDelivery
+internal/campfirepg.TestLiveMessages examples/campfire/web.TestMessageDelivery examples/campfire/web.TestBrowsersDelivery
 # Campfire requires a stable production secret. Rotation is a signed package check.
 internal/campfirepg.TestStreamRotation signed.TestRotation examples/campfire/web.TestServerRestart examples/campfire/web.TestPrivateRoomStreams
 internal/campfirepg.TestSignedRoomStreams examples/campfire/web.TestPrivateRoomStreams
@@ -140,7 +140,7 @@ internal/campfirepg.TestCampfireStartupRejectsFallbackAlone examples/campfire/we
 internal/campfirepg.TestAlertRetry examples/campfire/chat.TestMessageCreation examples/campfire/chat.TestMessageFanout examples/campfire/chat.TestUnreadTransitions
 internal/campfirepg.TestRoomChannel examples/campfire/web.TestPrivateRoomStreams examples/campfire/web.TestRoomBroadcasts
 internal/campfirepg.TestPresenceAndTyping examples/campfire/web.TestPresenceIdentity examples/campfire/web.TestTypingIdentity
-internal/campfirepg.TestLiveBrowsers examples/campfire/web.TestBrowserPresence examples/campfire/web.TestBrowserDelivery
+internal/campfirepg.TestLiveBrowsers examples/campfire/web.TestBrowserPresence examples/campfire/web.TestBrowsersDelivery
 internal/campfirepg/web.TestWatchVisit examples/campfire/web.TestVisitCannotSurviveRejoin examples/campfire/chat.TestRoomRead
 internal/campfirepg/web.TestCableSessionCheck examples/campfire/web.TestSocketSession
 internal/campfirepg/web.TestMessageRevocation examples/campfire/web.TestConcurrentMessageDelivery examples/campfire/chat.TestMembershipRevocation actioncable.TestBlockedStreamRevocation

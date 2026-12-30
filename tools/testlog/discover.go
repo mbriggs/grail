@@ -17,7 +17,6 @@ import (
 type comparison struct {
 	uses  []string
 	calls []string
-	cross bool
 }
 
 // Read once per verification process. The same checker runs from the
@@ -58,7 +57,7 @@ func discover(tree fs.FS) (map[string]comparison, error) {
 		if err != nil {
 			return err
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, src, parser.SkipObjectResolution|parser.ParseComments)
+		file, err := parser.ParseFile(token.NewFileSet(), path, src, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
@@ -69,7 +68,7 @@ func discover(tree fs.FS) (map[string]comparison, error) {
 		return nil, err
 	}
 	tests := map[string]comparison{}
-	for key, f := range functions {
+	for key := range functions {
 		if !strings.HasPrefix(key[strings.LastIndexByte(key, '.')+1:], "Test") {
 			continue
 		}
@@ -88,16 +87,16 @@ func discover(tree fs.FS) (map[string]comparison, error) {
 			}
 		}
 		visit(key)
-		if len(uses) > 0 || f.cross {
+		if len(uses) > 0 {
 			slices.Sort(uses)
-			tests[key] = comparison{uses: slices.Compact(uses), cross: f.cross}
+			tests[key] = comparison{uses: slices.Compact(uses)}
 		}
 	}
 	return tests, nil
 }
 
 func inspectReferences(fn *ast.FuncDecl, pkg string) comparison {
-	c := comparison{cross: strings.Contains(fn.Doc.Text(), "grail:cross")}
+	var c comparison
 	for node := range ast.Preorder(fn.Body) {
 		call, ok := node.(*ast.CallExpr)
 		if !ok {

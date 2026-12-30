@@ -1185,7 +1185,7 @@ With all three installed, run from Grail’s root
 for engine in chromium firefox webkit; do
   ONCE_MEDIA_BROWSER=$engine GRAIL_BROWSER_CHANNEL=chromium \
     go test -count=1 ./examples/campfire/web \
-    -run '^TestBrowserComposer$/^boosts_and_emoji$|^TestBrowserMessageFiles$/^touch_sharing$' || exit 1
+    -run '^TestBrowserComposer$/^boosts_and_emoji$|^TestBrowsersMessageFiles$/^touch_sharing$' || exit 1
 done
 ```
 
@@ -1226,7 +1226,7 @@ for engine in firefox webkit; do
   ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/campfire/web \
     -run '^TestBrowser(MessageMedia|VoiceNotes)$' || exit 1
   ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/campfire/web \
-    -run '^TestBrowserMessageFiles$/^upload_and_manage$' || exit 1
+    -run '^TestBrowsersMessageFiles$/^upload_and_manage$' || exit 1
 done
 ```
 

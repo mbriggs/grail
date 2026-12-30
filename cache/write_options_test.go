@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/record/pg"
 )
 
-func TestLiveRailsWriteOptions(t *testing.T) {
+func TestRailsWriteOptions(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-e", `

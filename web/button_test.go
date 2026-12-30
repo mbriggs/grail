@@ -100,8 +100,7 @@ func FuzzButtonEscaping(f *testing.F) {
 	})
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserBoostButton(t *testing.T) {
+func TestBrowsersBoostButton(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	snapshot := boostViews(t, true)
 	handler, err := web.TrustProxies(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

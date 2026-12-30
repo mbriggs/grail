@@ -111,6 +111,11 @@ Recorded Rails results are still compared before each commit.
 
 **Size:** about 150 less. **Time:** most of 10 minutes, and the second run of the guides.
 
+**So far:** every test that needs Rails, the Solid gems or a browser now has such a name, and one without it fails a check. A name that
+starts with `TestBrowsers` runs in all three engines. The generated shop has a browser test of its own, `TestBrowserNewApp`. Measured on the
+Mac on 29 December, all 253 passed: main packages 4:19 (the browser tutorial takes 3:53 of that), example apps 3:31, Firefox and WebKit
+about a minute each per package. The commands that use the names come with item 1.
+
 **Worse:** the ordinary tests run once per batch instead of several times, so a fault of timing has fewer chances to show.
 
 **Agreed by Matt, 29 December.**

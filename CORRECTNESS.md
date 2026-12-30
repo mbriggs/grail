@@ -339,9 +339,9 @@ detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. The [live comparison inventory](tools/testlog/discover.go)
 follows calls from each test to local helpers, `testcases.Reference` and
-`testcases.RailsFixture`. Mark tests that should run on all three engines
-with a `// grail:cross` comment above the test function. The runner rejects
-missing and unlisted comparisons. A dependency used in several subtests
+`testcases.RailsFixture`. Start the name of a test that uses them with
+`TestRails`, `TestSolid` or `TestBrowser`. A `TestBrowsers` test runs on all
+three engines. The runner rejects missing and unlisted comparisons. A dependency used in several subtests
 counts once per passing top-level test per run. The inventory test checks
 names against the Go sources and enforces [independent minimum counts](tools/testlog/reference.go).
 The external run also requires each named target in the [Campfire
@@ -375,11 +375,10 @@ Use FFmpeg with tile grid support for HEIC and AVIF. The [Campfire media test](e
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
-`TestBrowser*` and `TestLiveBrowsers`. With Playwright, each test that uses both
-Rails and a browser must report both dependencies. [TestNewApp](cmd/grail/new_test.go)
-also runs a browser subtest inside each generated shop when Playwright
-is configured, checks its pass line and rejects skips in both the initial
-and edited shop's child test output.
+`TestBrowser*`. With Playwright, each test that uses both
+Rails and a browser must report both dependencies. [TestBrowserNewApp](cmd/grail/new_test.go)
+runs a browser inside each generated shop, checks its pass line and rejects
+skips in both the initial and edited shop's child test output.
 Use the [locked gems](tools/reference/Gemfile.lock). Run
 `BUNDLE_GEMFILE="$PWD/tools/reference/Gemfile" bundle check` and install missing
 gems with the same Gemfile. For the live suite run

@@ -199,7 +199,7 @@ func TestCounterEvents(t *testing.T) {
 	})
 }
 
-func TestLiveRailsCounters(t *testing.T) {
+func TestRailsCounters(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-e", `

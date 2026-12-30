@@ -30,8 +30,7 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserSetupRetry(t *testing.T) {
+func TestBrowsersSetupRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	runRoomBrowser(t, testapp.Database(t), "setup-retry")
 }
@@ -209,8 +208,7 @@ func TestBrowserRoomResubscription(t *testing.T) {
 	runBrowser(t, app, "room-resubscription", reader)
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserDelivery(t *testing.T) {
+func TestBrowsersDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	users := accounts.Users
@@ -403,8 +401,7 @@ func configurePush(t *testing.T) string {
 	return public
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserMessageCode(t *testing.T) {
+func TestBrowsersMessageCode(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	runRoomBrowser(t, db, "code", token, second)
@@ -416,8 +413,7 @@ func TestBrowserMessageSounds(t *testing.T) {
 	runRoomBrowser(t, db, "sounds", token, second)
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserMessageFiles(t *testing.T) {
+func TestBrowsersMessageFiles(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Run("file picker", func(t *testing.T) {
 		db, token, _ := twoReaders(t)
@@ -509,8 +505,7 @@ func uploadFailures(t *testing.T) {
 	}
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserMessageMedia(t *testing.T) {
+func TestBrowsersMessageMedia(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
 	poll, registerErr := chat.PrepareMedia(sqlite.Wrap(db), web.LoadMessageStreams().Replace)
@@ -527,8 +522,7 @@ func TestBrowserMessageMedia(t *testing.T) {
 	runRoomBrowser(t, db, "media", token, worker.URL)
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserVoiceNotes(t *testing.T) {
+func TestBrowsersVoiceNotes(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
 	runRoomBrowser(t, db, "voice", token)
@@ -546,8 +540,7 @@ func TestBrowserResetRetry(t *testing.T) {
 	runRoomBrowser(t, db, "reset-retry", browserInbox(t, db, "ada@example.org", "/session/password_resets/"))
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserLogin(t *testing.T) {
+func TestBrowsersLogin(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")

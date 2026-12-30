@@ -32,9 +32,9 @@ set `GRAIL_AXE` to the absolute path of axe-core 4.10.3's `axe.min.js`.
 Choose the command for the browser you have installed.
 
 ```sh
-GRAIL_BROWSER_CHANNEL=chromium go test -count=1 -v ./web -run '^TestBrowserReading$'
-GRAIL_BROWSER_ENGINE=firefox go test -count=1 -v ./web -run '^TestBrowserReading$'
-GRAIL_BROWSER_ENGINE=webkit go test -count=1 -v ./web -run '^TestBrowserReading$'
+GRAIL_BROWSER_CHANNEL=chromium go test -count=1 -v ./web -run '^TestBrowsersReading$'
+GRAIL_BROWSER_ENGINE=firefox go test -count=1 -v ./web -run '^TestBrowsersReading$'
+GRAIL_BROWSER_ENGINE=webkit go test -count=1 -v ./web -run '^TestBrowsersReading$'
 ```
 
 Each run serves the embedded site on a temporary local port. It visits

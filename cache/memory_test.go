@@ -201,7 +201,7 @@ func TestMemoryDeleteMatched(t *testing.T) {
 	})
 }
 
-func TestLiveRailsDeleteMatched(t *testing.T) {
+func TestRailsDeleteMatched(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-e", `

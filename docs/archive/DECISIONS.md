@@ -3815,7 +3815,7 @@ branches into one template raised allocations from 520 to 568. Selecting
 a prepared template by kind cut them to 306 (13,201 to 9,714 bytes).
 With six errors, allocations fell from 628 to 409 (15,508 to 12,213
 bytes). Removing the newline failed TestTextArea. TestRailsCheckbox and
-TestBrowserTaggedEdit check the hidden input order and rejected retries.
+TestBrowsersTaggedEdit check the hidden input order and rejected retries.
 
 ### D140. Bind complete forms from the parsed request
 

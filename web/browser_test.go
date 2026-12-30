@@ -13,8 +13,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserFormAcrossTabs(t *testing.T) {
+func TestBrowsersFormAcrossTabs(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -29,8 +28,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 	runFormBrowser(t, "forms", app.URL)
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserTextArea(t *testing.T) {
+func TestBrowsersTextArea(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 
 	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,8 +62,7 @@ func TestBrowserTextArea(t *testing.T) {
 	runFormBrowser(t, "textarea", app.URL)
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserTaggedEdit(t *testing.T) {
+func TestBrowsersTaggedEdit(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	type item struct {
 		Quantity int32 `db:"quantity" form:"quantity" label:"Quantity"`

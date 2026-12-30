@@ -148,8 +148,7 @@ func TestOriginPredicateBoundary(t *testing.T) {
 }
 
 // Different ports share browser cookies but have distinct origins.
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserCableOrigins(t *testing.T) {
+func TestBrowsersCableOrigins(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	bundle := railsBundle(t)
 	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

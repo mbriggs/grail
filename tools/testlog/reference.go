@@ -67,19 +67,20 @@ func (req *requirements) requireCampfire(browser bool) {
 	}
 }
 
-func browserTest(name string) bool {
-	return strings.HasPrefix(name, "TestBrowser") || strings.HasPrefix(name, "TestLiveBrowsers")
-}
+func browserTest(name string) bool { return strings.HasPrefix(name, "TestBrowser") }
 
-// Browsers lists tests marked for all three browser engines.
+// The plural marks a test for all three browser engines.
+func crossTest(name string) bool { return strings.HasPrefix(name, "TestBrowsers") }
+
+// Browsers lists tests for all three browser engines.
 func Browsers() ([]string, error) {
 	entries, err := inventory()
 	if err != nil {
 		return nil, err
 	}
 	var names []string
-	for name, entry := range entries {
-		if entry.cross {
+	for name := range entries {
+		if crossTest(name[strings.LastIndexByte(name, '.')+1:]) {
 			names = append(names, name)
 		}
 	}
@@ -105,19 +106,15 @@ func (req *requirements) requireReferences(browser, cross bool) error {
 	}
 	req.references = make(map[referenceUse]bool)
 	for target, entry := range entries {
-		if cross && !entry.cross {
+		pkg, name, _ := strings.Cut(target, ".")
+		if cross && !crossTest(name) {
 			continue
 		}
-		pkg, name, _ := strings.Cut(target, ".")
 		if !browser && browserTest(name) {
 			continue
 		}
 		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
 		for _, variable := range entry.uses {
-			// TestNewApp also has standalone subtests.
-			if !browser && variable == "GRAIL_PLAYWRIGHT" {
-				continue
-			}
 			req.required[key] = true
 			req.references[referenceUse{key, variable}] = true
 		}

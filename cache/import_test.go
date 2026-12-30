@@ -208,7 +208,7 @@ func TestRailsRevisionLengths(t *testing.T) {
 	}
 }
 
-func TestLiveRailsStrings(t *testing.T) {
+func TestRailsStrings(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/cache/coder", "-e", `

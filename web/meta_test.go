@@ -122,8 +122,7 @@ end)
 	}
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserDocumentMetadata(t *testing.T) {
+func TestBrowsersDocumentMetadata(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {

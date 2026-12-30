@@ -88,6 +88,18 @@ func checkPendingMigrations(t *testing.T, app string, env []string) {
 
 func TestNewApp(t *testing.T) {
 	t.Parallel()
+	checkNewApp(t, false)
+}
+
+// Sign in, edit people and reset a password in a browser as well.
+func TestBrowserNewApp(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Parallel()
+	checkNewApp(t, true)
+}
+
+func checkNewApp(t *testing.T, browser bool) {
+	t.Helper()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +354,6 @@ func TestNewApp(t *testing.T) {
 				}
 			}
 			checkReviewEdits(backend, edit)
-			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			copySource("route_tree", "route_tree_test.go")
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
@@ -608,7 +619,6 @@ func TestNewApp(t *testing.T) {
 						t.Fatalf("generated %s browser flow did not run:\n%s", name, out)
 					}
 				}
-				testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 			}
 		})
 	}

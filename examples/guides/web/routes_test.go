@@ -255,8 +255,7 @@ func TestGuideSummary(t *testing.T) {
 	}
 }
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserReading(t *testing.T) {
+func TestBrowsersReading(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Setenv("GRAIL_RELOAD_VIEWS", "0")
 	site, err := Routes()

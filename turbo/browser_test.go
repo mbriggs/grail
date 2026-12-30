@@ -224,15 +224,15 @@ func (w slowBody) Write(body []byte) (int, error) {
 	return w.ResponseWriter.Write(body)
 }
 
-// grail:cross checks delivery, recovery and access in all three engines.
-func TestBrowserLiveUpdates(t *testing.T) {
+// Check delivery, recovery and access in every engine.
+func TestBrowsersLiveUpdates(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Parallel()
 	runLive(t, "live")
 }
 
-// grail:cross checks frames that each reader loads again, in all three engines.
-func TestBrowserReload(t *testing.T) {
+// Check frames that each reader loads again in every engine.
+func TestBrowsersReload(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Parallel()
 	runLive(t, "reload")

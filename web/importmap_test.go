@@ -143,8 +143,8 @@ func TestImportmapRejected(t *testing.T) {
 	}
 }
 
-// grail:cross checks the policy, the map and Stimulus in all three engines.
-func TestBrowserImportmap(t *testing.T) {
+// Check the policy, the map and Stimulus in every engine.
+func TestBrowsersImportmap(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	t.Parallel()
 	files := map[string]string{

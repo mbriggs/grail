@@ -18,8 +18,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// grail:cross runs this comparison in all three browser engines.
-func TestBrowserDevelopmentViews(t *testing.T) {
+func TestBrowsersDevelopmentViews(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	script, err := filepath.Abs("testdata/development.mjs")
 	if err != nil {

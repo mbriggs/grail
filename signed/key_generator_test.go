@@ -82,7 +82,7 @@ func TestInvalidKeyGenerator(t *testing.T) {
 	}
 }
 
-func TestLiveRailsDigestRotation(t *testing.T) {
+func TestRailsDigestRotation(t *testing.T) {
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	secret := bytes.Repeat([]byte("x"), 64)
 	old, err := NewKeyGenerator(secret, KeyOptions{Digest: crypto.SHA512})

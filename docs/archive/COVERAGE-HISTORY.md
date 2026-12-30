@@ -2131,7 +2131,7 @@ The [fresh shops](../../cmd/grail/new_test.go) on PostgreSQL and SQLite call a
 typed Show through `web.Page`. Create renders New on rejection.
 [Public view tests](../../web/views_test.go) cover reload during an action and
 discard staged responses on unknown names or mismatched data.
-[TestBrowserDevelopmentViews](../../web/development_test.go) exercises the
+[TestBrowsersDevelopmentViews](../../web/development_test.go) exercises the
 application loader independently of the PostgreSQL room fixture. Rails
 Campfire enables development reloading through Action View’s resolver.
 Grail keeps serving the last valid page after an invalid edit. Chromium
@@ -5841,7 +5841,7 @@ message tests with 412 assertions. The inventory still resolves 994 cases.
   generated vectors stay out of revisions. Keep stream shutdown, upload
   rollback, range reads and stalled transfers independent of storage layout.
 - SQLite publishes rendered cards. Keep the PostgreSQL replay and lookup
-  schedules in Action Cable. TestBrowserStreamRevocation also passed with
+  schedules in Action Cable. TestBrowsersStreamRevocation also passed with
   Chromium while a render was in flight.
 
 A generated shop returned to its filtered product list and fell back to
@@ -5898,7 +5898,7 @@ The [68 required](../../tools/testlog/testdata/campfire.txt) and
 [137 supplementary](../../tools/testlog/testdata/campfire-reference.txt) cases
 name the PostgreSQL prototype at `516acf76`. All 251 distinct live targets
 passed. Replaying the log with any one of TestStreamReplayPostgres,
-TestForwardPostgres or TestBrowserStreamRevocation renamed failed the
+TestForwardPostgres or TestBrowsersStreamRevocation renamed failed the
 replacement verifier even though dependency counts were unchanged.
 
 After the `692b3384` rehearsal, the removal at `4fb5b07d` passed
@@ -6416,7 +6416,7 @@ Extending presence to 61 seconds failed the unread check one microsecond
 after expiry. Routing refresh to present cleared an unread post and
 failed the channel test.
 
-TestBrowserDelivery reproduced a tab waking just before a terminal
+TestBrowsersDelivery reproduced a tab waking just before a terminal
 disconnect. Action Cable’s queued 200 ms visibility check restarted the
 stopped monitor. [Room and import pages](../../examples/campfire/web/assets/connection.js)
 check retry permission when the timer fires. Chromium also checks early
@@ -6489,7 +6489,7 @@ Once’s menu, boost and offline removal suites passed 10 tests with
 menu at 390 and 1280 CSS pixels used eight reactions and New boost in
 three columns, then download, share and copy. Grail keeps visible labels.
 Comparing viewer screenshots at both widths exposed white text on white
-buttons. At 320px a failed share also overlapped Close. TestBrowserMessageFiles
+buttons. At 320px a failed share also overlapped Close. TestBrowsersMessageFiles
 caught both and checks that closing the menu aborts a download and clears
 a pending retry. Rails Campfire passed 15 menu, upload and sharing tests
 (85 assertions). Both browsers used a simulated share sheet.
@@ -6838,7 +6838,7 @@ post starts absent, displayed, being edited or awaiting a boost. The
 server omits it, returns it unchanged or edits it. Discarding a draft
 on a remote edit failed state 10. Rails Campfire’s MessagePaginator
 also preserves open editors. Its four catch-up tests passed 30 assertions.
-TestBrowserMessageMedia caught the previous client discarding a freshly
+TestBrowsersMessageMedia caught the previous client discarding a freshly
 transcoded player on reconnect. Chromium, Firefox and WebKit now retain
 the player and the paused audio position. Once’s playable video suite
 passed six tests covering conversion, broadcast and original retention.
@@ -6910,7 +6910,7 @@ The generated shop imported a Trix catalog photo through the public API.
 
 ### Campfire navigation during delivery
 
-[TestBrowserDelivery](../../examples/campfire/web/testdata/delivery.mjs) disconnects
+[TestBrowsersDelivery](../../examples/campfire/web/testdata/delivery.mjs) disconnects
 Cable, withholds HTTP confirmation and changes rooms. Chromium lost
 the interrupted submission before the fix. Now a committed post appears
 once and an unsent post remains recoverable alongside a separate draft.
@@ -6919,22 +6919,22 @@ on pagehide. It cannot guarantee recovery after a crash, denied storage
 or a full quota. The check covers the visible history only.
 
 When the POST committed but its reply was lost, reconnecting left an
-already delivered draft ready to send again. TestBrowserDelivery reproduced
+already delivered draft ready to send again. TestBrowsersDelivery reproduced
 the same failure on a fresh room visit. Chromium checks untouched, replaced
 and retyped drafts, plus a warning after revisiting a failed send.
 With a 503 held while a second tab typed, reloading that tab showed the
 failed post in place of its newer draft. The same two-window Rails probe
-kept the new text. TestBrowserDelivery checks the recovered copy in the
+kept the new text. TestBrowsersDelivery checks the recovered copy in the
 sending tab and the newer saved draft after both tabs reload.
 Switching rooms with two posts queued and dropping the first request
 left only that post recoverable. The second reached the original room.
 An overlay that compared only the final text erased the retyped
-draft and failed the test. TestBrowserMessageFiles caught a size refusal clearing
+draft and failed the test. TestBrowsersMessageFiles caught a size refusal clearing
 an earlier upload warning. The Once sending and composer suites passed
 23 cases with 198 assertions. Once reconciles pending elements without restoring text
 into the composer. The Rails composer probe kept strikethrough on an
 offline send. The previous Grail build lost it even before the response.
-TestBrowserDelivery checks both states and tab-local previews. The
+TestBrowsersDelivery checks both states and tab-local previews. The
 PostgreSQL fixture’s login-only draft lifetime and combined file/text
 retry can retire. Rails keeps drafts by room across logins and sends
 files separately. Grail also scopes drafts to the signed-in user.
@@ -6944,7 +6944,7 @@ file loop. [Holding the first upload](../../examples/campfire/testdata/grail_com
 let text through while the next file waited. Grail’s single queue
 blocked the text. With separate queues, [Chromium](../../examples/campfire/web/testdata/files.mjs)
 confirmed the post, recovered a failed follow-up draft and observed
-the pasted and dropped files upload in filename order. TestBrowserDelivery
+the pasted and dropped files upload in filename order. TestBrowsersDelivery
 held both requests across room deletion and saw both fail. The Rails
 upload and sharing suites passed 11 cases with 59 assertions.
 
@@ -6956,14 +6956,14 @@ the byte comparison. The native sheet still needs device verification.
 
 Rails Campfire resets its layout-level share controller on close or file
 change. Grail ties the viewer to the message so a live replacement also
-cancels a pending download. TestBrowserMessageFiles held the request
+cancels a pending download. TestBrowsersMessageFiles held the request
 across both close and replacement. Removing the disconnect cleanup left
 only the replacement request running and failed the Chromium test.
 
 Switching rooms during a two-file upload saved both files in the original
 room in both apps. Rails Campfire showed the second filename in the new
 room because the old composer found the new messages outlet. Grail keeps
-progress with the submitting form. TestBrowserMessageFiles caught an
+progress with the submitting form. TestBrowsersMessageFiles caught an
 overlay that used the visible form’s destination for the queued file.
 
 ### Compressed assets
@@ -7238,7 +7238,7 @@ and Restore button for files can retire. Rails Campfire checks each file
 against the configured limit and marks failed uploads. Grail likewise
 continues the batch and requires picking the file again. The fixture’s
 image reply is also specific to that port. Rails MessageMenuTest and
-TestBrowserMessageFiles both exclude Reply on files.
+TestBrowsersMessageFiles both exclude Reply on files.
 
 Rails Campfire and Grail kept the draft when a remote edit added a file.
 Closing the editor revealed the file. Deleting the post removed the
@@ -7256,7 +7256,7 @@ when the client ID matches but the room or author differs. Removing
 the author check lost the draft in Chromium. Campfire owns these
 checks because its message template defines the identifiers.
 
-Once hides Download in its installed iOS layout. TestBrowserMessageFiles
+Once hides Download in its installed iOS layout. TestBrowsersMessageFiles
 forces the two CSS conditions in Chromium. It caught a visible Download
 in the viewer and now checks both the viewer and menu. Grail keeps the
 link for an unsupported file type. Native device detection and sharing
@@ -7298,7 +7298,7 @@ covering Delete. It checks button size, clickability and keyboard focus.
 Room styling and control placement still differ.
 
 Direct navigation to an image edit URL opened the viewer in Once (four
-assertions). Grail only supplied it through the room. TestBrowserMessageFiles
+assertions). Grail only supplied it through the room. TestBrowsersMessageFiles
 timed out on the standalone dialog before the fix. It now checks Escape,
 the download name and a single viewer after a frame edit. The standalone
 file editor loads the viewer and confirmation scripts without Lexxy.
@@ -7361,7 +7361,7 @@ SQLite and PostgreSQL with authorization before reading the draft.
 
 At 390 and 1280 CSS pixels wide, Once and Grail both display the 284 × 312
 Campfire icon at 142 × 156. Chromium screenshots exposed extra padding
-around Grail's image. TestBrowserMessageFiles checks the card width and
+around Grail's image. TestBrowsersMessageFiles checks the card width and
 holds the preview request open to check the reserved space (previously
 0 × 0). A wider clock made the card 143.27 pixels wide. The test checks
 both the live clock and a two-digit hour. Paired captures use a focused
@@ -7369,7 +7369,7 @@ composer, dark mode at 390 and light mode at 1280. Both viewers center
 the original with Share and Close above and Download below. Room content
 differs. TestMessageFiles checks dimensions
 in the live response, room and permalink. TestRepairPreviews measures an
-older poster with its original removed. TestBrowserMessageMedia holds a
+older poster with its original removed. TestBrowsersMessageMedia holds a
 64 × 64 poster and checks the 32 × 32 player in Chromium, Firefox and WebKit.
 
 ### Campfire video playback
@@ -7381,7 +7381,7 @@ the membership join returned 206 where the test requires 404.
 
 At 390px the [Rails player](../../examples/campfire/testdata/grail_player_test.rb)
 gave seeking 335px. Campfire’s inline slider had 151px and failed the
-300px minimum. [TestBrowserVoiceNotes](../../examples/campfire/web/testdata/voice.mjs)
+300px minimum. [TestBrowsersVoiceNotes](../../examples/campfire/web/testdata/voice.mjs)
 checks the full-width slider stays put during playback, the filename
 and controls remain accessible and a playback error restores the text link.
 
@@ -7523,7 +7523,7 @@ for exact Ctrl or Command plus Enter. Both ignore input method composition.
 The composer keeps its separate touch and formatting rules.
 
 The same probe checks
-Go tokens, line breaks and mixed markup. TestBrowserMessageCode failed
+Go tokens, line breaks and mixed markup. TestBrowsersMessageCode failed
 on unformatted room output, then passed in Chromium, Firefox and WebKit
 for live and reloaded posts, reconnects and a blocked script. Both apps
 restore an unsent code quote after a room switch. Lexxy keeps the source
@@ -7915,7 +7915,7 @@ An overlay exposing profile email to members failed TestPeopleVisibility.
 
 Once’s account, room and logo suites and a browser probe passed 38 tests
 and 196 assertions. The voice switch measured 358 and 438 CSS pixels wide
-in both apps at 390 and 1280. TestBrowserVoiceNotes checks the default,
+in both apps at 390 and 1280. TestBrowsersVoiceNotes checks the default,
 an unsaved name, reload, playback and text posting without microphone
 access. TestAccountMembers rejects a member’s update and caught a Go
 overlay resetting room restrictions when voice notes changed. The room
@@ -7929,7 +7929,7 @@ two forms after reload and failed the test. Once’s account, member and
 autocomplete suites passed 18 tests with 83 assertions.
 
 Rails Campfire’s audio recorder discards on Stimulus disconnect and releases
-late microphone grants. TestBrowserVoiceNotes switches rooms during both
+late microphone grants. TestBrowsersVoiceNotes switches rooms during both
 recording and permission lookup. Removing the abort listener left a track
 live after the first switch in Chromium.
 
@@ -7940,7 +7940,7 @@ and 143 assertions. Both apps save the photo independently. Once lost an
 unsaved bio on redirect. Grail refreshes only the avatar frame.
 TestBrowserCampfire checks that only the avatar field travels with the
 upload, draft edits survive rejection and removal, and reload restores
-the saved bio. TestBrowserLogin checks that a rejected password change
+the saved bio. TestBrowsersLogin checks that a rejected password change
 clears both password fields. TestBrowserAppearance checks each user's
 name in the title. At 390 and 1280 CSS pixels the camera and
 portrait match Once’s circular controls. The fixtures and themes differ.
@@ -8152,7 +8152,7 @@ both tabs use the session. Reading the query on retry lost the path.
 Once passed 15 session tests with 48 assertions. Generated PostgreSQL
 and SQLite shops passed with the destination read directly in the view.
 
-TestBrowserLogin exercises both translation menus, a failed login and
+TestBrowsersLogin exercises both translation menus, a failed login and
 return to the original query after success. With matching contact, version,
 mail and account settings the dark Chromium captures matched Once at
 390 × 844 and differed at two pixels at 1280 × 844 (normalized RMSE
@@ -8162,7 +8162,7 @@ the password. TestAccountLogo checks the public logo revision and the
 absence of implicit administrator contact details.
 
 The reset request and change forms matched Once pixel for pixel at both
-sizes in dark mode with reduced motion. TestBrowserLogin follows the
+sizes in dark mode with reduced motion. TestBrowsersLogin follows the
 SQLite worker’s email link in another browser context, changes the
 hidden username and checks the token owner signs in, the old session
 expires and replay fails. Removing the verified username failed
@@ -8448,7 +8448,7 @@ removal, deletion and revocation before transmit. An overlay that sent
 a rendered value despite a delivery error leaked “hello photo” to the
 revoked reader and failed the test.
 
-[TestBrowserStreamRevocation](../../actioncable/revocation_test.go) blocked two
+[TestBrowsersStreamRevocation](../../actioncable/revocation_test.go) blocked two
 PostgreSQL lookups during replay, replaced one membership without a
 notification and resumed both. The Rails client in Chromium received one
 caption on the retained subscription and one rejection on the old one.
@@ -8542,9 +8542,9 @@ with FFmpeg 9.0.2. All three returned 128 × 64 PNGs. Chromium posted
 TIFF as scan.bin, saw the preview arrive and downloaded the unchanged
 original. Opening that search result failed with EncodingError. Rails
 Campfire’s lightbox loads the original. Grail retries once with the
-processed preview. TestBrowserMessageMedia checks the 128 × 64 viewer
+processed preview. TestBrowsersMessageMedia checks the 128 × 64 viewer
 and original download URL in Chromium, Firefox and Playwright WebKit.
-TestBrowserMessageFiles checks that PNGs open at the original URL.
+TestBrowsersMessageFiles checks that PNGs open at the original URL.
 TestRepairStillImage rejected a partial output and
 rebuilt the missing preview after a simulated decoder upgrade. Selecting
 TIFF for HEIC in an overlay failed TestStillImage.
@@ -8694,7 +8694,7 @@ checks that status and session survive. Both passed twice under race.
 
 ### Campfire password changes
 
-The Rails setup trace and TestBrowserLogin both left the profile unchanged
+The Rails setup trace and TestBrowsersLogin both left the profile unchanged
 when another tab signed out before submission. Rails integration redirected
 to sign-in. Chromium received 403 for the stale Grail form. A fresh visit
 and emailed reset in another tab restored the exact profile query despite
@@ -8880,7 +8880,7 @@ Campfire icons with accessible names and keeps progress and retry text visible.
 
 Once uses blob URLs for downloads and shares. Chromium reproduced a
 stale Grail link returning a replacement under the previous filename.
-The room now links to the displayed file ID. [TestBrowserMessageFiles](../../examples/campfire/web/testdata/files.mjs)
+The room now links to the displayed file ID. [TestBrowsersMessageFiles](../../examples/campfire/web/testdata/files.mjs)
 checks the old links, the new bytes and the unavailable quote on reload.
 Removing the ID predicate returned 200 instead of 404 in both
 TestReplaceMessageFile and TestVideoPlayback. Playback passed in
@@ -9006,7 +9006,7 @@ replacement. Removing the standalone viewer failed the direct GET.
 The Rails composer probe and Chromium agree that focusing a narrow draft
 hides Search and the hint, and desktop formatting opens below the text.
 The previous Grail build failed the focused Search check. Moving the
-voice preview on focus broke the Play click in TestBrowserVoiceNotes.
+voice preview on focus broke the Play click in TestBrowsersVoiceNotes.
 Anchoring the preview fixed it. Chromium also
 passed message identity. An external shop rendered a basket by itself or in a
 layout. An overlay accepting any nonempty ID failed web.TestPageInFrame
@@ -9198,7 +9198,7 @@ checks the winning actions for all three methods.
 
 ### Room delivery and reconnects
 
-TestBrowserDelivery dispatched a persisted `pagehide` during the room’s
+TestBrowsersDelivery dispatched a persisted `pagehide` during the room’s
 retry delay. Chromium restarted Cable within six simulated seconds.
 Ending the visit before disconnect now cancels that retry, saves the
 outbox and releases the microphone through the same handlers as Turbo
@@ -9258,7 +9258,7 @@ Once passed 25 message controller tests with 186 assertions.
 The two ports passed 17 focused race checks. Once passed 33 message
 controller and room channel tests with 196 assertions.
 
-Chromium TestBrowserDelivery held a successful POST across deletion
+Chromium TestBrowsersDelivery held a successful POST across deletion
 and reconnect. Before the fix the late response restored one deleted
 article. The composer now checks the room generation at confirmation
 and refreshes a changed window. TestBrowserCatchUp checks that sending
@@ -9348,7 +9348,7 @@ Once passed 25 message controller tests (186 assertions). Both selection
 styles ran the same 42 scalar combinations. A fallback to database
 tags let a forged admin checkbox through and failed TestTaggedForm.
 TestRailsCheckbox compared nullable settings with Action View and Action
-Dispatch. TestBrowserTaggedEdit caught a rejected pair of ones rendering
+Dispatch. TestBrowsersTaggedEdit caught a rejected pair of ones rendering
 as checked on retry. A valid check survives a sibling conversion error.
 The [default control](DECISIONS.md#d139-render-a-bound-fields-default-control-once)
 passed Stockroom’s 32 editor comparisons, Inventory’s product and gallery

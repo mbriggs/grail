@@ -41,7 +41,7 @@ func TestReferenceCounts(t *testing.T) {
 	t.Run("named Campfire comparisons", func(t *testing.T) {
 		req := requirements{required: make(map[testKey]bool)}
 		standalone := testKey{"github.com/mbriggs/grail/examples/campfire/web", "TestCachedShortcode"}
-		browser := testKey{"github.com/mbriggs/grail/actioncable", "TestBrowserStreamRevocation"}
+		browser := testKey{"github.com/mbriggs/grail/actioncable", "TestBrowsersStreamRevocation"}
 		req.requireCampfire(false)
 		if !req.required[standalone] || req.required[browser] {
 			t.Fatal("wrong standalone comparisons")
@@ -323,7 +323,7 @@ func TestCommandModes(t *testing.T) {
 	}{
 		{"", ok, "", 0},
 		{"-external", ok, "missing live comparisons", 1},
-		{"-browsers", ok, "TestBrowserStreamRevocation exercised GRAIL_RAILS_ROOT 0 times", 1},
+		{"-browsers", ok, "TestBrowsersStreamRevocation exercised GRAIL_RAILS_ROOT 0 times", 1},
 		{"-external -browsers", ok, "Usage", 2},
 		{"-repeat 0", ok, "positive", 2},
 		{"-require p.TestA", ok, "p.TestA passed 0 times", 1},
@@ -391,9 +391,9 @@ func checkBrowserReferences(t *testing.T) {
 			t.Fatal(log.String())
 		}
 		for _, use := range []referenceUse{
-			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_PLAYWRIGHT"},
-			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_RAILS_ROOT"},
-			{testKey{modulePrefix + "cmd/grail", "TestNewApp"}, "GRAIL_PLAYWRIGHT"},
+			{testKey{modulePrefix + "actioncable", "TestBrowsersStreamRevocation"}, "GRAIL_PLAYWRIGHT"},
+			{testKey{modulePrefix + "actioncable", "TestBrowsersStreamRevocation"}, "GRAIL_RAILS_ROOT"},
+			{testKey{modulePrefix + "cmd/grail", "TestBrowserNewApp"}, "GRAIL_PLAYWRIGHT"},
 			{testKey{modulePrefix + "tools/verify", "TestBrowserTutorial"}, "GRAIL_PLAYWRIGHT"},
 		} {
 			if req.references[use] != browser {
