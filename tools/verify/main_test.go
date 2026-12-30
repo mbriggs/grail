@@ -59,12 +59,6 @@ func pretend(log, name string, args []string) error {
 	switch {
 	case strings.Contains(line, "-fuzz=") && os.Getenv("VERIFY_IDLE") == "":
 		fmt.Println("fuzz: elapsed: 3s, execs: 325017 (108336/sec), new interesting: 11 (total: 202)")
-	case strings.Contains(line, "-overlay="):
-		fmt.Println(`{"Action":"output","Package":"p","Test":"TestOne","Output":"caught\n"}`)
-		if !strings.Contains(os.Getenv("VERIFY_COMMANDS"), "passes") {
-			fmt.Println(`{"Action":"fail","Package":"p","Test":"TestOne"}`)
-		}
-		return errors.New("a mistake")
 	case strings.Contains(line, "-json"), strings.Contains(line, "test2json"):
 		fmt.Println(`{"Action":"pass","Package":"p","Test":"TestOne"}`)
 	case strings.HasPrefix(line, "git grep") && slices.Contains(args, "before"):
@@ -120,9 +114,6 @@ func TestParts(t *testing.T) {
 	ran := commands(t)
 	for _, w := range slices.Concat(everyday, slow) {
 		for _, p := range w.parts {
-			if p.name == "mistakes" { // TestPlant
-				continue
-			}
 			var out bytes.Buffer
 			log, err := os.Create(filepath.Join(t.TempDir(), "log"))
 			if err != nil {
@@ -211,28 +202,6 @@ func TestRemoved(t *testing.T) {
 	}
 	if got, want := show(), "gone since before: ./job TestOld\ngone since before: ./job TestMoved, now in ./cache\n"; got != want {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestPlant(t *testing.T) {
-	commands(t)
-	r := runner{ctx: t.Context(), log: io.Discard}
-	m := mistake{file: "tools/verify/upgrade.go", test: "tools/verify.TestOne", before: "func upgrade(", after: "func broken(", message: "caught"}
-	if err := r.plant(m, t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	m.message = "something else"
-	if err := r.plant(m, t.TempDir()); err == nil {
-		t.Error("accepted another failure")
-	}
-	m.message = "caught"
-	t.Setenv("VERIFY_COMMANDS", filepath.Join(t.TempDir(), "passes"))
-	if err := r.plant(m, t.TempDir()); err == nil {
-		t.Error("accepted a mistake that failed something else")
-	}
-	m.before = "not in the file"
-	if err := r.plant(m, t.TempDir()); err == nil {
-		t.Error("accepted a mistake that can't be planted")
 	}
 }
 

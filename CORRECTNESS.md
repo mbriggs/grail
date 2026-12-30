@@ -195,7 +195,6 @@ gives. Two runs wait for each other, also from different checkouts. The time of 
 - **removed** prints each test that is gone since the last slow run that passed on this machine. Set `GRAIL_SINCE` to
   compare with another commit. Repeat its names when you report on the batch.
 - **edits** times how fast a generated shop shows a change.
-- **mistakes** plants [known mistakes](tools/mutations/cases.json) in the code and checks that a test catches each one.
 - **endurance** runs Campfire and Stockroom under load for 15 minutes. It fails if they leak memory, goroutines or
   files, if a round takes 5 seconds, or if killing a worker loses or repeats its work.
 - **guides** follows every command and edit in the guides, on both databases.
@@ -228,7 +227,6 @@ A passing retry explains nothing. Find the cause first.
 | A schedule | Set `GRAIL_SIM_SEED` to the printed value and `GRAIL_SIM_RUNS=1`. |
 | Fuzzing | Go saves the input in `testdata/fuzz`. Commit it with the fix. `go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s` looks for more. |
 | Endurance | A round that takes 4 seconds logs what hasn't finished and every goroutine. `GRAIL_SOAK=1m go test -tags=soak -run '^TestSoak$' ./examples/store/web` repeats it sooner. |
-| A planted mistake | If the code to replace is gone, plant the same mistake in the new code. If no test failed, one has lost its point. |
 | A browser | Wait for the state that the test expects, not for a time. |
 
 ### Typed application checks

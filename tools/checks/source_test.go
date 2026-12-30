@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"encoding/json/v2"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -181,35 +180,6 @@ func TestMain(m *testing.M) {` + tc.body + `}`
 		}
 		if exitsWithLeakStatus(file, file.Decls[1].(*ast.FuncDecl)) != tc.ok {
 			t.Errorf("wrong leak check result for %s", tc.body)
-		}
-	}
-}
-
-// Refactoring can leave a planted mistake behind. The slow run plants each of them.
-func TestMistakes(t *testing.T) {
-	var cases [][5]string
-	if err := json.Unmarshal([]byte(read(t, "../mutations/cases.json")), &cases); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) == 0 {
-		t.Fatal("empty mutation inventory")
-	}
-
-	seen := map[[3]string]bool{}
-	for _, row := range cases {
-		file, label, before, after, message := row[0], row[1], row[2], row[3], row[4]
-		if !filepath.IsLocal(file) || filepath.ToSlash(filepath.Clean(file)) != file || !strings.HasSuffix(file, ".go") {
-			t.Errorf("invalid mutation source %q", file)
-			continue
-		}
-
-		key := [3]string{file, before, after}
-		if seen[key] || before == after || strings.TrimSpace(message) == "" {
-			t.Errorf("duplicate or ineffective mutation in %s for %s", file, label)
-		}
-		seen[key] = true
-		if n := strings.Count(read(t, filepath.Join("../..", file)), before); n != 1 {
-			t.Errorf("%s: %s mutation matched %d times, want exactly one occurrence of %q", file, label, n, before)
 		}
 	}
 }

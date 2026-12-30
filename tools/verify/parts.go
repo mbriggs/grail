@@ -41,7 +41,6 @@ var slow = []wave{
 		{name: "removed", run: removed},
 		{name: "vulnerabilities", run: func(r runner) error { return r.run("govulncheck", modules()...) }, needs: "govulncheck"},
 		{name: "edits", run: edits, needs: database, database: true},
-		{name: "mistakes", run: mistakes, needs: database, database: true},
 	}},
 	{limit: 4, parts: []part{
 		{name: "endurance", run: endurance, needs: database, database: true},

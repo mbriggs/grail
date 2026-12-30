@@ -206,8 +206,7 @@ Agreed by Matt, 29 December.
   them. Every five-step order of cache refreshes is now a test, because it caught a fault that nothing else did. The same test for job limits,
   SQLite leases and cable retention caught nothing new, so we dropped those. Removing each `SKIP LOCKED` in turn showed seven cleanups without a
   collision test. They have one now. A new protocol gets a throwaway model, and its counterexamples become Go tests.
-- **S4 (agreed)** Keep the 65 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
-  runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
+- **S4 (built)** Delete the 65 planted mistakes and their runner, about 250 lines. They stayed until the speed work was done. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (built, `14d659ed`)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
 - **S6 (built, `a3eec737`)** Old and new processes share a database, from the last commit that an application took to the new one, on both engines. This
   replaces two fixed old checkouts: 864 lines to about 400. The old program brings its own copy of the test, so it needs no adapter. It takes
@@ -269,6 +268,10 @@ Start with `cmd/grail` (145 seconds), Campfire's `web` (113) and `chat` (101), a
 - The four longest packages start first, and nine run at a time instead of six.
 
 Going from nine packages to twelve made it slower, and leaving out `vet` or the coverage of other packages saved almost nothing.
+
+**Round 2, nothing kept.** `cmd/grail` still sets the time. Its `TestNewApp` customizes one application step by step for
+about 35 seconds, mostly alone at the end. Nine or twelve tests at a time instead of six changed nothing. Going further
+means splitting that test, so the speed work ends here.
 
 ## Second pass
 
