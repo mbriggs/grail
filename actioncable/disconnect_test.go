@@ -70,7 +70,7 @@ func TestStreamTerminationPriority(t *testing.T) {
 	}
 }
 
-// Replay Switch.tla at the writer boundary. An unbuffered send releases
+// Replace a source at the writer boundary. An unbuffered send releases
 // the producer before the writer inspects the event.
 func TestRetiredSourceEvents(t *testing.T) {
 	t.Run("denial", func(t *testing.T) {

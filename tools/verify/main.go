@@ -283,10 +283,10 @@ func (p *progress) failed() bool {
 
 func (p *progress) keep(tmp string) error {
 	var errs []error
-	for _, name := range []string{"server.log", "coverage", "Replay/Observations.tla", "log", "containers"} {
+	for _, name := range []string{"server.log", "coverage", "log", "containers"} {
 		src := filepath.Join(tmp, name)
 		if _, err := os.Stat(src); err == nil {
-			errs = append(errs, os.Rename(src, filepath.Join(p.dir, filepath.Base(name))))
+			errs = append(errs, os.Rename(src, filepath.Join(p.dir, name)))
 		}
 	}
 	return errors.Join(errs...)

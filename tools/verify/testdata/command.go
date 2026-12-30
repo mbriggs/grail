@@ -59,19 +59,6 @@ func main() {
 		fmt.Println("ws://127.0.0.1/fixture")
 		return
 	}
-	if name == "java" {
-		cfg := args[slices.Index(args, "-config")+1]
-		if strings.TrimSuffix(cfg, ".cfg") != strings.TrimSuffix(args[len(args)-1], ".tla") {
-			invariant := "Matches"
-			if strings.Contains(cfg, "Fence") {
-				invariant = "Owned"
-			}
-			fmt.Println("Invariant " + invariant + " is violated.")
-			os.Exit(12)
-		}
-		fmt.Println("Model checking completed. No error has been found.\n1 distinct states found, 0 states left on queue")
-		return
-	}
 	if name == "pgbouncer" {
 		time.Sleep(time.Minute)
 		return

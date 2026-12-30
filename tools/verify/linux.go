@@ -194,7 +194,7 @@ func deep(r runner) error {
 	// Measure compile budgets alone. Finish mutation builds before starting
 	// latency-sensitive soaks, and keep durable writes in the last wave.
 	isolated := r.parallel(1, []task{{"bench", bench}, {"controls", controls}})
-	first := append(linuxSoaks("15m"), task{"drivers", drivers}, task{"upgrade", upgrade}, task{"formal", formal}, task{"browsers", browsers}, task{"external", external})
+	first := append(linuxSoaks("15m"), task{"drivers", drivers}, task{"upgrade", upgrade}, task{"browsers", browsers}, task{"external", external})
 	soakErr := r.parallel(4, first)
 	// Fuzzing outlasts the whole matrix. A shared limit would leave the
 	// PostgreSQL majors one worker and run them in sequence.

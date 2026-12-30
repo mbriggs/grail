@@ -18,8 +18,8 @@ func Suites() map[string][]string {
 			continue
 		}
 		for _, field := range fields[1:] {
-			role, names, ok := strings.Cut(field, "=")
-			if !ok || role == "formal" {
+			_, names, ok := strings.Cut(field, "=")
+			if !ok {
 				continue
 			}
 			for entry := range strings.SplitSeq(names, ",") {

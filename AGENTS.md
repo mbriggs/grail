@@ -17,7 +17,6 @@ guarantees in the change. Keep the example, guide and regression in sync.
 | Scaffolds, generated code or guides | `bin/verify guides` |
 | Persisted formats or rolling deployments | `bin/verify upgrade` |
 | PostgreSQL, pooling or locking | `bin/verify postgres` |
-| Modeled protocol or trace | `bin/verify formal` |
 | Concurrency, resource limits or cross-engine integration | `bin/verify deep` |
 | Release candidate | `bin/verify release` |
 

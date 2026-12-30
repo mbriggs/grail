@@ -97,8 +97,8 @@ func BenchmarkClaimBacklog(b *testing.B) {
 	}
 }
 
-// TestDelayedWrite replays the Lease.tla histories on separate WAL
-// connections. A failed write leaves an old claim available to the caller.
+// TestDelayedWrite retries a write that found the database busy, after its claim
+// expired, was returned or went to another worker. A failed write leaves an old claim available to the caller.
 func TestDelayedWrite(t *testing.T) {
 	t.Parallel()
 	for _, op := range []struct {

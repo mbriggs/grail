@@ -27,12 +27,8 @@ the rule easier to see and test.
    the cases exercised against that checkout. Record skipped dependencies
    when reporting results.
 
-When a concurrent protocol needs formal verification, specify its state,
-allowed transitions, safety properties and progress assumptions. Check
-bounded interleavings and replay counterexamples in the implementation.
-Document which real operations correspond to each transition and which
-failures the model omits. The [protocol studies](docs/formal.md) include
-replay commands and examples of what the Go tests caught independently.
+A small model can help to [design a concurrent protocol](docs/formal.md).
+Turn its counterexamples into Go tests, then delete it.
 
 ## Verifying views
 
@@ -205,7 +201,7 @@ contain per-app samples every 300 rounds and at completion, including
 window p99 latency in microseconds, memory in bytes, goroutines and open
 descriptors. Compare late samples with early ones before changing budgets.
 
-Use `bin/verify postgres`, `upgrade`, `formal`, `browsers`, `guides`, `drivers`,
+Use `bin/verify postgres`, `upgrade`, `browsers`, `guides`, `drivers`,
 `controls`, `bench`, `soak` or `fuzz` to isolate a slice. Progress and failure tails go to stderr.
 Stdout contains one JSON object with elapsed time, slice results and replay
 commands. On failure, `log_dir` contains the retained logs and available

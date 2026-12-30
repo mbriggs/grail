@@ -51,7 +51,6 @@ var commands = map[string]sliceSpec{
 	"browsers":       {run: browsers, database: true, heartbeat: true},
 	"external":       {run: external, database: true, heartbeat: true},
 	"guides":         {run: guides, database: true, heartbeat: true},
-	"formal":         {run: formal, database: true},
 	"upgrade":        {run: upgrade, database: true},
 	"drivers":        {run: drivers},
 	"fuzz":           {run: fuzz},

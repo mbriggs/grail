@@ -37,7 +37,7 @@ func fixture(t *testing.T) runner {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range strings.Fields("git docker node golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl python3 java") {
+	for _, name := range strings.Fields("git docker node golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl") {
 		if err := os.Link(bin+"/go", bin+"/"+name); err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func TestControlCommands(t *testing.T) {
 	if err := os.MkdirAll("tools/mutations", 0700); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"p/example.go": "original", "tools/mutations/cases.json": `[["p/example.go","p.TestExample","original","changed","bad state"]]`, "models/Replay.cfg": "CONSTANT Fault = \"healthy\""} {
+	for name, body := range map[string]string{"p/example.go": "original", "tools/mutations/cases.json": `[["p/example.go","p.TestExample","original","changed","bad state"]]`} {
 		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -186,26 +186,8 @@ func TestControlCommands(t *testing.T) {
 	if err := assertion([]byte(`{"Action":"fail","Test":"TestExample"}`), "TestExample", "bad state"); err == nil {
 		t.Fatal("missing expected assertion")
 	}
-	if err := model(r, "jar", "models", "Replay"); err != nil {
-		t.Fatal(err)
-	}
 	if err := cluster(r, "15", ""); err != nil {
 		t.Fatal(err)
-	}
-	if err := os.MkdirAll("tools/testlog", 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("tools/testlog/contracts.txt", []byte("job formal=Replay\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := runModels(r, "jar"); err == nil {
-		t.Fatal("incomplete model plan")
-	}
-	if err := os.WriteFile("tools/testlog/contracts.txt", []byte("p formal=Socket,Switch,Lease,Admission,Replay,Refresh,Retention\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := runModels(r, "jar"); err == nil || !strings.Contains(err.Error(), "Socket") {
-		t.Fatalf("missing model files: %v", err)
 	}
 	for _, path := range []string{"../invalid", "p", "p/example.go"} {
 		if err := writeOverlay([5]string{path, "p.TestExample", "missing", "changed", "bad state"}, r.tmp); err == nil {
@@ -215,15 +197,11 @@ func TestControlCommands(t *testing.T) {
 	if err := fuzzTarget(r, "p", "FuzzMissing", "5s"); err == nil {
 		t.Fatal("seed-only run accepted")
 	}
-	t.Setenv("GRAIL_TLC", "models/Replay.cfg")
-	if err := formal(r); err == nil {
-		t.Fatal("untrusted jar")
-	}
 	t.Setenv("GRAIL_PG_MAJOR", "14")
 	if err := durable(r); err == nil {
 		t.Fatal("unsupported server")
 	}
-	if err := deep(r); err == nil || !strings.Contains(err.Error(), "formal") {
+	if err := deep(r); err == nil || !strings.Contains(err.Error(), "empty verification plan") {
 		t.Fatal(err)
 	}
 }
@@ -416,10 +394,6 @@ func TestFailureArtifacts(t *testing.T) {
 	r := fixture(t)
 	var diagnostics bytes.Buffer
 	r.out = &diagnostics
-	t.Setenv("VERIFY_BREAK_TRACE", "1")
-	if err := observations(r, "model", r.tmp); err == nil || !strings.Contains(diagnostics.String(), "GRAIL_SIM_SEED=991") {
-		t.Fatal(err, diagnostics.String())
-	}
 	t.Setenv("VERIFY_BREAK_CONTAINER", "1")
 	if err := linux(r, "durable", "GRAIL_PG_MAJOR=17"); err == nil {
 		t.Fatal("lost container failure")
