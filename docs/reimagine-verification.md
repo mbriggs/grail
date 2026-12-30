@@ -181,12 +181,9 @@ Agreed by Matt, 29 December.
 - **S1 (built, `e5e9f4eb`)** `TestSidebarIdentity` and `TestSQLiteEncryption` ran out of time on a busy machine, and get 30 seconds. Two others from the
   logs, `TestSubscriptionLifetimes` and `TestSQLiteRecurringCoalescesDowntime`, had real causes that were fixed before this list.
 - **S2 (built, `07b9aeda`)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
-- **S3 (agreed)** Delete the seven TLA+ models, their runner and most of `docs/formal.md`, about 1,100 lines, and with them Java and the
-  pinned download. None is known to have found a fault in existing code. The one for SQLite leases helped
-  to design them. Since they were finished, `job` changed in 31 commits and one
-  touched a model. First put each of the 18 faults that the models include into the real code, and add a Go test where none
-  fails. Keep the method: a new protocol gets a throwaway model, and its counterexamples become Go tests. **Worse:** nothing
-  proves any more that a socket's shutdown or a source change always finishes. Tests show it only within a time limit.
+- **S3 (built, `f45355bb`)** The seven TLA+ models, their runner and most of `docs/formal.md` are gone, 1,155 lines, and with them Java and the
+  pinned download. Their 18 faults, planted in the code of both engines, were all caught by the tests we had. The guide keeps a list of
+  them. A new protocol gets a throwaway model, and its counterexamples become Go tests.
 - **S4 (agreed)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
   runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (agreed)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
