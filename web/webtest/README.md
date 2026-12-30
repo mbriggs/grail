@@ -214,7 +214,28 @@ for _, route := range webtest.Routes(t, handler) {
 }
 ```
 
-Then request each one as somebody without the role. The list has the patterns as they were
+Then request each one as somebody without the role, here a guest. `Send` returns the response whatever its
+status, with the session's cookies and origin.
+
+```go
+guest := customer.NewSession()
+token := guest.GetToken("/session/new")
+for route, role := range roles {
+    method, pattern, found := strings.Cut(route, " ")
+    if !found { // It answers every method.
+        method, pattern = "POST", route
+    }
+    r := webtest.Form(t, method, strings.ReplaceAll(pattern, "{id}", "987654"), nil)
+    r.Header.Set("X-CSRF-Token", token)
+    w := guest.Send(r)
+    asked := strings.HasPrefix(w.Header().Get("Location"), "/session/new")
+    if role != "guest" && !asked {
+        t.Errorf("%s let a guest in: %d", route, w.Code)
+    }
+}
+```
+
+Do the same with a signed-in user for the roles they lack. The list has the patterns as they were
 registered, with those of `App.Public`, `App.API` and Grail's health checks. A handler that
 stands for many paths, such as `/assets/`, is one line. Pass the handler from `App.Handler`, since
 one of your own around it hides the routes. `App.Wrap` runs a handler around the browser routes,

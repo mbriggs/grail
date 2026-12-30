@@ -104,7 +104,9 @@ func (s *Session) Post(path string, fields url.Values, status int) *httptest.Res
 
 // Form builds a URL-encoded request for Session.Do or a handler test.
 // Set headers on the returned request before sending it. Supply all fields,
-// including any authenticity_token. Repeated values keep their order.
+// including any authenticity_token. Repeated values keep their order. A handler called
+// directly sees plain HTTP, where it doesn't read the cookies of an HTTPS session. Session.Do
+// and Session.Send use the session's own origin.
 func Form(t testing.TB, method, path string, fields url.Values) *http.Request {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(fields.Encode()))
@@ -147,12 +149,34 @@ func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want stri
 	}
 }
 
+// Send is Do for a test that decides what to make of the status itself, such as one that asks
+// every route whether it lets someone in.
+func (s *Session) Send(r *http.Request) *httptest.ResponseRecorder {
+	s.t.Helper()
+	w, _ := s.send(r)
+	return w
+}
+
 // Do sends a server request made with httptest.NewRequest and an origin-relative
 // path. It sets the session's host, TLS state and cookies on the request.
 // If the status differs, the test prints the path and what the response says:
 // a redirect, alerts, allowed methods or short plain text. If the application
 // failed or refused the form, it prints the reason that the response leaves out.
 func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	w, cause := s.send(r)
+	if w.Code != status {
+		detail := explain(w)
+		if cause != nil {
+			detail = ": " + cause.Error()
+		}
+		s.t.Fatalf("%s %s returned %d, want %d%s", r.Method, r.RequestURI, w.Code, status, detail)
+	}
+	return w
+}
+
+// send also returns why the application failed or refused the form.
+func (s *Session) send(r *http.Request) (*httptest.ResponseRecorder, error) {
 	s.t.Helper()
 	if r.URL.IsAbs() || r.URL.Host != "" || !strings.HasPrefix(r.RequestURI, "/") {
 		s.t.Fatal("webtest: expected request path")
@@ -168,20 +192,14 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	*r = *r.WithContext(failurehook.With(r.Context(), func(err error) { cause.CompareAndSwap(nil, &err) }))
 	w := httptest.NewRecorder()
 	s.handler.ServeHTTP(w, r)
-	if w.Code != status {
-		var detail string
-		if err := cause.Load(); err != nil {
-			detail = ": " + (*err).Error()
-		} else {
-			detail = explain(w)
-		}
-		s.t.Fatalf("%s %s returned %d, want %d%s", r.Method, r.RequestURI, w.Code, status, detail)
-	}
 	s.jar.SetCookies(&target, w.Result().Cookies())
 	at := target
 	at.RawPath, at.RawQuery = r.URL.RawPath, r.URL.RawQuery
 	s.pages.Store(w, &at)
-	return w
+	if err := cause.Load(); err != nil {
+		return w, *err
+	}
+	return w, nil
 }
 
 func (s *Session) setOrigin(r *http.Request) {

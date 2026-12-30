@@ -31,14 +31,14 @@ func (s *Session) Submit(page, action string, changes url.Values, status int) *h
 	if err != nil {
 		s.t.Fatalf("webtest: page %q: %v", page, err)
 	}
-	return s.send(findForm(s.t, document(s.t, s.Get(page, 200)), base, action, changes), changes, status)
+	return s.sendForm(findForm(s.t, document(s.t, s.Get(page, 200)), base, action, changes), changes, status)
 }
 
 // SubmitFrom is Submit for a page that the test already has. Use it to answer a
 // challenge that the page holds, correct a rejected form or send one form twice.
 func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
-	return s.send(findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
+	return s.sendForm(findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
 }
 
 // Press opens a page and presses the button with this label, as a visitor reads it.
@@ -50,7 +50,7 @@ func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, cha
 func (s *Session) Press(page, label string, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	opened := s.Get(page, 200)
-	return s.send(findButton(s.t, document(s.t, opened), s.address(opened), label, changes), changes, status)
+	return s.sendForm(findButton(s.t, document(s.t, opened), s.address(opened), label, changes), changes, status)
 }
 
 // FormValues returns what SubmitFrom would send, without its files. Change them to
@@ -69,7 +69,7 @@ func (s *Session) address(page *httptest.ResponseRecorder) *url.URL {
 	return s.origin.JoinPath("/") // Another session opened it.
 }
 
-func (s *Session) send(form pageForm, changes url.Values, status int) *httptest.ResponseRecorder {
+func (s *Session) sendForm(form pageForm, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	target := form.target
 	if target.Scheme != s.origin.Scheme || target.Host != s.origin.Host {

@@ -8,7 +8,8 @@ import (
 )
 
 // Routes lists the patterns that an application's handler answers, such as
-// "GET /orders/{id}", sorted, with those of App.Public and App.API. Compare them with a
+// "GET /orders/{id}", sorted, with those of App.Public and App.API. One without a method,
+// such as "/mcp", answers every method. Compare them with a
 // table in your test, so that nobody adds a route without deciding who may use it.
 //
 // The handler has to be the one from App.Handler, since a handler of your own around it

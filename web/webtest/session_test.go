@@ -195,3 +195,28 @@ func TestAssertRedirect(t *testing.T) {
 		}
 	}
 }
+
+// Send keeps what Do does for a request, except for judging the status.
+func TestSend(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /in", func(w http.ResponseWriter, _ *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "seen", Value: "yes", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		w.WriteHeader(http.StatusTeapot)
+	})
+	mux.HandleFunc("DELETE /in", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("seen"); err != nil || c.Value != "yes" || r.TLS == nil || r.Host != "shop.example" {
+			t.Error("lost the session", err, r.Host)
+		}
+		w.WriteHeader(http.StatusForbidden)
+	})
+	s := webtest.New(t, mux, "https://shop.example")
+	for method, want := range map[string]int{http.MethodGet: http.StatusTeapot, http.MethodPut: http.StatusMethodNotAllowed} {
+		if w := s.Send(webtest.Form(t, method, "/in", nil)); w.Code != want {
+			t.Error(method, w.Code)
+		}
+	}
+	if w := s.Send(webtest.Form(t, http.MethodDelete, "/in", nil)); w.Code != http.StatusForbidden {
+		t.Error(w.Code)
+	}
+}
