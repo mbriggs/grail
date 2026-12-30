@@ -48,21 +48,22 @@ How long the slow run takes on the Framework is unknown.
 
 **Agreed by Matt, 29 December:** commits may land on `main` before the slow run passes, as long as applications wait for it.
 
-### 2. The PostgreSQL containers only in the slow run (open)
+### 2. Require PostgreSQL 18, and test it in a container in the slow run (agreed)
 
 **Today:** the tests of the database packages run on 15, 16, 17 and 18 in containers, two at a time,
 with TLS, passwords, a pooler and real disk writes. About 20 minutes within `deep`.
 
 **Why:** Grail supports all four. This suite found both defects above.
 
-**Simpler:** the same containers on the Framework, without a virtual machine. All four stay, since the everyday run uses
-neither TLS nor the pooler, not even for 18. If the slow run takes too long, 16 and 17 go first.
+**Simpler:** Grail requires PostgreSQL 18. One container runs it on the Framework, with TLS, passwords, the pooler,
+real disk writes and the 250 schedules, since the everyday run has none of these. The guides and packages state the requirement.
+SQL written only for older versions can go.
 
-**Size:** about the same. **Time:** one version took between 2 and 16 minutes, mostly about 10.
+**Size:** `linux.go` from 318 to about 150. **Time:** about 10 minutes instead of 20.
 
-**Worse:** a query that only 15 refuses is found after the commit.
+**Worse:** an application on 15 to 17 has to upgrade its database first. The deployed application uses 18.
 
-**Asked:** can Grail require PostgreSQL 18? The deployed application uses only 18. Then one version runs, still with TLS and the pooler.
+**Agreed by Matt, 29 December.**
 
 ### 3. Endurance runs only in the slow run (open)
 
@@ -172,6 +173,13 @@ The everyday run must never need a second machine, since a laptop can be asleep 
 - **S9 (open)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
 
 - **S10 (open)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one.
+
+## Making it faster
+
+Matt's idea, 29 December: improve the time step by step, by measurement (open). After the build, since the build removes most of the
+runs. Each round measures the everyday run, changes one thing about its slowest part, and keeps the change only if the run is
+clearly faster, the same tests ran, and they still catch the planted mistakes. So S4 waits until this is done.
+Start with `cmd/grail` (145 seconds), Campfire's `web` (113) and `chat` (101), and `job` (98).
 
 ## Second pass
 
