@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Start OrbStack (`orb start`), Docker Desktop (`docker desktop start`) or Podman (`podman machine start`). Check `docker info` or `podman info`. Grail builds Linux containers and starts PostgreSQL 18 with PgBouncer.
 
-- `bin/verify deep` needs `GRAIL_TEST_URL` unset and [browser and Rails dependencies](../../../CORRECTNESS.md#running-the-checks). The [upgrade runner](../../../tools/verify/upgrade.go) creates missing worktrees. Keep both pinned commits available locally and existing worktrees clean.
+- `bin/verify deep` needs `GRAIL_TEST_URL` unset and [browser and Rails dependencies](../../../CORRECTNESS.md#running-the-checks). The [upgrade check](../../../tools/verify/upgrade.go) needs the deployed commit in the local history.
 - Run `bin/verify release` in a clean worktree. It compiles 100 tables, runs both two-hour soaks, then checks PostgreSQL 18 and cold module downloads. Archive the dated JSON.
 
 ## Diagnose each failed slice

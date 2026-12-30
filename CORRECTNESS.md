@@ -290,13 +290,11 @@ first write. The parent verifies the incomplete bytes exist only in a
 staging file, retries publication under the same key and checks that the
 sweeper removes the abandoned file only once it reaches the cutoff.
 
-Run `bin/verify upgrade` from a checkout containing both pinned commits.
-The first run creates missing detached worktrees at
-`../grail-upgrade-prior` (N-2) and `../grail-upgrade-n1` (N-1).
-Set `GRAIL_N2` and `GRAIL_N1` to choose other paths. Existing directories
-must be clean checkouts at the expected revisions. The runner never resets them.
-The [runner](tools/verify/upgrade.go) checks the pinned revisions and verifies
-ancestor writes, overlapping readers and writers, and final cutover on both engines.
+`bin/verify upgrade` runs the Grail that [applications run now](tools/verify/upgrade.go)
+next to this checkout, on shared PostgreSQL and SQLite databases. The old program
+keeps serving while the new one migrates and starts, as in a rolling deploy.
+Each reads the other's sessions, signed tokens, cache entries, uploads, messages
+and jobs. When an application deploys a newer Grail, change the commit in that file.
 
 The [driver test](record/sqlite/testdata/drivers) has its own module so
 the alternative SQLite driver stays out of application dependencies.
@@ -305,9 +303,7 @@ The test pins a reader while a second writer commits, checks that a
 truncate checkpoint stays blocked until the reader finishes, and verifies
 that a read-only connection can write again after it returns to the pool.
 
-Coverage compares the Go files selected for scoring before testing and after
-scoring. If the files differ, rerun in a stable worktree. Edits reverted
-between those checks can go undetected.
+The coverage run fails if tracked files changed while it ran.
 
 Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
 ffmpeg and ffprobe on PATH. The [same lint rules](.golangci.yml)

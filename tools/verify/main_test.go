@@ -37,7 +37,7 @@ func fixture(t *testing.T) runner {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range strings.Fields("git docker node golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl") {
+	for _, name := range strings.Fields("git docker node golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl tar") {
 		if err := os.Link(bin+"/go", bin+"/"+name); err != nil {
 			t.Fatal(err)
 		}
@@ -47,8 +47,6 @@ func fixture(t *testing.T) runner {
 	t.Setenv("GRAIL_VERIFY_HISTORY", bin+"/timings.jsonl")
 	t.Setenv("GRAIL_VERIFY_INNER", "")
 	t.Setenv("GRAIL_TEST_URL", "")
-	t.Setenv("GRAIL_N1", "old")
-	t.Setenv("GRAIL_N2", "prior")
 	t.Setenv("GRAIL_PG_MAJOR", "18")
 	t.Setenv("GRAIL_BROWSER_ENGINE", "chromium")
 	t.Setenv("GRAIL_AXE", bin+"/go")
@@ -63,9 +61,9 @@ func fixture(t *testing.T) runner {
 			}
 		}
 	}
-	for _, label := range strings.Fields("p.TestExample tools/verify.TestBrowserTutorial record/pg.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade upgrade.TestPostgresUpgrade stores.TestPostgresUpgrade stores.TestPooledHistory") {
+	for _, label := range strings.Fields("p.TestExample tools/verify.TestBrowserTutorial record/pg.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade") {
 		pkg, test, _ := strings.Cut(label, ".")
-		if pkg != "upgrade" && pkg != "stores" {
+		if pkg != "upgrade" {
 			pkg = prefix + pkg
 		}
 		fmt.Fprintf(&events, "{\"Action\":\"pass\",\"Package\":%q,\"Test\":%q}\n", pkg, test)

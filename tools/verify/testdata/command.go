@@ -51,14 +51,6 @@ func main() {
 		fmt.Printf("%s", data)
 		return
 	}
-	if name == "git" && slices.Contains(args, "rev-parse") {
-		if strings.Contains(args[1], "prior") {
-			fmt.Println("f77fbe824621e128f32f4d1d5ddad9c4cfc54263")
-		} else {
-			fmt.Println("42190d22ec60ffbf2933fad32e89fe8b04b11fcf")
-		}
-		return
-	}
 	if name == "node" {
 		if os.Getenv("VERIFY_BREAK_BROWSER") == "1" {
 			fmt.Println("unexpected startup output")
@@ -119,14 +111,12 @@ func main() {
 		}
 	}
 	if os.Getenv("PHASE") == "old" {
-		for _, suite := range []string{"TestUpgrade", "TestPostgresUpgrade"} {
-			if slices.Contains(args, "-test.run=^"+suite+"$") {
-				if err := os.WriteFile(suite+".ready", nil, 0600); err != nil {
-					panic(err)
-				}
-				time.Sleep(200 * time.Millisecond)
+		for _, engine := range []string{"PostgreSQL", "SQLite"} {
+			if err := os.WriteFile(engine+".ready", nil, 0600); err != nil {
+				panic(err)
 			}
 		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	data, err := os.ReadFile(os.Getenv("EVENTS"))
 	if err != nil {

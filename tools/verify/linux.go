@@ -262,7 +262,7 @@ func pooled(r runner, major, pass, dir string) error {
 		return err
 	}
 	defer func() { _ = proxy.Process.Kill(); _ = proxy.Wait() }()
-	r = r.with("GRAIL_TEST_URL="+direct, "GRAIL_TEST_EPHEMERAL=1", "GRAIL_PLANNER_SCALE=large", "GRAIL_POOL_URL="+pool, "GRAIL_UPGRADE_URL="+direct, "GRAIL_UPGRADE_POOL="+pool)
+	r = r.with("GRAIL_TEST_URL="+direct, "GRAIL_TEST_EPHEMERAL=1", "GRAIL_PLANNER_SCALE=large", "GRAIL_POOL_URL="+pool, "UPGRADE_URL="+direct, "UPGRADE_POOL="+pool)
 	for range 10 {
 		result, err := r.command("psql", pool, "-XAtc", "select current_setting('server_version_num')::int / 10000").Output()
 		if err == nil && string(bytes.TrimSpace(result)) == major {
@@ -301,16 +301,18 @@ func durableTests(r runner) error {
 	if err := r.events([]string{"-require", prefix + "record/pg.TestTransactionPool"}, "-race", "-tags=pooltest", "-run=^TestTransactionPool$", "-count=1", "./record/pg"); err != nil {
 		return err
 	}
-	if err := writeKey(r.tmp); err != nil {
+	dir := filepath.Join(r.tmp, "pooled")
+	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
-	binary := filepath.Join(r.tmp, "stores")
-	if err := r.run("go", "test", "-race", "-c", "-o", binary, "./tools/testdata/upgrade/postgres_test.go", "./tools/testdata/upgrade/pool_test.go", "./tools/testdata/upgrade/current_test.go"); err != nil {
+	// Both programs are this one. The pooler is what's new.
+	if err := r.run("go", "test", "-race", "-c", "-o", filepath.Join(dir, "new"), upgradeTests); err != nil {
 		return err
 	}
-	cmd := r.with("PHASE=pool", "UPGRADE_CHAIN=0").command("go", "tool", "test2json", "-p", "stores", binary, "-test.v=test2json", "-test.timeout=2m")
-	cmd.Dir = r.tmp
-	if err := r.check(cmd, []string{"-no-skips", "-require", "stores.TestPostgresUpgrade stores.TestPooledHistory"}); err != nil {
+	if err := os.Symlink("new", filepath.Join(dir, "old")); err != nil {
+		return err
+	}
+	if err := deploy(r, dir); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(r.out, "GRAIL_SIM_SEED=%s GRAIL_SIM_RUNS=%s\n", os.Getenv("GRAIL_SIM_SEED"), os.Getenv("GRAIL_SIM_RUNS"))
