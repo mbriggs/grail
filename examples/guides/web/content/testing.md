@@ -104,7 +104,8 @@ call `testdb.SQLite(t, database.Migrations)` directly.
 On PostgreSQL, `testapp.Database(t)`
 calls [pgtest.Fresh](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Fresh)
 and requires a direct `GRAIL_APP_TEST_URL` with permission to create
-databases. Use a dedicated test server. If the URL is missing, the
+databases. Your migrations run once and each test gets a copy.
+Use a dedicated test server. If the URL is missing, the
 private database test fails immediately.
 
 ## Try the same quote in two browsers {#two-clients}

@@ -21,7 +21,7 @@ func Database(t testing.TB) *sql.DB {
  return copyDatabase(t)
 }
 <%else%>
-// Database migrates a private PostgreSQL database and drops it after the test.
+// Database copies a migrated PostgreSQL database and drops the copy after the test.
 // Use a dedicated test server and a role with CREATEDB.
 func Database(t testing.TB) *pgxpool.Pool {
  t.Helper()

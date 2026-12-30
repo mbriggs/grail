@@ -344,8 +344,8 @@ func openPool(t testing.TB, connURL, name string, session ...func(*pgxpool.Confi
 	return pool
 }
 
-// Fresh always creates a database. Application tests never participate
-// in the verification harness's shared template or idle database pools.
+// Fresh always creates a database, from a template if it has migrations. No other test
+// ever uses it, unlike those that Postgres leases to Grail's own tests.
 // Their sessions use UTC. Grail's own tests keep the server's zone and pgx's pool size.
 func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
 	t.Helper()
@@ -353,7 +353,20 @@ func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, sources, "", application(base))
+	template := ""
+	if len(sources) > 0 {
+		server, parseErr := pgxpool.ParseConfig(raw) // It also accepts the pool's own settings.
+		if parseErr != nil {
+			t.Fatal(parseErr)
+		}
+		if template, err = templateFor(t.Context(), server.ConnConfig, base, sources); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if template != "" {
+		sources = nil
+	}
+	return fresh(t, raw, base, sources, template, application(base))
 }
 
 // application sets up the pool of an application's test. Parallel tests share the
@@ -423,7 +436,7 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 	ident := pgx.Identifier{name}.Sanitize()
 	create := "CREATE DATABASE " + ident
 	if template != "" {
-		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize() + " STRATEGY FILE_COPY"
 	}
 	if template != "" {
 		// Pool.Close waits for clients, but the backend can still be exiting.
@@ -511,4 +524,5 @@ func ClosePools() {
 		st.pool.Close()
 		delete(adminStates, key)
 	}
+	closeTemplates()
 }

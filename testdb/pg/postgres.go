@@ -21,9 +21,14 @@ import (
 	"github.com/mbriggs/grail/testdb/internal/querylog"
 )
 
-// Fresh creates a random database on the server at adminURL, migrates
-// it for the test environment and drops it at cleanup. Use a direct
-// PostgreSQL URL for a test role with CREATEDB on a dedicated test server.
+// Fresh creates a random database on the server at adminURL with your migrations and drops it
+// at cleanup. Use a direct PostgreSQL URL for a test role with CREATEDB on a dedicated test
+// server.
+//
+// The migrations run once. Fresh keeps the result on the server as a template, copies it for
+// each test, and replaces it when the migrations change. So whatever a migration reads, such as
+// the time, is the same in every copy. To run them for a test, call Fresh without sources and
+// use a migrate.Runner.
 func Fresh(t testing.TB, adminURL string, sources ...fs.FS) *pgxpool.Pool {
 	t.Helper()
 	return testdb.Fresh(t, adminURL, sources...)
@@ -119,11 +124,9 @@ func Queries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, QueryCount) {
 	return pool, querylog.Counter(t, log.Take)
 }
 
-// Template creates a migrated parent database and clones it for each test.
-func Template(parent testing.TB, adminURL string, sources ...fs.FS) func(testing.TB) *pgxpool.Pool {
-	parent.Helper()
-	clone := Fixture(parent, adminURL, func(testing.TB, *pgxpool.Pool) struct{} { return struct{}{} }, sources...)
-	return func(t testing.TB) *pgxpool.Pool { t.Helper(); db, _ := clone(t); return db }
+// Template returns a function that calls Fresh with these migrations.
+func Template(_ testing.TB, adminURL string, sources ...fs.FS) func(testing.TB) *pgxpool.Pool {
+	return func(t testing.TB) *pgxpool.Pool { t.Helper(); return Fresh(t, adminURL, sources...) }
 }
 
 // ReadPlan captures one typed Query or QueryRow and explains it.

@@ -38,7 +38,7 @@ and `github.com/mbriggs/grail/testdb` for SQLite.
 | Operation | PostgreSQL | SQLite |
 | --- | --- | --- |
 | Fresh database | `pgtest.Fresh(t, url, migrations)` | `testdb.SQLite(t, migrations)` |
-| Clone a schema | `pgtest.Template(t, url, migrations)` | `testdb.SQLiteTemplate(migrations)` |
+| Clone a schema | `pgtest.Fresh`, or `pgtest.Template(t, url, migrations)` for a function | `testdb.SQLiteTemplate(migrations)` |
 | Clone seeded data | `pgtest.Fixture(t, url, seed, migrations)` | `testdb.SQLiteFixture(seed, migrations)` |
 | Roll back at cleanup | `pgtest.Tx(t, url)` | `testdb.SQLiteTx(t, db)` |
 | Measure statements | `pgtest.Queries(t, db)` | `testdb.SQLiteQueries(t, db)` |
@@ -50,7 +50,7 @@ and `github.com/mbriggs/grail/testdb` for SQLite.
 
 Both query helpers return a pool and a counter. Call `count()` to drain
 the count as an `int64` or `count(3)` to enforce a three-statement limit.
-Create PostgreSQL templates and fixtures in the parent test. Package-level SQLite
+Create PostgreSQL fixtures in the parent test. Package-level SQLite
 initializers can use `SQLiteTemplate` and `SQLiteFixture` to defer
 setup until the first test.
 
@@ -95,6 +95,13 @@ migrations. The generated helper calls `pgtest.Fresh` with that URL
 and `database.Migrations`. It returns a `*pgxpool.Pool`. Cleanup closes
 the pool and drops the private database. An interrupted test process
 can leave a database behind.
+
+Your migrations run once, into a template named `grail_template_` and a hash.
+Each test gets a copy of it, which takes about a third of the time of 65 migrations.
+Grail keeps the latest few, for other branches and packages, and removes older
+ones that no process uses. Whatever a migration reads, such as the time or the
+database's name, is the same in every copy. If migrations change settings or grants
+of the database itself, they run for each test, since a copy would lack those.
 
 If only some tests can create databases, give them a separate role.
 In `internal/testapp/database.go`, replace both occurrences of
