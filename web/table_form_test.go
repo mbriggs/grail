@@ -231,3 +231,58 @@ func TestOwnRowDefinition(t *testing.T) {
 		t.Error(field, fieldErr, in)
 	}
 }
+
+// A component draws one control. The row's hint, value and error, and the hidden ID, arrive as usual.
+func TestBuilderRenderer(t *testing.T) {
+	t.Parallel()
+	rows, err := rowForms.Parse("rows", savedTable(), posted("rows[1][id]", "5", "rows[1][price]", "soon", "rows[1][sold]", "1"), nil)
+	if err == nil {
+		t.Fatal("accepted a price that isn't a number")
+	}
+	c := new(web.Controller)
+	c.Request = &http.Request{}
+	var kinds []string
+	own := func(c web.Control) (template.HTML, error) {
+		kinds = append(kinds, c.Kind)
+		box, failed := c.HTML()
+		return "<b>" + box + "</b>", failed
+	}
+	page := func(c web.Control) (template.HTML, error) {
+		c.Class = "page"
+		return c.HTML()
+	}
+	broken := func(web.Control) (template.HTML, error) { return "", errors.New("no such style") }
+	out, err := c.Helpers().FieldsForBlock(rows[1], web.FieldsOptions{Renderer: page}, func(f web.FormBuilder) (template.HTML, error) {
+		if _, failed := f.WithRenderer(broken).CheckBox("sold"); failed == nil {
+			t.Error("lost the component's error")
+		}
+		price, failed := f.RowBlock("price", web.RowBlockOptions{Hint: "In euros"}, func() (template.HTML, error) {
+			control, failed := f.WithRenderer(own).TextField("price")
+			return "<td>" + control + "</td>", failed
+		})
+		if failed != nil {
+			return "", failed
+		}
+		plain, failed := f.WithRenderer(nil).CheckBox("sold")
+		if failed != nil || strings.Contains(string(plain), "page") {
+			t.Error("nil didn't give the default", plain, failed)
+		}
+		sold, failed := f.CheckBox("sold")
+		if !strings.Contains(string(sold), `class="page"`) {
+			t.Error("the form lost its own renderer", sold)
+		}
+		return price + sold, failed
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, id := string(out), `<input type="hidden" name="rows[1][id]" value="5">`
+	if len(kinds) != 1 || strings.Count(got, id) != 1 || !strings.Contains(got, "<td>"+id+"<b><input") || strings.Count(got, "<b>") != 1 {
+		t.Error("the renderer changed more than its control, or the ID moved", kinds, got)
+	}
+	for _, want := range []string{`value="soon"`, `aria-invalid="true"`, `-hint`, `-error`, "In euros"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+}

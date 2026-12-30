@@ -123,6 +123,32 @@ nothing. Text is escaped, and HTML from another helper is kept.
 {% f.Row("password", hint: "At least 12 characters.") do %}{{ f.PasswordField("password") }}{% end %}
 ```
 
+The label comes from the field. Pass `text:` to say something else.
+
+```grail
+{{ f.Row("name", text: "Family name") }}
+```
+
+A component can draw one control its own way and leave the rest of the form alone.
+`f.WithRenderer` returns a builder for the same form that writes through another
+function. The name, value, choices and error are the ones the form gives any control.
+
+```go
+func (Components) Toggle(f web.FormBuilder, name string) (template.HTML, error) {
+	return f.WithRenderer(func(c web.Control) (template.HTML, error) {
+		c.Class = "toggle"
+		box, err := c.HTML()
+		if err != nil {
+			return "", err
+		}
+		return helper.Element("span", box, helper.Attrs{Class: "track"})
+	}).CheckBox(name)
+}
+```
+
+Return what the control returns, since it also carries the hidden ID of a nested row.
+Call `f.Error` and `f.Label` on the original builder, or they go through your function too.
+
 A renderer that lays out rows itself reads `c.Parts`, which has the finished
 `Label`, `Control`, `Hint` and `Error`, and puts them in `c.Body`.
 

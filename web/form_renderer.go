@@ -98,11 +98,14 @@ func (b FormBuilder) write(c Control) (template.HTML, error) {
 		render = Control.HTML
 	}
 	out, err := render(c)
+	if err != nil {
+		return "", err
+	}
 	switch c.Kind {
 	case "label", "hint", "error", "errors", "row", "submit":
-		return out, err
+		return out, nil
 	}
-	return b.identified(out), err
+	return b.identified(out), nil
 }
 
 func (b FormBuilder) identified(control template.HTML) template.HTML {

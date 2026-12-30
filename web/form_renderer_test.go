@@ -225,6 +225,9 @@ func TestRowAroundControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if named, err := styledPage(t, `{% FormTag("/session") do |f| %}{{ f.Row("email", text: "Login") }}{% end %}`, 200); err != nil || !strings.Contains(named, ">Login</label>") || strings.Contains(named, `text="`) {
+		t.Error("the label of a one-line row", named, err)
+	}
 	same := strings.NewReplacer(">Login<", ">Email<", `type="email"`, `type="text"`, ` required="required"`, "").Replace(page)
 	_, same, _ = strings.Cut(same, "<section>")
 	_, row, _ = strings.Cut(row, "<section>")

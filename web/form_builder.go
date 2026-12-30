@@ -313,6 +313,16 @@ type FormBuilder struct {
 	identity *template.HTML      // The hidden ID that the first control brings along.
 }
 
+// WithRenderer returns a builder for the same form that writes through another function,
+// so that a component can draw one control its own way. It passes every part to that
+// function, so call only the control on it. With nil it writes as Grail does by default.
+//
+//	return f.WithRenderer(func(c web.Control) (template.HTML, error) { return toggle(c, o) }).CheckBox(name)
+func (b FormBuilder) WithRenderer(renderer ControlRenderer) FormBuilder {
+	b.renderer = renderer
+	return b
+}
+
 type fieldRow struct {
 	hint template.HTML
 	id   string
@@ -713,8 +723,10 @@ func (b FormBuilder) Control(name string, options ...InputOptions) (template.HTM
 }
 
 // RowOptions are the attributes of a row's control. Hint is help shown under it.
+// Text is the label, if the field's own name for it doesn't fit.
 type RowOptions struct {
 	Hint helper.Content
+	Text string
 	InputOptions
 }
 
@@ -729,7 +741,7 @@ type RowBlockOptions struct {
 // field. A ControlRenderer receives each part, then the row.
 func (b FormBuilder) Row(name string, options ...RowOptions) (template.HTML, error) {
 	o := option(options)
-	return b.row(name, o.Value, RowBlockOptions{Hint: o.Hint, LabelOptions: LabelOptions{For: o.ID}}, func() (template.HTML, error) {
+	return b.row(name, o.Value, RowBlockOptions{Hint: o.Hint, LabelOptions: LabelOptions{Text: o.Text, For: o.ID}}, func() (template.HTML, error) {
 		return b.Control(name, o.InputOptions)
 	})
 }
