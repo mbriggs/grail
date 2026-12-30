@@ -250,3 +250,18 @@ func TestWrap(t *testing.T) {
 		t.Error("accepted a missing wrapper")
 	}
 }
+
+// Use tables that lack fonts and give an old name, whatever this machine has.
+func TestAssetType(t *testing.T) {
+	for _, known := range []string{"", "application/font-woff"} {
+		lookup := func(string) string { return known }
+		for ext, want := range map[string]string{".woff2": "font/woff2", ".WOFF": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf", ".webmanifest": "application/manifest+json"} {
+			if got := assetType(ext, lookup); got != want {
+				t.Errorf("%s with %q: %s", ext, known, got)
+			}
+		}
+	}
+	if got := assetType(".zzz", func(string) string { return "" }); got != "application/octet-stream" {
+		t.Error(got)
+	}
+}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
@@ -64,10 +65,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		if _, writeErr := fmt.Fprintf(manifest, "%q\n", version); writeErr != nil {
 			return nil, writeErr
 		}
-		media := mime.TypeByExtension(ext)
-		if media == "" {
-			media = "application/octet-stream"
-		}
+		media := assetType(ext, mime.TypeByExtension)
 		file := &asset{body: body, media: media, tag: `"` + digest + `"`, fingerprint: version}
 		if compressed := compressAsset(media, body); compressed != nil {
 			file.compressed = compressed
@@ -77,6 +75,24 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 	}
 	a.version = fmt.Sprintf("%x", manifest.Sum(nil))
 	return a, nil
+}
+
+// assetType knows the files that Go doesn't. The machine's own table may lack them, as in
+// a small container, or give an older name.
+func assetType(ext string, lookup func(string) string) string {
+	switch strings.ToLower(ext) {
+	case ".woff2":
+		return "font/woff2"
+	case ".woff":
+		return "font/woff"
+	case ".ttf":
+		return "font/ttf"
+	case ".otf":
+		return "font/otf"
+	case ".webmanifest":
+		return "application/manifest+json"
+	}
+	return cmp.Or(lookup(ext), "application/octet-stream")
 }
 
 func assetNames(source fs.FS) ([]string, error) {
