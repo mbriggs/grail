@@ -176,9 +176,6 @@ func (p *progress) complete(result sliceResult, start time.Time, output string, 
 		}
 		p.showFailure(result, text)
 	} else {
-		if name == "report" {
-			_, _ = fmt.Fprint(p.out, output)
-		}
 		for line := range strings.Lines(output) {
 			if strings.Contains(line, " required tests passed per run,") {
 				_, _ = fmt.Fprint(p.out, line)

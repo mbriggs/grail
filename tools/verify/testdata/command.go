@@ -43,6 +43,14 @@ func main() {
 		fmt.Println("setup chatter")
 	}
 
+	if name == "git" && args[0] == "diff" {
+		data, err := os.ReadFile("sample.go")
+		if err != nil && !os.IsNotExist(err) {
+			panic(err)
+		}
+		fmt.Printf("%s", data)
+		return
+	}
 	if name == "git" && slices.Contains(args, "rev-parse") {
 		if strings.Contains(args[1], "prior") {
 			fmt.Println("f77fbe824621e128f32f4d1d5ddad9c4cfc54263")

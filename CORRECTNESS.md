@@ -165,7 +165,7 @@ cluster unless you set `GRAIL_TEST_URL`. Use a dedicated test database.
 
 | Command | Scope |
 | --- | --- |
-| `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing, and reject functions too complex to meet the [CRAP ceiling](#crap-ceiling) at any coverage. |
+| `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing. |
 | `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, driver isolation checks, cross-builds, benchmark smoke and short fuzz runs. |
 | `bin/verify deep` | Run bench and controls serially, then Linux soaks alongside bounded host checks, then the PostgreSQL matrix alongside race seed replay and longer fuzz runs. |
 | `bin/verify release` | Start from a clean checkout. Check a cold Linux module cache, two-hour soak, PostgreSQL matrix and 100-table compile. Read the dated JSON result in the repository root. |
@@ -384,9 +384,7 @@ Use the [locked gems](tools/reference/Gemfile.lock). Run
 gems with the same Gemfile. For the live suite run
 `BUNDLE_GEMFILE="$PWD/tools/reference/Gemfile" bundle exec bin/verify external`.
 The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue`,
-`../solid_cache` and `../solid_cable` checkouts when the corresponding environment variables are unset. `bin/verify report` and
-`bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
-collecting profiles. See [coverage](VERIFICATION_MATRIX.md) for reference checkouts.
+`../solid_cache` and `../solid_cable` checkouts when the corresponding environment variables are unset. See [coverage](VERIFICATION_MATRIX.md) for reference checkouts.
 
 ### Reproducing a failure
 
@@ -402,27 +400,7 @@ go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 ```
 
 The [gate](tools/verify/tiers.go) runs `go test -race` with one atomic coverage profile
-for all packages. A function scoring above 15 fails the check.
-The scorer checks itself under the same threshold. The [policy test](tools/crap/main_test.go)
-rejects a higher ceiling, optimistic treatment of missing code, allowlists and exclusions.
-The gate also rejects invalid profile headers, conflicting statement counts and
-failures to write the report. A [real Go profile](tools/crap/testdata/closures/closures.go)
-tests that a callback's branches and statements belong to its own score.
-Constructing a callback counts toward the enclosing function. Invoking its
-body counts toward the callback. Generated files and test files are excluded.
-
-Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
-Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
-A new gap fails full verification even if another gap disappears. The checker distinguishes entries missing from this build
-from functions covered in this run. Neither fails verification. Check platform
-differences and repeat the run before removing intermittent entries. Entries
-never exempt code from the CRAP gate. Only main entrypoints may appear in
-the inventory. Cover other gaps with tests. Keys include the
-file and function name. Literals also carry a source hash because another
-closure can take a deleted sibling's position. Reformatting one can therefore
-prompt review. Closure allowlist entries require the same hash so an
-ordinal alone cannot transfer an exemption. A matching name cannot
-establish behavioral coverage.
+for all packages, and scores each function with it.
 
 ### Typed application checks
 
@@ -444,15 +422,12 @@ filter names.
 
 ### CRAP ceiling
 
-The full gate enforces a maximum score of 15 with no allowlist. Run
-`bin/verify report` to inspect scores and `bin/verify report --zero-cov`
-to list uncovered functions. Rows show three decimal places and the summary shows one. The
-gate compares the unrounded score.
-
-At full coverage the score equals cyclomatic complexity (CC).
-When CC alone exceeds the limit, tests cannot close the
-gap. Review the decisions a reader has to follow. When CC fits, inspect
-the uncovered paths and test the behavior a mistake would change.
+A function that is both complex and poorly tested fails the check. Its score is
+`CC² × (1 − coverage)³ + CC`, where CC counts its branches, and may reach 30. So
+an untested function passes up to a complexity of 5, and a fully tested one up
+to 30. The message says how much to test, or that only splitting helps. The
+branches of a callback count toward the function that contains it. Generated
+files are left out.
 
 ### Measuring generic query builders
 

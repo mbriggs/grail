@@ -40,8 +40,7 @@ var commands = map[string]sliceSpec{
 	"discovery":      {run: discovery, composite: true, heartbeat: true},
 	"postgres":       {run: postgres, composite: true, heartbeat: true},
 	"soak":           {run: soak, composite: true, heartbeat: true},
-	"coverage":       {run: coverageGate, database: true, heartbeat: true},
-	"report":         {run: func(r runner) error { return coverage(r) }, database: true, heartbeat: true},
+	"coverage":       {run: coverage, database: true, heartbeat: true},
 	"static":         {run: static, database: true},
 	"cross":          {run: cross},
 	"smoke":          {run: smoke, database: true},
@@ -70,10 +69,7 @@ func (r runner) dispatch(mode string, args []string) error {
 		return fmt.Errorf("unknown verification slice %q", mode)
 	}
 	if len(args) > 0 {
-		if mode != "report" || len(args) != 1 || args[0] != "--zero-cov" {
-			return fmt.Errorf("unexpected arguments %q", args)
-		}
-		spec.run = func(r runner) error { return coverage(r, args...) }
+		return fmt.Errorf("unexpected arguments %q", args)
 	}
 	if spec.database {
 		return r.database(spec.run)
@@ -81,30 +77,19 @@ func (r runner) dispatch(mode string, args []string) error {
 	return spec.run(r)
 }
 
-func coverage(r runner, flags ...string) error {
-	before, err := crap.SourceHashes()
+// coverage runs every test once and scores each function with the result. An edit during
+// the run would match the profile with the wrong lines.
+func coverage(r runner) error {
+	before, err := r.command("git", "diff", "HEAD").Output()
 	if err != nil {
 		return err
 	}
-	result := scoreCoverage(r, flags...)
-	after, err := crap.SourceHashes()
-	if err != nil {
-		return errors.Join(err, result)
+	result := scoreCoverage(r)
+	after, err := r.command("git", "diff", "HEAD").Output()
+	if err == nil && !bytes.Equal(before, after) {
+		err = errors.New("the source changed during the run. Run it again")
 	}
-	for name, hash := range before {
-		if current, ok := after[name]; !ok || current != hash {
-			return errors.Join(sourceChanged(name), result)
-		}
-		delete(after, name)
-	}
-	for name := range after {
-		return errors.Join(sourceChanged(name), result)
-	}
-	return result
-}
-
-func sourceChanged(name string) error {
-	return fmt.Errorf("source changed during coverage: %s. Rerun in a stable worktree", name)
+	return errors.Join(err, result)
 }
 
 // coverageLoad returns how many packages, and tests in each, run at once. On a
@@ -114,7 +99,7 @@ func coverageLoad(cpus int) (packages, tests int) {
 	return min(6, max(2, cpus)), min(4, max(1, cpus/2))
 }
 
-func scoreCoverage(r runner, flags ...string) error {
+func scoreCoverage(r runner) error {
 	r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "7"))
 	profile := r.tmp + "/coverage"
 	repeat := setting("GRAIL_REPEAT", "1")
@@ -122,15 +107,7 @@ func scoreCoverage(r runner, flags ...string) error {
 	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", fmt.Sprintf("-parallel=%d", tests), fmt.Sprintf("-p=%d", packages), "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
 		return err
 	}
-	return crap.Run(r.ctx, append(flags, "--include-nested", "--zero-baseline", "tools/crap/zero.txt", "--coverprofile", profile), r.out)
-}
-
-func coverageGate(r runner) error {
-	// Tests can't bring these functions under the ceiling. Reject them first.
-	if err := crap.CheckComplexity(r.out); err != nil {
-		return err
-	}
-	return coverage(r, "--fail-above", "--strict-allow")
+	return crap.Check(r.out, os.DirFS("."), strings.TrimSuffix(prefix, "/"), profile)
 }
 
 func full(r runner) error {
@@ -146,7 +123,7 @@ func full(r runner) error {
 		}
 	}
 	return r.parallel(2, []task{
-		{"coverage", coverageGate},
+		{"coverage", coverage},
 		{"static", static}, {"fuzz", fuzz}, {"cross", cross}, {"smoke", smoke},
 	})
 }

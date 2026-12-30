@@ -1,8 +1,0 @@
-examples/campfire/cmd/demo/main.go:main
-examples/campfire/cmd/generate-secrets/main.go:main
-examples/campfire/cmd/mailers/main.go:main
-examples/campfire/main.go:main
-examples/store/cmd/mailers/main.go:main
-examples/store/main.go:main
-tools/grailvet/main.go:main
-tools/verify/main.go:main

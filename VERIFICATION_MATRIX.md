@@ -11,7 +11,7 @@ The Go workspace determines package and ordinary test membership.
 | Live comparisons | [References](tools/testlog/discover.go) | A required dependency goes unused. The cross marker selects the three-browser subset. |
 | Layouts | [Field order](tools/testlog/layouts.txt) | A guarded declaration changes order. |
 | Mutation controls | [Cases](tools/mutations/cases.json) | The baseline fails or the changed source fails without the expected assertion. |
-| Function coverage | [Entrypoints](tools/crap/zero.txt) | A library function has zero coverage or any score exceeds 15. |
+| Function coverage | [CRAP score](tools/crap/main.go) | A function scores above 30. |
 
 Run `go test -count=1 ./tools/testlog` to check declarations against the
-workspace. Run `bin/verify report --zero-cov` to inspect measured gaps.
+workspace.

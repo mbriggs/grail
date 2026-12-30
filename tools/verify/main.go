@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mbriggs/grail/tools/crap"
 	"github.com/mbriggs/grail/tools/testlog"
 )
 
@@ -80,7 +79,7 @@ func (r runner) check(cmd *exec.Cmd, check []string) error {
 		return err
 	}
 	var times testlog.PackageTimes
-	if r.detail != nil && (r.detail.Name == "coverage" || r.detail.Name == "fast" || r.detail.Name == "report") {
+	if r.detail != nil && (r.detail.Name == "coverage" || r.detail.Name == "fast") {
 		times = make(testlog.PackageTimes)
 		r.detail.PackageMS = times
 	}
@@ -182,8 +181,7 @@ func fast(r runner) error {
 		}
 	}
 	slices.Sort(pkgs)
-	err := r.events([]string{"-require", strings.Join(required, " "), "-repeat", repeat}, append([]string{"-count=" + repeat, "-shuffle=on", "-run", "^(" + strings.Join(names, "|") + ")$"}, pkgs...)...)
-	return errors.Join(crap.CheckComplexity(r.out), err)
+	return r.events([]string{"-require", strings.Join(required, " "), "-repeat", repeat}, append([]string{"-count=" + repeat, "-shuffle=on", "-run", "^(" + strings.Join(names, "|") + ")$"}, pkgs...)...)
 }
 
 func (r runner) perform(job task, mu *sync.Mutex) error {

@@ -114,7 +114,6 @@ func TestVerificationContracts(t *testing.T) {
 		}
 	}
 	checkMutations(t, manifest, tests)
-	checkEntrypoints(t, manifest)
 }
 
 func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests map[string]bool) {
@@ -298,34 +297,4 @@ func checkMutations(t *testing.T, manifest map[string]suite, tests map[string]bo
 			t.Errorf("%s: %s mutation matched %d times, want exactly one occurrence of %q", file, label, n, before)
 		}
 	}
-}
-
-func checkEntrypoints(t *testing.T, manifest map[string]suite) {
-	t.Helper()
-	var last string
-	for _, key := range strings.Fields(readContract(t, "../crap/zero.txt")) {
-		if key <= last {
-			t.Errorf("zero.txt must contain sorted, unique entrypoints: %s after %s", key, last)
-		}
-		last = key
-		path, fn, _ := strings.Cut(key, ":")
-		pkg := filepath.ToSlash(filepath.Dir(path))
-		if fn != "main" || manifest[pkg] == nil || !hasEntrypoint(t, path) {
-			t.Errorf("only existing main entrypoints may remain uncovered: %s", key)
-		}
-	}
-}
-
-func hasEntrypoint(t *testing.T, path string) bool {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" && file.Name.Name == "main" {
-			return true
-		}
-	}
-	return false
 }

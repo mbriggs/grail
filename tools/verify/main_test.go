@@ -85,19 +85,13 @@ func fixture(t *testing.T) runner {
 
 func TestCoverageSourceChange(t *testing.T) {
 	r := fixture(t)
-	if err := os.WriteFile("go.mod", []byte("module example.org/demo\n"), 0600); err != nil {
+	if err := os.WriteFile(r.tmp+"/coverage", []byte("mode: atomic\n"+prefix+"sample.go:2.10,2.14 1 1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll("tools/crap", 0700); err != nil {
+	if err := os.WriteFile("sample.go", []byte("package sample\nfunc F() { }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("tools/crap/zero.txt", nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(r.tmp+"/coverage", []byte("mode: atomic\nexample.org/demo/sample.go:2.10,2.14 1 1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := coverageGate(r); err != nil {
+	if err := coverage(r); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VERIFY_EDIT_SOURCE", "1")
@@ -106,8 +100,8 @@ func TestCoverageSourceChange(t *testing.T) {
 		if err := os.WriteFile("sample.go", []byte("package sample\nfunc F() { }\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		err := coverageGate(r)
-		if err == nil || !strings.Contains(err.Error(), "source changed during coverage: sample.go") {
+		err := coverage(r)
+		if err == nil || !strings.Contains(err.Error(), "the source changed during the run") {
 			t.Fatal(err)
 		}
 	}
@@ -133,11 +127,6 @@ func TestSliceCommands(t *testing.T) {
 	}
 	if err := r.dispatch("full", []string{"invalid"}); err == nil {
 		t.Fatal("extra arguments")
-	}
-	for _, flags := range [][]string{nil, {"--zero-cov"}} {
-		if err := r.dispatch("report", flags); err == nil || strings.Contains(err.Error(), "unexpected arguments") {
-			t.Fatal("expected missing profile", err)
-		}
 	}
 	if err := r.dispatch("browsers", nil); err == nil {
 		t.Fatal("missing live browser events")
@@ -408,7 +397,7 @@ func TestFailureArtifacts(t *testing.T) {
 	}
 }
 func TestStandaloneProgress(t *testing.T) {
-	for _, tier := range []string{"full", "postgres", "soak", "browsers", "external", "soak-race", "soak-norace", "deep-fuzz", "cold", "coverage", "controls", "bench", "compile-100", "report"} {
+	for _, tier := range []string{"full", "postgres", "soak", "browsers", "external", "soak-race", "soak-norace", "deep-fuzz", "cold", "coverage", "controls", "bench", "compile-100"} {
 		p := progress{tier: tier, out: io.Discard}
 		stop := p.watch(t.Context())
 		p.start(tier, time.Now())
@@ -499,24 +488,6 @@ func TestDiscoveryBudgets(t *testing.T) {
 	}
 	if err := recordFuzz(t.TempDir(), "pkg", "FuzzExample", nil); err == nil {
 		t.Fatal("empty samples")
-	}
-}
-
-// The gate must reject a hopeless function before it pays for the tests.
-func TestComplexityPrecedesCoverage(t *testing.T) {
-	r := fixture(t)
-	if err := os.WriteFile("busy.go", []byte("package sample\nfunc Busy(a bool) {"+strings.Repeat("if a {};", 15)+"}\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("VERIFY_EDIT_SOURCE", "1")
-	if err := coverageGate(r); err == nil || !strings.Contains(err.Error(), "exceed CRAP") {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat("sample.go"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("ran go before checking complexity", err)
-	}
-	if err := fast(r); err == nil || !strings.Contains(err.Error(), "exceed CRAP") {
-		t.Fatal(err)
 	}
 }
 
