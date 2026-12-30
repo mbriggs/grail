@@ -275,8 +275,7 @@ means splitting that test, so the speed work ends here.
 
 ## Second pass
 
-- `web/browsertest/browser.mjs` can start one browser for several scripts and join it through `GRAIL_BROWSER_WS`. Nothing in Grail
-  does that now. Either the browser parts use it, if it's faster, or it goes.
-- `testcases.Reference` and `browsertest.Run` report `grail.reference`, which nothing reads anymore.
-- `tools/checks/names_test.go` follows calls through 120 lines to see which tests need Rails or a browser. The slow run sees that anyway.
+- **Built:** the shared browser (`GRAIL_BROWSER_WS`) and the `grail.reference` attribute, which nothing used, are gone.
+- **Built:** the check that followed calls to see which tests need Rails or a browser is gone. The everyday run already refuses a skip
+  under any other name. `RailsFixture` checks the name itself, since a test with a recorded result never skips.
 - The endurance run takes 15 of the slow run's minutes. Its timing limits also keep other parts from running beside it.

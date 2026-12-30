@@ -8,14 +8,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 // RailsFixture keeps deterministic comparisons live without a Rails
 // checkout. External runs require the same bytes from the real framework.
-// Keep time-dependent or randomized protocols in separate live tests.
+// The test's name puts it in those runs. Keep time-dependent or randomized protocols in separate live tests.
 func RailsFixture(t *testing.T, libs []string, input io.Reader, args ...string) []byte {
 	t.Helper()
+	if !strings.HasPrefix(t.Name(), "TestRails") && !strings.HasPrefix(t.Name(), "TestSolid") {
+		t.Fatal("a comparison with Rails needs a name that starts with TestRails or TestSolid")
+	}
 	path := t.Name() + ".out"
 	recorded, err := fs.ReadFile(os.DirFS("testdata/rails"), path)
 	if err != nil || len(recorded) == 0 {

@@ -39,7 +39,6 @@ GRAIL_PLAYWRIGHT=/tmp/browser/node_modules/playwright-core \
 | `GRAIL_PLAYWRIGHT` | Directory of the `playwright-core` package. The test is skipped without it. |
 | `GRAIL_BROWSER_ENGINE` | `chromium` (the default), `firefox` or `webkit` |
 | `GRAIL_BROWSER_CHANNEL` | Which Chromium to launch. Defaults to your installed Chrome. |
-| `GRAIL_BROWSER_WS` | Address of a running Playwright server to share between tests |
 
 A wrong path, a missing browser or a script error fails the test and prints the
 script's output. A script has 90 seconds. Set `GRAIL_PLAYWRIGHT` in CI, or the

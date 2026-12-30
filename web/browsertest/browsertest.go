@@ -38,7 +38,6 @@ func Run(t testing.TB, script string, args ...string) {
 		t.Attr("grail.missing", variable)
 		t.Skip("set GRAIL_PLAYWRIGHT to run this test in a browser")
 	}
-	t.Attr("grail.reference", variable)
 	if out, err := run(t.Context(), t.TempDir(), script, args); err != nil {
 		t.Fatalf("browsertest: %s: %v\n%s", script, err, out)
 	}

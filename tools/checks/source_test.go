@@ -22,7 +22,6 @@ func read(t *testing.T, name string) string {
 }
 
 func TestPackages(t *testing.T) {
-	recorded := map[string]bool{}
 	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
 		if len(pkg.TestGoFiles)+len(pkg.XTestGoFiles) == 0 {
@@ -34,10 +33,14 @@ func TestPackages(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, path := range recordings {
-			recorded[strings.TrimPrefix(pkg.ImportPath, modulePrefix)+"."+strings.TrimSuffix(filepath.Base(path), ".out")] = true
+			name := strings.TrimSuffix(filepath.Base(path), ".out")
+			if !slices.ContainsFunc(slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles), func(file string) bool {
+				return strings.Contains(read(t, filepath.Join(pkg.Dir, file)), "\nfunc "+name+"(")
+			}) {
+				t.Errorf("%s has a recorded result for %s, but no such test", pkg.ImportPath, name)
+			}
 		}
 	}
-	checkLiveTests(t, recorded)
 }
 
 // checkSource wants a leak check in a package that starts goroutines, and saved inputs for
@@ -181,5 +184,18 @@ func TestMain(m *testing.M) {` + tc.body + `}`
 		if exitsWithLeakStatus(file, file.Decls[1].(*ast.FuncDecl)) != tc.ok {
 			t.Errorf("wrong leak check result for %s", tc.body)
 		}
+	}
+}
+
+func checkExampleImports(t *testing.T, pkg listedPackage) {
+	t.Helper()
+	if !strings.HasPrefix(pkg.ImportPath, modulePrefix+"examples/") {
+		return
+	}
+	for _, dep := range pkg.Imports {
+		if !strings.HasPrefix(dep, modulePrefix+"internal/") {
+			continue
+		}
+		t.Errorf("%s imports %s directly, which external applications cannot use", pkg.ImportPath, dep)
 	}
 }

@@ -21,15 +21,8 @@ function options(name) {
   return name === "chromium" ? {channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"} : {}
 }
 
-// Launches the selected engine, or connects to one that is already running.
+// Launches the selected engine.
 // GRAIL_BROWSER_CHANNEL chooses the Chromium build and defaults to Chrome.
 export function launchBrowser(name = engine) {
-  const type = browserType(name)
-  const endpoint = process.env.GRAIL_BROWSER_WS
-  return endpoint && name === engine ? type.connect(endpoint) : type.launch(options(name))
-}
-
-// Starts a browser for several scripts to share through GRAIL_BROWSER_WS.
-export function serveBrowser() {
-  return browserType(engine).launchServer({...options(engine), host: "127.0.0.1"})
+  return browserType(name).launch(options(name))
 }

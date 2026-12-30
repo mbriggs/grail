@@ -113,8 +113,8 @@ func TestOutcome(t *testing.T) {
 	}
 	for _, test := range []struct{ playwright, attrs, message string }{
 		{"", "grail.missing=GRAIL_PLAYWRIGHT", "set GRAIL_PLAYWRIGHT"},
-		{installed, "grail.reference=GRAIL_PLAYWRIGHT", ""},
-		{installed + ".missing", "grail.reference=GRAIL_PLAYWRIGHT", "Cannot find module"},
+		{installed, "", ""},
+		{installed + ".missing", "", "Cannot find module"},
 	} {
 		t.Setenv("GRAIL_PLAYWRIGHT", test.playwright)
 		got := &outcome{TB: t}

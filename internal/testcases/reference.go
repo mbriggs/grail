@@ -46,9 +46,8 @@ func command(ctx context.Context, program string, args []string) *exec.Cmd {
 	return cmd
 }
 
-// Reference records which live dependency this test exercised. The
-// verifier accepts only known missing dependencies, and none in CI's
-// live run. An ordinary log line can never opt a test out.
+// Reference returns the path of a tool that only some runs have, or skips the test. The
+// verifier accepts a skip only with this attribute, so a log line can never opt a test out.
 func Reference(t *testing.T, variable string) string {
 	t.Helper()
 	path := os.Getenv(variable)
@@ -56,6 +55,5 @@ func Reference(t *testing.T, variable string) string {
 		t.Attr("grail.missing", variable)
 		t.Skipf("set %s to run this comparison", variable)
 	}
-	t.Attr("grail.reference", variable)
 	return path
 }
