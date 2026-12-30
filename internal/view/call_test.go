@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"html/template"
 	"reflect"
 	"strconv"
@@ -372,6 +373,70 @@ func TestPointerOptionIsFresh(t *testing.T) {
 		if out, err := v.Render("", tick{}); err != nil || out != "1" {
 			t.Fatal(out, err)
 		}
+	}
+}
+
+type iconName string
+
+var iconChecks int
+
+func (i iconName) CheckLiteral() error {
+	if iconChecks++; i == "nope" {
+		return errors.New(`no icon named "nope"`)
+	}
+	return nil
+}
+
+// Its method is on the pointer, which must not hide it.
+type sizeName string
+
+func (s *sizeName) CheckLiteral() error {
+	if *s != "large" {
+		return errors.New("no such size")
+	}
+	return nil
+}
+
+type iconOptions struct {
+	Before *iconName
+	Also   []iconName
+	Size   sizeName
+	Titles map[iconName]string
+}
+
+type iconHelper struct{ helpers.Base }
+
+func (iconHelper) Icon(name iconName, options ...iconOptions) string { return string(name) }
+func (iconHelper) Badge(name iconName) string                        { return string(name) }
+func (iconHelper) Chosen() iconName                                  { return "nope" }
+
+// It counts calls, so it doesn't run in parallel.
+func TestCheckLiteral(t *testing.T) {
+	for src, want := range map[string]string{
+		`{% if data.Current %}{% else %}{{ Icon("nope") }}{% end %}`: `Icon argument 1: no icon named "nope"`,
+		`{{ Icon("cup", before: "nope") }}`:                          `no icon named "nope"`,
+		`{{ Icon("cup", also: ["cup", "nope"]) }}`:                   `no icon named "nope"`,
+		`{{ Icon("cup", size: "huge") }}`:                            `no such size`,
+		`{{ Icon("cup", titles: {nope: "No"}) }}`:                    `no icon named "nope"`,
+		`{{ Badge("nope") }}`:                                        `Badge argument 1: no icon named "nope"`,
+		`{{ Icon(data.Label) }}`:                                     `expects view.iconName, got string`,
+	} {
+		if _, err := Compile("page.html.grail", src, reflect.TypeFor[linkPage](), reflect.TypeFor[iconHelper]()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", src, err, want)
+		}
+	}
+	iconChecks = 0
+	v, err := Compile("page.html.grail", `{{ Icon("cup", before: "mug", size: "large") }}{{ Badge(Chosen()) }}{{ Badge("tea") }}`, reflect.TypeFor[linkPage](), reflect.TypeFor[iconHelper]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if out, err := v.Render(linkPage{}, iconHelper{}); err != nil || string(out) != "cupnopetea" {
+			t.Fatal(out, err)
+		}
+	}
+	if iconChecks != 3 {
+		t.Error("checked", iconChecks, "times, want once for each literal")
 	}
 }
 

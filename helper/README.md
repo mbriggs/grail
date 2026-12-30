@@ -220,6 +220,8 @@ adds to a list for a part that repeats, and a plain block if there is one part.
 
 - `o.WithDefaults(own)` joins classes and adds each attribute the caller left out.
   A caller removes a default with `attrs: {disabled: false}` or `attrs: {"aria-label": false}`.
+- A type with a `CheckLiteral` method refuses a wrong name when the template loads, even in
+  a branch that is rarely shown. See [names that can be wrong](#check-names).
 - `helper.Escape(v)` escapes text and keeps another helper's HTML.
 - A field whose type ends in `Options`, or is `helper.Attrs`, takes a group:
   `Menu("Account", panel: {class: "wide"})`. Its names and types are checked too.
@@ -231,6 +233,30 @@ prints its body. [Stockroom's ui package](../examples/store/ui/ui.go)
 does this, and any application can import such a package. These templates hold no
 request, so pass in what they need. The development server rebuilds after an edit
 inside the application. Restart it after editing a module elsewhere on disk.
+
+### Check names
+
+A misspelled icon or button style should not wait for someone to open the page. Give the
+name its own type.
+
+```go
+type Icon string
+
+func (i Icon) CheckLiteral() error {
+	if _, ok := icons[i]; !ok {
+		return fmt.Errorf("no icon named %q", string(i))
+	}
+	return nil
+}
+```
+
+A helper or an option that takes an `Icon` then checks each value written in a template
+once, when the template loads. An option left out isn't checked, but `icon: ""` is. Only
+look at the value, since no page or request exists yet.
+
+A value from Go isn't checked, so the helper still handles an unknown one. It must have
+the type `Icon` already. If you change a helper from `string` to `Icon`, also change
+the Go fields that templates pass to it.
 
 ## Send values with a button
 

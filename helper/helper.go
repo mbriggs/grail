@@ -40,6 +40,11 @@ type Number any
 // Valuer matches database decimal types without importing a driver.
 type Valuer interface{ Value() (driver.Value, error) }
 
+// LiteralChecker lets a named type, such as an icon's name, refuse a value that is written
+// in a template. It runs once for each, when the template loads and before any request.
+// Values from Go aren't checked.
+type LiteralChecker interface{ CheckLiteral() error }
+
 // Content is text to escape, or HTML that another helper returned.
 type Content any
 

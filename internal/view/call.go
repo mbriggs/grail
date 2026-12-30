@@ -417,6 +417,7 @@ func (s scope) operand(x ast.Expr, want reflect.Type, dynamic *[]string, what st
 		if !ok {
 			reject("%s expects %v, got %s", what, want, printGo(x))
 		}
+		checkLiteral(v, what)
 		if want.Kind() == reflect.Pointer {
 			return func([]any) reflect.Value {
 				fresh, _ := convertConstant(c, want) // Converted once above.
@@ -467,6 +468,7 @@ func (s scope) dict(lit *ast.CompositeLit, want reflect.Type, dynamic *[]string,
 	}
 	entries := map[string]operand{}
 	pairs(lit, func(key string, x ast.Expr) {
+		checkLiteral(reflect.ValueOf(key).Convert(want.Key()), what)
 		entries[key], _ = s.operand(x, want.Elem(), dynamic, what+" "+strconv.Quote(key))
 	})
 	return func(args []any) reflect.Value {
@@ -577,6 +579,21 @@ func literal(x ast.Expr) constant.Value {
 		}
 	}
 	return nil
+}
+
+// checkLiteral lets a named type refuse a value written in a template, once, when the
+// template loads.
+func checkLiteral(v reflect.Value, what string) {
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	p := reflect.New(v.Type()) // Its method set has those declared on the value too.
+	p.Elem().Set(v)
+	if checked, ok := p.Interface().(helpers.LiteralChecker); ok {
+		if err := checked.CheckLiteral(); err != nil {
+			reject("%s: %v", what, err)
+		}
+	}
 }
 
 func convertConstant(c constant.Value, want reflect.Type) (reflect.Value, bool) {
