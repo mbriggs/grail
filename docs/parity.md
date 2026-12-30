@@ -1,10 +1,10 @@
 # Rails application parity audit
 
-The [release walkthrough](archive/COVERAGE-HISTORY.md#release-walkthrough) uses
+The [release walkthrough](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#release-walkthrough) uses
 generated PostgreSQL and SQLite shops. A developer can edit a versioned
 record, recover from conflicts, sign in, reset a password through a queued
 message and attach a private file using the public guides. The
-[upgrade rehearsal](archive/COVERAGE-HISTORY.md#public-imports) checks existing data,
+[upgrade rehearsal](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#public-imports) checks existing data,
 customized files, captured mail and pending work.
 
 ## v0.1 capability map
@@ -52,7 +52,7 @@ status.
 * [Cache](../cache/README.md), [Cable](../cable/README.md) and
   [Action Cable](../actioncable/README.md) support the documented stores,
   leases, expiry, invalidation, retained streams and socket lifecycle.
-  [Replay](archive/COVERAGE-HISTORY.md#message-replay-after-edits) rechecks permissions.
+  [Replay](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#message-replay-after-edits) rechecks permissions.
   Revocation can still race the final socket write.
 * [Mailer](../mailer/README.md) covers message composition, views,
   preview, SMTP and transactional capture. [Mailbox](../mailbox/README.md)
@@ -139,7 +139,7 @@ from dependencies of Grail itself.
 The [shop walkthrough](../README.md#scaffold-a-web-app) and
 [delivery test](../testdb/README.md) share a module path. The
 [release rehearsal](../cmd/grail/release_test.go) compiles the guide
-in upgraded PostgreSQL and SQLite apps. The [checkout run](archive/COVERAGE-HISTORY.md#product-to-password-reset)
+in upgraded PostgreSQL and SQLite apps. The [checkout run](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#product-to-password-reset)
 also exercises a locally installed CLI with trimmed source paths.
 The [independent shop trials](research/guides.md#independent-shop-trials)
 covered both engines using the public guides and generated applications.
@@ -174,11 +174,11 @@ the last repeated scalar and accepted a literal semicolon in the live check.
 
 | Upstream behavior | Grail evidence | Remaining port work |
 | --- | --- | --- |
-| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/controllers/room_scoped_controller.go) and [preparation tests](archive/COVERAGE-HISTORY.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [Routes.Handler](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Campfire uses `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
-| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/controllers/products_controller.go) stages flash before redirect. [Campfire](../examples/campfire/web/controllers/application_controller.go) shares a session filter across login and profile controllers. [Failure after rendering](../examples/campfire/web/profile_staging_test.go) preserves the pending notice and discards staged cookies. [Filter traces](archive/COVERAGE-HISTORY.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](archive/COVERAGE-HISTORY.md#controller-dispatch) protect middleware headers on failed renders. [Campfire message history](../examples/campfire/web/controllers/messages/messages_controller.go) uses `ServePrivate` to hash the rendered bytes for a strong ETag. [Catalog responses](archive/COVERAGE-HISTORY.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
-| Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](archive/view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Stockroom](archive/view-study.md#stockroom-field-rendering) shares fields across products and subscriptions. [Campfire's layouts](archive/view-study.md#campfire-document-head) bind the head and asset tags in the same snapshot as [search and message cards](archive/view-study.md#campfire-search-and-single-messages). | D48 selects format and handler separately. [Regional and variant lookup](../web/README.md#localized-pages) use an application filesystem. [Custom handlers](archive/COVERAGE-HISTORY.md#template-handlers) translate trusted source per view set. IDE rename support remains open. The [complete shop comparison](archive/view-study.md#generated-typed-pages) covers forms and layouts. |
-| Strong parameters, Active Model errors and form helpers | [Static selections](../params/README.md) and [RecordForm](../web/record_form.go) share fields. The application owns the [shared validation response](../model/README.md#shared-responses), [tested in both shops](archive/COVERAGE-HISTORY.md#validation-messages). [Versioned partial edits](../examples/store/web/controllers/product_updates_controller.go) preserve omitted values. [Localized errors](archive/COVERAGE-HISTORY.md#regional-editor) retain codes through redisplay. [Multipart controls](archive/COVERAGE-HISTORY.md#multipart-controls) and [radio groups](archive/COVERAGE-HISTORY.md#radio-groups) exercise real browsers. | [Member lists](archive/COVERAGE-HISTORY.md#room-selections) require a selection. [Indexed aisle edits](archive/COVERAGE-HISTORY.md#nested-writes) accept sparse client-added placements within an authorized catalog. [Pack sizes](archive/COVERAGE-HISTORY.md#nested-pack-creation) allow new rows without preassigned slots and preserve omitted children. All three reject file collisions. [Barcodes within packs](archive/COVERAGE-HISTORY.md#barcodes-within-packs) exercise two levels through Rack and Active Record. The shop owns [indexed field grouping](archive/COVERAGE-HISTORY.md#indexed-field-grouping) and the transaction. [Singular photo edits](archive/COVERAGE-HISTORY.md#singular-photo-edits) follow `update_only` with signed replacement checks. Both editors keep ownership and persistence in application code. Never let hidden checkbox defaults weaken ordinary scalar rejection. Keep passwords out of redisplay. |
-| Rails authentication generator, sessions and request protection | [Generated shops](archive/COVERAGE-HISTORY.md#editable-session-handlers) use session-bound forms, local returns and server revocation. [Campfire reset](../examples/campfire/web/passwords_test.go) checks mailed links and session rotation. | [Generated resets](archive/COVERAGE-HISTORY.md#password-reset-mail) cover both engines with local delivery. Production transport belongs to the app. [D55](archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes) sets the inherited sign-in default. [D56](archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose) uses [controller filters](archive/COVERAGE-HISTORY.md#controller-filters) for exceptions. Direct HTTP handlers retain their own policy. |
+| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/controllers/room_scoped_controller.go) and [preparation tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [Routes.Handler](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Campfire uses `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
+| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/controllers/products_controller.go) stages flash before redirect. [Campfire](../examples/campfire/web/controllers/application_controller.go) shares a session filter across login and profile controllers. [Failure after rendering](../examples/campfire/web/profile_staging_test.go) preserves the pending notice and discards staged cookies. [Filter traces](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#controller-dispatch) protect middleware headers on failed renders. [Campfire message history](../examples/campfire/web/controllers/messages/messages_controller.go) uses `ServePrivate` to hash the rendered bytes for a strong ETag. [Catalog responses](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
+| Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](archive/view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Stockroom](archive/view-study.md#stockroom-field-rendering) shares fields across products and subscriptions. [Campfire's layouts](archive/view-study.md#campfire-document-head) bind the head and asset tags in the same snapshot as [search and message cards](archive/view-study.md#campfire-search-and-single-messages). | D48 selects format and handler separately. [Regional and variant lookup](../web/README.md#localized-pages) use an application filesystem. [Custom handlers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#template-handlers) translate trusted source per view set. IDE rename support remains open. The [complete shop comparison](archive/view-study.md#generated-typed-pages) covers forms and layouts. |
+| Strong parameters, Active Model errors and form helpers | [Static selections](../params/README.md) and [RecordForm](../web/record_form.go) share fields. The application owns the [shared validation response](../model/README.md#shared-responses), [tested in both shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#validation-messages). [Versioned partial edits](../examples/store/web/controllers/product_updates_controller.go) preserve omitted values. [Localized errors](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#regional-editor) retain codes through redisplay. [Multipart controls](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#multipart-controls) and [radio groups](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#radio-groups) exercise real browsers. | [Member lists](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#room-selections) require a selection. [Indexed aisle edits](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#nested-writes) accept sparse client-added placements within an authorized catalog. [Pack sizes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#nested-pack-creation) allow new rows without preassigned slots and preserve omitted children. All three reject file collisions. [Barcodes within packs](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#barcodes-within-packs) exercise two levels through Rack and Active Record. The shop owns [indexed field grouping](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#indexed-field-grouping) and the transaction. [Singular photo edits](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#singular-photo-edits) follow `update_only` with signed replacement checks. Both editors keep ownership and persistence in application code. Never let hidden checkbox defaults weaken ordinary scalar rejection. Keep passwords out of redisplay. |
+| Rails authentication generator, sessions and request protection | [Generated shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#editable-session-handlers) use session-bound forms, local returns and server revocation. [Campfire reset](../examples/campfire/web/passwords_test.go) checks mailed links and session rotation. | [Generated resets](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#password-reset-mail) cover both engines with local delivery. Production transport belongs to the app. [D55](archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes) sets the inherited sign-in default. [D56](archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose) uses [controller filters](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#controller-filters) for exceptions. Direct HTTP handlers retain their own policy. |
 
 Stockroom's typed scaffold overlay used 149 application lines against
 162 for an extended standard template and 185 for a hybrid. It kept
@@ -190,11 +190,11 @@ independent of the renderer's measured value.
 ## Durable data and input
 
 * **Domain packages.** [D100](archive/DECISIONS.md#d100-where-do-generated-associations-stop)
-  settles ownership. Public typed queries support [explicit roster reads](archive/COVERAGE-HISTORY.md#rosters-during-deletion)
-  and [collated joins](archive/COVERAGE-HISTORY.md#collated-channel-keys). Applications
+  settles ownership. Public typed queries support [explicit roster reads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#rosters-during-deletion)
+  and [collated joins](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#collated-channel-keys). Applications
   own [view definitions and refresh](../recordgen/README.md#read-across-domains-with-a-view).
   Both engines support generated read-only view queries. The
-  [connected shop](archive/COVERAGE-HISTORY.md#order-views-across-domains) verifies
+  [connected shop](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#order-views-across-domains) verifies
   composite keys, rollback and query counts across three packages.
 
 * **Structured preferences.** Rails [compares individual keys](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/store.rb#L153-L207)
@@ -202,7 +202,7 @@ independent of the renderer's measured value.
   [Shop methods](archive/ACTIVE_RECORD.md#structured-preferences) decode a draft
   and compare it with the original before encoding, following the
   [Ecto reversion rule](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/changeset.ex#L1953-L1977).
-  The [two-engine comparison](archive/COVERAGE-HISTORY.md#order-preferences) uses
+  The [two-engine comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#order-preferences) uses
   application-owned boolean accessors, public record revisions and
   whole-row optimistic locking. The application rejects non-boolean
   values for these keys. Rails allows other JSON types.
@@ -210,19 +210,19 @@ independent of the renderer's measured value.
   and its [negative scopes include NULL](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/enum_test.rb#L87-L97).
   An unknown code reads as nil in Rails. [Ecto.Enum](https://github.com/elixir-ecto/ecto/blob/fdf5a7cc3aa72bc67a68aea75268a028ca0eaba3/lib/ecto/enum.ex#L180-L197)
   rejects it on load. Grail exposes the stored value so a reader can
-  distinguish an unknown code from SQL NULL. [Generated shops](archive/COVERAGE-HISTORY.md#order-states)
+  distinguish an unknown code from SQL NULL. [Generated shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#order-states)
   use application-owned labels and public typed predicates. The
   [porting guide](archive/ACTIVE_RECORD.md#integer-and-string-enums) shows
   both negative filters.
 * **Email identity.** The [Rails authentication model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/lib/rails/generators/rails/authentication/templates/app/models/user.rb.tt)
   declares a normalizer. [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/attributes/normalization.rb#L50-L72)
   applies it to assignment and typed query arguments. Grail keeps the rule
-  in the editable [authentication scaffold](archive/COVERAGE-HISTORY.md#email-normalization).
+  in the editable [authentication scaffold](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#email-normalization).
   Callers pass the normalized value to `Set` and `Eq`. This keeps record
   loading faithful to the database and leaves other email columns alone.
 * **Opaque subscription tokens.** Rails [has_secure_token](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/secure_token.rb)
   can issue a token before SQL. The [upstream tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/secure_token_test.rb)
-  cover supplied values and regeneration. [Stockroom](archive/COVERAGE-HISTORY.md#subscription-token-rotation)
+  cover supplied values and regeneration. [Stockroom](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#subscription-token-rotation)
   uses PostgreSQL UUIDs at insert and on explicit reset. The unique
   index covers all writers. Rails initialization, Base58 length and
   prefix options remain application choices. Both the browser and mail
@@ -230,7 +230,7 @@ independent of the renderer's measured value.
 * **Revision-bound tokens.** Active Record [includes the declared lifetime
   in the purpose](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/token_for.rb#L14-L37)
   and [rechecks embedded data after lookup](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/token_for_test.rb#L64-L116).
-  [Generated resets](archive/COVERAGE-HISTORY.md#reset-link-revisions) compare a
+  [Generated resets](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#reset-link-revisions) compare a
   custom Rails definition for the same account fields. Rails
   [has_secure_password](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/secure_password.rb#L266-L268)
   uses part of the salt. Grail includes the email address and full digest
@@ -239,18 +239,18 @@ independent of the renderer's measured value.
 * **Signed record IDs.** [Active Record](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/signed_id.rb)
   checks the model purpose before searching a relation. Its
   [signed ID tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/signed_id_test.rb)
-  cover composite keys and rotation. [Inventory](archive/COVERAGE-HISTORY.md#signed-placement-selectors)
+  cover composite keys and rotation. [Inventory](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#signed-placement-selectors)
   uses explicit Rails model names, validates key shape and reports rotation
   only on successful lookup. Applications own identity policy and scope.
   Edited records use their originally loaded keys. No generated method
   needs to infer a Ruby namespace, serializer or tenant policy.
 * **Scoped creation.** Rails [computes defaults](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation.rb#L1293)
   before assigning explicit draft attributes, while [bulk inserts](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/insert_all.rb)
-  merge the scope last. [Grail's comparisons](archive/COVERAGE-HISTORY.md#scoped-creation)
+  merge the scope last. [Grail's comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#scoped-creation)
   distinguish exact lookup keys, direct child writes and bulk defaults.
   Grail drafts start at the generated table. The application assigns values
   that come from a query, keeping SQL expressions out of draft fields.
-  [Warehouse placements](archive/COVERAGE-HISTORY.md#warehouse-placement-drafts)
+  [Warehouse placements](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#warehouse-placement-drafts)
   follow [find_or_initialize_by](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/relation.rb#L317-L319)
   and its [composite association test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/relations_test.rb#L1819-L1849).
   Keep Take and New separate. The extra assignments are visible, only a
@@ -266,13 +266,13 @@ independent of the renderer's measured value.
   past the [bind limit](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/bind_parameter_test.rb).
   [Ecto SQL](https://github.com/elixir-ecto/ecto_sql/blob/e131b2c3de02a0438fca54b249304e4b175e5fa8/lib/ecto/adapters/postgres/connection.ex#L950-L969)
   uses one array for interpolated lists. Grail makes that choice
-  [explicit](archive/AREL.md#large-postgresql-id-lists). [Campfire](archive/COVERAGE-HISTORY.md#large-room-memberships)
+  [explicit](archive/AREL.md#large-postgresql-id-lists). [Campfire](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#large-room-memberships)
   rejects a missing member like Rails’ [ID writer](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/collection_association.rb#L65-L81).
   Its unique membership pairs collapse repeated IDs. Rails also supports
   [through associations with duplicates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_many_through_associations_test.rb#L755-L763).
 * **Row locks.** Active Record accepts a [custom clause](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/arel/select_manager.rb)
   and tests [wait policies](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/locking_test.rb).
-  [Targeted locks](archive/COVERAGE-HISTORY.md#targeted-row-locks) match which rows
+  [Targeted locks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#targeted-row-locks) match which rows
   another PostgreSQL session can acquire on either side of a self-join.
   Grail quotes each target and exposes one strength and wait policy per
   SELECT. Mixed strengths still require native SQL. SQLite rejects locks.
@@ -284,25 +284,25 @@ independent of the renderer's measured value.
   targets and [three-hop reads](../record/pg/through_test.go) have explicit
   solutions. Rails [assembles through records](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/preloader/through_association.rb)
   from the loaded links and [tests composite constraints](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/eager_test.rb#L2054-L2069).
-  [Roster deletion](archive/COVERAGE-HISTORY.md#rosters-during-deletion) matches the
+  [Roster deletion](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#rosters-during-deletion) matches the
   three reads and missing-user behavior on both engines. Traversal is
   generated within a package and explicit across packages.
-  [Channel lookup](archive/COVERAGE-HISTORY.md#collated-channel-keys) follows the
+  [Channel lookup](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#collated-channel-keys) follows the
   database equality used by [Rails citext queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/adapters/postgresql/citext_test.rb#L68-L72).
   The pinned [Rails preloader](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/preloader/association.rb#L184-L195)
   groups by Ruby keys and loses case variants that its join resolves.
-  [Singular through reads](archive/COVERAGE-HISTORY.md#singular-through-reads)
+  [Singular through reads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#singular-through-reads)
   match [Rails scoped preloads](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_one_through_associations_test.rb#L169-L196).
   Rails can [replace the intermediate row](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_one_through_association.rb).
   [D87](archive/DECISIONS.md#d87-when-does-a-through-path-load-a-pointer)
   keeps that write explicit.
-  [Shared parents](archive/COVERAGE-HISTORY.md#through-a-shared-parent) cover
+  [Shared parents](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#through-a-shared-parent) cover
   [singular preloading](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_one_through_associations_test.rb#L290-L302)
   and [collections after a key change](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/cases/associations/has_many_through_associations_test.rb#L1366-L1387).
   Rails [tracks the foreign key](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/through_association.rb#L92-L116)
   for lazy refresh. Grail reads the current key on explicit lookup or preload.
-  [Session lookup](archive/COVERAGE-HISTORY.md#sessions-across-tabs)
-  joins one owner without a second snapshot. [Room preferences](archive/COVERAGE-HISTORY.md#room-selections)
+  [Session lookup](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sessions-across-tabs)
+  joins one owner without a second snapshot. [Room preferences](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#room-selections)
   use an existing typed projection because the form needs three fields.
   Neither workflow requires a new API for tracked joins. A filtered
   parent page and the children subsequently loaded are distinct contracts.
@@ -315,28 +315,28 @@ independent of the renderer's measured value.
   lifecycle machinery.
   Rails [captures IDs](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_many_association.rb)
   and [checks the owner](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/destroy_association_async_job.rb)
-  before destroying those IDs. The [dual-engine trial](archive/COVERAGE-HISTORY.md#delayed-dependent-destruction)
+  before destroying those IDs. The [dual-engine trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-dependent-destruction)
   also checks each child's current owner. Rails' [broader cases](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/test/activejob/destroy_association_async_test.rb)
-  include composite and through keys. The [shared tag trial](archive/COVERAGE-HISTORY.md#delayed-through-deletion)
+  include composite and through keys. The [shared tag trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-through-deletion)
   compares the Rails target deletion policy with orphan-only cleanup
-  and checks tenant isolation. The [story trial](archive/COVERAGE-HISTORY.md#delayed-singular-deletion)
+  and checks tenant isolation. The [story trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-singular-deletion)
   compares [has_one](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/has_one_association.rb)
   and [polymorphic belongs_to](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/belongs_to_association.rb)
   with explicit queue handlers. Rails deletes captured targets after
   reassignment. The trial preserves a moved cover or claimed writer.
-  [Replacement and retry](archive/COVERAGE-HISTORY.md#delayed-singular-deletion)
+  [Replacement and retry](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-singular-deletion)
   use immutable target keys and serialize owner recreation with cleanup.
   Rails rechecks the owner once and deletes by captured application ID.
   The Go trial assumes all PostgreSQL creators take the same lock.
 * **Attribution.** Rails' uniqueness validator can race a concurrent write.
   Ecto SQL's PostgreSQL adapter extracts constraint names and Ecto Repo
-  matches declared constraints. No tested class passed [D53](archive/COVERAGE-HISTORY.md#sql-failure-attribution). [PostgreSQL rewrites](archive/PERSISTENCE.md#constraint-attribution-costs)
+  matches declared constraints. No tested class passed [D53](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sql-failure-attribution). [PostgreSQL rewrites](archive/PERSISTENCE.md#constraint-attribution-costs)
   and [SQLite audit triggers](../examples/sqlite/constraint_test.go)
   defeat matching by diagnostics alone. Keep native failures on ambiguous
   writes. No new changeset or SQL catalog query per save is justified.
 * **Schema and operations.** [SQL migrations](../MIGRATIONS.md#verification-map)
   and pinned projections support rolling schema changes. [Multiple databases](../record/pg/multidb_test.go)
-  have independent commits. [Stockroom and SQLite inventory](archive/COVERAGE-HISTORY.md#replica-lag-and-rollback)
+  have independent commits. [Stockroom and SQLite inventory](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#replica-lag-and-rollback)
   reject edits from a lagging standby or stale file copy on the writer.
   [Encrypted cutover](../record/pg/encrypted_cutover_test.go)
   checks an offline migration. These do not supply automatic replica
@@ -359,16 +359,16 @@ independent of the renderer's measured value.
 
 | Reference | What a port can rely on | What remains |
 | --- | --- | --- |
-| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](archive/COVERAGE-HISTORY.md#job-savepoint-failures) includes lost replies. [Worker loss](archive/COVERAGE-HISTORY.md#worker-loss-and-administration) leaves claims eligible for lease recovery where Solid Queue parks them on pruning. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. SQLite supports [shared limits](archive/COVERAGE-HISTORY.md#sqlite-concurrency-limits). Both engines support [job batches](archive/COVERAGE-HISTORY.md#sqlite-job-batches). |
-| Active Support fetch write options | [Single-key generation](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/cache.rb#L1139-L1191) and [the dynamic options test](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/cache/behaviors/cache_store_behavior.rb#L47-L71) allow a block to replace expiry and version. | [FetchWith](../cache/README.md#expiry-discovered-during-a-fetch) applies to byte and typed database stores. [Both engines](archive/COVERAGE-HISTORY.md#loader-selected-expiry) preserve the absolute instant through a delayed write. [D93](archive/DECISIONS.md#d93-when-can-a-loader-change-cache-expiry-and-version) covers elapsed deadlines. |
-| Memory cache invalidation | [Rails MemoryStore](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/cache/memory_store.rb#L184-L194) matches a snapshot of keys. [Solid Cache](https://github.com/rails/solid_cache/blob/da70ef4f8f9c/test/unit/delete_matched_test.rb) explicitly rejects pattern deletion. | [Memory.DeleteMatched](../cache/README.md#memory) takes a Go predicate. [Live comparisons and a concurrent replacement](archive/COVERAGE-HISTORY.md#memory-cache-invalidation) cover matching and the stronger replacement guarantee. Database stores retain explicit key deletion. |
-| Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | [Concurrent misses](../examples/sqlite/labels_test.go) and [100 copies](../examples/sqlite/sheet_test.go) bound fallback per sheet. Independent requests can each wait on the writer. [Solid Cache expiry](https://github.com/rails/solid_cache/blob/da70ef4f8f9c5ad6490b3994cd4d67dcf5e3659a/app/models/solid_cache/entry/expiration.rb) samples from an ID prefix. Grail keeps FIFO among eligible entries so an old key beyond that prefix can still expire in [one sweep](archive/COVERAGE-HISTORY.md#cache-expiration-and-listener-probes). [Bounded maintenance](archive/COVERAGE-HISTORY.md#cache-maintenance-under-load) matches Solid Cache’s expiry volume for equal write bursts. [D75](archive/DECISIONS.md#d75-who-schedules-cache-expiry) uses a caller-owned timer and explicit retries. [Exact capacity checks](archive/COVERAGE-HISTORY.md#exact-capacity-under-writes) preserve the newest suffix and skip running totals on idle caches. They still scan the namespace. A failed counter operation cannot silently become zero. |
-| Solid Cable and Action Cable | [Origin and reconnect tests](archive/COVERAGE-HISTORY.md#action-cable-origins) compare the [Rails policy](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/server/base.rb#L154-L166) and Rails browser client. [Shared identifiers](archive/COVERAGE-HISTORY.md#shared-action-cable-identifiers) match the [Rails client](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/app/javascript/action_cable/subscriptions.js#L29-L75) and [double subscribe test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/test/connection/subscriptions_test.rb#L99-L109) on the wire. [Ordered action replies](archive/COVERAGE-HISTORY.md#ordered-action-replies) match Rails on successful commands. [Live stream changes](archive/COVERAGE-HISTORY.md#switching-live-sources) match Rails forwarding after registration on both engines. [Pausing a channel](archive/COVERAGE-HISTORY.md#pausing-a-channel) stops its sources and preserves its actions. [Replacement checks](formal.md#faults-to-plant-again) cover late payloads and denials during cleanup. [Two rooms and retained replay](archive/COVERAGE-HISTORY.md#application-cable) exercise the Rails client, isolation after revocation, reconnect and a trim gap on both log engines. | [Solid Cable](archive/COVERAGE-HISTORY.md#solid-cable-drain) agrees on accepted batches, shutdown and lagging readers. [Rails streams](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/streams.rb#L171-L206) forward decoded broadcasts by default. [Campfire](archive/COVERAGE-HISTORY.md#revocation-during-a-broadcast) rechecks every visit after rendering, even if the roster notification was lost. [Slow readers](archive/COVERAGE-HISTORY.md#slow-socket-delivery) exercise replay and duplicate suppression. [Rails buffers writes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/server/socket/stream.rb#L36-L91). Grail waits before the producer authorizes another delivery. A retained position alone cannot restore browser state. [D71](archive/DECISIONS.md#d71-how-do-browser-and-native-sockets-authenticate) requires explicit native authentication and ignores unverified forwarded hosts. |
-| Local delivery | [Rails registers file delivery](https://github.com/rails/rails/blob/72fd525d9c01/actionmailer/lib/action_mailer/delivery_methods.rb#L30-L37) and [tests the default directory](https://github.com/rails/rails/blob/72fd525d9c01/actionmailer/test/delivery_methods_test.rb#L36-L39). Ruby Mail appends by envelope recipient. | [Generated workers](archive/COVERAGE-HISTORY.md#local-file-delivery) use [FileDelivery](../mailer/README.md#local-file-delivery) with one replaceable file per ID for retries. [D94](archive/DECISIONS.md#d94-how-should-a-worker-deliver-mail-to-local-files) describes the privacy and filesystem tradeoffs. |
-| Action Mailer | [Message](../mailer/README.md) supports [transactional capture](archive/DECISIONS.md#d95-who-owns-local-sqlite-mail-capture), MIME delivery and [inline images](../mailer/README.md#inline-images) using the same grouping as Action Mailer. [Browser previews](archive/COVERAGE-HISTORY.md#inline-mail-previews) compare [Rails CID replacement](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/inline_preview_interceptor.rb) and the [multipart preview fixture](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/test/application/mailer_previews_test.rb#L823-L869). A [preview catalog](../mailer/README.md#browser-previews) lists synthetic messages and reloads on refresh. The [shop exercise](../examples/guides/web/content/password-reset.md#preview) compares HTML, text and encoded headers. Previews omit the SMTP envelope, blind recipients and attachment downloads. [Stockroom workers](../examples/store/README.md#preview-and-delivery) select local capture or HTTPS delivery and accept replies at the sender domain. | [Shared replies](archive/COVERAGE-HISTORY.md#shared-ticket-replies) compare the [Rails address lists](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L804-L810) and [Cc and Bcc tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L78-L90). Only the envelope carries blind copies on delivery. [SMTP acceptance](archive/COVERAGE-HISTORY.md#smtp-acceptance) compares the [default Rails adapter](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/delivery_methods.rb#L20-L29) and [settings tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/delivery_methods_test.rb#L25-L34). Grail separates submission from QUIT. [Threaded replies](archive/COVERAGE-HISTORY.md#threaded-replies) match [Action Mailer headers](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L704-L735) and [reply tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L138-L152) for supported IDs. The application chooses recipients. [A filename selects one format](../mailer/README.md#single-format-templates). An action name requires both. Rails [discovers available templates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L1012-L1026). [MIME comparisons](archive/COVERAGE-HISTORY.md#single-format-mail) cover both modes. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
-| Action Mailbox | Rails stores source via Active Storage and schedules after commit. The [public relay](../mailbox/README.md) commits source and job together on PostgreSQL and [SQLite](archive/COVERAGE-HISTORY.md#sqlite-inbound-mail). SQLite serializes cleanup and redelivery through its writer. [Stockroom](../examples/store/replies_test.go) consumes token-authorized replies. | [Opt-in cleanup](../examples/store/README.md#inbound-retention) uses an elapsed interval and bounded pages. [Cursor sweeps](archive/COVERAGE-HISTORY.md#locked-receipt-backlogs) skip locked receipts and revisit them on the next pass. [Ticket attachments](archive/COVERAGE-HISTORY.md#ticket-attachments) use application-owned MIME decoding and transactional storage. [Recipient selection](archive/COVERAGE-HISTORY.md#mailbox-recipients) compares [Rails string routes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/router/route.rb) and [address tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mail_ext/addresses_test.rb). Grail rejects ambiguous standard fields and matches parsed forwarding addresses. The ticket trial resolves inline files by agent and ticket and matches Ruby Mail on [selected legacy body encodings](archive/COVERAGE-HISTORY.md#ticket-character-sets), preserving file bytes and rejecting lossy decoding. It rejects truncated multipart framing that Mail recovers. The [desk trial](../mailbox/display_test.go) renders plain prose and re-encoded PNGs. [Chromium](../mailbox/testdata/tickets.mjs) checks tracker suppression and reassignment. [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/mail_ext/from_source.rb) supplies the decoding reference. Display policy stays with the application. [Deferred bounce replies](archive/COVERAGE-HISTORY.md#bounce-notifications) match [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/base.rb#L115-L125) and its [bounce tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mailbox/bouncing_test.rb). Grail queues the reply with the status change and leaves immediate delivery to the application. Failed receipts and parked jobs use separate retries. [Receipt access](archive/COVERAGE-HISTORY.md#original-receipt-source) compares [Rails source](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/app/models/action_mailbox/inbound_email.rb#L35-L41) and its [fixture test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/inbound_email_test.rb#L12-L14) on both engines. |
-| Active Storage | [Campfire files](archive/COVERAGE-HISTORY.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/README.md) serves binary originals and inline PNGs with one byte range. Rails allows additional configured ranges and inline types. | [Local disk](../storage/README.md#local-disk) is framework-supported for publication and sweeping. [Generated shops](archive/COVERAGE-HISTORY.md#local-disk-publication) own authorization and reference tracking. [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. [Rails browser uploads](archive/COVERAGE-HISTORY.md#direct-browser-uploads) use the [public metadata and PUT checks](../storage/README.md#direct-browser-uploads) for SHA-256 and retries on local disk. Applications sign separate upload, edit and read grants. [JPEG previews](archive/COVERAGE-HISTORY.md#jpeg-orientation) honor all eight Exif orientations. [Bucket.Copy](../storage/README.md#private-s3-compatible-storage) checks a competing upload before accepting it. The [shop’s mirror](../examples/sqlite/mirror.go) handles interrupted transfers and late writes. The shop owns reconciliation and supplies authentication for the [S3 operations](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/lib/active_storage/service/s3_service.rb). [Private remote reads](archive/COVERAGE-HISTORY.md#private-remote-originals) recheck attachment access before releasing full or ranged downloads. [Remote publication](archive/COVERAGE-HISTORY.md#remote-publication) verifies a single PUT before attachment and fences abandoned keys. [Snapshot archives](archive/COVERAGE-HISTORY.md#multipart-snapshot-recovery) compare multipart selection and aborts with the Rails S3 service. Cleanup after a process exit depends on bucket lifecycle rules. |
-| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. [Trix figures](archive/COVERAGE-HISTORY.md#trix-figure-import) import signed identities into Campfire. Its editor emits canonical tags and reconstructs labels from visible records. [Quoted uploads](archive/COVERAGE-HISTORY.md#quoted-files) follow one authorized file version. [Shared photo captions](archive/COVERAGE-HISTORY.md#shared-photo-captions) cover per-product edits and last-reference cleanup. [Product galleries](archive/COVERAGE-HISTORY.md#product-galleries) preserve repeated figures through Rails editor conversion. [Trix in Chromium](../examples/sqlite/testdata/gallery.mjs) edits multiple groups and moves a quoted group outside its quote. SQLite preserves submitted boundaries, drops nested previews and rechecks visibility across groups. [The gallery form](archive/COVERAGE-HISTORY.md#gallery-form-submissions) covers drag ordering, a caption edit, stale tabs and revocation before submission. [Trix uploads](archive/COVERAGE-HISTORY.md#gallery-uploads) insert new photos through Active Storage JS and bind them on save. Inventory owns the upload listener and persistence. [Private bucket uploads](archive/COVERAGE-HISTORY.md#remote-gallery-uploads) use signed cross-origin PUTs and a verified preview. Provider signing and bucket policies remain application-owned. | [Queued messages](../examples/campfire/web/delivery_test.go) cover revocation between sends. [Web Push](../webpush/README.md) signs and encrypts notifications. [Campfire](../examples/campfire/chat/notifications.go) owns offline selection. [Chromium](../examples/campfire/cmd/worker/testdata/delivery.mjs) decrypts queued previews via a local provider. Live provider delivery remains open. |
+| Active Job and Solid Queue | [PostgreSQL jobs](../job/README.md) have durable claims, retries, concurrency limits, continuations, batches and scheduling. [Recovery](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#job-savepoint-failures) includes lost replies. [Worker loss](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#worker-loss-and-administration) leaves claims eligible for lease recovery where Solid Queue parks them on pruning. | [SQLite jobs](../examples/sqlite/README.md#queue-a-label-after-a-stock-edit) claim one eligible ID per writer turn. SQLite supports [shared limits](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-concurrency-limits). Both engines support [job batches](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-batches). |
+| Active Support fetch write options | [Single-key generation](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/cache.rb#L1139-L1191) and [the dynamic options test](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/cache/behaviors/cache_store_behavior.rb#L47-L71) allow a block to replace expiry and version. | [FetchWith](../cache/README.md#expiry-discovered-during-a-fetch) applies to byte and typed database stores. [Both engines](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#loader-selected-expiry) preserve the absolute instant through a delayed write. [D93](archive/DECISIONS.md#d93-when-can-a-loader-change-cache-expiry-and-version) covers elapsed deadlines. |
+| Memory cache invalidation | [Rails MemoryStore](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/cache/memory_store.rb#L184-L194) matches a snapshot of keys. [Solid Cache](https://github.com/rails/solid_cache/blob/da70ef4f8f9c/test/unit/delete_matched_test.rb) explicitly rejects pattern deletion. | [Memory.DeleteMatched](../cache/README.md#memory) takes a Go predicate. [Live comparisons and a concurrent replacement](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#memory-cache-invalidation) cover matching and the stronger replacement guarantee. Database stores retain explicit key deletion. |
+| Solid Cache | [FetchMulti and failure policy](../cache/README.md#when-the-database-is-unavailable) distinguish missing values, read failure and uncertain publication. Solid Cache rescues selected transient database exceptions. | [Concurrent misses](../examples/sqlite/labels_test.go) and [100 copies](../examples/sqlite/sheet_test.go) bound fallback per sheet. Independent requests can each wait on the writer. [Solid Cache expiry](https://github.com/rails/solid_cache/blob/da70ef4f8f9c5ad6490b3994cd4d67dcf5e3659a/app/models/solid_cache/entry/expiration.rb) samples from an ID prefix. Grail keeps FIFO among eligible entries so an old key beyond that prefix can still expire in [one sweep](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#cache-expiration-and-listener-probes). [Bounded maintenance](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#cache-maintenance-under-load) matches Solid Cache’s expiry volume for equal write bursts. [D75](archive/DECISIONS.md#d75-who-schedules-cache-expiry) uses a caller-owned timer and explicit retries. [Exact capacity checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#exact-capacity-under-writes) preserve the newest suffix and skip running totals on idle caches. They still scan the namespace. A failed counter operation cannot silently become zero. |
+| Solid Cable and Action Cable | [Origin and reconnect tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#action-cable-origins) compare the [Rails policy](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/server/base.rb#L154-L166) and Rails browser client. [Shared identifiers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#shared-action-cable-identifiers) match the [Rails client](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/app/javascript/action_cable/subscriptions.js#L29-L75) and [double subscribe test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/test/connection/subscriptions_test.rb#L99-L109) on the wire. [Ordered action replies](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#ordered-action-replies) match Rails on successful commands. [Live stream changes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#switching-live-sources) match Rails forwarding after registration on both engines. [Pausing a channel](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#pausing-a-channel) stops its sources and preserves its actions. [Replacement checks](formal.md#faults-to-plant-again) cover late payloads and denials during cleanup. [Two rooms and retained replay](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#application-cable) exercise the Rails client, isolation after revocation, reconnect and a trim gap on both log engines. | [Solid Cable](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#solid-cable-drain) agrees on accepted batches, shutdown and lagging readers. [Rails streams](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/channel/streams.rb#L171-L206) forward decoded broadcasts by default. [Campfire](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#revocation-during-a-broadcast) rechecks every visit after rendering, even if the roster notification was lost. [Slow readers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#slow-socket-delivery) exercise replay and duplicate suppression. [Rails buffers writes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actioncable/lib/action_cable/server/socket/stream.rb#L36-L91). Grail waits before the producer authorizes another delivery. A retained position alone cannot restore browser state. [D71](archive/DECISIONS.md#d71-how-do-browser-and-native-sockets-authenticate) requires explicit native authentication and ignores unverified forwarded hosts. |
+| Local delivery | [Rails registers file delivery](https://github.com/rails/rails/blob/72fd525d9c01/actionmailer/lib/action_mailer/delivery_methods.rb#L30-L37) and [tests the default directory](https://github.com/rails/rails/blob/72fd525d9c01/actionmailer/test/delivery_methods_test.rb#L36-L39). Ruby Mail appends by envelope recipient. | [Generated workers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#local-file-delivery) use [FileDelivery](../mailer/README.md#local-file-delivery) with one replaceable file per ID for retries. [D94](archive/DECISIONS.md#d94-how-should-a-worker-deliver-mail-to-local-files) describes the privacy and filesystem tradeoffs. |
+| Action Mailer | [Message](../mailer/README.md) supports [transactional capture](archive/DECISIONS.md#d95-who-owns-local-sqlite-mail-capture), MIME delivery and [inline images](../mailer/README.md#inline-images) using the same grouping as Action Mailer. [Browser previews](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#inline-mail-previews) compare [Rails CID replacement](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/inline_preview_interceptor.rb) and the [multipart preview fixture](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/test/application/mailer_previews_test.rb#L823-L869). A [preview catalog](../mailer/README.md#browser-previews) lists synthetic messages and reloads on refresh. The [shop exercise](../examples/guides/web/content/password-reset.md#preview) compares HTML, text and encoded headers. Previews omit the SMTP envelope, blind recipients and attachment downloads. [Stockroom workers](../examples/store/README.md#preview-and-delivery) select local capture or HTTPS delivery and accept replies at the sender domain. | [Shared replies](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#shared-ticket-replies) compare the [Rails address lists](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L804-L810) and [Cc and Bcc tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L78-L90). Only the envelope carries blind copies on delivery. [SMTP acceptance](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#smtp-acceptance) compares the [default Rails adapter](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/delivery_methods.rb#L20-L29) and [settings tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/delivery_methods_test.rb#L25-L34). Grail separates submission from QUIT. [Threaded replies](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#threaded-replies) match [Action Mailer headers](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L704-L735) and [reply tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L138-L152) for supported IDs. The application chooses recipients. [A filename selects one format](../mailer/README.md#single-format-templates). An action name requires both. Rails [discovers available templates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L1012-L1026). [MIME comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#single-format-mail) cover both modes. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
+| Action Mailbox | Rails stores source via Active Storage and schedules after commit. The [public relay](../mailbox/README.md) commits source and job together on PostgreSQL and [SQLite](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-inbound-mail). SQLite serializes cleanup and redelivery through its writer. [Stockroom](../examples/store/replies_test.go) consumes token-authorized replies. | [Opt-in cleanup](../examples/store/README.md#inbound-retention) uses an elapsed interval and bounded pages. [Cursor sweeps](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#locked-receipt-backlogs) skip locked receipts and revisit them on the next pass. [Ticket attachments](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#ticket-attachments) use application-owned MIME decoding and transactional storage. [Recipient selection](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#mailbox-recipients) compares [Rails string routes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/router/route.rb) and [address tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mail_ext/addresses_test.rb). Grail rejects ambiguous standard fields and matches parsed forwarding addresses. The ticket trial resolves inline files by agent and ticket and matches Ruby Mail on [selected legacy body encodings](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#ticket-character-sets), preserving file bytes and rejecting lossy decoding. It rejects truncated multipart framing that Mail recovers. The [desk trial](../mailbox/display_test.go) renders plain prose and re-encoded PNGs. [Chromium](../mailbox/testdata/tickets.mjs) checks tracker suppression and reassignment. [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/mail_ext/from_source.rb) supplies the decoding reference. Display policy stays with the application. [Deferred bounce replies](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#bounce-notifications) match [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/base.rb#L115-L125) and its [bounce tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mailbox/bouncing_test.rb). Grail queues the reply with the status change and leaves immediate delivery to the application. Failed receipts and parked jobs use separate retries. [Receipt access](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#original-receipt-source) compares [Rails source](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/app/models/action_mailbox/inbound_email.rb#L35-L41) and its [fixture test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/inbound_email_test.rb#L12-L14) on both engines. |
+| Active Storage | [Campfire files](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/README.md) serves binary originals and inline PNGs with one byte range. Rails allows additional configured ranges and inline types. | [Local disk](../storage/README.md#local-disk) is framework-supported for publication and sweeping. [Generated shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#local-disk-publication) own authorization and reference tracking. [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. [Rails browser uploads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#direct-browser-uploads) use the [public metadata and PUT checks](../storage/README.md#direct-browser-uploads) for SHA-256 and retries on local disk. Applications sign separate upload, edit and read grants. [JPEG previews](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#jpeg-orientation) honor all eight Exif orientations. [Bucket.Copy](../storage/README.md#private-s3-compatible-storage) checks a competing upload before accepting it. The [shop’s mirror](../examples/sqlite/mirror.go) handles interrupted transfers and late writes. The shop owns reconciliation and supplies authentication for the [S3 operations](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/lib/active_storage/service/s3_service.rb). [Private remote reads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#private-remote-originals) recheck attachment access before releasing full or ranged downloads. [Remote publication](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#remote-publication) verifies a single PUT before attachment and fences abandoned keys. [Snapshot archives](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#multipart-snapshot-recovery) compare multipart selection and aborts with the Rails S3 service. Cleanup after a process exit depends on bucket lifecycle rules. |
+| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. [Trix figures](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#trix-figure-import) import signed identities into Campfire. Its editor emits canonical tags and reconstructs labels from visible records. [Quoted uploads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#quoted-files) follow one authorized file version. [Shared photo captions](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#shared-photo-captions) cover per-product edits and last-reference cleanup. [Product galleries](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#product-galleries) preserve repeated figures through Rails editor conversion. [Trix in Chromium](../examples/sqlite/testdata/gallery.mjs) edits multiple groups and moves a quoted group outside its quote. SQLite preserves submitted boundaries, drops nested previews and rechecks visibility across groups. [The gallery form](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#gallery-form-submissions) covers drag ordering, a caption edit, stale tabs and revocation before submission. [Trix uploads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#gallery-uploads) insert new photos through Active Storage JS and bind them on save. Inventory owns the upload listener and persistence. [Private bucket uploads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#remote-gallery-uploads) use signed cross-origin PUTs and a verified preview. Provider signing and bucket policies remain application-owned. | [Queued messages](../examples/campfire/web/delivery_test.go) cover revocation between sends. [Web Push](../webpush/README.md) signs and encrypts notifications. [Campfire](../examples/campfire/chat/notifications.go) owns offline selection. [Chromium](../examples/campfire/cmd/worker/testdata/delivery.mjs) decrypts queued previews via a local provider. Live provider delivery remains open. |
 
 ### Failed job recovery
 
@@ -381,7 +381,7 @@ PostgreSQL requires a failure ID. [Retrying the first failure](../job/policy_tes
 after the same job fails again updates zero rows. SQLite keeps one row per job, so
 [the operator selects a job and generation](../examples/sqlite/README.md#recover-failed-labels).
 This preserves the worker's deduplication key without letting a stale
-command affect a later failure. The [shop upgrade](archive/COVERAGE-HISTORY.md#sqlite-failure-recovery)
+command affect a later failure. The [shop upgrade](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-failure-recovery)
 exhausts a named printer rule and recovers through the CLI.
 
 ### Permitted job arguments
@@ -389,7 +389,7 @@ exhausts a named printer rule and recovers through the CLI.
 Active Job's [parameter serializer](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/action_controller_parameters_serializer.rb)
 calls `to_h` and serializes a hash with indifferent access. Its
 [argument tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb#L118-L128)
-check the envelope. [Inventory](archive/COVERAGE-HISTORY.md#permitted-label-arguments)
+check the envelope. [Inventory](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#permitted-label-arguments)
 uses typed fields from the committed edit. Both deliver the original
 count on retry. Go's JSON encoder will accept an arbitrary request map
 if an application explicitly queues one. Choose a narrow payload type
@@ -401,7 +401,7 @@ and construct it after validation.
 partitions bulk submissions by job class. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/enqueue_after_transaction_commit_test.rb)
 check hook timing and temporary retry options.
 [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job.rb)
-stores each bulk group in a transaction. [Both Grail adapters](archive/COVERAGE-HISTORY.md#deferred-enqueue)
+stores each bulk group in a transaction. [Both Grail adapters](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#deferred-enqueue)
 use explicit groups and managed commit callbacks. The application
 selects transaction scopes, captures scheduling options by value and
 handles publication errors separately. An enqueue in the original
@@ -415,7 +415,7 @@ subtracts by negating components and merging matching units.
 check values and parts. [Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/duration_serializer.rb)
 carries the ordered parts across serialization. Grail's
 [Sub and Neg](../calendar/README.md#combining-units) preserve that
-order in [queued reports](archive/COVERAGE-HISTORY.md#signed-report-windows).
+order in [queued reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#signed-report-windows).
 Grail subtracts directly so equal minimum int64 amounts cancel without
 an overflowing intermediate. Its JSON stores signed fixed-point parts
 and drops canceled units. A calendar day and 24 hours remain distinct
@@ -424,20 +424,20 @@ even when the approximate total is zero.
 Rails [orders durations by scalar value](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/duration.rb#L273-L279)
 and [compares across units](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/duration_test.rb#L90-L99).
 [Duration.Compare](../calendar/README.md#comparing-durations) uses fixed
-unit values and a wide sum. [Queued reports](archive/COVERAGE-HISTORY.md#duration-ordering)
+unit values and a wide sum. [Queued reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#duration-ordering)
 retain the original parts. Defining Go `IsZero` by the sum would let
 `encoding/json` omit a window that changes a deadline.
 
 Rails [weekday occurrences](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L388-L405)
 exclude today for [all seven targets](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/date_and_time_behavior.rb#L286-L304).
-[Stockroom handoffs](archive/COVERAGE-HISTORY.md#weekday-handoffs) use
+[Stockroom handoffs](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#weekday-handoffs) use
 `PreviousOccurrence` and `NextOccurrence` for local close times.
 A skipped date can move the result to another weekday, as in Rails.
 
 Active Support [skips weekends](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L251-L283)
 in [both directions](https://github.com/rails/rails/blob/72fd525d9c01/activesupport/test/core_ext/date_and_time_behavior.rb#L144-L205).
 [NextWeekday and PreviousWeekday](../calendar/README.md#weekday-handoffs)
-cover [Monday closing reports](archive/COVERAGE-HISTORY.md#weekend-arrivals), including
+cover [Monday closing reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#weekend-arrivals), including
 a repeated Sunday hour. Holiday policy belongs to the application.
 
 Active Support multiplies each part by a numeric factor. Grail's
@@ -451,7 +451,7 @@ covers the shared range and checks Go overflow separately.
 Active Job serializes [range endpoints](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/range_serializer.rb)
 recursively and carries [BigDecimal as text](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/serializers/big_decimal_serializer.rb).
 Its [argument tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb)
-include an endless date range. [Queued reports](archive/COVERAGE-HISTORY.md#report-arguments-on-retry)
+include an endless date range. [Queued reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#report-arguments-on-retry)
 share the range semantics across both adapters. PostgreSQL uses typed
 dates and numerics. SQLite uses validated ISO text and retains the JSON
 number's digits. Each system reads its own envelope. No additional
@@ -462,7 +462,7 @@ serializer or driver dependency was needed.
 Active Job [deserializes arguments before perform callbacks](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution.rb#L55-L73).
 Its [GlobalID tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/argument_serialization_test.rb#L271-L320)
 distinguish missing records, unavailable lookups and duplicate keys.
-[Both engines](archive/COVERAGE-HISTORY.md#job-reference-resolution) reload typed
+[Both engines](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#job-reference-resolution) reload typed
 keys on each attempt. The application supplies the lookup so it can
 enforce ownership and visibility. Grail stores keys in the queue's
 JSON payload and requires an explicit rule to discard deleted records.
@@ -472,15 +472,15 @@ JSON payload and requires an explicit rule to discard deleted records.
 Active Job [serializes steps and cursors](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).
 Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/continuation_test.rb)
 distinguish progress from repeated errors at the same cursor.
-[Both Grail workers](archive/COVERAGE-HISTORY.md#sqlite-job-continuations) resume
+[Both Grail workers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-continuations) resume
 a stable logical job in place. A [transactional page](archive/DECISIONS.md#d70-what-does-a-sqlite-checkpoint-commit)
 rolls back on error even after cursor advancement. Both engines expose
-attempt, priority, resumption count and [submission times](archive/COVERAGE-HISTORY.md#sqlite-submission-times)
+attempt, priority, resumption count and [submission times](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-submission-times)
 via `job.Current`. Active Job [serializes each enqueue](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/core.rb)
 and [resumes through retry](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/continuable.rb).
 Like [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job.rb),
 Grail assigns a due time even for immediate work. SQLite uses milliseconds
-and PostgreSQL uses microseconds. Both engines persist [job settings](archive/COVERAGE-HISTORY.md#sqlite-job-environment).
+and PostgreSQL uses microseconds. Both engines persist [job settings](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-environment).
 Rails [captures the zone when constructing a job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/core.rb)
 and [scopes execution](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution_state.rb)
 through exception handling. See the [time zone](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/timezones_test.rb)
@@ -496,11 +496,11 @@ wraps each perform call, including a handled retry.
 [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/claimed_execution.rb)
 reports a list of claimed IDs per process. Both Grail adapters expose a
 single claimed ID per poll and one outcome per attempt. This lets a
-[SQLite observer](archive/COVERAGE-HISTORY.md#sqlite-job-events) distinguish a stored
+[SQLite observer](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-events) distinguish a stored
 retry from a failed acknowledgement. SQLite commits the claim separately
 even for transactional work. PostgreSQL can claim and execute together.
-SQLite reports [recurring attempts](archive/COVERAGE-HISTORY.md#sqlite-recurring-work)
-and [explicit dispatch](archive/COVERAGE-HISTORY.md#sqlite-job-dispatch).
+SQLite reports [recurring attempts](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-recurring-work)
+and [explicit dispatch](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-dispatch).
 
 ### Job batches
 
@@ -509,23 +509,23 @@ and [orders the callback pair](https://github.com/rails/solid_queue/blob/b9c646a
 Its [tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/batch_test.rb)
 race additions and completion. Grail uses explicit membership and
 [immutable callback snapshots](../job/README.md#job-batches).
-[SQLite](archive/COVERAGE-HISTORY.md#sqlite-job-batches) defers completion after a
+[SQLite](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-batches) defers completion after a
 member finishes to a [maintenance poller](archive/DECISIONS.md#d69-when-does-sqlite-finish-a-batch).
 The generated shop checks a printed product before issuing its audit.
 [Solid Queue](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/batch/sweepable.rb)
 also repairs missing completion callbacks after bulk deletion. Its sweep
 tracks stale executions and abandoned starts separately. SQLite starts
-batches atomically and counts members with triggers. Its [sweep events](archive/COVERAGE-HISTORY.md#sqlite-batch-notifications)
+batches atomically and counts members with triggers. Its [sweep events](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-batch-notifications)
 report attempts and committed finishes. A failed callback pair retains
 a fixed diagnostic to keep arguments and SQL errors out of logs.
-[Callback producers](archive/COVERAGE-HISTORY.md#sqlite-callback-producers) apply
+[Callback producers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-callback-producers) apply
 enqueue hooks on both engines. Solid Queue runs Active Job callbacks
 during finalization. Grail defers marked pairs to a registered poller
 and decodes typed arguments before the hook. It checks the selected
 outcome and finish together. Ordinary maintenance cannot bypass a
 required producer on an upgraded deployment.
 
-[Individual hooks](archive/COVERAGE-HISTORY.md#individual-sqlite-job-hooks) follow
+[Individual hooks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#individual-sqlite-job-hooks) follow
 Active Job's enqueue and perform ordering on both engines. Returning
 without calling next is the Go equivalent of throwing `:abort`.
 A rejected submission returns `job.ErrAborted` so the caller can
@@ -537,7 +537,7 @@ the discard path. External effects still require idempotency.
 Active Job [groups errors by declaration](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/exceptions.rb).
 Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/test/cases/exceptions_test.rb)
 distinguish shared and independent attempt counts. Both engines use
-[stable rule names](archive/COVERAGE-HISTORY.md#retry-budgets) and search in Go slice
+[stable rule names](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#retry-budgets) and search in Go slice
 order. Rails searches declarations from the bottom up. A Grail worker
 parks unhandled exhaustion for inspection. A successful rule callback
 can consume it. SQLite keeps its fixed delay for unmatched failures.
@@ -551,10 +551,10 @@ Solid Queue [schedules timers](https://github.com/rails/solid_queue/blob/b9c646a
 and [records occurrences](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/recurring_execution.rb).
 Compare its [static and dynamic tasks](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/recurring_task_test.rb).
 Both Grail engines persist the next instant across restarts, so downtime
-can produce catch-up work. [SQLite](archive/COVERAGE-HISTORY.md#sqlite-recurring-work)
+can produce catch-up work. [SQLite](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-recurring-work)
 uses one writer per occurrence and supports static sync, transactional
 dynamic registration, marker cleanup and CLI inspection. PostgreSQL
-also offers concurrent dispatch. [Both schedulers](archive/COVERAGE-HISTORY.md#recurring-enqueue-callbacks)
+also offers concurrent dispatch. [Both schedulers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#recurring-enqueue-callbacks)
 run typed enqueue hooks. Solid Queue runs callbacks before its unique
 occurrence insert. On replay its transaction rolls back, but the callback
 has already run. Grail checks the retained marker under the writer lock
@@ -576,7 +576,7 @@ discoverable so operators can resume them. Solid Queue lists names
 from jobs alone. Grail computes fresh counts per call and uses the
 eligibility timestamp for latency. Solid Queue measures from insertion
 into ready executions, which can occur later during dispatch.
-[Claim tests](archive/COVERAGE-HISTORY.md#sqlite-queue-controls) cover both sides
+[Claim tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-queue-controls) cover both sides
 of a pause.
 
 Solid Queue's [batched discard](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/execution.rb)
@@ -584,7 +584,7 @@ keeps newly unblocked work outside a clear. [PostgreSQL](../job/admin_postgres.g
 uses admission IDs. [SQLite](../examples/sqlite/README.md#clear-ready-labels)
 protects jobs released or retried between pages under
 [D66](archive/DECISIONS.md#d66-which-sqlite-jobs-can-a-batched-clear-remove).
-The [regressions](archive/COVERAGE-HISTORY.md#clearing-ready-jobs) cover partial failure,
+The [regressions](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#clearing-ready-jobs) cover partial failure,
 leased work and new admissions. Both engines preserve the waiter
 promoted by deleting its predecessor.
 
@@ -596,13 +596,13 @@ counts indexed holders under its writer lock. Both engines use renewable
 leases to protect running jobs and fence stale completions. Solid Queue
 dispatches a scheduled group by job ID. Grail gives priority precedence
 within each due page. Both engines support standalone dispatch and manual
-release. SQLite worker polls also dispatch globally. Its [dispatcher](archive/COVERAGE-HISTORY.md#sqlite-job-dispatch)
+release. SQLite worker polls also dispatch globally. Its [dispatcher](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-dispatch)
 checks expiry on each pass and runs batch maintenance between pages to
 share the writer. Solid Queue runs [maintenance](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/dispatcher/maintenance.rb)
 separately. Its [instrumentation tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/instrumentation_test.rb)
 check dispatch sizes and released IDs. Solid Queue also
 [releases the next waiter](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/job/concurrency_controls.rb)
-when destroying a ready job. SQLite reports [committed transfers](archive/COVERAGE-HISTORY.md#sqlite-automatic-promotions)
+when destroying a ready job. SQLite reports [committed transfers](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-automatic-promotions)
 during dispatch, sweeps, worker polls, acknowledgements and managed
 clears. Observers receive the digest of the concurrency key. Raw
 SQLite transactions expose no commit hook.
@@ -613,13 +613,13 @@ Solid Queue [registers and heartbeats](https://github.com/rails/solid_queue/blob
 each process. Its [pruning tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/process_test.rb)
 expect claimed jobs to fail when a process expires. Grail keeps process
 and job deadlines independent. Both engines share worker hooks, drain,
-restart and CLI inspection. [SQLite](archive/COVERAGE-HISTORY.md#sqlite-worker-registration)
+restart and CLI inspection. [SQLite](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-worker-registration)
 checks replacement after failed cleanup and live leases after pruning.
-[SQLite scheduling and dispatch](archive/COVERAGE-HISTORY.md#sqlite-scheduler-and-dispatcher-supervision)
+[SQLite scheduling and dispatch](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-scheduler-and-dispatcher-supervision)
 share group startup and replacement. Solid Queue’s [scheduler](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/scheduler.rb)
 lists task keys per process. Grail exposes the shared schedule through
 `jobs:recurring`. Both engines expose dispatcher settings. The
-[Unix process tests](archive/COVERAGE-HISTORY.md#sqlite-unix-child-processes)
+[Unix process tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-unix-child-processes)
 exercise file-backed SQLite alongside PostgreSQL. Solid Queue's
 [fork supervisor](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/lib/solid_queue/fork_supervisor.rb)
 and [lifecycle tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/integration/forked_processes_lifecycle_test.rb)
@@ -629,7 +629,7 @@ start draining when the parent disappears. A crashed worker's job
 remains leased until expiry. The live Ruby comparison covers process
 pruning. The Unix signal scenarios use Grail binaries.
 
-The [live handler comparison](archive/COVERAGE-HISTORY.md#pruning-during-a-live-claim)
+The [live handler comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#pruning-during-a-live-claim)
 exercises Solid Queue's [claim finalization](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/claimed_execution.rb#L130-L150)
 and [stale performer case](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/claimed_execution_test.rb#L49-L70).
 Both prevent a stale return from releasing another concurrency slot.
@@ -643,7 +643,7 @@ Solid Queue's [check command](https://github.com/rails/solid_queue/blob/b9c646a8
 exits unsuccessfully for invalid configuration. Its
 [tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/unit/configuration_test.rb#L309-L335)
 allow a small connection pool with a warning. The
-[live comparison](archive/COVERAGE-HISTORY.md#worker-configuration-checks) checks the
+[live comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#worker-configuration-checks) checks the
 same verdicts. Grail validates typed process groups and reports the first
 error. The [application command](archive/DECISIONS.md#d84-where-does-worker-configuration-get-checked)
 owns dependency checks and pool sizing. There is no YAML fallback.
@@ -653,10 +653,10 @@ owns dependency checks and pool sizing. There is no YAML fallback.
 Solid Queue [orders executions](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/app/models/solid_queue/execution.rb)
 by ascending priority and job ID. Its [claim tests](https://github.com/rails/solid_queue/blob/b9c646a8486ef3e76f70919568cac070276da0e1/test/models/solid_queue/ready_execution_test.rb)
 distinguish ordered queue names from a wildcard. Both engines
-[support priority inside a queue](archive/COVERAGE-HISTORY.md#sqlite-priority).
+[support priority inside a queue](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-priority).
 Both also select across registered handlers. Grail preserves
 global priority when queues are paused. Solid Queue expands a wildcard
-to individual queue names in that case. [SQLite selection](archive/COVERAGE-HISTORY.md#sqlite-queue-selection)
+to individual queue names in that case. [SQLite selection](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-queue-selection)
 compares at most one candidate per queue within one writer turn. Prefix
 matches use lexical order so plans and handler registration order cannot
 change the winner. An unmatched pattern fails at setup to expose typos.
@@ -666,13 +666,13 @@ Solid Queue allows empty matches.
 
 [signed](../signed/README.md), [calendar](../calendar/README.md) and
 [report](../report/README.md) cover selected Active Support wire formats,
-time arithmetic and error delivery. [Stockroom](archive/COVERAGE-HISTORY.md#regional-editor) carries the editor's
+time arithmetic and error delivery. [Stockroom](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#regional-editor) carries the editor's
 locale through validation, retries and the staff callback. The
 [application catalog](archive/DECISIONS.md#d72-where-do-translated-messages-live)
 uses a French parent for the subject and Canadian French for the body.
 [Active Job](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activejob/lib/active_job/execution_state.rb)
 scopes the locale around execution. Grail passes it in the job context.
-[Stockroom reporting](archive/COVERAGE-HISTORY.md#adjacent-business-days) resolves
+[Stockroom reporting](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#adjacent-business-days) resolves
 [each date separately](../calendar/README.md#reporting-by-date) in the
 enqueued zone. Rails [Date#beginning_of_day](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/core_ext/date/calculations.rb#L67-L69)
 uses the [active zone](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L300-L305).
@@ -683,17 +683,17 @@ Rails [Date#all_week](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177e
 returns an inclusive date range. Its [tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L341-L344)
 cover the default Monday and an explicit Sunday.
 [WeekBounds](../calendar/README.md#reporting-by-date) requires the first
-weekday and location at the call site. [Weekly product reports](archive/COVERAGE-HISTORY.md#weekly-product-reports)
+weekday and location at the call site. [Weekly product reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#weekly-product-reports)
 use midnight on the day after the final date as the exclusive upper bound.
 
-The same convention applies to [months, quarters and years](archive/COVERAGE-HISTORY.md#calendar-product-reports).
+The same convention applies to [months, quarters and years](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#calendar-product-reports).
 Rails [builds ranges from calendar dates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/lib/active_support/core_ext/date_and_time/calculations.rb#L366-L379).
 Its [June example](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activesupport/test/core_ext/date_ext_test.rb#L346-L356)
 selects April through June for the quarter. Grail takes the month directly
 and resolves both endpoints before the database query. Fiscal periods
 remain application-defined.
 
-[Nested error paths](archive/COVERAGE-HISTORY.md#indexed-validation-errors) compare
+[Nested error paths](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#indexed-validation-errors) compare
 Active Record's [association and submitted indices](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/associations/nested_error.rb#L17-L38)
 with [inventory](../examples/sqlite/README.md#locate-a-rejected-child).
 Rails maps the [ordered input values](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activerecord/lib/active_record/nested_attributes.rb#L500-L556).
@@ -704,13 +704,13 @@ a client sends decimal keys out of sequence.
 [Active Model's grouped JSON](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/errors.rb#L270-L298)
 and [symbolic error queries](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/test/cases/errors_test.rb#L469-L487)
 match [typed issues](../model/README.md) with explicit messages.
-[Stockroom](archive/COVERAGE-HISTORY.md#validation-messages) negotiates 422 responses
+[Stockroom](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#validation-messages) negotiates 422 responses
 independently of request encoding. Use `All` for codes and ordering across
 fields. Rails validator option matching remains outside this interface.
 
 [Active Model](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activemodel/lib/active_model/error.rb#L69-L108)
 can override model-level translations with an explicit message. Stockroom
-keeps the issue text as a final fallback. [Failure reports](archive/COVERAGE-HISTORY.md#stockroom-reporting)
+keeps the issue text as a final fallback. [Failure reports](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#stockroom-reporting)
 exercise route and job metadata and provider errors persisted for retry.
 The [Campfire guide](../examples/campfire/README.md#where-to-put-a-change)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
@@ -726,9 +726,9 @@ dependency rewriting and old revision retention remain application work.
 Action Dispatch's `middleware/request_id.rb` echoes sanitized incoming
 IDs. [Grail generates its own](../web/README.md#request-ids). Active Job
 serializes job identity and emits enqueue and perform notifications.
-Solid Queue records provider IDs for bulk enqueues. [Stockroom](archive/COVERAGE-HISTORY.md#request-correlation)
+Solid Queue records provider IDs for bulk enqueues. [Stockroom](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#request-correlation)
 groups the batch by request, then distinguishes deliveries by job ID
-and attempt. [Bulk submission](archive/COVERAGE-HISTORY.md#bulk-label-runs) on both
+and attempt. [Bulk submission](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#bulk-label-runs) on both
 engines reports the submitted count without returning provider IDs.
 Active Job groups by adapter. Grail callers group typed values by queue
 and pass a batch ID explicitly. SQLite protects multiple inserts with a
@@ -737,7 +737,7 @@ Both engines carry request IDs into attempt reports. In generated shops,
 [TestPasswordReset](../cmd/grail/testdata/passwords.go) fails delivery once,
 checks request and message IDs across retry, checks worker event logs for
 reset data and verifies the next request gets a fresh ID. [SQLite
-job events](archive/COVERAGE-HISTORY.md#sqlite-job-events) trace a rolled-back label
+job events](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-job-events) trace a rolled-back label
 and a committed edit through retry and completion. A retry updates
 the same job in place, so it emits no second enqueue.
 
@@ -762,14 +762,14 @@ in `actionpack/test/controller/integration_test.rb` guide
 sends requests directly to the application's handler. Tests submit rendered
 tokens explicitly through real form protection. The session has one origin.
 Use a separate session for a second user and Chromium for browser policies.
-[Request verification](archive/COVERAGE-HISTORY.md#request-sessions) includes uploads
+[Request verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#request-sessions) includes uploads
 and password delivery on both engines.
 
 Active Record's `test_fixtures.rb` lets a test opt out of wrapping
 transactions. Generated PostgreSQL CRUD tests retain rollback. When a
 worker needs a committed job, [testdb](../testdb/README.md) creates
 a database per test. Action Mailer's `capture_emails` measures the change
-in a shared delivery list. Grail's [delivery test](archive/COVERAGE-HISTORY.md#committed-application-tests)
+in a shared delivery list. Grail's [delivery test](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#committed-application-tests)
 injects a local capture function into the generated mailer and calls its
 poll function explicitly. This covers delivery through the real queue
 on both engines. Provider acceptance remains outside that check.
@@ -785,14 +785,14 @@ driver calls on one test pool across request handlers and transactions.
 A script sent in one call counts once. PostgreSQL tests can use the
 native pgx query tracer.
 
-[SQLite capture](archive/COVERAGE-HISTORY.md#sqlite-mail-capture) compares the same
+[SQLite capture](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-mail-capture) compares the same
 sequential deliveries with Action Mailer's test helper. Like PostgreSQL,
 SQLite commits each message with its job and lists by job ID. Rails
 appends in delivery order. The difference matters when a priority queue
 runs a later job first.
 
 [Fresh shop tests](../cmd/grail/new_test.go) exercise checkout development
-and edited files. The [distribution rehearsal](archive/COVERAGE-HISTORY.md#public-imports)
+and edited files. The [distribution rehearsal](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#public-imports)
 installs versioned tools and runs public application tests on both engines
 without a checkout replacement. The rehearsal includes a prior Grail revision,
 captured mail, edited files and pending jobs. Public registry resolution
@@ -803,14 +803,14 @@ requires a published tag.
 Campfire opts into [background checkpoints](../record/sqlite/README.md)
 for server and worker pools. SQLite coordinates concurrent attempts.
 Once elects a leader across forked processes. Generated shops keep
-automatic checkpoints given the [measured disk cost](archive/COVERAGE-HISTORY.md#sqlite-checkpoint-ownership).
+automatic checkpoints given the [measured disk cost](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-checkpoint-ownership).
 
 ## Campfire sounds
 
 Campfire owns the [sound catalog](../examples/campfire/web/helpers/sounds.go) and
 command syntax. A typed partial renders the same control in live posts,
 history and search. The composer gets its pending labels from the same
-catalog. A [live comparison](archive/COVERAGE-HISTORY.md#campfire-sounds) found two
+catalog. A [live comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-sounds) found two
 playback attempts for the sender in Once. Grail plays each new arrival
 once, after reconciling the HTTP and Cable deliveries by message ID.
 
@@ -858,7 +858,7 @@ ffprobe in the media worker and shows the result on subsequent reads.
 [Video preparation](../storage/media/README.md) generates a PNG poster
 and an optional MP4. Once uses a WebP poster. Campfire publishes completed outputs
 in a [background job](../examples/campfire/chat/media.go) with the
-replacement stream. [Verification](archive/COVERAGE-HISTORY.md#campfire-video-playback)
+replacement stream. [Verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-video-playback)
 covers the original, remux, transcode and partial failure paths.
 Playwright Firefox and WebKit played the MP4. Physical microphones
 and Safari remain unverified.
@@ -965,7 +965,7 @@ application, ownership and scale checks.
 
 ## Review findings checked against the implementation
 
-The audit ran `bin/verify full`, the [external setup](archive/COVERAGE-HISTORY.md#work-remaining)
+The audit ran `bin/verify full`, the [external setup](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#work-remaining)
 with Chromium and `GRAIL_VERIFY_ALL_EXTERNAL=1`, and `golangci-lint run ./...`.
 All passed. The external run rejected skips. A separate
 `GRAIL_FUZZTIME=1s bin/verify fuzz` smoke run exercised each discovered
@@ -976,7 +976,7 @@ and template measurements above are from the linked experiments.
 | --- | --- |
 | Response staging contradicts middleware | Reproduced on both 200 and 304. [Dispatch](../web/controller.go) now clones initial headers, freezes on first write and publishes only on success. This also preserves Del and repeated cookies without maintaining a header allowlist. |
 | Return path loses an encoded backslash in search data | Reproduced and [fixed](../web/redirect_test.go). Keep path checks separate from query and fragment. Literal backslashes and control characters remain invalid. |
-| Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](archive/COVERAGE-HISTORY.md#mail-boundaries). The public encoder retains the UTF-8 checks. Stockroom exercises the public relay behind a trusted proxy. |
+| Relay rejects a trusted HTTPS proxy and mail permits invalid UTF-8 bodies | Both reproduced and [fixed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#mail-boundaries). The public encoder retains the UTF-8 checks. Stockroom exercises the public relay behind a trusted proxy. |
 | Fragment keys are portable after encoding the template digest | Encoding alone was insufficient. [Fragment keys](../internal/view/fragment.go) hash the caller key together with template sources, named binding types and an explicit revision. [Tests](../internal/view/fragment_test.go) distinguish same-named types. Applications must bump the revision for helper changes. |
 | Earliest due time can replace the oldest eligible ID | Different ordering. If job 1 was scheduled for noon and job 2 was immediately due, both are eligible at 13:00. With no intervening poll, ID order picks 1 and due order picks 2. The [writer comparison](../examples/sqlite/README.md#claiming-from-a-backlog) retains ID order. |
 | Two unwrap helpers are interchangeable | [Single](../internal/errtree/single.go) checks the whole chain. [Attempt](../internal/jobrun/attempt.go) must stop at the first matching wrapper, even when it contains multiple causes. Sharing traversal requires preserving both stopping rules. |
@@ -987,33 +987,33 @@ and template measurements above are from the linked experiments.
 
 These source checks compare the review of `c98b242` and `1cc7c4e` with
 `cf7e11e`. The verification runs above belong to the earlier audit.
-The [correctness pass](archive/COVERAGE-HISTORY.md#correctness-pass) rechecked the
+The [correctness pass](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#correctness-pass) rechecked the
 review against real applications and the current upstream checkouts.
 
 | Finding | Evidence and next check |
 | --- | --- |
-| SQL builders accept invalid casts, lose date semantics or panic on missing operands | [Reproduced and fixed](archive/COVERAGE-HISTORY.md#missing-operands-casts-and-date-expressions). Custom range subtypes retain schema identity. Typed nil pointers inside interfaces remain untested. |
-| Stale payloads change a NULL field | [Reproduced for points and bit strings](archive/COVERAGE-HISTORY.md#postgresql-null-payloads). Range comparisons already treat NULL correctly. |
-| Sparse expiry walks live entries | [PostgreSQL probes both deadline indexes](archive/COVERAGE-HISTORY.md#cache-expiration-and-listener-probes) and deletes sparse victims by ID. Overflow falls back to a FIFO scan. SQLite used both deadline indexes. |
-| Saving a draft ignores its owner field | [Confirmed by design](archive/COVERAGE-HISTORY.md#draft-ownership). The association supplies the key on insert under D6, as Rails does. Explicit assignment and persisted transfers fail. |
-| SQLite should infer rollback from any deferred foreign key error | [Commit reply injection](archive/COVERAGE-HISTORY.md#deferred-foreign-key-outcomes) showed a joined failure can carry code 787 after a successful commit. Require a single cause. Drivers without that code contract remain outside the proven rollback case. |
-| Retracing an inverse should always fetch an unfiltered collection | [Live Rails comparison](archive/COVERAGE-HISTORY.md#retracing-an-inverse) retained filtered membership and descending order. A different explicit inner scope really was lost in Grail. Grail now rejects that ambiguous request. |
-| Schema restore commits before bookkeeping | [Reproduced and fixed](archive/COVERAGE-HISTORY.md#atomic-schema-restore). Rails’ `postgresql_database_tasks.rb` and `postgresql_rake_test.rb` specify psql with ON_ERROR_STOP. Grail also groups the dump and target bookkeeping in one transaction. |
-| PostgreSQL seed bypasses environment protection | [Reproduced and fixed on PostgreSQL](archive/COVERAGE-HISTORY.md#seeding-under-the-migration-lock). Both engines now check pending migrations under the lock, following the pending check in Rails’ `activerecord/lib/active_record/railties/databases.rake`. Grail also checks the stored environment on ordinary seed. |
-| Failed cache renewal leaves a claim behind | [Confirmed on both engines](archive/COVERAGE-HISTORY.md#failed-cache-renewals). Active Support’s race condition tests retain the previous value after loader failure. Grail also coordinates cold misses and now releases the committed token on renewal failure. |
-| CLI configuration and scaffold request tests | [Reproduced and fixed](archive/COVERAGE-HISTORY.md#cli-configuration-and-generated-form-tests) for copy arguments, module setup, wildcard listen addresses and cookie ordering. Grail defaults to loopback in every environment. Rails’ server command defaults to all interfaces outside development. |
-| The drop retry always races the check connection | [Real contention](archive/COVERAGE-HISTORY.md#postgresql-database-drop-retries) produced 55006 and a successful retry after disconnect. The reported second failure did not reproduce. Rails’ PostgreSQL adapter uses WITH (FORCE) where available. Grail leaves clients connected and checks the stored environment before each attempt. |
-| Authentication requires a literal web.Forms call | [Reproduced and fixed](archive/COVERAGE-HISTORY.md#authentication-route-imports). The route editor preserves the application’s named Grail import. |
-| SQLite always rejects adding a required reference | [Only reproduced with existing rows](archive/COVERAGE-HISTORY.md#adding-required-sqlite-references). Rails generates null: false and rebuilds the SQLite table. The bundled engine accepts direct ADD COLUMN on an empty table. Existing rows need an [application backfill](../MIGRATIONS.md#required-references). |
-| Private record helpers can collide with application declarations | [Confirmed](archive/COVERAGE-HISTORY.md#record-package-declarations). Like Rails’ model generator class collision check, the CLI diagnoses an existing declaration before publishing files. It checks the actual generated names, so a prefix change is unnecessary. |
-| An incompatible lock_version silently disables optimistic locking | [Confirmed](archive/COVERAGE-HISTORY.md#optimistic-locking-diagnostics). Rails’ `locking_test.rb` covers touching a legacy NULL version. Grail requires a non-null counter for equality and increment. Generation warns and preserves the ordinary field, including unrelated enums. Legacy NULL handling remains a porting difference. |
-| Non-catalog NULL casts suppress required values | [Confirmed on a citext domain](archive/COVERAGE-HISTORY.md#typed-null-defaults). Active Record’s PostgreSQL adapter returns nil for unrecognized literals. Grail also needs to decide whether an insert can omit a Go zero value. Match the complete cast and preserve computed expressions. |
-| Schema inspection fails in extended protocol modes | [Inspection](../schema/pg/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. [All five modes](archive/COVERAGE-HISTORY.md#catalog-inspection) returned identical metadata on PostgreSQL. |
-| SQLite may scramble composite keys or retain an inconsistent index predicate | [Reversing unordered scans](archive/COVERAGE-HISTORY.md#catalog-inspection) preserved key order. Injecting inconsistent index metadata did expose a predicate without matching keys. Publish both only after validation. |
+| SQL builders accept invalid casts, lose date semantics or panic on missing operands | [Reproduced and fixed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#missing-operands-casts-and-date-expressions). Custom range subtypes retain schema identity. Typed nil pointers inside interfaces remain untested. |
+| Stale payloads change a NULL field | [Reproduced for points and bit strings](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#postgresql-null-payloads). Range comparisons already treat NULL correctly. |
+| Sparse expiry walks live entries | [PostgreSQL probes both deadline indexes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#cache-expiration-and-listener-probes) and deletes sparse victims by ID. Overflow falls back to a FIFO scan. SQLite used both deadline indexes. |
+| Saving a draft ignores its owner field | [Confirmed by design](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#draft-ownership). The association supplies the key on insert under D6, as Rails does. Explicit assignment and persisted transfers fail. |
+| SQLite should infer rollback from any deferred foreign key error | [Commit reply injection](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#deferred-foreign-key-outcomes) showed a joined failure can carry code 787 after a successful commit. Require a single cause. Drivers without that code contract remain outside the proven rollback case. |
+| Retracing an inverse should always fetch an unfiltered collection | [Live Rails comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#retracing-an-inverse) retained filtered membership and descending order. A different explicit inner scope really was lost in Grail. Grail now rejects that ambiguous request. |
+| Schema restore commits before bookkeeping | [Reproduced and fixed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#atomic-schema-restore). Rails’ `postgresql_database_tasks.rb` and `postgresql_rake_test.rb` specify psql with ON_ERROR_STOP. Grail also groups the dump and target bookkeeping in one transaction. |
+| PostgreSQL seed bypasses environment protection | [Reproduced and fixed on PostgreSQL](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#seeding-under-the-migration-lock). Both engines now check pending migrations under the lock, following the pending check in Rails’ `activerecord/lib/active_record/railties/databases.rake`. Grail also checks the stored environment on ordinary seed. |
+| Failed cache renewal leaves a claim behind | [Confirmed on both engines](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#failed-cache-renewals). Active Support’s race condition tests retain the previous value after loader failure. Grail also coordinates cold misses and now releases the committed token on renewal failure. |
+| CLI configuration and scaffold request tests | [Reproduced and fixed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#cli-configuration-and-generated-form-tests) for copy arguments, module setup, wildcard listen addresses and cookie ordering. Grail defaults to loopback in every environment. Rails’ server command defaults to all interfaces outside development. |
+| The drop retry always races the check connection | [Real contention](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#postgresql-database-drop-retries) produced 55006 and a successful retry after disconnect. The reported second failure did not reproduce. Rails’ PostgreSQL adapter uses WITH (FORCE) where available. Grail leaves clients connected and checks the stored environment before each attempt. |
+| Authentication requires a literal web.Forms call | [Reproduced and fixed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#authentication-route-imports). The route editor preserves the application’s named Grail import. |
+| SQLite always rejects adding a required reference | [Only reproduced with existing rows](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#adding-required-sqlite-references). Rails generates null: false and rebuilds the SQLite table. The bundled engine accepts direct ADD COLUMN on an empty table. Existing rows need an [application backfill](../MIGRATIONS.md#required-references). |
+| Private record helpers can collide with application declarations | [Confirmed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#record-package-declarations). Like Rails’ model generator class collision check, the CLI diagnoses an existing declaration before publishing files. It checks the actual generated names, so a prefix change is unnecessary. |
+| An incompatible lock_version silently disables optimistic locking | [Confirmed](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#optimistic-locking-diagnostics). Rails’ `locking_test.rb` covers touching a legacy NULL version. Grail requires a non-null counter for equality and increment. Generation warns and preserves the ordinary field, including unrelated enums. Legacy NULL handling remains a porting difference. |
+| Non-catalog NULL casts suppress required values | [Confirmed on a citext domain](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#typed-null-defaults). Active Record’s PostgreSQL adapter returns nil for unrecognized literals. Grail also needs to decide whether an insert can omit a Go zero value. Match the complete cast and preserve computed expressions. |
+| Schema inspection fails in extended protocol modes | [Inspection](../schema/pg/schema.go) passes no arguments to the settings batch. In pgx v5.13.0, `Conn.exec` selects simple protocol in that case regardless of the configured default. [All five modes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#catalog-inspection) returned identical metadata on PostgreSQL. |
+| SQLite may scramble composite keys or retain an inconsistent index predicate | [Reversing unordered scans](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#catalog-inspection) preserved key order. Injecting inconsistent index metadata did expose a predicate without matching keys. Publish both only after validation. |
 | One invalid batch member aborts the caller’s transaction | [Reproduced SQLSTATE 25P02](../job/batch_test.go). Solid Queue builds job attributes before inserting. Grail encodes a single member before COPY and keeps multi-row COPY streaming. Bulk errors still require rollback. |
-| SQLite assigns a new time per batch row | [Both paths](archive/COVERAGE-HISTORY.md#solid-cable-drain) shared one timestamp across topics, matching Solid Cable’s message model. Keep the single SQL statement. |
-| A trim backlog delays shutdown | [Confirmed with virtual time](archive/COVERAGE-HISTORY.md#solid-cable-drain). The first Close sets a shared maintenance deadline. All accepted writes still drain, and the first asynchronous failure remains observable. |
-| Socket callbacks can panic outside stream recovery | [Confirmed at five callback sites and during cleanup](archive/COVERAGE-HISTORY.md#action-cable-termination). The server requests no reconnect and joins the command reader after closing the transport. The Rails client checks the resulting reconnect policy. |
+| SQLite assigns a new time per batch row | [Both paths](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#solid-cable-drain) shared one timestamp across topics, matching Solid Cable’s message model. Keep the single SQL statement. |
+| A trim backlog delays shutdown | [Confirmed with virtual time](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#solid-cable-drain). The first Close sets a shared maintenance deadline. All accepted writes still drain, and the first asynchronous failure remains observable. |
+| Socket callbacks can panic outside stream recovery | [Confirmed at five callback sites and during cleanup](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#action-cable-termination). The server requests no reconnect and joins the command reader after closing the transport. The Rails client checks the resulting reconnect policy. |
 | A failed final write triggers another HTTP response | [Reproduced](../web/report_test.go). Like Rails Live, distinguish the committed response from a failed render. Grail reports the delivery error without trying to finish the HTML stream. |
 | Canceled requests and nil middleware lose report data | [Request reports](../web/report_test.go) retain route and subscriber context without request cancellation. [A nil registration](../report/report_test.go) used to erase fields. It now leaves existing filters intact. A failing registered filter still clears fields. |
 | A missing snapshot, fragment store or request panics | [Reproduced in direct renders](../internal/view/fragment_test.go). A missing dependency returns an error before rendering. [Standalone forms](../web/views_test.go) have no token and can only submit GET. |
@@ -1022,8 +1022,8 @@ review against real applications and the current upstream checkouts.
 | Cancellation waiting for a SQLite writer consumes an attempt | [Reproduced after a busy BEGIN](../job/cancel_sqlite_test.go). Like Solid Queue’s claimed execution release, an unused claim returns to the queue. Grail checks token and deadline and restores the attempt count. A failed release still depends on expiry. |
 | Relay errors and exhausted handlers fail silently | [Reproduced for database errors, handler failures and panics](../mailbox/report_test.go). Rails propagates unhandled failures. Grail consumes the job on terminal failure and reports after confirmed commit. Keep potentially sensitive error text out of receipt storage. |
 | Default app reports disappear | [Direct HTTP reports](../web/report_test.go) were silent. The mux fallback now omits application fields. [Campfire](../examples/campfire/cmd/worker/report_test.go) and [generated reset workers](../cmd/grail/boot_test.go) now log terminal failures with job identity. |
-| Fitting thumbnails drops a pixel | [Confirmed truncation on the shorter axis](archive/COVERAGE-HISTORY.md#jpeg-orientation). The reported 28-pixel long axis stayed at 29 on this build. Clamp before multiplying and round the other dimension to the nearest pixel. SQLite regenerates cached previews on demand. |
+| Fitting thumbnails drops a pixel | [Confirmed truncation on the shorter axis](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#jpeg-orientation). The reported 28-pixel long axis stayed at 29 on this build. Clamp before multiplying and round the other dimension to the nearest pixel. SQLite regenerates cached previews on demand. |
 | Concurrent direct uploads can exhaust memory | [Reproduced unbounded admission](../examples/sqlite/photos_test.go). Rails DiskService checks integrity on upload. The SQLite example also decodes before publication, so uploads and uncached previews share two slots per process. No process memory ceiling is implied. |
 | Rich text changes on edit | [Confirmed for removed elements and nested list items](../richtext/edit_test.go). Compare Action Text against the saved fragment, since removing comments can join text nodes. Keep Grail’s extra cell separators between cells only. [Slot labels](../richtext/slot_test.go) follow text-node trimming. |
 | MIME metadata and capture rollback | [Confirmed](../mailer/message_test.go) acceptance of Unicode message IDs, dot filenames and nested message types, plus rejection of calendar parameters. Use ASCII IDs and Base64 leaf parts. [Capture](../mailer/capture_test.go) writes SQL NULL for an empty file list. Existing rich rows still block downgrade. |
-| Missing date controls and count-only fuzz verification | [Date controls](archive/COVERAGE-HISTORY.md#calendar-date-controls) now have application coverage. [The runner](../bin/verify) also checks for positive fuzz executions. Neither needs a second implementation. |
+| Missing date controls and count-only fuzz verification | [Date controls](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#calendar-date-controls) now have application coverage. [The runner](../bin/verify) also checks for positive fuzz executions. Neither needs a second implementation. |

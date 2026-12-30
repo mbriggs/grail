@@ -93,7 +93,7 @@ a declared `Kind`, decoded `Data`, and optional attachment `Name` and
 inline `CID`. Text bodies are converted to UTF-8 before charging one
 shared byte limit. Attachments
 keep their original bytes after transfer decoding, even for text files.
-See the [tested character sets and limits](../docs/archive/COVERAGE-HISTORY.md#ticket-character-sets). Treat the sender and
+See the [tested character sets and limits](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#ticket-character-sets). Treat the sender and
 recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
 requires one To address and a live subscription token.
 
@@ -293,5 +293,5 @@ back an enclosing transaction, discard its cursor. Keep the cutoff fixed.
 A short page ends this pass. Start a fresh sweep periodically to catch
 late arrivals and rows skipped during cleanup or operator retry.
 A batch size limits deletions. The first page may still read many locked
-rows. [Measured contention](../docs/archive/COVERAGE-HISTORY.md#locked-receipt-backlogs) shows
+rows. [Measured contention](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#locked-receipt-backlogs) shows
 why carrying the cursor across pages matters.

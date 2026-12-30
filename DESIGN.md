@@ -174,7 +174,7 @@ Show the simple case and a demanding case side by side. Record the
 comparison with the change or its design note. For a new convention, have
 a fresh developer or agent build an app using only the README and public
 package docs. Measure edit-to-test time and glue code. Turn each snag
-into a regression or a guide fix. See the [cold start](docs/archive/COVERAGE-HISTORY.md#scaffold-onboarding).
+into a regression or a guide fix. See the [cold start](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#scaffold-onboarding).
 
 | Measure | What to compare |
 |---|---|

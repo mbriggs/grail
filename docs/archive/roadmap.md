@@ -12,7 +12,7 @@ of permission to publish.
 Use the [documentation layout](../../DESIGN.md#where-to-record-the-work)
 from the first change. Link evidence once, keep the [audit](../parity.md) explicit about who
 owns each behavior and remove completed work from this list. See the
-[first onboarding run](../archive/COVERAGE-HISTORY.md#independent-shop) for the baseline.
+[first onboarding run](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#independent-shop) for the baseline.
 
 ## 1. Check the review against current code
 
@@ -33,7 +33,7 @@ when measuring driver boundaries.
 
 ## 4. Scale across domain packages
 
-Use the [connected shop](../archive/COVERAGE-HISTORY.md#order-views-across-domains) and
+Use the [connected shop](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#order-views-across-domains) and
 [D100](../archive/DECISIONS.md#d100-where-do-generated-associations-stop) as the baseline.
 
 Keep the [measured API boundaries](../archive/DECISIONS.md#d103-should-build-costs-change-the-query-or-driver-apis)
@@ -42,8 +42,8 @@ and account for parallel memory on a cold build.
 ## 5. v0.1 release checklist
 
 Use the [capability map](../parity.md#v01-capability-map),
-[second independent shop](../archive/COVERAGE-HISTORY.md#release-walkthrough) and
-[offline upgrade](../archive/COVERAGE-HISTORY.md#public-imports) for sign-off.
+[second independent shop](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#release-walkthrough) and
+[offline upgrade](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#public-imports) for sign-off.
 
 - [ ] **Expose Grail’s Go lint rules before v0.1.** Export
   [Go analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis) from
@@ -62,7 +62,7 @@ Use the [capability map](../parity.md#v01-capability-map),
   the optional build. Generated apps keep zero-configuration `grail lint`
   for Go, templates, unsaved buffers and syntax checks outside build tags.
 
-The [release audit](../archive/COVERAGE-HISTORY.md#v01-release-audit) records the earlier
+The [release audit](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#v01-release-audit) records the earlier
 local checks and known limits. Repeat it after the checks above pass.
 [Windows is outside the release scope](../archive/DECISIONS.md#d101-is-windows-a-supported-platform).
 Publishing requires explicit authorization. After publication, verify
@@ -70,7 +70,7 @@ normal module checksum resolution and installation under D57.
 
 ## 6. After v0.1
 
-- [ ] **Complete the upstream audit.** Reconcile [remaining scope](../archive/COVERAGE-HISTORY.md#work-remaining)
+- [ ] **Complete the upstream audit.** Reconcile [remaining scope](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#work-remaining)
   and the [Active Record ledger](../archive/ACTIVE_RECORD.md) with implementations
   and tests in `../rails`, `../solid_queue`, `../solid_cache` and `../solid_cable`.
   Include workflows absent from examples. Use Ecto and Ecto SQL to
@@ -103,7 +103,7 @@ normal module checksum resolution and installation under D57.
   multi-key cache writes against growing backlogs. Bound topic growth
   without reusing replay positions or weakening revocation. Require
   query counts, deadline and recovery checks under contention. Compare
-  hosted reference costs with the [local run](../archive/COVERAGE-HISTORY.md#release-checks).
+  hosted reference costs with the [local run](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#release-checks).
 - [ ] **Audit completion.** Trace each claimed capability to a primary
   source, usable Go path, regression and remaining limits. Reopen gaps
   supported only by a prototype. Repeat independent onboarding and upgrade
@@ -134,8 +134,8 @@ choices in the decision log and continue independent work.
 
 ### Evidence required for the view layer
 
-Use the [generated shops](../archive/COVERAGE-HISTORY.md#scaffold-onboarding) and
-[upload flow](../archive/COVERAGE-HISTORY.md#multipart-controls) as public application
+Use the [generated shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#scaffold-onboarding) and
+[upload flow](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#multipart-controls) as public application
 checks alongside Stockroom and Campfire.
 
 Apply [the view checks](../../CORRECTNESS.md#verifying-views) to the shipped
@@ -154,7 +154,7 @@ check the underlying Rails and Solid behavior. Justify departures against
 Grail’s design and evidence from the application.
 
 Derive each application invariant from Rails Campfire. Keep independent
-Grail guarantees in framework tests. The [cutover record](../archive/COVERAGE-HISTORY.md#campfire-case-inventory)
+Grail guarantees in framework tests. The [cutover record](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-case-inventory)
 links the historical PostgreSQL cases to live checks.
 
 Apply [all three review questions](#compare-both-campfire-applications)
@@ -187,14 +187,14 @@ the finished application after cutover.
   playback](../../examples/campfire/README.md#check-media-playback) cover
   Firefox and Playwright WebKit.
 - [x] Compare the desktop and mobile DOM and screenshots for [messages,
-  search, editing and moderation](../archive/COVERAGE-HISTORY.md#message-administration)
-  and [files](../archive/COVERAGE-HISTORY.md#campfire-attachment-layout).
+  search, editing and moderation](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#message-administration)
+  and [files](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-attachment-layout).
 - [x] Replay queued mail, push and bot delivery, including failed writes,
   worker shutdown and [SQLite restore](../../examples/campfire/backup_mail_test.go).
-- [x] Audit [local worker recovery](../archive/COVERAGE-HISTORY.md#campfire-worker-recovery)
+- [x] Audit [local worker recovery](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-worker-recovery)
   for imports, media, room cleanup, moderation and retention. Keep offsite
   backup durability and live provider reconciliation separate in the audit.
-- [x] Check [boot and operator recovery](../archive/COVERAGE-HISTORY.md#campfire-boot-and-operator-recovery)
+- [x] Check [boot and operator recovery](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-boot-and-operator-recovery)
   against all [7 boot cases](../../examples/campfire/testdata/boot-cases.txt)
   and the [console reset](../../examples/campfire/testdata/script-cases.txt).
 - [x] Reconcile the [3 mailer cases](../../examples/campfire/testdata/mailer-cases.txt),
@@ -208,9 +208,9 @@ the finished application after cutover.
   for rendered messages, editing and media. File references use local IDs.
 - [x] Compare the [119 library cases](../../examples/campfire/testdata/lib-cases.txt)
   and exercise TIFF, AVIF and HEIC previews in a separate Go application.
-  The [NIfTI case](../archive/COVERAGE-HISTORY.md#once-library-comparisons) ran separately on Linux.
+  The [NIfTI case](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
-  [original combined run across all eleven maps](../archive/COVERAGE-HISTORY.md#campfire-case-inventory)
+  [original combined run across all eleven maps](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-case-inventory)
   under race with Chromium.
 - [x] Move password recovery under another parent with one declaration
   in [Campfire and a generated shop](../research/campfire.md). Check forms,
@@ -225,10 +225,10 @@ the finished application after cutover.
   differences in caching, request policy, delivery and media. Keep the
   physical device checks above separate from browser automation.
 - [x] Retire the PostgreSQL prototype after checking all 205 historical
-  cases against [251 live counterparts](../archive/COVERAGE-HISTORY.md#campfire-case-inventory).
+  cases against [251 live counterparts](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-case-inventory).
   Keep the independent PostgreSQL [stream replay](../../actioncable/stream_test.go)
   and [revocation](../../actioncable/revocation_test.go) tests. They exercise
-  [different delivery guarantees](../archive/COVERAGE-HISTORY.md#room-delivery-and-reconnects)
+  [different delivery guarantees](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#room-delivery-and-reconnects)
   from SQLite.
 
 ### Compare both Campfire applications

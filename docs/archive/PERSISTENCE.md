@@ -196,7 +196,7 @@ risk of copying a patch and editing the shared backing array.
 
 The matching form and typed edit were private alternatives with different
 validation workloads. Measurements used three 150 ms runs on Apple M5 Pro.
-The [current scaffold](COVERAGE-HISTORY.md#generated-edits) uses generated revisions.
+The [current scaffold](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#generated-edits) uses generated revisions.
 
 An immutable Elixir map and a Go
 struct containing slices have different ownership. Snapshot mutable inputs
@@ -576,7 +576,7 @@ requires that additional evidence for an automatic message.
 The retired prototype matched a schema snapshot and permitted columns.
 It could rank operation, model and default text while preserving the native
 cause. It also assigned blame incorrectly after server-side changes.
-See the [engine comparisons](COVERAGE-HISTORY.md#sql-failure-attribution) and
+See the [engine comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sql-failure-attribution) and
 [trial costs](#constraint-attribution-costs).
 
 [Ecto's deferred constraint caveat](../../../ecto/lib/ecto/changeset.ex) also

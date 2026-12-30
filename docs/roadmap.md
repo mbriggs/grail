@@ -24,7 +24,7 @@
   the optional build. Generated apps keep zero-configuration `grail lint`
   for Go, templates, unsaved buffers and syntax checks outside build tags.
 
-The [release audit](archive/COVERAGE-HISTORY.md#v01-release-audit) records the earlier
+The [release audit](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#v01-release-audit) records the earlier
 local checks and known limits. Repeat it after the checks above pass.
 [Windows is outside the release scope](archive/DECISIONS.md#d101-is-windows-a-supported-platform).
 Publishing requires explicit authorization. After publication, verify
@@ -48,8 +48,8 @@ Record intentional differences and unmeasured costs. Repeat the [build compariso
 
 ### Evidence required for the view layer
 
-Use the [generated shops](archive/COVERAGE-HISTORY.md#scaffold-onboarding) and
-[upload flow](archive/COVERAGE-HISTORY.md#multipart-controls) as public application
+Use the [generated shops](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#scaffold-onboarding) and
+[upload flow](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#multipart-controls) as public application
 checks alongside Stockroom and Campfire.
 
 Apply [the view checks](../CORRECTNESS.md#verifying-views) to the shipped

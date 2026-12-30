@@ -33,11 +33,11 @@ A row here makes no claim that the whole family ships.
 | `exists?`, `one?`, `many?` | Primitive bounded cardinality probes. |
 | `any?`, `none?` | Composition with Exists for SQL predicates. Application iteration for arbitrary Ruby blocks. |
 | `find_or_create_by`, `create_or_find_by` | Primitive read-first and insert-first protocols. Preserve different race and conflict behavior. |
-| `first_or_create`, `first_or_initialize`, `find_or_initialize_by`, `create_with` | Use First or Take and handle absence before building a draft with New or inserting with Create. Set draft fields explicitly. D6 covers direct owner keys. [Creation defaults](../archive/COVERAGE-HISTORY.md#scoped-creation) have different precedence in Lookup and bulk writes. [Warehouse slots](../../examples/sqlite/README.md#edit-one-warehouse-slot) use Take and generated New. The application copies the composite owner and product key explicitly. General inference of draft fields from predicates remains open. |
+| `first_or_create`, `first_or_initialize`, `find_or_initialize_by`, `create_with` | Use First or Take and handle absence before building a draft with New or inserting with Create. Set draft fields explicitly. D6 covers direct owner keys. [Creation defaults](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#scoped-creation) have different precedence in Lookup and bulk writes. [Warehouse slots](../../examples/sqlite/README.md#edit-one-warehouse-slot) use Take and generated New. The application copies the composite owner and product key explicitly. General inference of draft fields from predicates remains open. |
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
-| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../../examples/campfire/chat/destroy_room_test.go) tests failure and retry. A [separate check](../../examples/campfire/chat/import_test.go) covers rejoining during cleanup. For [per-child work](../archive/COVERAGE-HISTORY.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
+| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../../examples/campfire/chat/destroy_room_test.go) tests failure and retry. A [separate check](../../examples/campfire/chat/import_test.go) covers rejoining during cleanup. For [per-child work](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
@@ -47,7 +47,7 @@ A row here makes no claim that the whole family ships.
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
 | `strict_loading` | Rails guards lazy reads. Grail field access never queries. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
 | `readonly` | [Rails](../../record/pg/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
-| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../archive/AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. For [paginated collections](../archive/COVERAGE-HISTORY.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
+| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../archive/AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. For [paginated collections](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
 | `lock`, `optimizer_hints`, `annotate` | [PostgreSQL lock strengths and targets](../archive/AREL.md#locking-one-side-of-a-join) require an explicit transaction for a lock spanning calls. Use native SQL for mixed strengths, hints and comments. |
 | `extending` | Application functions over typed relations. |
 | `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
@@ -529,7 +529,7 @@ separately checks a post and edit during member removal.
 | Add or remove a link | Keep both endpoints. [Link writes](../archive/AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](../archive/DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](../archive/DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
 | Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../../record/pg/nested_history_test.go) exercise a private editor. [D4](../archive/DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
-| Delete a parent | Upstream Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Use foreign keys for unconditional deletion or nullification. When a child can refuse, [the order trial](../archive/COVERAGE-HISTORY.md#nested-writes) runs each child operation inside the parent transaction. Place a cheap parent guard before the loop when it should prevent all child work. Register external effects only on commit or enqueue transactionally. General autosave remains open. |
+| Delete a parent | Upstream Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Use foreign keys for unconditional deletion or nullification. When a child can refuse, [the order trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#nested-writes) runs each child operation inside the parent transaction. Place a cheap parent guard before the loop when it should prevent all child work. Register external effects only on commit or enqueue transactionally. General autosave remains open. |
 
 ## Transaction outcomes
 
@@ -1413,7 +1413,7 @@ found, err := u.Where(match).All(ctx, db)
 Two independent IN lists would also read Dan, who shares Ada's local ID
 but has no memberships. Index the results by both integer components,
 walk memberships in order and skip missing entries. The
-[deletion test](../archive/COVERAGE-HISTORY.md#rosters-during-deletion) compares this
+[deletion test](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#rosters-during-deletion) compares this
 with a generated through preload and live Rails. Both read paths can
 retain older membership rows. Use a consistent snapshot if the page
 must describe one point in time. This small integer example assumes
@@ -1442,7 +1442,7 @@ result. Put the channel code on the left of the equality so SQLite
 uses its NOCASE collation when the subscription column uses BINARY.
 PostgreSQL uses citext for both columns in this example.
 
-The [comparison](../archive/COVERAGE-HISTORY.md#collated-channel-keys) reads one
+The [comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#collated-channel-keys) reads one
 projection in one query. Within a package a generated preload reads
 full records in two queries. The projection suits a list view. Keep
 the full records if the next step needs tracked edits.

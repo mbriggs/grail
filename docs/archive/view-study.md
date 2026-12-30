@@ -1470,7 +1470,7 @@ check on which controls may read input, at the cost of another declaration.
 
 [The scaffold](../../cmd/grail/scaffold.go) maps `:text` to `web.TextArea`
 and retains `web.Text` for `:string`. Both bind strings. [The browser
-round trip](COVERAGE-HISTORY.md#multiline-text) preserves leading blank lines
+round trip](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#multiline-text) preserves leading blank lines
 on rejection. Campfire's two handwritten textarea tags each add one
 newline. The scaffold adds four bytes per multiline binder and ten
 bytes for textarea styling per page. Generated record code and SQL
@@ -1505,7 +1505,7 @@ sequential samples establish no speedup. With a source overlay for the
 previous bindings, `go list -export` measured the web archive growing
 from 1,546,154 to 2,292,926 bytes and Stockroom web from 28,107,868 to
 28,433,170. Compile time and inherited around-filter cost remain
-unmeasured. [Ordering and failure checks](COVERAGE-HISTORY.md#controller-filters)
+unmeasured. [Ordering and failure checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#controller-filters)
 cover the extra behavior.
 
 ## Campfire message dispatch
@@ -1704,7 +1704,7 @@ a changed same-size partial and validating the set. Run
 Go 1.27.3 darwin/arm64, Apple M5 Pro, warm local filesystem. This excludes
 rendering, network, database and Go compilation. Larger sets and slower
 filesystems will increase the cost. Checks serialize within each development
-set. Other controllers can proceed independently. [Live shop checks](COVERAGE-HISTORY.md#development-reloads)
+set. Other controllers can proceed independently. [Live shop checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#development-reloads)
 cover edit recovery through the CLI.
 
 ## Template handlers

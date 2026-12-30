@@ -454,7 +454,7 @@ the required SQLite tests. Keep standalone generated apps as the test
 of external consumption. They still use `bin/grail`. In the example use
 `go run ../../cmd/grail db:generate --sqlite "$db"` like Stockroom.
 
-The [module trial](COVERAGE-HISTORY.md#sqlite-module-trial) found that either
+The [module trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-module-trial) found that either
 layout compiles the same 12 pgx packages. Driver isolation is a separate
 package design question. The example will stop exercising a second
 driver version by default.
@@ -467,11 +467,11 @@ Replace the copies in Stockroom and Campfire. Retire obsolete functions
 and test incremental upgrades from the new baseline. We can squash again
 before 1.0. The installer must never reset an existing database itself.
 
-The [single-script trial](COVERAGE-HISTORY.md#job-schema-baseline-trial) showed
+The [single-script trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#job-schema-baseline-trial) showed
 that Stockroom still needs the logic in `finish_batch_v14`. Keep it under
-a descriptive name. [Reinstall trials](COVERAGE-HISTORY.md#reinstalling-into-an-existing-application)
+a descriptive name. [Reinstall trials](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#reinstalling-into-an-existing-application)
 showed why a renamed script cannot safely upgrade existing histories.
-The [shipped baseline](COVERAGE-HISTORY.md#shipped-job-baseline) preserves the live helper and guards rollback.
+The [shipped baseline](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#shipped-job-baseline) preserves the live helper and guards rollback.
 
 ### D23. Use build costs to guide review
 
@@ -992,7 +992,7 @@ action validation and CSRF protection. Keep ordinary anchors in HTML.
 ```
 
 Rails captures a block for custom buttons. Grail compiles a partial and
-its body together. A [callback trial](COVERAGE-HISTORY.md#controller-form-helpers)
+its body together. A [callback trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#controller-form-helpers)
 more than doubled allocations for 50 buttons. Keep CSS classes, data
 attributes and accessible labels in the template. Standalone renders
 can supply a masked token explicitly with `web.FormHelpers`.
@@ -1275,7 +1275,7 @@ template that produces zero bytes fails before capture or delivery.
 This keeps selection explicit without storing another field on the
 message or in the database. Re-encoding HTML with an empty text body
 now produces one HTML part. A direct empty plain message still encodes
-as text. See [single-format checks](COVERAGE-HISTORY.md#single-format-mail).
+as text. See [single-format checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#single-format-mail).
 
 A plain message needs no templates. Surface rendering and encoding
 failures before delivery. Supply a stable message ID across retries.
@@ -1515,14 +1515,14 @@ ends the socket.
 Campfire (`PG/web/cable.go`) implements both lifetimes with
 private structs and ordinary [connection](../../actioncable/server.go) and
 [channel](../../actioncable/channel.go) callbacks. Keep the [connection and
-channel lifetimes](COVERAGE-HISTORY.md#application-cable) explicit. For a retained
+channel lifetimes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#application-cable) explicit. For a retained
 topic with one access rule, [Forward](../../actioncable/stream.go) runs the
 application check before subscribing and before every delivery. Campfire
 uses it for text and JSON. Use `StreamFrom` for payload-dependent access.
 It accepts an open subscription so the caller can choose a live or
 resumed cursor and use the event position during rendering. This removes
 Campfire’s second delivery loop while keeping visibility checks in the
-application. Simple forwarding still needs only one call. See the [revocation tests](COVERAGE-HISTORY.md#retained-topic-authorization).
+application. Simple forwarding still needs only one call. See the [revocation tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#retained-topic-authorization).
 
 ### D52. How should a SQLite queue fit into a worker?
 
@@ -1704,7 +1704,7 @@ A joined rollback failure must reach reporting even if errors.As still
 finds a validation issue. Check this through a fresh external application
 and [Stockroom](../../examples/store/web/rollback_test.go).
 
-**Result.** The [engine comparisons](COVERAGE-HISTORY.md#sql-failure-attribution)
+**Result.** The [engine comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sql-failure-attribution)
 disqualify automatic attribution for every tested class under the current
 contract. Preserve native errors on both engines. No message precedence
 API ships. The [explicit trial](PERSISTENCE.md#constraint-attribution-costs)
@@ -1934,7 +1934,7 @@ on a hit. The validator skips no authorization or database reads.
 The [SQLite port](../../examples/campfire/web/controllers/messages/messages_controller.go) reads a fresh database
 snapshot and shares only bounded, viewer-independent HTML. Once uses
 a persistent SQLite observer, serialized records and per-page render
-locks. [Four concurrent reads](COVERAGE-HISTORY.md#campfire-message-page-costs)
+locks. [Four concurrent reads](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-message-page-costs)
 took 3.12 ms for Grail's room page and 6.50 ms for warm Once on the
 measured fixture. Keep parallel cold renders and avoid caching session
 or membership state. Revisit if duplicate work dominates under load.
@@ -2277,7 +2277,7 @@ Both callbacks return the same connection type and run on every reconnect.
 Campfire keeps its single origin and session handler unchanged. The
 mixed endpoint adds one origin predicate and a device authenticator.
 No scaffold output or database work changed. The [handshake and
-reconnect checks](COVERAGE-HISTORY.md#action-cable-origins) add 267 test and
+reconnect checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#action-cable-origins) add 267 test and
 fixture lines against 57 net framework lines. Under the same local Go
 build, a source overlay measured the web and actioncable archives at
 3,255,970 bytes before and 3,263,014 after. The shared forwarding
@@ -2301,7 +2301,7 @@ singular. The product ID stays ungrouped in the link. This keeps the
 locale explicit across goroutines and avoids a new framework API.
 Revisit shared lookup rules when another app needs the same behavior.
 
-The [editor and mail tests](COVERAGE-HISTORY.md#regional-editor) added 229 net
+The [editor and mail tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#regional-editor) added 229 net
 test and fixture lines. Application code grew by 60 lines. Framework,
 scaffold output and SQL statement counts were unchanged. A local source
 overlay compared 1,000 rejected edits per language, including form binding
@@ -2335,7 +2335,7 @@ the original is removed. Keeping a second copy would change who controls
 retention. Use the [existing document API](../../richtext/document.go) for
 signature checks, ordering and presentation. The room lock serializes
 changes, and one batched query resolves visible references without
-fetching file bytes. [Verification](COVERAGE-HISTORY.md#quoted-files) covers
+fetching file bytes. [Verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#quoted-files) covers
 replacement, access changes and stale editors.
 
 SQLite follows [Once’s menu](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/views/messages/_actions_menu.html.erb#L26-L39).
@@ -2360,7 +2360,7 @@ leaves it there. Rails' default job deletes both. If the second deletion
 fails, Grail rolls the batch back with its acknowledgement. Rails may
 already have committed the first deletion. A restored owner cancels
 the trial's pending work. Rails raises an owner error. See the
-[comparison](COVERAGE-HISTORY.md#delayed-dependent-destruction).
+[comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-dependent-destruction).
 
 This costs an ID scan during retirement, durable IDs in the queue and
 one owner check per batch. Use immutable identities or include generation
@@ -2375,7 +2375,7 @@ room and checks for new members before deleting it. A generated callback
 could not infer whether to preserve a rejoined room or remove a fixed
 set of lines. Neither case requires a new public association API.
 
-For [shared tags](COVERAGE-HISTORY.md#delayed-through-deletion), decide who owns
+For [shared tags](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-through-deletion), decide who owns
 the target. Deleting post (1, 7) cascades to its links. Rails also queues
 the tag keys (1, 1) and (1, 2). Use that policy when deleting a tag should
 remove it from every post in tenant 1. When other posts own their uses,
@@ -2384,7 +2384,7 @@ reference check on PostgreSQL. Carry the tenant once in each job and
 include it in every lookup, ownership check and delete. A foreign key
 alone cannot choose the retention policy.
 
-For [singular targets](COVERAGE-HISTORY.md#delayed-singular-deletion), a cover
+For [singular targets](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#delayed-singular-deletion), a cover
 carries its current story ID, so check it directly in the delete. A
 polymorphic writer needs both kind and ID. Map the kind to a closed
 set of statements. A reference to studio 7 says nothing about author 7.
@@ -2483,7 +2483,7 @@ lets a printer crash without taking down the scheduler. Keep the
 scheduler sync in the parent so replacing a service preserves edits.
 In-process registration can share one startup transaction. Each Unix
 child must register itself after launch to record its actual PID.
-See [the process checks](COVERAGE-HISTORY.md#sqlite-unix-child-processes).
+See [the process checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-unix-child-processes).
 
 The application
 selects the pool explicitly and gives each worker its polls. For example,
@@ -2502,7 +2502,7 @@ Solid Queue fails claims when pruning a dead process. In Grail a
 registration samples activity. The job token and deadline determine
 who may finish the attempt. An operator pruning a stale printer cannot
 release its live label to a second printer. This delays redelivery after
-a crash until the job lease expires. See the [worker checks](COVERAGE-HISTORY.md#sqlite-worker-registration).
+a crash until the job lease expires. See the [worker checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-worker-registration).
 
 A group can also own a scheduler and dispatchers. For example,
 `supervisor.RunSQLite(ctx, db, clock.Process("daily"), dispatch.Process("admit"))`
@@ -2513,7 +2513,7 @@ list on each restart would silently undo another replica’s edits.
 Keep the dispatcher settings on its registration and inspect recurring
 tasks in the shared table. This avoids duplicating mutable task lists
 at heartbeat time. It cannot tell an operator which keys an individual
-scheduler last observed. See the [restart checks](COVERAGE-HISTORY.md#sqlite-scheduler-and-dispatcher-supervision).
+scheduler last observed. See the [restart checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-scheduler-and-dispatcher-supervision).
 
 ### D79. How should PostgreSQL handle a large list of IDs?
 
@@ -2528,7 +2528,7 @@ adding a method to every generated column.
 Campfire (`PG/chat/administration.go`) uses the predicate
 for a room-scoped delete and the [grant](#d80-how-should-a-query-expose-a-write).
 Empty input is a domain error before deletion. See the
-[measurements and limits](COVERAGE-HISTORY.md#large-room-memberships).
+[measurements and limits](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#large-room-memberships).
 
 ### D80. How should a query expose a write?
 
@@ -2543,7 +2543,7 @@ the count of active matches with the distinct input length. Counting
 inserted rows would reject members already in the room. Checking before
 the insert in a separate statement would use a different snapshot.
 The enclosing transaction rolls back any grants on a mismatch.
-The [grant comparison](COVERAGE-HISTORY.md#data-changing-ctes) favored this
+The [grant comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#data-changing-ctes) favored this
 over repeating the previous set difference in the query builder.
 It spends more Go memory on distinct IDs and avoids sending duplicates.
 
@@ -2581,7 +2581,7 @@ responses always require revalidation. Reject form protection and staged
 cookies on the public path, including cookies added after rendering.
 The application still owns viewer isolation and cache variation. These
 checks cannot identify personalized bytes or control outer middleware.
-The [shop and Action Pack checks](COVERAGE-HISTORY.md#conditional-catalog-responses)
+The [shop and Action Pack checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#conditional-catalog-responses)
 exercise the distinction.
 
 ### D83. Who owns a photo inserted through Trix?
@@ -2648,7 +2648,7 @@ but caps the number of payloads held during encoding. If the last label
 fails to encode, a caller that handles the error and commits cannot
 publish a prefix of the run. Return the error to roll back the entire
 transaction on either engine. A deliberate discard on a full key
-counts toward batch completion, as in [Solid Queue](COVERAGE-HISTORY.md#bulk-label-runs).
+counts toward batch completion, as in [Solid Queue](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#bulk-label-runs).
 
 ### D87. When does a through path load a pointer?
 
@@ -2660,13 +2660,13 @@ a result but cannot prove uniqueness. A change to the supporting key
 requires regeneration and may require updating the declared path.
 
 Use the existing through loader and query methods. This keeps the
-[scoped preload](COVERAGE-HISTORY.md#singular-through-reads) at two queries
+[scoped preload](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#singular-through-reads) at two queries
 without a new runtime type or configuration flag. Reading the final
 pointer leaves the intermediate field alone. Replacing a singular link
 can involve application-owned fields such as who enabled the feature.
 Require an explicit write to that row and reject `writable` on the path.
 
-A [shared intermediate](COVERAGE-HISTORY.md#through-a-shared-parent) can
+A [shared intermediate](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#through-a-shared-parent) can
 also be reached by following an owner's foreign key. For example,
 `Subscriptions.RoomFeaturesThroughChannel` is a collection because a
 channel can feature in many rooms. Keep this path read-only as well.
@@ -2685,7 +2685,7 @@ or restart. The next pass revisits locks and late commits.
 [Stockroom](../../examples/store/retention.go) holds the cursor in memory.
 Repeating the independent page scanned the same locked rows on every
 turn. A durable checkpoint would require coordination with retries and
-could strand older rows. The [contention test](COVERAGE-HISTORY.md#locked-receipt-backlogs)
+could strand older rows. The [contention test](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#locked-receipt-backlogs)
 measures the gain and guards the query plan. The cost is a wider partial
 index, an index rebuild on upgrade and a bounded sort of deleted keys.
 Keep the database clock, cleanup cadence and retention interval explicit.
@@ -2704,7 +2704,7 @@ whole result before encoding. After writing starts, failure can leave a
 prefix visible. Bound the result in application code because the entire
 series stays in memory and shares the command loop with heartbeats.
 Use Stream for incremental production and changing permissions.
-[Socket checks](COVERAGE-HISTORY.md#ordered-action-replies) exercise both the
+[Socket checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#ordered-action-replies) exercise both the
 Rails channel and the receiving JavaScript client.
 
 ### D90. How does a channel switch a source?
@@ -2721,7 +2721,7 @@ groups. Independent replacement costs a child context and completion
 channel per producer plus a map on streaming subscriptions. The socket
 waits for cleanup before replacement, so a slow producer delays commands.
 This lets revocation win the race with replacement. Applications that need
-gap recovery must retain a cursor. See the [comparison](COVERAGE-HISTORY.md#switching-live-sources).
+gap recovery must retain a cursor. See the [comparison](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#switching-live-sources).
 
 To pause a whole feed, return `actioncable.StopAllStreams{Reply: "paused"}`.
 An explicit action result avoids reserving a wildcard slot or giving
@@ -2730,7 +2730,7 @@ waiting for any single one. Otherwise two producers that coordinate their
 cleanup can deadlock. The writer makes two passes over the active slots,
 keeps the subscription and runs no channel teardown on success. If errors
 compete, choose the wire outcome independently of map iteration order.
-[Pause tests](COVERAGE-HISTORY.md#pausing-a-channel) cover the competing outcomes.
+[Pause tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#pausing-a-channel) cover the competing outcomes.
 
 ### D91. How do validation failures cross a JSON boundary?
 
@@ -2746,7 +2746,7 @@ without building a map or depending on translated text.
 The [Stockroom action](../../examples/store/web/controllers/product_updates_controller.go) chooses its response
 format before writing and only exposes a single validation failure.
 A failed rollback remains a server error even when the validation issues
-can be extracted. [Comparisons and fault checks](COVERAGE-HISTORY.md#validation-messages)
+can be extracted. [Comparisons and fault checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#validation-messages)
 cover this boundary.
 
 ### D92. Which child does a validation error identify?
@@ -2764,7 +2764,7 @@ Go cannot type-check composed path strings. Keep typed errors on each
 child and construct paths only when combining rejected inputs. This
 costs an ordinal per row and a copy per imported issue. It avoids
 retaining an association graph or allocating by the largest client key.
-[Both Rails modes](COVERAGE-HISTORY.md#indexed-validation-errors) exercise this choice.
+[Both Rails modes](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#indexed-validation-errors) exercise this choice.
 
 ### D93. When can a loader change cache expiry and version?
 
@@ -2782,7 +2782,7 @@ a connection can extend validity. Rails can reject a negative duration or
 discard it during option merging. Grail stores an already elapsed deadline
 as expired, preserving the explicit stale-read policy. Bind encryption
 to the published revision. A late writer can return its own result but
-cannot change the winner's metadata. See [the engine comparisons](COVERAGE-HISTORY.md#loader-selected-expiry).
+cannot change the winner's metadata. See [the engine comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#loader-selected-expiry).
 
 ### D94. How should a worker deliver mail to local files?
 
@@ -2798,7 +2798,7 @@ Publication costs one encoded buffer and a same-directory rename.
 Concurrent attempts with the same ID leave the last successful rename.
 This assumes local filesystem replacement semantics and makes no crash
 durability promise. File delivery runs outside a database transaction.
-[Local file checks](COVERAGE-HISTORY.md#local-file-delivery) cover application
+[Local file checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#local-file-delivery) cover application
 retries and the [D50](#d50-what-should-an-outbound-message-own) separation
 between the MIME message, private recipients and committed capture.
 
@@ -2856,7 +2856,7 @@ select a new message after the old one was purged. Each bounded purge
 takes the SQLite writer once. PostgreSQL can skip locked rows and needs
 a cursor to avoid revisiting them. SQLite can restart at the oldest
 remaining index entry. A concurrent relay may need to retry the whole
-request. The [writer checks](COVERAGE-HISTORY.md#sqlite-inbound-mail) cover
+request. The [writer checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-inbound-mail) cover
 both commit and rollback of a competing purge.
 
 ### D97. How does a handler read original mail?
@@ -2868,7 +2868,7 @@ Use `receipt.Source()` for a byte-exact archive. Rebuilding headers loses
 line folding, duplicate field order and original whitespace.
 
 This keeps both handler signatures and avoids a second query. The cost
-is [two small allocations](COVERAGE-HISTORY.md#original-receipt-source) per
+is [two small allocations](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#original-receipt-source) per
 parsed message and the lifetime of the source in the handler context.
 Copy only on explicit access. The caller can change the returned bytes
 without changing the parser input. Ordinary formatting redacts the
@@ -2881,7 +2881,7 @@ in route priority order. This replaces repeated parsing for every
 candidate mailbox. It costs a full parse even when the first To address
 would match. That lets a malformed later field invalidate the whole list.
 
-[Action Mailbox comparisons](COVERAGE-HISTORY.md#mailbox-recipients) show that
+[Action Mailbox comparisons](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#mailbox-recipients) show that
 Ruby Mail retains the last repeated To, Cc or Bcc. The old ticket example
 considered every occurrence and could pick a different desk. Reject
 ambiguous headers with `ErrBounce`. Keep repeated forwarding hops, one
@@ -2907,7 +2907,7 @@ source attributes in a parsed copy. Parsing can normalize markup.
 Store the prepared tree and Base64 images once per example. Repeated
 references still cost response bytes. Limit the preview to the body,
 keep the delivery message intact and give each response a sandbox
-policy. [Browser tests](COVERAGE-HISTORY.md#inline-mail-previews) cover the
+policy. [Browser tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#inline-mail-previews) cover the
 trusted outbound case. The ticket desk separately authorizes and
 rebuilds inbound content.
 
@@ -2933,7 +2933,7 @@ records. Include tenant keys in the join and apply the caller's visibility
 rules. A view still depends on its source schema. Coordinate changes in
 migrations and plan refresh and acceptable staleness for materialized data.
 
-[Shop measurements](COVERAGE-HISTORY.md#order-views-across-domains) found one
+[Shop measurements](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#order-views-across-domains) found one
 query for the view or typed join and four for batch reads. Keep generated
 views read-only. Inferring an identity from projected columns risks
 writing the wrong rows, and PostgreSQL can accept writes through simple
@@ -2947,8 +2947,8 @@ package owns the tables. The cost is explicit query composition and a
 choice of consistency boundary for multi-query reads.
 
 The [connected build](record.md#connected-roster-at-scale),
-[roster deletion](COVERAGE-HISTORY.md#rosters-during-deletion) and
-[collated joins](COVERAGE-HISTORY.md#collated-channel-keys) support this choice.
+[roster deletion](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#rosters-during-deletion) and
+[collated joins](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#collated-channel-keys) support this choice.
 
 ### D101. Is Windows a supported platform?
 
@@ -3070,7 +3070,7 @@ and adds a new preview workflow. The generated shop can use an ordinary
 HTTP client with one transport option. No generator or database changes.
 Literal address checks allocated zero bytes on accepted and rejected
 paths on darwin/arm64. DNS, HTTP, build and binary costs are unmeasured.
-[Verification](COVERAGE-HISTORY.md#public-http-destinations) covers a changed
+[Verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#public-http-destinations) covers a changed
 DNS answer and stalled reads.
 
 For preview text, keep valid UTF-8 even when the page omits its charset.
@@ -3115,7 +3115,7 @@ code. The shop can bind one photo. Campfire's message controller gains
 post adds one membership check before decoding and one insert inside
 the message transaction. History needs no extra statement. The SQLite
 file table adds 191 net generated lines. Build, binary and allocation
-costs remain unmeasured. See [verification](COVERAGE-HISTORY.md#campfire-message-files).
+costs remain unmeasured. See [verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-message-files).
 
 Once permits an avatar alongside the user fields. The Go HTTP input
 embeds the domain edit by value and adds a file header. Only explicitly
@@ -3165,7 +3165,7 @@ part on write and sequential read. It preserves atomic message creation,
 broadcast and cleanup without a separate object store. A slow reader
 holds one part between reads and releases its database connection.
 A large write still occupies SQLite's single writer. See the
-[upload tests](COVERAGE-HISTORY.md#campfire-message-files). Peak RSS, build
+[upload tests](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-message-files). Peak RSS, build
 cost and binary growth remain unmeasured.
 
 ### D111. Who identifies uploaded media?
@@ -3179,7 +3179,7 @@ file we read 512 bytes instead of 8 MiB. Images within budget incur
 an extra prefix read. No change to SQL, generated code or dependencies.
 Campfire loses 36 production lines across three files. The new type,
 opener and method add a second caller in the generated shop test.
-Build and binary costs remain unmeasured. See [verification](COVERAGE-HISTORY.md#campfire-message-files).
+Build and binary costs remain unmeasured. See [verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-message-files).
 
 Rails derives each logo variant from the original. Grail decodes once
 during upload and stores both PNGs atomically. `storage.DecodeImage`
@@ -3188,7 +3188,7 @@ detected format and JPEG orientation. This changes the function type
 for callers assigning the decoder itself. Callers that need only one
 size still use `storage.Thumbnail`. The two Campfire emoji handlers
 drop their separate format probes. No new dependency, generated code
-or query. See [account tests and allocation costs](COVERAGE-HISTORY.md#account-settings-and-logo-variants).
+or query. See [account tests and allocation costs](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#account-settings-and-logo-variants).
 
 ### D112. Where does media preparation run?
 
@@ -3205,7 +3205,7 @@ optional copy with a single broadcast. No additional history query.
 The immutable parts table adds about 220 generated lines. The extra
 worker polls when idle and conversion uses temporary disk. Build time,
 binary growth and peak memory remain unmeasured. The copy limit and
-PNG poster differ from Once. See [verification](COVERAGE-HISTORY.md#campfire-video-playback).
+PNG poster differ from Once. See [verification](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#campfire-video-playback).
 
 Use Once’s five-second frame selection and ten-second poster deadline.
 Ignore cover art and convert H.264 outside yuv420p for browser playback.
@@ -3242,7 +3242,7 @@ and backs off on errors. SQLite serializes checkpoint work. This costs
 four attempts per second per idle pool but adds no application query
 per write. Close joins the worker and attempts one last checkpoint.
 
-The [write trial](COVERAGE-HISTORY.md#sqlite-checkpoint-ownership) improved p99
+The [write trial](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#sqlite-checkpoint-ownership) improved p99
 at the cost of median latency and substantially more disk during bursts.
 The 64 MiB reuse limit cannot bound live WAL growth. Build size, memory
 and performance on production traffic remain unmeasured.
@@ -3610,7 +3610,7 @@ Inventory binds its locations page at startup. Campfire registers its
 three message views together and binds only the requested action. Workers
 bind all three to the same revision. This removes nine application lines
 and replaces one method with one function at equal framework size.
-Generated code and SQL stay unchanged. [Measurements and checks](COVERAGE-HISTORY.md#bound-renderers)
+Generated code and SQL stay unchanged. [Measurements and checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#bound-renderers)
 cover the two applications.
 
 The controller already pins the revision before dispatch. Standalone
