@@ -23,6 +23,12 @@ test("works: a reset link arrives by mail", async ({ page, app }) => {
   expect(readFileSync(join(app.mail, readdirSync(app.mail)[0]), "utf8")).toContain("https://shop.example.org/")
 })
 
+test("works: a page previews mail in a sandboxed frame", async ({ page }) => {
+  await page.goto("/session")
+  await page.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<iframe sandbox srcdoc="<p>hi">') })
+  await expect(page.frameLocator("iframe").getByText("hi")).toBeVisible()
+})
+
 test("breaks: a page misses a file", async ({ page }) => {
   await page.goto("/session")
   await page.evaluate(() => fetch("/missing.js"))
@@ -33,6 +39,20 @@ test("breaks: a script throws", async ({ page }) => {
   const thrown = page.waitForEvent("pageerror")
   await page.evaluate(() => { setTimeout(() => { throw new Error("planted") }) })
   await thrown
+})
+
+test("breaks: a script reports an error", async ({ page }) => {
+  await page.goto("/session")
+  await page.evaluate(() => console.error("Failed to register controller", new Error("no such export")))
+})
+
+test.describe("breaks:", () => {
+  test.use({ bypassCSP: true }) // The page allows no scripts.
+  test("a controller is refused", async ({ page }) => {
+    await page.goto("/session")
+    await page.route("**/menu.js", (route) => route.fulfill({ status: 403 }))
+    await page.evaluate(() => import("/menu.js").catch((error) => console.error("Failed to register controller", error)))
+  })
 })
 
 test("breaks: a file never arrives", async ({ page }) => {
@@ -87,11 +107,11 @@ func TestBrowserSuite(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			t.Parallel()
 			shop := browserShop(t, playwright, lite...)
-			if out := shop.run(browserLauncher, "-g", "works|account|signs in"); !strings.Contains(out, "4 passed") {
+			if out := shop.run(browserLauncher, "-g", "works|account|signs in"); !strings.Contains(out, "5 passed") {
 				t.Fatal(out)
 			}
 			out, err := shop.command(browserLauncher, "-g", "breaks")
-			if err == nil || !strings.Contains(out, "3 failed") || !strings.Contains(out, "/missing.js") || !strings.Contains(out, "planted") ||
+			if err == nil || !strings.Contains(out, "5 failed") || !strings.Contains(out, "/missing.js") || !strings.Contains(out, `"403 http`) || !strings.Contains(out, "planted") || !strings.Contains(out, "console: Failed to register controller") ||
 				!strings.Contains(out, "ERR_CONNECTION") || !strings.Contains(out, "web.log") {
 				t.Fatalf("missed a broken page: %v\n%s", err, out)
 			}

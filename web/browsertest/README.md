@@ -29,9 +29,10 @@ Arguments go to Playwright, as in `bin/browser account --headed` or
 `bin/browser -g "sees their" --repeat-each=20`. `go test ./...` skips these tests.
 PostgreSQL applications need `GRAIL_APP_TEST_URL`, as their other tests do.
 
-A test also fails if a script throws, the application answers with a 5xx, or a file
-doesn't arrive. If that's expected, say so with
-`test.use({ allowed: [/404 .*\/previews\//] })`. When a test fails, Playwright attaches
+A test also fails if a script throws or writes an error to the console, the application
+answers with a 5xx, or a file doesn't arrive. Stimulus catches the errors of its
+controllers, so they only show in the console. If a problem is expected, say so with
+`test.use({ allowed: [/404 .*\/previews\//] })`, or `/console: .*quota/` for the console. When a test fails, Playwright attaches
 the logs of the web and the worker, a screenshot and a trace. If the application itself
 stops or can't start, its log is at the end of the output.
 

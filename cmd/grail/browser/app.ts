@@ -18,6 +18,13 @@ export type App = {
 // The browser gives up requests when someone leaves a page.
 const cancelled = /ABORTED|cancell?ed/i
 
+// The console also writes about files that don't arrive. The handlers of a response and a
+// request decide about those, since a refused form or a page that someone left is no problem.
+const aboutFile = /^Failed to load resource|(Failed to fetch|error loading) dynamically imported module|Importing a module script failed/
+
+// Playwright runs its own script in every frame, which a sandboxed one refuses.
+const sandboxed = /^Blocked script execution in 'about:srcdoc'/
+
 type Fixtures = {
   app: App
   /** Set it to false to visit as a guest. */
@@ -54,12 +61,17 @@ export const test = base.extend<Fixtures>({
     await use(context)
   },
 
-  // A test fails if a script does, the application answers with an error, or a file doesn't arrive.
+  // A test fails if a script does or it writes an error to the console, the application
+  // answers with an error, or a file doesn't arrive. Stimulus only writes its errors there.
   problems: [async ({ context, allowed }, use) => {
     const problems: string[] = []
     context.on("weberror", (error) => problems.push(String(error.error())))
+    context.on("console", (message) => {
+      if (message.type() === "error" && ![aboutFile, sandboxed].some((known) => known.test(message.text()))) problems.push(`console: ${message.text()}`)
+    })
     context.on("response", (response) => {
-      const missing = response.status() === 404 && response.request().resourceType() !== "document"
+      const type = response.request().resourceType()
+      const missing = response.status() === 404 && type !== "document" || response.status() >= 400 && type === "script"
       if (response.status() >= 500 || missing) problems.push(`${response.status()} ${response.url()}`)
     })
     context.on("requestfailed", (request) => {
