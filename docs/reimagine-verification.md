@@ -24,7 +24,7 @@ The timing history has 843 runs from 20 to 29 December 2026, 88 hours in all.
 
 ## Large items
 
-### 1. Two runs instead of 30 commands (open)
+### 1. Two runs instead of 30 commands (agreed)
 
 **Today:** `tools/verify` has 30 commands, 2,139 lines and 938 lines of tests. `release`, `cold`,
 `compile-100` and `report` don't appear in the history, `discovery` and `schedules` ran on one day.
@@ -37,13 +37,16 @@ It also has a lock between runs, heartbeats, metrics, replay commands and its ow
 and the second SQLite driver. It needs no Docker, Ruby, browser or network. It fails if a file isn't in Git.
 `bin/verify slow` follows on the committed code, once per batch, on the Framework: guides, browsers, Rails, the PostgreSQL versions,
 the upgrade check, endurance and fuzzing. Applications take a batch once it passes there. Both take names to run one part.
-Check for everything a run needs at its start. Keep the lock, the failure logs and the timing history.
+The slow run takes a longer time for fuzzing, endurance and schedules when asked, such as 30 minutes per target overnight.
+That replaces `discovery`. Check for everything a run needs at its start. Keep the lock, the failure logs and the timing history.
 
 **Size:** about 3,080 to 1,000. **Time before a commit:** about 60 minutes to 5. `full` takes under 4 today.
 How long the slow run takes on the Framework is unknown.
 
-**Worse:** a fault that only the slow run finds is already committed, and a later commit repairs it. No six-hour
-discovery run, 100-table compile limit or cold download check.
+**Worse:** a fault that only the slow run finds is already committed, and a later commit repairs it. No
+100-table compile limit or cold download check.
+
+**Agreed by Matt, 29 December:** commits may land on `main` before the slow run passes, as long as applications wait for it.
 
 ### 2. The PostgreSQL containers only in the slow run (open)
 
