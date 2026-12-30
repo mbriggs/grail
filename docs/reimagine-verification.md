@@ -29,31 +29,35 @@ The timing history has 843 runs from 20 to 29 December 2026, 88 hours in all.
 **Today:** `tools/verify` has 30 commands, 2,139 lines and 938 lines of tests. `release`, `cold`,
 `compile-100` and `report` don't appear in the history, `discovery` and `schedules` ran on one day.
 It also has a lock between runs, heartbeats, metrics, replay commands and its own history.
+`external` runs the guides a second time.
 
 **Why:** it began as CI jobs, moved to this machine on 20 December, and grew a command per question.
 
-**Simpler:** `bin/verify` before a commit and `bin/verify slow` before a release or after risky
-changes to jobs, locking or the web server. Both take names to run one part. Check for Docker, the browser
-and TLC at the start, not after 40 minutes. Keep the lock, the failure logs and the timing history.
+**Simpler:** `bin/verify` before each commit, on the Mac: lint, every test with the race detector on PostgreSQL 18 and SQLite,
+and the second SQLite driver. It needs no Docker, Ruby, browser or network. It fails if a file isn't in Git.
+`bin/verify slow` follows on the committed code, once per batch, on the Framework: guides, browsers, Rails, the PostgreSQL versions,
+the upgrade check, endurance and fuzzing. Applications take a batch once it passes there. Both take names to run one part.
+Check for everything a run needs at its start. Keep the lock, the failure logs and the timing history.
 
-**Size:** about 3,080 to 1,000. **Time per batch:** about 60 minutes to 15.
+**Size:** about 3,080 to 1,000. **Time before a commit:** about 60 minutes to 5. `full` takes under 4 today.
+How long the slow run takes on the Framework is unknown.
 
-**Worse:** something only the slow run finds shows up days later, among more commits. No six-hour
-discovery run, 100-table compile limit or cold download check, unless we put them in `slow`.
+**Worse:** a fault that only the slow run finds is already committed, and a later commit repairs it. No six-hour
+discovery run, 100-table compile limit or cold download check.
 
-### 2. PostgreSQL 15 and 18 each time, 16 and 17 in the slow run (open)
+### 2. The PostgreSQL containers only in the slow run (open)
 
 **Today:** the tests of the database packages run on 15, 16, 17 and 18 in containers, two at a time,
 with TLS, passwords, a pooler and real disk writes. About 20 minutes within `deep`.
 
 **Why:** Grail supports all four. This suite found both defects above.
 
-**Simpler:** the oldest version on every commit run, in the same container. The everyday run already uses 18.
+**Simpler:** the same containers on the Framework, without a virtual machine. All four stay, since the everyday run uses
+neither TLS nor the pooler, not even for 18. If the slow run takes too long, 16 and 17 go first.
 
-**Size:** about the same. **Time:** 2 to 5 minutes for one version, beside other work.
+**Size:** about the same. **Time:** one version took between 2 and 16 minutes, mostly about 10.
 
-**Worse:** a fault only in 16 or 17 waits for the slow run. The logs that remain show none.
-The deadlock appeared on 17 by chance of timing, so fewer runs also find fewer races.
+**Worse:** a query that only 15 refuses is found after the commit.
 
 ### 3. Endurance runs only in the slow run (open)
 
@@ -62,13 +66,13 @@ without, watching memory, open files and goroutines. 704 lines.
 
 **Why:** a server that leaks slowly passes every short test.
 
-**Simpler:** keep it as it is, in the slow run. One minute of it in the everyday run would catch a fast leak.
+**Simpler:** one run without the race detector in the slow run, for 15 minutes. The tests already look for races.
 
-**Size:** about the same, less 60 lines of metrics for the discovery run. **Time:** 15 minutes less.
+**Size:** about 60 lines less. **Time:** 15 minutes less on the Mac.
 
-**Worse:** a slow leak is noticed later. The two variants failed once each in 44 runs, on the first day.
+**Worse:** a race that needs minutes of load goes unseen. Antigravity would delete the harness. The two variants failed once each in 44 runs, on the first day.
 
-### 4. Fuzz what changed, and everything in the slow run (open)
+### 4. Fuzzing only in the slow run (open)
 
 **Today:** all 62 targets get 5 seconds in `full` and 3 minutes in `deep`, where that takes 22 minutes.
 Extra code retries short runs, orders targets by saved inputs and proves that new inputs ran.
@@ -76,29 +80,27 @@ Extra code retries short runs, orders targets by saved inputs and proves that ne
 **Why:** parsers face hostile input. It found real faults: `FuzzLocalPath` on 25 December, and
 earlier ones that left saved inputs.
 
-**Simpler:** the everyday run fuzzes targets in packages that changed since the last push, for 20 seconds each.
-Saved inputs always run, as ordinary tests. The slow run fuzzes everything for 3 minutes.
+**Simpler:** the slow run fuzzes every target for one minute. Saved inputs always run, as ordinary tests.
+Whoever changes a parser fuzzes it by name.
 
-**Size:** about 250 to 80. **Time:** 3 minutes to under 1, and 22 fewer in `deep`.
+**Size:** about 250 to 60. **Time:** 3 minutes less before a commit. The two overlapped with other work.
 
-**Worse:** a change in a shared helper doesn't fuzz the packages that use it until the slow run.
-All 13 recorded failures came from `full` or `discovery`, none from `deep`.
+**Worse:** a bad input turns up after the commit. All 13 recorded failures came from `full` or `discovery`, none from `deep`.
 
 ### 5. Compare with Rails and browsers without repeating every test (open)
 
-**Today:** `external` runs the whole test suite a second time, now with Rails, the Solid gems and Chromium present.
-`browsers` then runs the marked browser tests in Chromium, Firefox and WebKit.
+**Today:** `external` runs the whole test suite a second time, now with Rails, the Solid gems and Chromium present,
+and with it the guides. `browsers` then runs the marked browser tests in Chromium, Firefox and WebKit.
 
 **Why:** tests skip when Rails or a browser is missing, so a run has to prove that none did.
 
-**Simpler:** the everyday run has Rails and Chromium from the start, so each test runs once.
-Firefox and WebKit go in the slow run.
+**Simpler:** mark those tests by name, `TestRails...` and `TestBrowser...`, and run only them in the slow run, each engine once.
 
-**Size:** about 150 less. **Time:** most of 9 minutes, and 5 in `deep`.
+**Size:** about 150 less. **Time:** most of 10 minutes, and the second run of the guides.
 
-**Worse:** the everyday run needs Ruby, the Rails checkout and a browser. A fault only in Firefox or WebKit waits.
+**Worse:** a test with the wrong name never runs against Rails. A small check of names can catch that.
 
-### 6. Fail on any skipped test, and drop the lists (open)
+### 6. Fail on a skipped test, and drop most lists (open)
 
 **Today:** `tools/testlog` has 834 lines, 1,494 of tests and 331 of lists. The lists name about 120 tests that must
 exist, by kind of evidence. They also hold minimum numbers of comparisons, field orders, and 205 old Campfire tests
@@ -106,13 +108,28 @@ with their successors.
 
 **Why:** in December tests were moved and rewritten by the hundred, and one that vanished or skipped looked like a pass.
 
-**Simpler:** the runner reads Go's test output, shows failures with their seed, and fails if anything skipped.
-Keep the checks on the repository itself: documentation links, package map, imports and leak checks.
+**Simpler:** the runner reads Go's test output, shows failures with their seed, fails on a skip that the run doesn't expect,
+and fails if a part ran no tests. Keep the checks on the repository itself: documentation links, package map, imports,
+recorded Rails results, field orders and leak checks.
 
-**Size:** 2,660 to about 700.
+**Size:** 2,660 to about 900.
 
 **Worse:** nothing complains when someone deletes or renames an important test. Only the diff shows it.
 A test that loses its SQLite half goes unnoticed too.
+
+### 7. A linter for complexity instead of our own coverage score (open)
+
+**Today:** `tools/crap` (976 lines, 406 of tests) scores each function by complexity and coverage, limit 15.
+A function that no test reaches fails too.
+
+**Why:** the port of Campfire left long functions and untested ones.
+
+**Simpler:** the complexity linter in golangci-lint, and no coverage gate. Coverage stays available as a report.
+The linter counts a callback as part of its function, ours counts it separately, so the limit has to be measured first.
+
+**Size:** 1,380 to about 5 lines of settings.
+
+**Worse:** untested functions pass. Today a function of complexity 14 needs about 83% coverage, and every library function some.
 
 ### 7. A linter for complexity instead of our own coverage score (open)
 
@@ -137,25 +154,30 @@ Red has become normal.
 The workflow that publishes the guides stays.
 
 **Open:** Matt has a Framework 13 and some older MacBooks. The Framework suits the slow run, which would leave the
-Mac free. Its system, cores and memory aren't known yet. The MacBooks stay out unless one machine isn't enough.
+Mac free. It runs Linux. Its cores and memory, and when the slow run may use it, aren't known yet. The MacBooks stay out unless one machine isn't enough.
 The everyday run must never need a second machine, since a laptop can be asleep or away.
 
 **Size:** 97 lines less.
 
-**Worse:** nothing checks a clean checkout after a push. The local run has to notice a file that nobody committed.
+**Worse:** nothing checks a clean checkout after a push. The slow run does, since the Framework gets only the commit.
 
 ## Small items
 
 - **S1 (open)** Tests with limits under a second fail on a busy machine (`TestSidebarIdentity`,
   `TestSQLiteEncryption`, `TestSubscriptionLifetimes`, `TestSQLiteRecurringCoalescesDowntime`). Give them seconds, as `db607ee2` did.
 - **S2 (open)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
-- **S3 (open)** Download TLC with its checksum when it's missing. Keep the seven models: they take 18 seconds.
-- **S4 (open)** Keep the 67 planted mistakes in `tools/mutations/cases.json`, in the everyday run. They take 23 seconds.
-- **S5 (open)** Move the compile limits and the binary size to the slow run. They take a minute.
-- **S6 (open)** Keep the upgrade and SQLite driver checks in the everyday run. They take 7 seconds.
+- **S3 (open)** Keep the seven TLA+ models beside the code, and run them by name when a protocol changes. They need Java, Python and a
+  pinned file, and nobody missed them for a day. The runner loses 128 lines.
+- **S4 (open)** Delete the 67 planted mistakes and their runner. They break when the code they replace changes. In the logs that
+  remain they found one fault, their own. Planting mistakes stays part of reviewing a change.
+- **S5 (open)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
+- **S6 (open)** Keep the check that old and new workers share a database, in the slow run. It takes 864 lines and two old checkouts beside
+  this one. Antigravity would delete it. An application is about to deploy that way.
 - **S7 (open)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
 - **S8 (open)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
 - **S9 (open)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
+
+- **S10 (open)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one.
 
 ## Second pass
 
