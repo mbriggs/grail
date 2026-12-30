@@ -176,27 +176,31 @@ The everyday run must never need a second machine, since a laptop can be asleep 
 
 ## Small items
 
-- **S1 (open)** Tests with limits under a second fail on a busy machine (`TestSidebarIdentity`,
+Agreed by Matt, 29 December.
+
+- **S1 (agreed)** Tests with limits under a second fail on a busy machine (`TestSidebarIdentity`,
   `TestSQLiteEncryption`, `TestSubscriptionLifetimes`, `TestSQLiteRecurringCoalescesDowntime`). Give them seconds, as `db607ee2` did.
-- **S2 (open)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
-- **S3 (open)** Keep the seven TLA+ models beside the code, and run them by name when a protocol changes. They need Java, Python and a
-  pinned file, and nobody missed them for a day. The runner loses 128 lines.
-- **S4 (open)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
+- **S2 (agreed)** Stop building for Windows on each run. `e6096ef1` made it unsupported. Keep the 32-bit Linux build.
+- **S3 (agreed)** Delete the seven TLA+ models, their runner and most of `docs/formal.md`, about 1,100 lines, and with them Java and the
+  pinned download. One model came with a real fix, for SQLite leases. Since they were finished, `job` changed in 31 commits and one
+  touched a model. First put each of the 18 faults that the models include into the real code, and add a Go test where none
+  fails. Keep the method: a new protocol gets a throwaway model, and its counterexamples become Go tests. **Worse:** nothing
+  tries every order of events in a small world any more. The schedule tests try many.
+- **S4 (agreed)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
   runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
-- **S5 (open)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
-- **S6 (open)** Check in the slow run that old and new processes share a database, from the last commit that an application took to the new one.
+- **S5 (agreed)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
+- **S6 (agreed)** Check in the slow run that old and new processes share a database, from the last commit that an application took to the new one.
   This replaces two fixed old checkouts and most of 864 lines. Applications need it: each deploy migrates first, while the old web
   processes keep serving.
-- **S7 (open)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
-- **S8 (open)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
-- **S9 (open)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
-
-- **S10 (open)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one. The check for known
+- **S7 (agreed)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
+- **S8 (agreed)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
+- **S9 (agreed)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
+- **S10 (agreed)** `go vet` runs twice, since golangci-lint includes it. Drop the separate one. The check for known
   vulnerabilities needs the network, so it moves to the slow run.
 
 ## Making it faster
 
-Matt's idea, 29 December: improve the time step by step, by measurement (open). After the build, since the build removes most of the
+Matt's idea, 29 December: improve the time step by step, by measurement (agreed). After the build, since the build removes most of the
 runs. Each round measures the everyday run, changes one thing about its slowest part, and keeps the change only if the run is
 clearly faster, the same tests ran, and they still catch the planted mistakes. So S4 waits until this is done.
 Start with `cmd/grail` (145 seconds), Campfire's `web` (113) and `chat` (101), and `job` (98).
