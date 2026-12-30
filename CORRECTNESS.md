@@ -210,12 +210,12 @@ Rails, `solid_queue`, `solid_cache` and `solid_cable` belong next to this checko
 outside the checkout, and set `GRAIL_PLAYWRIGHT` to its `node_modules/playwright-core`.
 
 ```sh
-npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5 axe-core@4.10.3
-node_modules/.bin/playwright-core install firefox webkit
+npm install --ignore-scripts --no-save playwright-core@1.65.1 @playwright/test@1.65.1 trix@2.0.5 axe-core@4.10.3
+node_modules/.bin/playwright-core install chromium firefox webkit
 ```
 
-Chromium tests use the installed Chrome. For Playwright's own, install `chromium` too and set
-`GRAIL_BROWSER_CHANNEL=chromium`. FFmpeg needs libx264 and tile grids, for HEIC and AVIF.
+Most Chromium tests use the installed Chrome. Set `GRAIL_BROWSER_CHANNEL=chromium` for Playwright's own, which
+the generated application's browser tests always use. FFmpeg needs libx264 and tile grids, for HEIC and AVIF.
 
 ### Reproducing a failure
 

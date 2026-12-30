@@ -229,6 +229,8 @@ go test -count=1 -v ./web -run '^TestPostHeading$'
 
 Change the `h2` in `web/views/posts/show.html.grail` to a `p` and run it again. The page still reads the same and `TestPosts` passes, but the script times out waiting for a heading. Put the `h2` back.
 
+To test the whole application, with its worker and mail, run `bin/grail generate browser` and [write Playwright tests](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md#test-the-whole-application).
+
 If you move a controller into a package such as `web/controllers/posts`,
 load its views with [webtest.Files(t)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Files).
 It finds the nearest Go module and opens its `web` directory. A test

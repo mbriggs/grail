@@ -1,0 +1,20 @@
+import { expect, test } from "./app"
+
+<%if .Domain%>test("a customer sees their account", async ({ page }) => {
+  await page.goto("/session")
+  await expect(page.getByText("Signed in as customer@example.org")).toBeVisible()
+})
+
+test.describe("a guest", () => {
+  test.use({ signedIn: false })
+
+  test("signs in first", async ({ page }) => {
+    await page.goto("/session")
+    await expect(page).toHaveURL(/\/session\/new/)
+  })
+})
+<%else%>test("the application starts", async ({ page }) => {
+  const response = await page.goto("/up")
+  expect(response?.status()).toBe(200)
+})
+<%end%>

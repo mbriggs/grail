@@ -462,6 +462,16 @@ and copies the result for each call. On PostgreSQL, the role in
 [mail delivery test](../../testdb/README.md) shows how to use a
 separate role and check delivery on either engine.
 
+## Test the application in a browser
+
+```sh
+bin/grail generate browser
+```
+
+This adds Playwright tests in `browser` and `bin/browser` to run them. Each test gets
+its own web, worker and database. All the files are yours to edit.
+[Browser tests](../../web/browsertest/README.md) explains them.
+
 ## Add Turbo, Stimulus and the Action Cable client
 
 A generated app sends no JavaScript and its policy blocks scripts. To use Turbo

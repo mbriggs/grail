@@ -1,0 +1,49 @@
+package browser_test
+
+import (
+ <%if .SQLite%>"database/sql"<%else%>"os"<%end%>
+ <%if .Domain%>"strings"
+ <%end%>"testing"
+
+ <%if not .SQLite%>"github.com/jackc/pgx/v5/pgxpool"<%end%>
+ "github.com/mbriggs/grail/testdb<%if not .SQLite%>/pg<%end%>"
+ "github.com/mbriggs/grail/web/browsertest"
+ database "<%.Module%>/db"
+ <%if .Domain%>domain "<%.Module%>/<%.Domain%>"
+ "<%.Module%>/internal/boot"
+ "<%.Module%>/web/controllers"<%end%>
+ <%if .SQLite%>_ "modernc.org/sqlite"<%end%>
+)
+
+// TestBrowser runs the Playwright tests in this folder. Start it with bin/browser.
+func TestBrowser(t *testing.T){
+ suite:=browsertest.New(t)
+ <%if .SQLite%>copyDatabase:=testdb.SQLiteFixture(seed,database.Migrations)<%else%>server:=os.Getenv("GRAIL_APP_TEST_URL")
+ if server==""{t.Fatal("set GRAIL_APP_TEST_URL to create private test databases")}
+ copyDatabase:=pgtest.Fixture(t,server,seed,database.Migrations)<%end%>
+ suite.Run(func(t *testing.T,_ string)browsertest.App{
+ db,values:=copyDatabase(t)
+ return browsertest.App{
+ <%if .Worker%>Worker:"./cmd/worker",
+ <%end%>Values:values,
+ Env:map[string]string{
+ <%if .SQLite%>"GRAIL_SQLITE_PATH":testdb.SQLitePath(t,db),<%else%>"DATABASE_URL":db.Config().ConnString(),<%end%>
+ <%if .Domain%>"RESET_KEY":strings.Repeat("ab",32),
+ "RESET_ORIGIN":"https://shop.example.org", // Links in mail need HTTPS. A test opens their path.
+ "RESET_FROM":"shop@example.org",<%end%>
+ },
+ }
+ })
+}
+
+// seed runs once. Each test gets its own copy of this database, and the values as app.values.
+// All tests share the map, so clone it before you add to it for one of them.
+func seed(t testing.TB,<%if .Domain%>db<%else%>_<%end%> *<%if .SQLite%>sql.DB<%else%>pgxpool.Pool<%end%>)map[string]string{
+ <%if .Domain%>ctx,records:=t.Context(),boot.Wrap(db)
+ const email,password="customer@example.org","browser test password"
+ if _,err:=domain.CreateUser(ctx,records,email,password);err!=nil{t.Fatal(err)}
+ session,err:=domain.SignIn(ctx,records,email,password,"")
+ if err!=nil{t.Fatal(err)}
+ return map[string]string{"cookie":string(controllers.SessionCookie),"session":session}<%else%>t.Helper()
+ return nil<%end%>
+}

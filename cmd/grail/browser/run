@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the browser tests. Arguments go to Playwright, as in: bin/browser start --headed
+cd "$(dirname "$0")/../browser" || exit 1
+export GRAIL_BROWSER_SUITE=1
+exec go test -count=1 -timeout=0 -run='^TestBrowser$' -args -- "$@"
