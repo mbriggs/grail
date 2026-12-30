@@ -11,7 +11,7 @@ import (
 
 // deployed is the newest commit that a real application runs. Move it with each deploy, so
 // that the check covers the next one. GRAIL_DEPLOYED tries another.
-const deployed = "HEAD"
+const deployed = "a3eec737e374855f106336f1f29e4aea2ee33462"
 
 const upgradeTests = "./tools/testdata/upgrade"
 

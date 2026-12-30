@@ -194,9 +194,10 @@ Agreed by Matt, 29 December.
 - **S4 (agreed)** Keep the 67 planted mistakes until the everyday run is fast enough, since they guard that work. Then delete them and their
   runner. They break when the code they replace changes, and in the logs that remain they found one fault, their own.
 - **S5 (agreed)** Delete the compile limits, the binary size limit and the run of all benchmarks. Keep the edit loop of a generated shop in the slow run.
-- **S6 (agreed)** Check in the slow run that old and new processes share a database, from the last commit that an application took to the new one.
-  This replaces two fixed old checkouts and most of 864 lines. Applications need it: each deploy migrates first, while the old web
-  processes keep serving.
+- **S6 (built, `a3eec737`)** Old and new processes share a database, from the last commit that an application took to the new one, on both engines. This
+  replaces two fixed old checkouts: 864 lines to about 400. The old program brings its own copy of the test, so it needs no adapter. It takes
+  3 seconds, so it goes into the everyday run instead of the slow one. `e46b3bc7`, which an application vendors, passed next to it on
+  29 December. Until an application deploys, the old side is this item's own commit.
 - **S7 (agreed)** Delete `docs/archive/COVERAGE-HISTORY.md`, 9,365 lines. Git keeps it.
 - **S8 (agreed)** Fold `VERIFICATION_MATRIX.md` and the commands in `CORRECTNESS.md` into one short page. Keep the advice on writing tests.
 - **S9 (agreed)** Shorten the runbook and the table in `AGENTS.md` to the two commands.
