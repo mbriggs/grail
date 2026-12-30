@@ -136,8 +136,9 @@ Red has become normal.
 **Decided by Matt, 29 December:** verification runs locally, or across local machines. `.github/workflows/verify.yml` goes.
 The workflow that publishes the guides stays.
 
-**Open:** which other machines can take part, and what they run. A second machine suits the slow run and Linux,
-which would leave the Mac free.
+**Open:** Matt has a Framework 13 and some older MacBooks. The Framework suits the slow run, which would leave the
+Mac free. Its system, cores and memory aren't known yet. The MacBooks stay out unless one machine isn't enough.
+The everyday run must never need a second machine, since a laptop can be asleep or away.
 
 **Size:** 97 lines less.
 
