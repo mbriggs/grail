@@ -145,12 +145,16 @@ func (s *Server[C]) lacks(who C, m message) []string {
 	return list
 }
 
-// callable are the tools to serve a message with. A call needs only the one it names. A
+// callable are the tools to serve a message with. Describing them all takes longer than most
+// calls, and only a listing needs that. A call needs only the one it names. A
 // tool that the caller can't use says why, although their list leaves it out.
 func (s *Server[C]) callable(who C, m message) []*tool[C] {
-	list := s.tools(who)
-	if m.Method != "tools/call" {
-		return list
+	switch m.Method {
+	case "tools/list":
+		return s.tools(who)
+	case "tools/call":
+	default:
+		return nil
 	}
 	name, why := m.Params.Name, ""
 	if c := s.declared[name]; c != nil {
@@ -163,7 +167,7 @@ func (s *Server[C]) callable(who C, m message) []*tool[C] {
 			return nil, &Error{Code: Forbidden, Message: why}
 		}}}
 	}
-	return slices.DeleteFunc(list, func(t *tool[C]) bool { return t.Name != name })
+	return slices.DeleteFunc(s.tools(who), func(t *tool[C]) bool { return t.Name != name })
 }
 
 // timeFor is how long a call can take.
