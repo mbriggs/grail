@@ -142,7 +142,7 @@ package map, imports, recorded Rails results, field orders and leak checks.
 
 **Agreed by Matt, 29 December.**
 
-### 7. Keep CRAP, with a limit of 30 and less code (agreed)
+### 7. Keep CRAP, with a limit of 30 and less code (built, `a196aed3`)
 
 **Today:** `tools/crap` (976 lines, 406 of tests) scores each function by complexity and coverage, limit 15.
 A function that no test reaches fails too, unless a list excuses it.
@@ -154,7 +154,7 @@ rule complained. With a limit of 30, one of the 44 fails: a generator with twelv
 settings file, the allowlists, the report modes and running the tests itself. The message says what to do:
 `chooseBase: complexity 12, 0% tested. Test at least 50% of it, or split it.`
 
-**Size:** 1,380 to about 400.
+**Size:** 1,386 to 223. A parser for coverage profiles came with a module we already use. A callback now counts toward the function around it.
 
 **Worse:** an untested function passes up to a complexity of 5, and a fully tested one up to 30.
 
