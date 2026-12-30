@@ -97,18 +97,23 @@ Whoever changes a parser fuzzes it by name.
 
 **Agreed by Matt, 29 December,** with item 1: one minute for each target, and longer when asked.
 
-### 5. Compare with Rails and browsers without repeating every test (open)
+### 5. Compare with Rails and browsers without repeating every test (agreed)
 
 **Today:** `external` runs the whole test suite a second time, now with Rails, the Solid gems and Chromium present,
 and with it the guides. `browsers` then runs the marked browser tests in Chromium, Firefox and WebKit.
 
 **Why:** tests skip when Rails or a browser is missing, so a run has to prove that none did.
 
-**Simpler:** mark those tests by name, `TestRails...` and `TestBrowser...`, and run only them in the slow run, each engine once.
+**Simpler:** choose them by name: `TestBrowser...`, `TestRails...` and `TestSolid...`, which nearly all have already.
+Before a commit, only tests with those names may skip. In the slow run, only those tests run, and none may skip.
+All three engines stay. If WebKit doesn't run on the Framework, that part stays on the Mac.
+Recorded Rails results are still compared before each commit.
 
 **Size:** about 150 less. **Time:** most of 10 minutes, and the second run of the guides.
 
-**Worse:** a test with the wrong name never runs against Rails. A small check of names can catch that.
+**Worse:** the ordinary tests run once per batch instead of several times, so a fault of timing has fewer chances to show.
+
+**Agreed by Matt, 29 December.**
 
 ### 6. Fail on a skipped test, and drop most lists (open)
 
