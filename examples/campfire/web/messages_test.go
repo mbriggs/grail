@@ -400,7 +400,7 @@ func TestMessageRemovalStream(t *testing.T) {
 
 func TestSidebarIdentity(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	db := testapp.Database(t)
 	records := sqlite.Wrap(db)

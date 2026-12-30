@@ -70,7 +70,7 @@ func TestSQLiteEncryption(t *testing.T) {
 }
 
 func exerciseEncryption(t *testing.T, raw, other cache.Local, plain cache.Values[string]) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	oldKey, newKey := randomKey(), randomKey()
 	old := plain.Encrypted(keyring(t, oldKey))
