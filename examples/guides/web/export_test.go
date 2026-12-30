@@ -52,7 +52,8 @@ func TestExportMatchesPublishedSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/assets/site-%x.css", sha256.Sum256(css))
+	digest := sha256.Sum256(css)
+	path := fmt.Sprintf("/assets/site-%x.css", digest[:12])
 	check(path, path)
 	if err = Export(dir); err == nil {
 		t.Fatal("reusing an export directory could publish stale files")

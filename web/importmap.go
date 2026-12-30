@@ -137,7 +137,7 @@ func (m *Importmap) add(name, url string) error {
 func (a *Assets) scripts() map[string]string {
 	urls := map[string]string{}
 	for name, file := range a.files {
-		if ext := path.Ext(name); name != file.fingerprint && (ext == ".js" || ext == ".mjs") {
+		if ext := path.Ext(name); !fingerprinted.MatchString(name) && (ext == ".js" || ext == ".mjs") {
 			urls[name] = file.url()
 		}
 	}

@@ -330,7 +330,8 @@ func TestAuthorReload(t *testing.T) {
 	if before.Header().Get("ETag") == after.Header().Get("ETag") {
 		t.Error("stale validator")
 	}
-	path := fmt.Sprintf("/assets/site-%x.css", sha256.Sum256([]byte(css)))
+	digest := sha256.Sum256([]byte(css))
+	path := fmt.Sprintf("/assets/site-%x.css", digest[:12])
 	if strings.Contains(before.Body.String(), path) || !strings.Contains(after.Body.String(), path) {
 		t.Error("stylesheet link did not follow the edited bytes")
 	}

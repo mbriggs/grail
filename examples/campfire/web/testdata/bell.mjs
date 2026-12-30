@@ -31,7 +31,7 @@ try {
   })
   await page.goto(url + "/rooms/1")
   const icon = page.locator("#subscribe img:visible")
-  assert.match(await icon.getAttribute("src"), /^\/assets\/notification-bell-loading-[a-f0-9]{64}\.svg$/)
+  assert.match(await icon.getAttribute("src"), /^\/assets\/notification-bell-loading-[a-f0-9]{24}\.svg$/)
   await icon.evaluate(img => img.decode())
   await page.evaluate(() => window.finishCheck())
   await page.waitForSelector("#subscribe.btn--pulsing")

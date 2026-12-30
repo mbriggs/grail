@@ -25,7 +25,7 @@ try {
   assert.equal(await page.evaluate(() => window.injected), undefined)
   const scripts = requested.filter(path => path.startsWith("/assets/"))
   assert.equal(scripts.length, 8, scripts.join("\n"))
-  for (const path of scripts) assert.match(path, /-[0-9a-f]{64}\.js$/)
+  for (const path of scripts) assert.match(path, /-[0-9a-f]{24}\.js$/)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

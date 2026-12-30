@@ -82,7 +82,8 @@ func TestRegistrationAssets(t *testing.T) {
 	}
 	client := webtest.New(t, app, "https://campfire.example")
 	image := client.Get("/assets/lanyard.svg", 200)
-	path := fmt.Sprintf("/assets/lanyard-%x.svg", sha256.Sum256(image.Body.Bytes()))
+	digest := sha256.Sum256(image.Body.Bytes())
+	path := fmt.Sprintf("/assets/lanyard-%x.svg", digest[:12])
 	if !strings.Contains(client.Get("/first_run", 200).Body.String(), `src="`+path+`"`) {
 		t.Fatal("missing signup illustration", path)
 	}

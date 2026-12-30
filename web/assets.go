@@ -33,8 +33,14 @@ type asset struct {
 	body, compressed        []byte
 }
 
-// Reserve these names across deployments, including after a file is removed.
-var fingerprinted = regexp.MustCompile(`-[a-f0-9]{64}(\.[^.]*)?$`)
+// A page repeats each script's fingerprint, and gzip can't shrink one. 96 bits are plenty to
+// tell the versions of a file apart. Bundlers often end a file's name
+// in 16 or 20 digits, which stays allowed.
+const fingerprintDigits = 24
+
+// Reserve these names across deployments, including after a file is removed. Fingerprints
+// had all 64 digits before.
+var fingerprinted = regexp.MustCompile(`-([a-f0-9]{24}|[a-f0-9]{64})(\.[^.]*)?$`)
 
 // LoadAssets reads the regular files in dir and its subdirectories. Supply a
 // trusted directory containing only public assets. Names starting with a dot are
@@ -48,7 +54,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Assets{files: make(map[string]*asset, 2*len(names))}
+	a := &Assets{files: make(map[string]*asset, 3*len(names))}
 	manifest := sha256.New()
 	for _, name := range names {
 		if fingerprinted.MatchString(name) {
@@ -60,7 +66,7 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		}
 		ext := path.Ext(name)
 		digest := fmt.Sprintf("%x", sha256.Sum256(body))
-		version := strings.TrimSuffix(name, ext) + "-" + digest + ext
+		version := strings.TrimSuffix(name, ext) + "-" + digest[:fingerprintDigits] + ext
 		// Names arrive in a fixed order. Quote each fingerprint to delimit unusual names.
 		if _, writeErr := fmt.Fprintf(manifest, "%q\n", version); writeErr != nil {
 			return nil, writeErr
@@ -72,6 +78,8 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 			file.compressedTag = fmt.Sprintf(`"%x"`, sha256.Sum256(compressed))
 		}
 		a.files[name], a.files[version] = file, file
+		// A page from before an upgrade of Grail still asks for the long name.
+		a.files[strings.TrimSuffix(name, ext)+"-"+digest+ext] = file
 	}
 	a.version = fmt.Sprintf("%x", manifest.Sum(nil))
 	return a, nil
@@ -117,7 +125,7 @@ func assetNames(source fs.FS) ([]string, error) {
 // to a content-addressed URL path.
 func (a *Assets) Path(name string) (string, error) {
 	file := a.files[name]
-	if file == nil || name == file.fingerprint {
+	if file == nil || fingerprinted.MatchString(name) {
 		return "", fmt.Errorf("web: unknown asset %q", name)
 	}
 	return file.url(), nil
@@ -155,7 +163,7 @@ func (a *Assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body := bytes.NewReader(data)
 	public := !setsCookie(w.Header())
-	if name != file.fingerprint || !public {
+	if !fingerprinted.MatchString(name) || !public {
 		serveRepresentation(w, r, file.media, tag, time.Time{}, public, body)
 		return
 	}

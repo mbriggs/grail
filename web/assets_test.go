@@ -48,6 +48,12 @@ func TestAssetVersion(t *testing.T) {
 	}
 }
 
+// digestStart is the part of a file's digest that its URL has.
+func digestStart(body string) []byte {
+	sum := sha256.Sum256([]byte(body))
+	return sum[:12]
+}
+
 func TestAssetSnapshot(t *testing.T) {
 	const name = "a b#1.css"
 	source := fstest.MapFS{name: {Data: []byte("a{}")}, ".env": {Data: []byte("private")}}
@@ -71,7 +77,7 @@ func TestAssetSnapshot(t *testing.T) {
 		return mux, u
 	}
 	old, first := load()
-	version := fmt.Sprintf("a b#1-%x.css", sha256.Sum256([]byte("a{}")))
+	version := fmt.Sprintf("a b#1-%x.css", digestStart("a{}"))
 	if first != "/assets/"+url.PathEscape(version) {
 		t.Fatal(first)
 	}
@@ -284,5 +290,36 @@ func TestAssetEncoding(t *testing.T) {
 	a.ServeHTTP(w, r)
 	if w.Body.String() != body || w.Header().Get("Content-Encoding") != "" {
 		t.Fatal("encoded audio")
+	}
+}
+
+// A tab from before the upgrade asks for the long name. Bundlers use shorter ones.
+func TestAssetFingerprintLength(t *testing.T) {
+	t.Parallel()
+	const body = "start()"
+	bundled := "chunk-0123456789abcdef0123.js"
+	assets, err := web.LoadAssets(fstest.MapFS{"entry.js": {Data: []byte(body)}, bundled: {Data: []byte(body)}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	short, err := assets.Path("entry.js")
+	if err != nil || short != "/assets/entry-"+digest[:24]+".js" {
+		t.Fatal(short, err)
+	}
+	if long, err := assets.Path("entry-" + digest + ".js"); err == nil {
+		t.Error("gave the address of an old name", long)
+	}
+	for path, cached := range map[string]bool{short: true, "/assets/entry-" + digest + ".js": true, "/assets/" + bundled: false} {
+		w := httptest.NewRecorder()
+		assets.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if w.Code != http.StatusOK || w.Body.String() != body || strings.Contains(w.Header().Get("Cache-Control"), "immutable") != cached {
+			t.Error(path, w.Code, w.Header())
+		}
+	}
+	for _, name := range []string{"entry-" + digest[:24] + ".js", "entry-" + digest + ".js"} {
+		if _, err := web.LoadAssets(fstest.MapFS{name: {Data: []byte(body)}}, "."); err == nil {
+			t.Error("accepted a reserved name", name)
+		}
 	}
 }

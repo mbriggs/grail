@@ -685,7 +685,7 @@ func TestPublicStylesheet(t *testing.T) {
 		t.Fatal("asset went through form protection")
 	}
 	page := b.request(t, "GET", "/products/new", nil, 200)
-	link := regexp.MustCompile(`href="(/assets/store-[a-f0-9]{64}\.css)"`).FindStringSubmatch(page.Body.String())
+	link := regexp.MustCompile(`href="(/assets/store-[a-f0-9]{24}\.css)"`).FindStringSubmatch(page.Body.String())
 	if link == nil {
 		t.Fatal("missing fingerprinted stylesheet", page.Body)
 	}

@@ -20,13 +20,13 @@ try {
       return [root.dataset.preview || "old", getComputedStyle(root).getPropertyValue("--revision").trim() || "old"]
     }), [script, style])
     const image = page.locator(".nametag__lanyard")
-    assert.match(await image.getAttribute("src"), /^\/assets\/lanyard-[a-f0-9]{64}\.svg$/)
+    assert.match(await image.getAttribute("src"), /^\/assets\/lanyard-[a-f0-9]{24}\.svg$/)
     assert.ok(await image.evaluate(el => el.naturalWidth > 0))
     const file = page.locator('input[type="file"]')
     await file.setInputFiles("assets/campfire-icon.png")
     assert.match(await page.locator("#preview").getAttribute("src"), /^blob:/)
     await file.setInputFiles([])
-    assert.match(await page.locator("#preview").evaluate(el => el.src), /\/assets\/default-avatar-[a-f0-9]{64}\.svg$/)
+    assert.match(await page.locator("#preview").evaluate(el => el.src), /\/assets\/default-avatar-[a-f0-9]{24}\.svg$/)
   }
   await old.goto(url)
   await check(old, "old", "old")

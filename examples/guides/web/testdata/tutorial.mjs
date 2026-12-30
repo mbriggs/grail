@@ -75,7 +75,7 @@ async function checkAssets(page) {
   await page.evaluate("(async()=>{"+inspect+"})()")
   page.off("console",record)
   assert.equal(lines.length,2)
-  assert.match(lines[0],/\/assets\/site-[a-f0-9]{64}\.css public, max-age=31536000, immutable$/)
+  assert.match(lines[0],/\/assets\/site-[a-f0-9]{24}\.css public, max-age=31536000, immutable$/)
   assert.equal(lines[1],origin+"/assets/site.css public, no-cache")
 }
 

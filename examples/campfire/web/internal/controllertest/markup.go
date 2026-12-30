@@ -7,7 +7,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-var fingerprint = regexp.MustCompile(`(/assets/[^"\s]*)-[0-9a-f]{64}(\.\w+)`)
+var fingerprint = regexp.MustCompile(`(/assets/[^"\s]*)-[0-9a-f]{24}(\.\w+)`)
 
 // Unversioned replaces fingerprinted asset URLs with the file's own name.
 func Unversioned(body string) string { return fingerprint.ReplaceAllString(body, "$1$2") }
