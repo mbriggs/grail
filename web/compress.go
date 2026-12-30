@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -98,4 +99,86 @@ func acceptedEncoding(lines []string) string {
 		return ""
 	}
 	return "identity"
+}
+
+type sensitive struct{} // Marks the context of a request to SensitiveHTML.
+
+// takesPrivateGzip also asks who started the request. Another site can make a browser load a
+// page with a guess in its address, and measure the answer. A site can't change what the
+// browser says about it, and an older browser says nothing.
+func takesPrivateGzip(r *http.Request) bool {
+	switch strings.Join(r.Header.Values("Sec-Fetch-Site"), ",") {
+	case "same-origin", "none":
+		return acceptedEncoding(r.Header.Values("Accept-Encoding")) == "gzip"
+	}
+	return false
+}
+
+// pack compresses a complete private response. It runs after every filter, since any of them
+// can change Compress. PublicCache looks after its own.
+func (b *buffer) pack() error {
+	h := b.frozen
+	if b.controller == nil || !b.controller.Compress || b.public || b.stream != nil {
+		return nil
+	}
+	tag := h.Get("ETag")
+	if b.status == http.StatusNotModified {
+		// Nothing here says what kind of answer the browser kept, but its tag does.
+		if weak := "W/" + tag; strings.HasPrefix(tag, `"`) && strings.Contains(strings.Join(b.controller.Request.Header.Values("If-None-Match"), ","), weak) {
+			h.Set("ETag", weak)
+			varyByGzip(h)
+		}
+		return nil
+	}
+	size := b.body.Len()
+	if b.head && size == 0 {
+		size, _ = strconv.Atoi(h.Get("Content-Length"))
+	}
+	if h.Get("Content-Encoding") != "" || hasTrailer(h) || !compressible(h.Get("Content-Type"), size) {
+		return nil
+	}
+	varyByGzip(h)
+	if b.status == http.StatusPartialContent {
+		return nil
+	}
+	if strings.HasPrefix(tag, `"`) {
+		h.Set("ETag", "W/"+tag) // It stands for the page and not for its bytes.
+	}
+	if !b.gzip {
+		return nil
+	}
+	if b.head {
+		// The length of the answer to a GET isn't known without the work.
+		b.body.Reset()
+		h.Del("Content-Length")
+		h.Del("Accept-Ranges")
+		return nil
+	}
+	var packed bytes.Buffer
+	if err := gzipTo(&packed, b.body.Bytes()); err != nil {
+		return err
+	}
+	if packed.Len() >= size {
+		return nil
+	}
+	b.body = packed
+	h.Set("Content-Encoding", "gzip")
+	h.Set("Content-Length", strconv.Itoa(packed.Len()))
+	h.Del("Accept-Ranges")
+	return nil
+}
+
+func varyByGzip(h http.Header) {
+	vary(h, "Accept-Encoding")
+	vary(h, "Sec-Fetch-Site")
+}
+
+// A length would keep net/http from sending the trailer.
+func hasTrailer(h http.Header) bool {
+	for name := range h {
+		if name == "Trailer" || strings.HasPrefix(name, http.TrailerPrefix) {
+			return true
+		}
+	}
+	return false
 }

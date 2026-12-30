@@ -70,8 +70,8 @@ type PublicCache struct {
 // trusted media type. An empty type defaults to application/octet-stream.
 //
 // Text, JSON and XML of a kilobyte or more are sent with gzip to a client that takes it.
-// That client gets the whole body even if it asks for a range. Private responses are
-// never compressed, since the size of one could give away a secret in it.
+// That client gets the whole body even if it asks for a range. Private responses need
+// Controller.Compress, since the size of one can give away a secret in it.
 func (p PublicCache) Bytes(r *http.Request, mediaType string, data []byte) Response {
 	if mediaType == "" {
 		mediaType = "application/octet-stream"

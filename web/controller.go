@@ -34,7 +34,13 @@ type Controller struct {
 	// Notice is the message from RedirectWithNotice, on the page it was sent to.
 	Notice string
 	// Alert is the same for RedirectWithAlert, for something that went wrong.
-	Alert    string
+	Alert string
+	// Compress sends private text, HTML and JSON with gzip, if the browser says that the
+	// request comes from the same origin or from its user. Set it on a base controller for many
+	// pages, and to false in an action or filter whose page shows a secret. Someone who can
+	// watch the network and put guesses into such a page learns the secret from the page's
+	// size. SensitiveHTML turns it off too.
+	Compress bool
 	snapshot *ViewSnapshot
 	out      *buffer
 	received []func() // Uploads to release when the action ends.
@@ -146,6 +152,9 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 		}
 		out.Header().Set("Cache-Control", "no-store")
 		return out.send(ctx, w, RenderText("Fix the template error in the server log, then reload this page.", http.StatusServiceUnavailable))
+	}
+	if ctx.Value(sensitive{}) == nil {
+		out.controller, out.gzip = controller.base(), takesPrivateGzip(r)
 	}
 	response, err := action(controller, ctx)
 	if err != nil {
@@ -261,6 +270,9 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 		return errPublicCookie
 	}
 	b.settleNotice()
+	if err := b.pack(); err != nil {
+		return err
+	}
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, b.frozen)
@@ -310,16 +322,19 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
-	conn   http.ResponseWriter // For deadlines and size limits. Actions never see it.
-	err    error
-	stream func(http.ResponseWriter)
-	header http.Header
-	frozen http.Header
-	body   bytes.Buffer
-	status int
-	head   bool
-	public bool
-	notice string // Set-Cookie header that removes a notice once shown.
+	// Its settings apply to the answer. Nil outside dispatch and for SensitiveHTML.
+	controller *Controller
+	conn       http.ResponseWriter // For deadlines and size limits. Actions never see it.
+	err        error
+	stream     func(http.ResponseWriter)
+	header     http.Header
+	frozen     http.Header
+	body       bytes.Buffer
+	status     int
+	head       bool
+	gzip       bool // The client may get it.
+	public     bool
+	notice     string // Set-Cookie header that removes a notice once shown.
 }
 
 func (b *buffer) Header() http.Header { return b.header }

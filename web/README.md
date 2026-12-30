@@ -780,8 +780,51 @@ return brief.Bytes(c.Request, web.JSON, body), nil
 ```
 
 It sets the ETag and answers a matching one with a 304. Text, JSON and XML of a kilobyte
-or more are compressed with gzip for clients that take it. Private answers never are,
-since their size could give away a secret.
+or more are compressed with gzip for clients that take it.
+
+### Compress private pages
+
+Other answers aren't compressed unless you ask, since the size of one can give away a
+secret in it. Large pages gain a lot: 727 KB of HTML became 55 KB in one application. Turn it on
+for a group of pages in their base controller.
+
+```go
+base := StaffController{Controller: web.Controller{Views: views, Compress: true}}
+```
+
+Turn it off for a whole controller where you create it, or for one page in its action or in a
+filter.
+
+```go
+func (c *KeysController) Show(ctx context.Context) (web.Response, error) {
+	c.Compress = false // It shows an API key.
+```
+
+Compression makes a repeated string smaller. Suppose an attacker's text is on a page, in a
+message, a name or a search from the address, and the attacker can see the size of the encrypted
+answer. Then each right guess at a secret on that page makes the answer a little smaller. So
+turn it off for every page and form that shows something worth guessing, such as
+
+- API keys, access tokens and webhook secrets
+- links that let anyone in: to sign in, reset a password, accept an invitation, read a private
+  feed or download a file
+- recovery codes and one-time codes
+- a bank, tax or identity number next to text that somebody else wrote
+
+`SensitiveHTML` turns it off by itself. The tokens in Grail's own forms are masked afresh for each page.
+
+Only requests that a browser marks as coming from the same origin, or from its user, get a
+compressed answer. A link or frame on another site doesn't. This makes an attack harder, but
+doesn't replace turning it off. A visitor who follows a link to `/search?q=guess` gets that
+page uncompressed, and a frame or script on it that loads `/results?q=guess` gets a
+compressed answer. Browsers mark requests only over HTTPS or on localhost.
+
+It applies to HTML, Turbo Stream answers, JSON, XML, SVG and other text of a kilobyte or more.
+Answers from `web.Stream`, parts of a file and answers you encoded yourself stay as they are. The
+ETag of an answer that could be compressed becomes weak, so it doesn't work with `If-Match`.
+
+A proxy that compresses pages does so for all of them, whatever you set here. Turn that off for
+private pages.
 
 ## Response formats
 
