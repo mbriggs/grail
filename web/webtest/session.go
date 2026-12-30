@@ -150,7 +150,8 @@ func AssertRedirect(t testing.TB, response *httptest.ResponseRecorder, want stri
 }
 
 // Send is Do for a test that decides what to make of the status itself, such as one that asks
-// every route whether it lets someone in.
+// every route whether it lets someone in. It keeps the cookies of each response too, so ask a
+// route that ends the session last.
 func (s *Session) Send(r *http.Request) *httptest.ResponseRecorder {
 	s.t.Helper()
 	w, _ := s.send(r)

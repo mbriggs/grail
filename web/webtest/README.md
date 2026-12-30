@@ -235,7 +235,9 @@ for route, role := range roles {
 }
 ```
 
-Do the same with a signed-in user for the roles they lack. The list has the patterns as they were
+The session keeps the cookies that a response sets. A route that ends the session, such as
+`DELETE /session`, makes the token useless for the requests after it, so leave it out of the loop
+and ask it last. Do the same with a signed-in user for the roles they lack. The list has the patterns as they were
 registered, with those of `App.Public`, `App.API` and Grail's health checks. A handler that
 stands for many paths, such as `/assets/`, is one line. Pass the handler from `App.Handler`, since
 one of your own around it hides the routes. `App.Wrap` runs a handler around the browser routes,
