@@ -102,7 +102,7 @@ Keep pgx out of their dependency graph. Higher-level packages that
 support both engines can still bring in both drivers.
 Each example owns its module and provider dependencies. The root module
 ships the CLI with the framework so generated apps can pin both to one
-release. The workspace lets CI check every module together.
+release. The workspace lets one run check every module together.
 
 ### Resources and controllers
 

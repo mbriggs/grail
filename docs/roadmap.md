@@ -74,7 +74,7 @@ incremental edits in Neovim.
 The [Guides application](../examples/guides) and [onboarding audit](research/guides.md#guides-audit)
 cover the public package inventory, the shop walkthrough on both engines,
 independent extensions, accessibility checks and local deployment rehearsal.
-Keep new workflows executable in CI alongside the guides.
+Keep new workflows executable alongside the guides.
 
 - [ ] When a release exists, pin its tested catalog and verify links,
   search and canonical URLs within each [edition](research/guides.md#publication-checks).

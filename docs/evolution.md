@@ -113,7 +113,7 @@ Run `bin/verify fast` while editing. For the generated shop run
 With no dedicated `GRAIL_TEST_URL` the PostgreSQL branch skips. The
 [verification tiers](../CORRECTNESS.md#running-the-checks) provision a server.
 Run `bin/verify browsers` for cross-browser flows and `bin/verify guides`
-for every command and edit in the guides. CI runs the guides on each pull request.
+for every command and edit in the guides. The guides also run with each batch.
 
 ## What the examples taught us
 

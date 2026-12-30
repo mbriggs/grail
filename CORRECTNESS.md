@@ -309,10 +309,6 @@ The test pins a reader while a second writer commits, checks that a
 truncate checkpoint stays blocked until the reader finishes, and verifies
 that a read-only connection can write again after it returns to the pool.
 
-[Linux CI](.github/workflows/verify.yml) runs `coverage`, `static` and `controls`
-in parallel on pull requests and pushes to main. Failed jobs print the full
-verification logs. Run the other full checks locally.
-
 Coverage compares the Go files selected for scoring before testing and after
 scoring. If the files differ, rerun in a stable worktree. Edits reverted
 between those checks can go undetected.
@@ -377,7 +373,7 @@ the Guides accessibility scan. Skips and missing live dependencies fail.
 
 Run `bin/verify guides` after changing a scaffold or a guide. It follows every
 command and edit in the guides on both engines and needs only
-`GRAIL_PLAYWRIGHT`. [CI](.github/workflows/verify.yml) runs it on each pull request.
+`GRAIL_PLAYWRIGHT`.
 
 Use FFmpeg with tile grid support for HEIC and AVIF. The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
