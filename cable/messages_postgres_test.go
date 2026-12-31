@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -287,5 +288,49 @@ func TestLogDialect(t *testing.T) {
 	}
 	if err := cablepg.Publish(ctx, sqliteDB, "topic"); !errors.Is(err, record.ErrDialectMismatch) {
 		t.Fatal(err)
+	}
+}
+
+// The guide promises a deadlock that can be retried, and an order that avoids it.
+func TestTopicOrder(t *testing.T) {
+	t.Parallel()
+	pool := testdb.Postgres(t, cable.Migrations())
+	db := pg.Wrap(pool)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	// Each transaction sends its first message before either sends its second.
+	run := func(meet bool, orders ...[]string) []error {
+		var first sync.WaitGroup
+		first.Add(len(orders))
+		results := make(chan error, len(orders))
+		for _, topics := range orders {
+			go func() {
+				results <- db.Transaction(ctx, func(tx record.Tx) error {
+					for i, topic := range topics {
+						if _, err := (cable.Log{DB: tx}).Broadcast(ctx, topic, []byte("changed")); err != nil {
+							return err
+						}
+						if i == 0 && meet {
+							first.Done()
+							first.Wait()
+						}
+					}
+					return nil
+				})
+			}()
+		}
+		var failed []error
+		for range orders {
+			if err := <-results; err != nil {
+				failed = append(failed, err)
+			}
+		}
+		return failed
+	}
+	if failed := run(true, []string{"a", "b"}, []string{"b", "a"}); len(failed) != 1 || !record.IsRetryable(failed[0]) {
+		t.Error("opposite orders:", failed)
+	}
+	if failed := run(false, []string{"a", "b"}, []string{"a", "b"}); len(failed) != 0 {
+		t.Error("one order:", failed)
 	}
 }
