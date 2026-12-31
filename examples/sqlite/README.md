@@ -346,7 +346,7 @@ migrate before restarting workers. Rollback refuses outstanding keyed work.
 Worker polls already advance due jobs. To keep admitting work and
 recovering expired reservations while consumers are offline, run
 `(job.Dispatcher{BatchSize: 100}).Run(ctx, db)`. It also sweeps
-drained batches at startup and every ten minutes. Set
+drained batches at startup and every ten minutes, for apps whose workers are away. Set
 `DisableBatchMaintenance` if another service owns that work.
 
 Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the dispatcher and
@@ -427,8 +427,8 @@ The printed count comes from the selected product revision.
 
 Pass the stock transaction to `StartBatch`. Register `Labels.Handle(printLabel)`
 and `audit.Handle(recordAudit)`. Check the error from `Poll(db)` on each, then
-run both alongside `(job.Dispatcher{}).BatchMaintenance(db)`. A drained batch waits for maintenance
-unless it drained during creation. The worker enqueues `OnSuccess` or
+run both alongside `(job.Dispatcher{}).BatchMaintenance(db)`. A `job.Runtime` adds that poll to
+its worker. A drained batch waits for maintenance unless it drained during creation. The worker enqueues `OnSuccess` or
 `OnFailure` first, then `OnFinish`. Delivery order depends on priorities
 and available workers. Use `job.Callback` for extra typed arguments.
 

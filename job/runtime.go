@@ -48,6 +48,10 @@ func (r *Runtime) bindWorker(db record.DB) error {
 		}
 		w.Queues = append(w.Queues, poll)
 	}
+	// PostgreSQL finishes a batch with its last job. On SQLite a poll has to.
+	if isSQLite(db) && len(w.Queues) > 0 && !r.Dispatcher.DisableBatchMaintenance {
+		w.Queues = append(w.Queues, r.Dispatcher.BatchMaintenance(db))
+	}
 	return nil
 }
 
