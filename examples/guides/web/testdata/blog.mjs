@@ -218,6 +218,8 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
     await session(serveWithoutMail,async address=>{
       await publish(address,"Ducks")
       failure=await until("the job didn't fail",()=>{
+        // A reader waits six minutes for the fifth attempt.
+        execFileSync("sqlite3",["-cmd",".timeout 5000",at("db/development.sqlite3"),"UPDATE grail_jobs_pending SET available_at=0 WHERE token IS NULL AND failed_at IS NULL AND attempts>0"])
         const output=execFileSync("sh",["-ec",failures],{cwd:app,encoding:"utf8",env:environment})
         if (failed.test(output)) assert.ok(output.includes("mailer: no delivery is configured"),output)
         return output.match(failed)?.[0]

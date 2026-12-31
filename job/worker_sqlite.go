@@ -19,7 +19,6 @@ import (
 
 var (
 	errSQLiteSchedule = errors.New("job: invalid schedule")
-	errSQLiteExpired  = errors.New("job: final attempt expired")
 )
 
 // claimRunner performs external work. The handler must tolerate redelivery.
@@ -27,14 +26,12 @@ var (
 // failures leave the lease for expiry rather than repeating the handler here.
 type sqliteClaimRunner struct {
 	Resume *jobrun.Resume
-	Decide func(map[string]int, error) (jobrun.Decision, bool)
+	Policy jobrun.Policy
 	// Stop reports whether the callback has dealt with the job, so that it can go.
 	Stop func(context.Context, *sqlite.Tx, sqliteLease, jobrun.Decision) (bool, error)
 	// Unstarted gets the payload of a job whose handler wasn't called.
 	Unstarted func([]byte)
 	Queue     string
-	Attempts  int
-	Wait      time.Duration
 }
 
 type sqliteClaimHandler struct {
@@ -53,14 +50,8 @@ func (r sqliteClaimRunner) handle(fn func(context.Context, int64, []byte) error)
 }
 
 func (r sqliteClaimRunner) bind(run func(context.Context, *sql.DB, sqliteClaimRunner, sqliteLease, time.Time) error) sqliteClaimHandler {
-	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
+	if r.Queue == "" || r.Policy.Attempts < 0 || r.Policy.Wait < 0 {
 		return sqliteClaimHandler{}
-	}
-	if r.Attempts == 0 {
-		r.Attempts = jobrun.DefaultAttempts
-	}
-	if r.Wait == 0 {
-		r.Wait = 3 * time.Second
 	}
 	return sqliteClaimHandler{Queue: r.Queue, Run: func(ctx context.Context, db *sql.DB, c sqliteLease, polled time.Time) error {
 		return run(ctx, db, r, c, polled)
@@ -122,8 +113,8 @@ func (r sqliteClaimRunner) invoke(ctx context.Context, c sqliteLease, tx bool, h
 }
 
 func (r sqliteClaimRunner) start(ctx context.Context, c sqliteLease, tx bool, handle func(context.Context) error) (resume jobrun.Decision, failure error) {
-	if jobrun.DefaultAttempt(c.Attempt, c.counts) > r.Attempts {
-		return resume, errSQLiteExpired
+	if r.Policy.Expired(c.try()) {
+		return resume, jobrun.ErrClaimExpired
 	}
 	if c.late {
 		return resume, lateError(c.unclear)

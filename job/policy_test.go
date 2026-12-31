@@ -103,7 +103,7 @@ func TestPolicyDecisions(t *testing.T) {
 	failed := errors.New("handler error")
 	match := func(error) bool { return true }
 	r := Runner[int]{Rules: []Rule[int]{{Name: "first", Match: match}, {Match: match, Discard: true}}}
-	if got := r.resolve(claim{attempt: 1}, nil, failed); got.action != reschedule || got.wait != 3*time.Second || got.rule != "first" {
+	if got := r.resolve(claim{attempt: 1}, nil, failed); got.action != reschedule || got.wait < 3*time.Second || got.wait > 3150*time.Millisecond || got.rule != "first" {
 		t.Fatal(got)
 	}
 	r.Rules[0].Match = func(error) bool { panic("broken matcher") }
@@ -350,7 +350,7 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 		check(t, updateErr)
 	}
 	worked, err = pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { t.Fatal("ran after final expired lease"); return nil }))
-	if !worked || !errors.Is(err, errClaimExpired) {
+	if !worked || !errors.Is(err, jobrun.ErrClaimExpired) {
 		t.Fatal(worked, err)
 	}
 	s, err := q.Stats(ctx, pg.Wrap(db))

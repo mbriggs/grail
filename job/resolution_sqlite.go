@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
-	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -31,35 +30,8 @@ func (counts *sqliteRetryCounts) Scan(src any) error {
 	return json.Unmarshal([]byte(text), counts)
 }
 
-func (r sqliteClaimRunner) decision(c sqliteLease, failure error) jobrun.Decision {
-	d := jobrun.Decision{Cause: failure, Index: -1}
-	if errtree.Exact(failure, jobrun.ErrHookSkipped) {
-		return jobrun.Decision{Index: -1, Discard: true, Cause: jobrun.ErrAborted}
-	}
-	if errtree.Exact(failure, jobrun.ErrStartedLate) {
-		d.Discard = c.BatchID == 0 // Its batch would count a deleted job as completed.
-		return d
-	}
-	if errtree.Exact(failure, errSQLiteExpired) || errors.Is(failure, ErrOutcomeUnknown) {
-		return d
-	}
-	if wait, ok := jobrun.Deferral(failure); ok {
-		d.Retry, d.Deferred, d.Wait = true, true, wait
-		return d
-	}
-	if r.Decide != nil {
-		if result, ok := r.Decide(c.counts, failure); ok {
-			return result
-		}
-	}
-	if errors.Is(failure, jobrun.ErrInvalidStep) || errors.Is(failure, jobrun.ErrResumeLimit) {
-		return d
-	}
-	if jobrun.DefaultAttempt(c.Attempt, c.counts) < r.Attempts && !errors.Is(failure, jobrun.ErrInvalidPayload) {
-		d.Retry = true
-		d.Wait = r.Wait
-	}
-	return d
+func (c sqliteLease) try() jobrun.Try {
+	return jobrun.Try{Attempt: c.Attempt, Counts: c.counts, Batched: c.BatchID != 0}
 }
 
 // claimOutcome crosses the acknowledgement boundary only for observed attempts.
@@ -106,7 +78,7 @@ func (r sqliteClaimRunner) resolve(ctx context.Context, db *sql.DB, c sqliteLeas
 		err := c.save(ctx, until, func(saving context.Context) error { return c.release(saving, db) })
 		return c.finish(finish, jobrun.Decision{}, err, true)
 	}
-	decided := r.decision(c, failure)
+	decided := r.Policy.Resolve(c.try(), failure)
 	if decided.Report {
 		report.Send(finish, decided.Cause, report.Options{Source: "application.active_job"})
 	}

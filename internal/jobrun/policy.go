@@ -1,6 +1,7 @@
 package jobrun
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -26,10 +28,9 @@ type Rule struct {
 	Discard, Report, HasHandler bool
 }
 
-func ValidateRules[R any](rules []R, policy func(R) Rule) error {
+func ValidateRules(rules []Rule) error {
 	valid := func(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
-	for i, v := range rules {
-		r := policy(v)
+	for i, r := range rules {
 		if r.Match == nil {
 			return fmt.Errorf("rule %d needs a Match", i)
 		}
@@ -49,7 +50,7 @@ func ValidateRules[R any](rules []R, policy func(R) Rule) error {
 			return fmt.Errorf("retry rule %q can't have %d attempts", r.Name, r.Attempts)
 		}
 		for _, prior := range rules[:i] {
-			if policy(prior).Name == r.Name {
+			if prior.Name == r.Name {
 				return fmt.Errorf("two retry rules are named %q", r.Name)
 			}
 		}
@@ -76,19 +77,71 @@ type Decision struct {
 	Deferred               bool // A Retry that doesn't count this attempt.
 }
 
-// Decide returns false for an unmatched error. Each engine supplies its
-// own fallback for unclassified failures and expired claims.
-func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause error) (d Decision, matched bool) {
+// ErrClaimExpired ends a job whose worker died in its last attempt.
+var ErrClaimExpired = errors.New("job: final claim expired")
+
+// Try is what a decision needs to know about the job.
+type Try struct {
+	Counts  map[string]int // The failures that each named rule has counted.
+	Attempt int
+	Batched bool
+}
+
+// Policy says what happens to a job that failed. Attempts and Wait are for errors that no
+// rule matches. Zero selects the default for either.
+type Policy struct {
+	Rules    []Rule
+	Attempts int
+	Wait     time.Duration
+}
+
+func (p Policy) attempts() int { return cmp.Or(p.Attempts, DefaultAttempts) }
+
+// Expired reports whether the job has no attempt left to start with, since a worker that
+// died can't have recorded the failure.
+func (p Policy) Expired(t Try) bool { return DefaultAttempt(t.Attempt, t.Counts) > p.attempts() }
+
+// Resolve decides for both engines. The failure isn't nil.
+func (p Policy) Resolve(t Try, failure error) (d Decision) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			d = Decision{Index: -1, Cause: errors.Join(cause, fmt.Errorf("job policy panic: %w", &report.Panic{Value: v, Stack: debug.Stack()}))}
-			matched = true
+			d = Decision{Index: -1, Cause: errors.Join(failure, fmt.Errorf("job policy panic: %w", &report.Panic{Value: v, Stack: debug.Stack()}))}
 		}
 	}()
+	d = Decision{Index: -1, Cause: failure}
+	// A sentinel decides only when it's alone. Joined to another failure, that one counts.
+	switch {
+	case errtree.Exact(failure, ErrHookSkipped):
+		d.Discard, d.Cause = true, ErrAborted
+		return d
+	case errtree.Exact(failure, ErrStartedLate):
+		d.Discard = !t.Batched // Its batch would count a deleted job as completed.
+		return d
+	case errtree.Exact(failure, ErrClaimExpired), errors.Is(failure, ErrOutcomeUnknown):
+		return d
+	}
+	if wait, ok := Deferral(failure); ok {
+		d.Retry, d.Deferred, d.Wait = true, true, wait
+		return d
+	}
+	if matched, ok := decide(p.Rules, t.Counts, failure); ok {
+		return matched
+	}
+	if errors.Is(failure, ErrInvalidStep) || errors.Is(failure, ErrResumeLimit) || errors.Is(failure, ErrInvalidPayload) {
+		return d
+	}
+	if n := DefaultAttempt(t.Attempt, t.Counts); n < p.attempts() {
+		d.Retry = true
+		d.Wait = cmp.Or(p.Wait, DefaultWait(n))
+	}
+	return d
+}
+
+// decide returns false for an unmatched error.
+func decide(rules []Rule, counts map[string]int, cause error) (d Decision, matched bool) {
 	d = Decision{Index: -1, Cause: cause}
-	for i, v := range rules {
-		rule := policy(v)
+	for i, rule := range rules {
 		if !rule.Match(cause) {
 			continue
 		}
@@ -110,7 +163,7 @@ func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause 
 			}
 			return d, true
 		}
-		wait := 3 * time.Second
+		wait := DefaultWait(n)
 		if rule.Wait != nil {
 			wait = rule.Wait(n, cause)
 		}

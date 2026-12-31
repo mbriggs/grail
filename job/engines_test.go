@@ -255,18 +255,6 @@ func TestEnginesRetrySettings(t *testing.T) {
 	})
 }
 
-func TestDefaultBackoff(t *testing.T) {
-	t.Parallel()
-	var got []time.Duration
-	for _, n := range []int{0, 1, 2, 3, 4, 12, 13, 64, 1 << 30} {
-		got = append(got, Runner[int]{}.backoff(n))
-	}
-	want := []time.Duration{time.Second, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 2048 * time.Second, time.Hour, time.Hour, time.Hour}
-	if !slices.Equal(got, want) {
-		t.Fatal(got)
-	}
-}
-
 // SQLite must refuse settings it would otherwise silently ignore.
 func TestSQLiteUnsupportedSettings(t *testing.T) {
 	t.Parallel()

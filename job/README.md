@@ -134,10 +134,7 @@ These settings return an error on SQLite instead of being ignored.
 | `Runner.DispatchBatchSize` | Claims admit due work without a separate batch size |
 | `Queue.ReleaseBlocked` | Use `Dispatcher.SweepBlocked` |
 
-`Runner.Attempts` defaults to five on both. With no `Runner.Wait`, PostgreSQL
-doubles the delay from one second up to an hour and SQLite waits three
-seconds each time. PostgreSQL refuses job arguments containing NUL, because
-JSONB cannot store it.
+PostgreSQL refuses job arguments containing NUL, because JSONB cannot store it.
 
 ## Claim consistency
 
@@ -627,8 +624,7 @@ events from an observer as well, or a tracker counts each of them twice.
 
 After a panic in a handler, a rule or `OnStop`, `Stack` in the report is where the panic happened, and `Message()` is the text
 without it. `errors.AsType[*report.Panic]` has the value. A rule never takes a panic with an
-error for that error. A panic in a producer's hook or a batch callback's is reported
-without its value and stack.
+error for that error. The same goes for a panic in a producer's hook or a batch callback's.
 
 ### Supervisor and scheduler failures
 
@@ -636,6 +632,16 @@ Monitor process health, overdue work and enqueue failures independently.
 A running scheduler can still have a failing task.
 
 ## Retry and discard rules
+
+A job that fails starts again after about 3, 18, 83 and 258 seconds. After five attempts, in
+all about six minutes, it stays among the failures and is reported. That outlasts a short
+outage of the service it needs. `Runner.Attempts` and `Runner.Wait` change this for errors
+that no rule matches, and `Rule.Attempts` and `Rule.Wait` for those that a rule does. With
+more attempts the delay grows to at most an hour. A job that waits gives up its concurrency
+key, so another with the same key can run first.
+
+If someone is waiting for the result, choose a short delay, such as
+`job.Fixed(2*time.Second, 0)`. If a scheduled job runs again soon anyway, give it one attempt.
 
 Match typed failures and set an explicit attempt budget. Apply a discard
 rule only when losing the work is acceptable.

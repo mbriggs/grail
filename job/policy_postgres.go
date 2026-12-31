@@ -5,15 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"runtime/debug"
 	"slices"
 	"time"
 
-	"github.com/mbriggs/grail/internal/assert"
-	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/report"
 )
 
 // Rule matches one class of errors. A retry rule needs a stable Name.
@@ -21,7 +17,7 @@ import (
 // A discard rule needs only Match and Discard.
 type Rule[T any] struct {
 	Match    func(error) bool
-	Wait     Delay  // nil selects three seconds
+	Wait     Delay  // nil selects the same delays as for Runner.Wait
 	Priority *int32 // nil keeps current priority
 	// Handle runs on discard or exhaustion before Runner.OnStop. Success
 	// consumes the job. It gets the same value as OnStop. A job that is too late, or
@@ -51,8 +47,8 @@ type Runner[T any] struct {
 	Queue         Queue[T]
 	Rules         []Rule[T]
 	// Attempts and Wait apply to errors no rule matches. Zero Attempts selects
-	// five, including the first. Zero Wait selects the engine's default: doubling
-	// from one second up to an hour on PostgreSQL, a fixed three seconds on SQLite.
+	// five, including the first. Zero Wait selects delays that grow: about 3, 18, 83
+	// and 258 seconds, and at most an hour. Five attempts take six minutes.
 	Attempts          int
 	Wait              time.Duration
 	DispatchBatchSize int // PostgreSQL only. Zero selects DefaultBatchSize.
@@ -75,19 +71,12 @@ func (r Runner[T]) unstarted(payload []byte) *T {
 	return &value
 }
 
-func (r Runner[T]) attempts() int {
-	if r.Attempts == 0 {
-		return jobrun.DefaultAttempts
+func (r Runner[T]) policy() jobrun.Policy {
+	policy := jobrun.Policy{Attempts: r.Attempts, Wait: r.Wait}
+	for _, rule := range r.Rules {
+		policy.Rules = append(policy.Rules, rule.policy())
 	}
-	return r.Attempts
-}
-
-// Bound the shift as well as the delay, since Attempts has no upper limit.
-func (r Runner[T]) backoff(n int) time.Duration {
-	if r.Wait != 0 {
-		return r.Wait
-	}
-	return min(time.Hour, time.Second<<min(max(0, n-1), 12))
+	return policy
 }
 
 func (r Runner[T]) validate() error {
@@ -103,7 +92,7 @@ func (r Runner[T]) validate() error {
 	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !jobrun.ValidOverride(string(p.Queue))) {
 		return errors.New("job: invalid resume policy")
 	}
-	if err := jobrun.ValidateRules(r.Rules, Rule[T].policy); err != nil {
+	if err := jobrun.ValidateRules(r.policy().Rules); err != nil {
 		return fmt.Errorf("job: queue %q: %w", r.Queue, err)
 	}
 	return nil
@@ -139,63 +128,25 @@ type resolution struct {
 	deferred      bool // Rescheduled without counting this attempt.
 }
 
-// Named failures consume only their own budget. Claims that crashed before
-// finalizing consume the default budget, even for unlimited retry rules.
-func (c claim) defaultAttempt() int {
-	return jobrun.DefaultAttempt(c.attempt, c.counts)
+func (c claim) try() jobrun.Try {
+	return jobrun.Try{Attempt: c.attempt, Counts: c.counts, Batched: c.batched}
 }
 
-// resolveWithoutRules decides what an application's rules have no say in.
-func (c claim) resolveWithoutRules(err error) (resolution, bool) {
-	if hookSkipped(err) {
-		return resolution{action: discard, cause: ErrAborted}, true
-	}
-	if errtree.Exact(err, jobrun.ErrStartedLate) && !c.batched { // A batch would count a deleted job as completed.
-		return resolution{action: discard, cause: err}, true
-	}
-	if errtree.Exact(err, jobrun.ErrStartedLate) || errors.Is(err, errClaimExpired) || errors.Is(err, ErrOutcomeUnknown) {
-		return resolution{action: park, cause: err}, true
-	}
-	if wait, ok := jobrun.Deferral(err); ok {
-		return resolution{action: reschedule, cause: err, wait: wait, deferred: true}, true
-	}
-	return resolution{}, false
-}
-
-func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
+func (r Runner[T]) resolve(c claim, value *T, err error) resolution {
 	if err == nil {
 		return resolution{}
 	}
-	defer func() {
-		if v := recover(); v != nil {
-			assert.Rethrow(v)
-			result = resolution{action: park, cause: errors.Join(err, fmt.Errorf("job policy panic: %w", &report.Panic{Value: v, Stack: debug.Stack()}))}
-		}
-	}()
-	if settled, ok := c.resolveWithoutRules(err); ok {
-		return settled
-	}
-	result = resolution{action: park, cause: err}
-	if d, ok := jobrun.Decide(r.Rules, Rule[T].policy, c.counts, err); ok {
-		result.cause, result.rule, result.reportHandled = d.Cause, d.Name, d.Report
-		if d.Retry {
-			result.action = reschedule
-			result.wait, result.queue, result.priority = d.Wait, d.Queue, d.Priority
-		} else if d.Discard {
-			result.action = discard
-			if d.Index >= 0 {
-				handle := r.Rules[d.Index].Handle
-				result.handle = func(ctx context.Context, tx record.Tx, stop Stop) error { return handle(ctx, tx, value, stop) }
-			}
-		}
-		return result
-	}
-	if errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrResumeLimit) {
-		return result
-	}
-	if n := c.defaultAttempt(); n < r.attempts() && !errors.Is(err, ErrInvalidPayload) {
+	d := r.policy().Resolve(c.try(), err)
+	result := resolution{action: park, cause: d.Cause, rule: d.Name, reportHandled: d.Report, deferred: d.Deferred}
+	if d.Retry {
 		result.action = reschedule
-		result.wait = r.backoff(n)
+		result.wait, result.queue, result.priority = d.Wait, d.Queue, d.Priority
+	} else if d.Discard {
+		result.action = discard
+		if d.Index >= 0 {
+			handle := r.Rules[d.Index].Handle
+			result.handle = func(ctx context.Context, tx record.Tx, stop Stop) error { return handle(ctx, tx, value, stop) }
+		}
 	}
 	return result
 }

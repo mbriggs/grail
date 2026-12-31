@@ -3,7 +3,6 @@ package job
 import (
 	"errors"
 	"math"
-	"math/rand/v2"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -17,42 +16,14 @@ type Delay func(failures int, cause error) time.Duration
 
 // Fixed adds a random fraction of d in [0, jitter) to each delay.
 func Fixed(d time.Duration, jitter float64) Delay {
-	return func(int, error) time.Duration { return jittered(d, jitter, 0) }
+	return func(int, error) time.Duration { return jobrun.Jittered(d, jitter, 0) }
 }
 
 // Polynomial follows Active Job's polynomially_longer algorithm. Jitter
 // applies to the fourth power term, before the two-second offset.
 // Nonpositive failure counts return an invalid (negative) delay.
 func Polynomial(jitter float64) Delay {
-	return func(n int, _ error) time.Duration {
-		if n < 1 {
-			return -1
-		}
-		// 310^4 seconds exceeds time.Duration. Saturate instead of wrapping.
-		if n >= 310 {
-			return jittered(math.MaxInt64, jitter, 2*time.Second)
-		}
-		x := int64(n)
-		return jittered(time.Duration(x*x*x*x)*time.Second, jitter, 2*time.Second)
-	}
-}
-
-func jittered(base time.Duration, jitter float64, offset time.Duration) time.Duration {
-	if base < 0 || jitter < 0 || math.IsNaN(jitter) || math.IsInf(jitter, 0) {
-		return -1
-	}
-	if base >= math.MaxInt64-offset {
-		return math.MaxInt64
-	}
-	if jitter == 0 {
-		return base + offset
-	}
-	// #nosec G404 -- Retry jitter spreads work across time and carries no secret.
-	extra := rand.Float64() * float64(base) * jitter
-	if extra >= float64(math.MaxInt64-base-offset) {
-		return math.MaxInt64
-	}
-	return base + offset + time.Duration(extra)
+	return func(n int, _ error) time.Duration { return jobrun.Polynomial(n, jitter, math.MaxInt64) }
 }
 
 // Stop describes a terminal decision before it is committed.

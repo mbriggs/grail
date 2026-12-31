@@ -728,8 +728,8 @@ scheduled times up to milliseconds, orders due rows by priority and ID and renew
 every 20 seconds. A busy claim or acknowledgement returns an error to
 the poller. A busy renewal retries within the last confirmed lease.
 A failed acknowledgement can leave work for redelivery on expiry.
-A handler failure waits three seconds by default. Five unsuccessful
-attempts exhaust the default budget, including crashes. Failed jobs stay
+After a handler failure the job waits 3, 18, 83 and then 258 seconds by default.
+Five unsuccessful attempts exhaust the default budget, including crashes. Failed jobs stay
 available for explicit retry with the same ID. These checks exercise
 process exit and WAL contention. Power loss and sustained fairness
 remain untested. [D52](../../docs/archive/DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)

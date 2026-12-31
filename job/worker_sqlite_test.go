@@ -30,7 +30,7 @@ func TestLostFailure(t *testing.T) {
 			r := sqliteClaimRunner{Queue: "q"}
 			switch mode {
 			case "park":
-				r.Attempts = 1
+				r.Policy.Attempts = 1
 			case "invalid":
 				failure = jobrun.ErrInvalidPayload
 			}
@@ -66,7 +66,7 @@ func TestBusyAcknowledgement(t *testing.T) {
 	if err := enqueue(ctx, db, "q", []byte("tea")); err != nil {
 		t.Fatal(err)
 	}
-	r := sqliteClaimRunner{Queue: "q", Attempts: 1}
+	r := sqliteClaimRunner{Queue: "q", Policy: jobrun.Policy{Attempts: 1}}
 	var lock *sql.Tx
 	calls := 0
 	// The second connection must hold its lock past the handler's return
@@ -91,7 +91,7 @@ func TestBusyAcknowledgement(t *testing.T) {
 	}
 	expireContext(t, ctx, other)
 	worked, err := r.handle(handle).poll(ctx, db)
-	if !worked || !errors.Is(err, errSQLiteExpired) || calls != 1 {
+	if !worked || !errors.Is(err, jobrun.ErrClaimExpired) || calls != 1 {
 		t.Fatal(worked, err, calls)
 	}
 	if worked, err := r.handle(handle).poll(ctx, db); worked || err != nil {
@@ -117,7 +117,7 @@ func TestRenewalCancelsStaleHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Put the first tick due without sleeping through a lease interval.
-	r := sqliteClaimRunner{Attempts: 2}
+	r := sqliteClaimRunner{Policy: jobrun.Policy{Attempts: 2}}
 	err = r.execute(ctx, db, c, time.Now().Add(-jobrun.Lease/3), func(work context.Context, _ int64, _ []byte) error {
 		<-work.Done()
 		return work.Err()
@@ -174,7 +174,7 @@ func TestTransactionRechecksClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := sqliteClaimRunner{Queue: "labels", Attempts: 5}
+	r := sqliteClaimRunner{Queue: "labels", Policy: jobrun.Policy{Attempts: 5}}
 	err = r.transaction(ctx, db, old, func(context.Context, *sqlite.Tx) error { t.Error("stale handler ran"); return nil })
 	if !errors.Is(err, ErrClaimLost) {
 		t.Fatal(err)

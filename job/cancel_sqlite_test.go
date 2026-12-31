@@ -83,7 +83,7 @@ func TestCanceledWriter(t *testing.T) {
 				}
 			}})
 			defer testcases.Close(t, waiting)
-			r := sqliteClaimRunner{Queue: "q", Attempts: 1}
+			r := sqliteClaimRunner{Queue: "q", Policy: jobrun.Policy{Attempts: 1}}
 			err = r.transaction(work, waiting, first, func(context.Context, *sqlite.Tx) error { t.Error("ran canceled handler"); return nil })
 			if work.Err() == nil || (grace && err != nil) || (!grace && !errors.Is(err, context.Canceled)) {
 				t.Fatalf("context %v, transaction %v", work.Err(), err)
@@ -109,7 +109,7 @@ func TestNilTxHandler(t *testing.T) {
 	if err := enqueue(ctx, db, "q", []byte("tea")); err != nil {
 		t.Fatal(err)
 	}
-	r := sqliteClaimRunner{Queue: "q", Attempts: 1}
+	r := sqliteClaimRunner{Queue: "q", Policy: jobrun.Policy{Attempts: 1}}
 	if worked, err := r.handleTx(nil).poll(ctx, db); worked || !errors.Is(err, errSQLiteSchedule) {
 		t.Fatalf("worked %v, error %v", worked, err)
 	}

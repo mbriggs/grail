@@ -16,14 +16,9 @@ func (r Runner[T]) sqliteBind(transactional bool, fn func(context.Context, recor
 	if r.DispatchBatchSize != 0 {
 		return sqliteClaimHandler{}, fmt.Errorf("job: queue %q sets DispatchBatchSize, which SQLite does not support", r.Queue)
 	}
-	worker := sqliteClaimRunner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
+	worker := sqliteClaimRunner{Queue: string(r.Queue), Policy: r.policy()}
 	if p := r.Resume; p != nil {
 		worker.Resume = &jobrun.Resume{MaxResumptions: p.MaxResumptions, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority, DisableResumeOnError: p.DisableResumeOnError}
-	}
-	if len(r.Rules) > 0 {
-		worker.Decide = func(counts map[string]int, cause error) (jobrun.Decision, bool) {
-			return jobrun.Decide(r.Rules, Rule[T].policy, counts, cause)
-		}
 	}
 	build := func(callbacks bool) sqliteClaimHandler {
 		var decoded *T

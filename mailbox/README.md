@@ -108,7 +108,7 @@ Return `mailbox.ErrBounce` for permanent rejection. The worker rolls
 back application changes and records a bounce without sending a message.
 Other errors retry, including a bounce joined with another failure.
 The attempt budget includes the first try. The zero router defaults to
-five attempts with three seconds between them.
+five attempts over about six minutes, as for [any job](../job/README.md).
 
 ## Route by recipient
 

@@ -444,9 +444,9 @@ Mail servers go down. See what your blog does about it. Stop the server and star
 grail server --worker ./cmd/worker
 ```
 
-Publish another post. The worker’s log shows `event=retry_scheduled` for `domain-send-post`. It waits three seconds and tries again, five times in all. Then it sets the job aside, so a job that can’t succeed doesn’t run forever.
+Publish another post. The worker’s log shows `event=retry_scheduled` for `domain-send-post`. It tries again after three seconds, then 18, then about a minute and a half, and once more after four minutes. Most outages are over by then. If the fifth attempt fails too, it sets the job aside, so a job that can’t succeed doesn’t run forever.
 
-Stop the server and ask what’s waiting for you.
+Give it those six minutes. Then stop the server and ask what’s waiting for you.
 
 ```bash
 export GRAIL_SQLITE_PATH="$PWD/db/development.sqlite3"

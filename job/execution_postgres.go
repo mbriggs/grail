@@ -106,11 +106,9 @@ func takeTx(ctx context.Context, db record.Tx, queue string, batchSize int) (cla
 	return c, nil
 }
 
-var errClaimExpired = errors.New("job: final claim expired")
-
 func (r Runner[T]) mayStart(c claim) error {
-	if c.defaultAttempt() > r.attempts() {
-		return errClaimExpired
+	if r.policy().Expired(c.try()) {
+		return jobrun.ErrClaimExpired
 	}
 	if c.late {
 		return lateError(c.unclear)
@@ -481,8 +479,7 @@ func (c claim) putBack(ctx context.Context, pool record.DB, attempt *attemptResu
 		if !attempt.ran || errtree.Exact(cause, errGraceExpired) {
 			return c.releaseInterrupted(saving, pool, nil)
 		}
-		wait := min(time.Second<<min(c.attempt-1, 12), time.Hour)
-		saved := attemptResult{result: resolution{action: reschedule, cause: cause, wait: wait}}
+		saved := attemptResult{result: resolution{action: reschedule, cause: cause, wait: jobrun.DefaultWait(c.attempt)}}
 		return saved.acknowledge(saving, pool, c)
 	})
 	if errors.Is(err, ErrClaimLost) && errtree.Exact(cause, errGraceExpired) {
