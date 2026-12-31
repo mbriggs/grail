@@ -16,13 +16,13 @@ type watch struct {
 }
 
 func LoadDevelopment(files fs.FS, report func(error), entries ...Binding) (*Set, error) {
-	return load(files, &watch{report: report}, entries)
+	return load(files, &watch{report: report}, nil, entries)
 }
 
 // WatchApplication keeps a failed first compilation observable to the
 // development server. Snapshot stays nil until a source edit fixes it.
 func WatchApplication(files fs.FS, report func(error), entries ...Binding) (*Set, error) {
-	return load(files, &watch{report: report, recoverStartup: true}, entries)
+	return load(files, &watch{report: report, recoverStartup: true}, nil, entries)
 }
 
 // Serialize checks with manual reloads. Report outside the lock. Compare
@@ -40,7 +40,7 @@ func (s *Set) refresh() error {
 			continue
 		}
 		checked := make(map[string]source)
-		compileErr := s.compile(w.files, checked)
+		compileErr := s.compile(w.files, checked, nil)
 		w.rejected = compileErr
 		if compileErr == nil || len(checked) != 0 {
 			w.checked = checked

@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"embed"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -50,6 +51,7 @@ func discoverLayouts(entries []ViewBinding) []ViewBinding {
 // MustLoadApplicationViews loads the embedded views directory and panics on
 // startup errors. A nonempty devDir selects live templates from that directory.
 // Rejected edits are logged. Controllers return 503 until compilation succeeds.
+// Views of an embed.FS are compiled once and reused by every site in the process.
 func MustLoadApplicationViews(files fs.FS, devDir string, entries ...ViewBinding) *ViewSet {
 	var views *ViewSet
 	var err error
@@ -58,15 +60,23 @@ func MustLoadApplicationViews(files fs.FS, devDir string, entries ...ViewBinding
 			slog.Error("view reload: template rejected", "error", err)
 		}, discoverLayouts(entries)...)
 	} else {
-		files, err = fs.Sub(files, "views")
-		if err == nil {
-			views, err = LoadViews(files, entries...)
-		}
+		views, err = loadApplicationViews(files, entries)
 	}
 	if err != nil {
 		panic(err)
 	}
 	return views
+}
+
+func loadApplicationViews(files fs.FS, entries []ViewBinding) (*ViewSet, error) {
+	if fixed, ok := files.(embed.FS); ok {
+		return view.LoadEmbedded(fixed, "views", discoverLayouts(entries)...)
+	}
+	files, err := fs.Sub(files, "views")
+	if err != nil {
+		return nil, err
+	}
+	return LoadViews(files, entries...)
 }
 
 // LoadViews validates every entry, its literal partials and its layout.

@@ -119,10 +119,10 @@ type renderTree struct {
 }
 
 func Load(files fs.FS, entries ...Binding) (*Set, error) {
-	return load(files, nil, entries)
+	return load(files, nil, nil, entries)
 }
 
-func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
+func load(files fs.FS, dev *watch, from *embedded, entries []Binding) (*Set, error) {
 	if dev != nil && dev.report == nil {
 		return nil, fmt.Errorf("view: development reload needs an error reporter")
 	}
@@ -147,7 +147,10 @@ func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
 		}
 		s.entries = append(s.entries, entry)
 	}
-	if err := s.Reload(files); err != nil {
+	if len(s.handlers) > 0 {
+		from = nil // Two handlers can't be compared.
+	}
+	if err := s.publish(files, from); err != nil {
 		if dev == nil || !dev.recoverStartup || len(dev.checked) == 0 {
 			return nil, err
 		}
@@ -200,21 +203,23 @@ type source struct {
 	text string
 }
 
-func (s *Set) Reload(files fs.FS) error {
+func (s *Set) Reload(files fs.FS) error { return s.publish(files, nil) }
+
+func (s *Set) publish(files fs.FS, from *embedded) error {
 	if files == nil {
 		return fmt.Errorf("view: missing filesystem")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sources := make(map[string]source)
-	err := s.compile(files, sources)
+	err := s.compile(files, sources, from)
 	if s.watch != nil && (err == nil || s.current.Load() == nil) {
 		s.watch.files, s.watch.checked, s.watch.rejected = files, sources, err
 	}
 	return err
 }
 
-func (s *Set) compile(files fs.FS, sources map[string]source) error {
+func (s *Set) compile(files fs.FS, sources map[string]source, from *embedded) error {
 	next := &Snapshot{templates: make(map[key]renderTree, len(s.entries))}
 	read := s.reader(files, sources)
 	compile := func(k key, read readView) (executable, error) {
@@ -234,10 +239,18 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 	}
 	for _, entry := range s.entries {
 		k := entry.key()
+		layout, err := layoutOf(entry, read)
+		if err != nil {
+			return err
+		}
+		id := from.id(entry, layout)
+		if tree, ok := from.find(id); ok {
+			next.templates[k] = tree
+			continue
+		}
 		var tree renderTree
 		sourceFor := read
 		if f, ok := entry.(interface{ revision() string }); ok {
-			var err error
 			sourceFor, err = tree.dependencies(k, f.revision(), read)
 			if err != nil {
 				return err
@@ -248,28 +261,31 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 			return err
 		}
 		tree.body = body
-		if p, ok := entry.(interface {
-			layout(readView) (string, error)
-		}); ok {
-			name, err := p.layout(read)
+		if layout != "" {
+			typ := htmlType
+			if k.plain {
+				typ = reflect.TypeFor[string]()
+			}
+			tree.layout, err = compile(key{name: layout, receiver: k.receiver, data: typ, plain: k.plain}, read)
 			if err != nil {
 				return err
 			}
-			if name != "" {
-				typ := htmlType
-				if k.plain {
-					typ = reflect.TypeFor[string]()
-				}
-				tree.layout, err = compile(key{name: name, receiver: k.receiver, data: typ, plain: k.plain}, read)
-				if err != nil {
-					return err
-				}
-			}
 		}
-		next.templates[k] = tree
+		next.templates[k] = from.keep(id, tree)
 	}
 	s.current.Store(next)
 	return nil
+}
+
+// layoutOf returns the layout's file, or "" for an entry that renders alone.
+func layoutOf(entry entryBinding, read readView) (string, error) {
+	p, ok := entry.(interface {
+		layout(readView) (string, error)
+	})
+	if !ok {
+		return "", nil
+	}
+	return p.layout(read)
 }
 
 func (e Entry[C, D]) Render(s Pinned, c C, data D) (template.HTML, error) {

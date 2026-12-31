@@ -31,6 +31,7 @@ type Base struct{}
 //
 // Templates check each call's arguments when they load, as they do for a method. The
 // list is read then, from an empty helper, so it can't depend on the request.
+// Return the same functions each time, since a process compiles an embedded template once.
 type Funcs map[string]any
 
 // Number accepts any integer, float, decimal text or decimal type, including
