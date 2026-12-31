@@ -58,7 +58,7 @@ func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
 		if err != nil {
 			// The status is committed. Reuse the disconnect policy for
 			// controller delivery errors without rendering a second page.
-			failure(w, r, r, &deliveryError{err})
+			failure(w, r, r, &deliveryError{err}, false)
 		}
 	}
 	return true

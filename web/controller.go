@@ -126,7 +126,9 @@ func handler[C any, P controllerPointer[C]](base C, action func(P, context.Conte
 		err := dispatch(w, r, controller, action)
 		returned = true
 		if err != nil {
-			failure(w, r, controller.currentRequest(), err)
+			//nolint:errorlint // Dispatch returns a failed delivery as it is. Any other error came before it.
+			_, sent := err.(*deliveryError)
+			failure(w, r, controller.currentRequest(), err, !sent)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,5 +55,19 @@ func TestHostAuthorizationRejectsUnlistedHost(t *testing.T) {
 		if w.Code != tc.status {
 			t.Fatalf("%s: %d", tc.host, w.Code)
 		}
+	}
+}
+
+// An error with too many causes to look through still gets an answer.
+func TestActionFailsWithManyCauses(t *testing.T) {
+	failures := make([]error, 100)
+	for i := range failures {
+		failures[i] = fmt.Errorf("row %d", i)
+	}
+	h := handler(Controller{}, func(*Controller, context.Context) (Response, error) { return nil, errors.Join(failures...) })
+	w := httptest.NewRecorder()
+	h(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+	if w.Code != http.StatusInternalServerError || w.Body.String() != "Could not complete the request. Please try again.\n" {
+		t.Fatalf("%d %q", w.Code, w.Body.String())
 	}
 }
