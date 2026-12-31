@@ -118,6 +118,63 @@ func TestPushReconnect(t *testing.T) {
 	}
 }
 
+// silentConn stops delivering in both directions without closing, as when a router
+// forgets the connection.
+type silentConn struct {
+	net.Conn
+	silent *atomic.Bool
+}
+
+func (c silentConn) Write(p []byte) (int, error) {
+	if c.silent.Load() {
+		return len(p), nil
+	}
+	return c.Conn.Write(p)
+}
+
+func TestSilentConnection(t *testing.T) {
+	sender, err := New(privateKey, "mailto:ops@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.CloseIdleConnections()
+	service := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Error(r.Proto)
+		}
+		w.WriteHeader(201)
+	}))
+	service.EnableHTTP2 = true
+	service.StartTLS()
+	defer service.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(service.Certificate())
+	ip := netip.MustParseAddr("8.8.8.8")
+	sender.connections.quiet = 100 * time.Millisecond
+	sender.connections.transport(ip).TLSClientConfig = &tls.Config{RootCAs: roots}
+	var silent []*atomic.Bool
+	sender.connections.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, service.Listener.Addr().String())
+		silent = append(silent, new(atomic.Bool))
+		return silentConn{conn, silent[len(silent)-1]}, err
+	}
+	send := func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		return sender.Send(ctx, testProviders("example.com", ip), Notification{
+			Endpoint: "https://example.com/secret", P256dh: browserKey, Auth: authKey, Payload: []byte("hello"),
+		})
+	}
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	silent[0].Store(true)
+	first := send() // It may already be on its way when the silence is noticed.
+	if err := send(); err != nil || len(silent) != 2 {
+		t.Errorf("after the connection went silent: %v, then %v, %d connections", first, err, len(silent))
+	}
+}
+
 func pushCertificate(t *testing.T, host string) tls.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

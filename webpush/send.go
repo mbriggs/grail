@@ -1,6 +1,7 @@
 package webpush
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ type connections struct {
 	pools map[netip.Addr]*http.Transport
 	dial  func(context.Context, string, string) (net.Conn, error)
 	mu    sync.Mutex
+	quiet time.Duration // How long an HTTP/2 connection is trusted without a sign of life.
 }
 
 // Each transport pins one approved address. net/http keys its own idle
@@ -61,7 +63,11 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 			break
 		}
 	}
+	// A provider or a router can drop a connection without a word. Notice before the
+	// response timeout, or every notification for this address waits on it and is lost.
+	quiet := cmp.Or(p.quiet, 5*time.Second)
 	tr := &http.Transport{
+		HTTP2: &http.HTTP2Config{SendPingTimeout: quiet, PingTimeout: quiet / 2},
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			_, port, err := net.SplitHostPort(address)
 			if err != nil {
