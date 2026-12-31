@@ -194,6 +194,9 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	slices.Sort(rounds)
 	p99 := rounds[(len(rounds)*99-1)/100]
 	t.Logf("%d rounds, p99 %s, resources %+v -> %+v, peak %+v", len(rounds), p99, baseline, resources(t), peak)
+	if fewest := int(duration / (200 * time.Millisecond)); len(rounds) < fewest {
+		t.Fatalf("only %d rounds, want %d: too little work to show a leak", len(rounds), fewest)
+	}
 	if p99 > 2*time.Second {
 		t.Fatalf("round p99 %s exceeds 2s", p99)
 	}

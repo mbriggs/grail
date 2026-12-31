@@ -112,7 +112,7 @@ func commands(t *testing.T) func() string {
 
 func TestParts(t *testing.T) {
 	ran := commands(t)
-	for _, w := range slices.Concat(everyday, slow) {
+	for _, w := range slices.Concat(everyday, slow, []wave{{parts: []part{linuxPart("darwin"), linuxPart("linux")}}}) {
 		for _, p := range w.parts {
 			var out bytes.Buffer
 			log, err := os.Create(filepath.Join(t.TempDir(), "log"))
@@ -135,6 +135,8 @@ func TestParts(t *testing.T) {
 		"-tags=soak -count=1 -timeout=45m0s",
 		"bundle exec go test -json -race -shuffle=on -count=1 -p=1 -timeout=20m -run=^TestBrowsers -skip=^TestBrowserTutorial$ ./cache ./job",
 		"docker rm -f -v grail-postgres-",
+		"docker rm -f -v grail-linux-",
+		"verify -times=2",
 		"golangci-lint run",
 		"go build github.com/mbriggs/grail/...",
 	} {

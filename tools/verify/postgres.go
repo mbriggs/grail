@@ -29,17 +29,20 @@ func durable(r runner) (err error) {
 	if err = r.with("PASSWORD="+password).run(container(), "run", "-d", "--name="+id, "--shm-size=1g", "-e", "PASSWORD", "-p", "127.0.0.1::5432", "-p", "127.0.0.1::6432", "grail-postgres:local"); err != nil {
 		return err
 	}
-	defer func() {
-		end := r
-		var cancel context.CancelFunc
-		end.ctx, cancel = context.WithTimeout(context.WithoutCancel(r.ctx), time.Minute)
-		defer cancel()
-		if err != nil {
-			err = errors.Join(err, end.run(container(), "logs", "--tail=200", id))
-		}
-		err = errors.Join(err, end.run(container(), "rm", "-f", "-v", id))
-	}()
+	defer func() { err = errors.Join(err, r.discard(id, err)) }()
 	return r.useContainer(id, password)
+}
+
+// discard removes a container, also after the run was stopped.
+func (r runner) discard(id string, failure error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), time.Minute)
+	defer cancel()
+	r.ctx = ctx
+	var err error
+	if failure != nil {
+		err = r.run(container(), "logs", "--tail=200", id)
+	}
+	return errors.Join(err, r.run(container(), "rm", "-f", "-v", id))
 }
 
 func (r runner) useContainer(id, password string) error {

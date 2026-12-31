@@ -195,8 +195,11 @@ gives. Two runs wait for each other, also from different checkouts. The time of 
 - **removed** prints each test that is gone since the last slow run that passed on this machine. Set `GRAIL_SINCE` to
   compare with another commit. Repeat its names when you report on the batch.
 - **edits** times how fast a generated shop shows a change.
+- **linux** repeats **tests**, **drivers** and **upgrade** in [a Linux container](tools/verify/linux/Dockerfile), and
+  then runs **endurance** there. The container has no network and can't write to the checkout. It has the processor
+  type of the machine it runs on. On Linux itself the slow run only adds **endurance**.
 - **endurance** runs Campfire and Stockroom under load for 15 minutes. It fails if they leak memory, goroutines or
-  files, if a round takes 5 seconds, or if killing a worker loses or repeats its work.
+  files, if it managed less than half of its requests, if a round takes 5 seconds, or if killing a worker loses or repeats its work.
 - **guides** follows every command and edit in the guides, on both databases.
 - **rails** and **chromium** run the tests that the other run skipped. **firefox** and **webkit** repeat those named
   `TestBrowsers`. None may skip here.

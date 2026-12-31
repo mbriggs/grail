@@ -43,7 +43,7 @@ var slow = []wave{
 		{name: "edits", run: edits, needs: database, database: true},
 	}},
 	{limit: 4, parts: []part{
-		{name: "endurance", run: endurance, needs: database, database: true},
+		linuxPart(runtime.GOOS),
 		{name: "guides", run: guides, needs: database + " " + browser, database: true},
 		{name: "rails", run: railsTests, needs: database + " " + rails, database: true},
 		{name: "chromium", run: browserTests("chromium", "^TestBrowser"), needs: database + " " + rails + browser, database: true},

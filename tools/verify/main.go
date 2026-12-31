@@ -135,9 +135,9 @@ func choose(args []string) (string, []wave, error) {
 	chosen := wave{limit: 1}
 	for _, name := range args {
 		found := false
-		for _, w := range slices.Concat(everyday, slow) {
+		for _, w := range slices.Concat(everyday, slow, []wave{{parts: []part{endures}}}) {
 			for _, p := range w.parts {
-				if p.name == name {
+				if p.name == name && !found {
 					chosen.parts, found = append(chosen.parts, p), true
 				}
 			}
