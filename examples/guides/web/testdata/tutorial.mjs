@@ -1,10 +1,11 @@
 import {readSite} from "./reading.mjs"
+import {finishBlog} from "./blog.mjs"
 import assert from "node:assert/strict"
 import {privateClipboard} from "../../../../internal/testcases/clipboard.mjs"
 import {launchBrowser} from "../../../../internal/testcases/browser.mjs"
 import {spawn, spawnSync, execFileSync} from "node:child_process"
 import {setTimeout as delay} from "node:timers/promises"
-import {readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
+import {cpSync, readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {on, once} from "node:events"
 import {createInterface} from "node:readline"
@@ -1627,7 +1628,8 @@ async function checkQuestions(create,generate,serve) {
 }
 
 async function buildBlog(guide) {
-  const [clone,create,scaffold,prepare,serve,show,article,auth,user,filters,verify]=chapter("getting-started",11)
+  const [clone,create,scaffold,prepare,serve,show,article]=chapter("getting-started",7)
+  const [auth,user,filters,...authors]=chapter("blog-authors",18)
   assert.equal(clone.trim(),"git clone https://github.com/mbriggs/grail.git\ncd grail")
   const blog=join(workspace,"blog")
   run(root,create.replaceAll(" ../blog",' "$BLOG"'),{...process.env,BLOG:blog})
@@ -1674,7 +1676,7 @@ async function buildBlog(guide) {
   },blog,process.env)
   run(blog,auth)
   run(blog,"go mod tidy -diff")
-  const password="local blog test"
+  const password="a long password"
   execFileSync("sh",["-ec",user],{cwd:blog,input:password+"\n"})
   await withServer("exec "+serve,async (address,nextBuild)=>{
     await page.goto(address+path)
@@ -1683,11 +1685,10 @@ async function buildBlog(guide) {
     address=await nextBuild()
     await page.goto(address+path)
     await heading.waitFor()
-    run(blog,verify)
     await page.goto(address+"/posts")
     await page.getByText("Notes from the marsh").click()
     await edit.click()
-    await page.getByLabel("Email address").fill("author@example.org")
+    await page.getByLabel("Email address").fill("ada@example.org")
     await page.getByLabel("Password").fill(password)
     await page.getByRole("button",{name:"Sign in"}).click()
     await title.fill("Spring")
@@ -1701,6 +1702,9 @@ async function buildBlog(guide) {
     await reader.close()
   },blog,process.env)
   await page.close()
-  await guide.getByRole("article").getByRole("link",{name:"build a stock tracker",exact:true}).click()
-  await guide.waitForURL("**/guides/shop")
+  // The testing guide starts from the blog at this point, so finish the tutorial in a copy.
+  const finished=join(workspace,"finished/blog")
+  cpSync(blog,finished,{recursive:true})
+  await finishBlog(finished,authors,{chapter,browser,run,withServer})
+  await guide.goto(origin+"/guides/shop")
 }

@@ -18,7 +18,8 @@ editing Markdown, templates or assets. Restart after changing Go.
    If the chapter introduces a package, point its entry in `packageGuides`
    at the chapter or a specific section, such as `testing#isolation` for
    `testdb`. The API directory and package searches use the same link.
-4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs).
+4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs),
+   or in [its blog part](web/testdata/blog.mjs) for a tutorial page.
    Use `chapter(slug, count)` to read the rendered blocks in order.
    The walkthrough rejects an untested chapter or a changed block count.
 5. Run `go test -timeout=20m ./...` to check the catalog,

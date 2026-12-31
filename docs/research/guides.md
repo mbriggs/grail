@@ -366,7 +366,7 @@ introduces the directory structure, then follows requests through routes,
 controllers and views. The [blog](../../examples/guides/web/content/getting-started.md)
 starts with a working post. The first rejected form points to validation.
 The first edit explains why a redirect separates the write from a reload.
-The author and a separate reader check the same URL after sign-in.
+The next page adds sign-in, and a test checks that one author can’t change another’s post.
 
 Rails’ scaffold checks the update redirect in
 `test_unit/scaffold/templates/functional_test.rb.tt`. Its testing guide

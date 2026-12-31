@@ -240,7 +240,8 @@ can read `views/posts/show.html.grail` at any depth in that module.
 
 ## Write request tests for a guest {#guest}
 
-Start with the [blog after sign-in](/guides/getting-started#readers).
+Start with the blog as it is once you [let readers in](/guides/blog-authors#readers).
+If yours has drafts already, publish the post in the test before the reader opens it.
 The blog sends a guest to the login form when they try to edit a
 post. What happens if the guest submits a change directly?
 

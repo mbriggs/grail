@@ -65,4 +65,15 @@ highlight.registerLanguage("bash", h => h.inherit(bash, {
   ],
 }))
 
+// The bundle has no grammar for the server's configuration files.
+highlight.registerLanguage("ini", () => ({
+  contains: [
+    {scope: "keyword", match: /^\[\w+\]/m},
+    {scope: "variable", match: /^\w+(?==)/m},
+  ],
+}))
+highlight.registerLanguage("caddyfile", () => ({
+  contains: [{scope: "keyword", match: /^\s+\w+/m}],
+}))
+
 export default highlight

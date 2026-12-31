@@ -61,7 +61,7 @@
 		<h1>{{ data.Title }}</h1>
 		<p class="lede">{{ data.Summary }}</p>
 		{% if data.URL == "/guides" %}
-			<p>New to Grail? {{ LinkTo("Build a blog", "/guides/getting-started") }} to learn how a request reaches your Go code. For a longer project, start the shop below.</p>
+			<p>New to Grail? {{ LinkTo("Build a blog", "/guides/getting-started") }} in seven pages, from the first post to your own server. The shop below goes further into single subjects.</p>
 			<nav aria-label="Build the shop" class="path">
 				<strong>Build the shop</strong>
 				<ol>

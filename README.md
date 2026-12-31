@@ -28,8 +28,9 @@ go run ./examples/guides
 ```
 
 Open [Getting started](http://127.0.0.1:4000/guides/getting-started)
-and follow along in a second terminal. Publish a blog post on your own
-machine and require sign-in for edits. The blog uses port 3000.
+and follow along in a second terminal. In seven pages you build a blog with
+authors, drafts, live comments and email, then put it online. The blog uses
+port 3000.
 
 The tutorial uses [SQLite](examples/guides/web/content/getting-started.md).
 Tests create temporary databases.

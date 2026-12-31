@@ -1,6 +1,6 @@
 # Build a blog with Grail
 
-Build a local blog where anyone can read a post and only signed-in authors can edit it.
+Write and publish a post on your own machine, and follow a request from the browser to your Go code and back.
 
 ## What you need {#requirements}
 
@@ -65,7 +65,7 @@ If port 3000 is busy, run `bin/grail server --port 3001` and use `http://127.0.0
 
 Choose **New post**. Leave the title blank, type **The herons are back.** in the body and choose **Save post**. The form should keep your sentence and ask for a title. In `domain/post/input.go`, find the line in `Input.Validate` that supplies the message.
 
-Enter **Notes from the marsh** as the title and save again. This blog publishes every post as soon as you save it. Copy the address of the new page. You’ll use it later to check what readers can do.
+Enter **Notes from the marsh** as the title and save again. This blog publishes every post as soon as you save it. Copy the address of the new page.
 
 ## Follow the request {#request}
 
@@ -105,56 +105,8 @@ Try typing `<em>quiet</em>` in the body and saving. You should see the angle bra
 
 The development server reads the template again when you refresh the page. When you save a Go file, it builds a new copy of the blog. If the build fails, the page shows the compiler error. Fix it, save and refresh.
 
-## Give the author a password {#author}
-
-Stop the server with Ctrl+C. From the blog directory, add sign-in and
-password resets. The generator installs the dependencies and writes
-the migrations. Run `db:prepare` to create the tables.
-
-```bash
-bin/grail generate authentication
-bin/grail db:prepare
-go test ./...
-```
-
-Create an author. Choose a password you use only for this local blog. Use at least 12 characters and at most 72 bytes. The terminal won’t display it as you type.
-
-```bash
-go run ./cmd/create-user author@example.org
-```
-
-Run `bin/grail server` again. Open the address you saved. You should see the sign-in page. Leave this window signed out so you can use it to check the reader’s experience. The authentication generator added a session check to `ApplicationController`, which your posts controller embeds.
-
-## Let readers in {#readers}
-
-Leave the server running. Add this method at the end of `web/controllers/posts/posts_controller.go`. The file already imports `web`.
-
-```go
-func (*PostsController) Filters() web.Filters[*PostsController] {
-	return web.Filters[*PostsController]{
-		{Skip: "sign_in", Only: []string{"Index", "Show"}},
-	}
-}
-```
-
-`Index` lists the posts. `Show` reads one. Those are the only actions that skip the sign-in check. If you add another action later, it will require sign-in by default.
-
-Save the file. Open the saved post address in the signed-out window. The request waits for the new build. You should see the article. Run the posts test in another terminal from the blog directory.
-
-```bash
-go test -count=1 -v ./web -run '^TestPosts$'
-```
-
-Open the post in a private browser window. You should see the article. Choose **Edit post** and sign in as `author@example.org`. The browser should take you back to the edit form. Change the title and save.
-
-Return to the original window and open the saved address again. The new title should appear at the same address. Try adding `/edit` to that address. The browser should ask you to sign in even if you never clicked the link.
-
-The blog has one author because you created one account. Every account can edit every post. If you invite a second author, decide whether the two of you can edit each other’s work before you give them access.
-
 ## Where to go next {#next}
 
 Stop the server with Ctrl+C. Your posts stay in the SQLite file. Run `bin/grail server` from the blog directory whenever you want to write again.
 
-To keep working on the blog, [test what a signed-out reader can do](/guides/testing#guest). You’ll send a request directly to the update action to check that a reader can’t change a post.
-
-For a second project, [build a stock tracker](/guides/shop). The shop starts in its own directory and uses the same port. You can use SQLite again or [start the shop on PostgreSQL](/guides/migrations#postgresql).
+Anyone who can open the blog can still edit it. On the next page, [add sign-in and give each post an author](/guides/blog-authors). From there you’ll add drafts, comments that appear as they’re written and new posts by email, then put the blog online.

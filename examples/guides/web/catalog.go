@@ -37,7 +37,8 @@ var chapters = []struct {
 	id, title string
 	topics    []string
 }{
-	{"start", "Start here", []string{"getting-started", "shop", "application-layout"}},
+	{"tutorial", "Build a blog", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
+	{"start", "Start a shop", []string{"shop", "application-layout"}},
 	{"data", "Work with data", []string{"migrations", "records", "queries", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
 	{"web", "Build pages", []string{"routing", "templates", "assets", "cards", "forms", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "nested-routes", "portrait", "portrait-mirror", "portrait-cleanup", "packing-links"}},
