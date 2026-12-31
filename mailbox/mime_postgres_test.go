@@ -103,12 +103,11 @@ func TestTicketDelivery(t *testing.T) {
 	}
 	badID := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<bad id>"), 1)
 	duplicateHeader := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<photo@shop.test>\r\nContent-ID: <photo@shop.test>"), 1)
-	unrelated := bytes.Replace(inline, []byte("multipart/related"), []byte("multipart/mixed"), 1)
 	two := relatedMessage(t, "first", mailer.Attachment{Name: "second.png", Type: "image/png", Data: []byte("second"), ContentID: "other@shop.test"})
 	duplicatePart := bytes.Replace(two, []byte("<other@shop.test>"), []byte("<photo@shop.test>"), 1)
 	// Fail the second body after the first has already been stored.
 	badText := bytes.Replace(deskMessage(t, 2), []byte("=92=83"), []byte("=82=20"), 1)
-	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart, badText}
+	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, duplicatePart, badText}
 	for _, bad := range rejected {
 		post(bad)
 		if worked, processOneErr := router.ProcessOne(ctx, pg.Wrap(db), routeMessage); !worked || processOneErr != nil {

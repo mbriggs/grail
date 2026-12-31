@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -304,6 +303,10 @@ var ticketCharsets = []ticketCharset{
 	{"GBK", "quoted-printable", "=B2=E8", "茶"},
 	{"Big5", "quoted-printable", "=AF=F9", "茶"},
 	{"EUC-KR", "quoted-printable", "=C2=F7", "차"},
+	{"windows-1250", "quoted-printable", "=9Elu=9D", "žluť"},
+	{"iso-8859-15", "quoted-printable", "=A4", "€"},
+	{"ISO-2022-JP", "base64", "GyRCQ2MbKEI=", "茶"},
+	{"GB2312", "quoted-printable", "=B2=E8", "茶"},
 	{"windows-1252", "quoted-printable", "=81", ""},
 	{"shift_jis", "quoted-printable", "=82", ""},
 	{"GBK", "quoted-printable", "=A1", ""},
@@ -312,6 +315,34 @@ var ticketCharsets = []ticketCharset{
 
 func ticketText(header, encoding, body string) []byte {
 	return []byte("Content-Type: text/plain; charset=" + header + "\r\nContent-Transfer-Encoding: " + encoding + "\r\n\r\n" + body)
+}
+
+// These layouts come from ordinary mail programs. One odd part mustn't lose the message.
+func TestTicketFromMailPrograms(t *testing.T) {
+	message := func(kind, file string) []byte {
+		return []byte("Content-Type: " + kind + "; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhi\r\n--b\r\n" +
+			file + "\r\nContent-Transfer-Encoding: base64\r\n\r\nAQID\r\n--b--\r\n")
+	}
+	data := []byte{1, 2, 3}
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+		file Part
+	}{
+		{"inline photo without an ID", message("multipart/mixed", "Content-Type: image/jpeg; name=IMG.jpg\r\nContent-Disposition: inline; filename=IMG.jpg"), Part{Kind: "image/jpeg", Name: "IMG.jpg", Data: data}},
+		{"inline photo with an ID", message("multipart/mixed", "Content-Type: image/jpeg\r\nContent-Disposition: inline; filename=IMG.jpg\r\nContent-ID: <a@b>"), Part{Kind: "image/jpeg", Name: "IMG.jpg", CID: "a@b", Data: data}},
+		{"picture without a disposition", message("multipart/related", "Content-Type: image/png; name=a.png\r\nContent-ID: <x@y>"), Part{Kind: "image/png", Name: "a.png", CID: "x@y", Data: data}},
+		{"picture with a useless ID", message("multipart/mixed", "Content-Type: image/png; name=a.png\r\nContent-ID: <bad id>"), Part{Kind: "image/png", Name: "a.png", Data: data}},
+		{"file without a name", message("multipart/mixed", "Content-Type: application/pdf\r\nContent-Disposition: attachment"), Part{Kind: "application/pdf", Name: "attachment", Data: data}},
+		{"signed message", message("multipart/signed; micalg=sha-256", "Content-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Disposition: attachment; filename=smime.p7s"), Part{Kind: "application/pkcs7-signature", Name: "smime.p7s", Data: data}},
+		{"text file", message("multipart/mixed", "Content-Type: text/plain\r\nContent-Disposition: attachment"), Part{Kind: "text/plain", Name: "attachment", Data: data}},
+	} {
+		got, err := readTicket(tc.raw)
+		want := []Part{{Kind: "text/plain", Data: []byte("hi")}, tc.file}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, %v", tc.name, got, err)
+		}
+	}
 }
 
 func TestTicketCharset(t *testing.T) {
@@ -383,7 +414,8 @@ func TestUnnamedBinaryPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = (MIME{}).Decode(msg); !errors.Is(err, ErrBounce) {
-		t.Fatalf("expected bounce for unnamed attachment: %v", err)
+	parts, err := (MIME{}).Decode(msg)
+	if err != nil || len(parts) != 1 || parts[0].Name != "attachment" || string(parts[0].Data) != "bytes" {
+		t.Fatalf("got %+v, %v", parts, err)
 	}
 }

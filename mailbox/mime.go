@@ -2,6 +2,7 @@ package mailbox
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -83,7 +84,8 @@ func (m *MIME) normalize() error {
 
 // Part contains the declared media type and transfer-decoded bytes.
 // Body text has an empty Name and UTF-8 data. Attachments retain their
-// original bytes. CID identifies an inline attachment. Treat names, types,
+// original bytes, and one without a name is called "attachment". CID identifies
+// an inline attachment. Treat names, types,
 // HTML and file contents as untrusted input.
 type Part struct {
 	Kind, Name, CID string
@@ -112,7 +114,7 @@ func (b *mimeBody) read(h mail.Header, src io.Reader, related bool, save func(Pa
 		return b.multipart(h, src, kind, params["boundary"], save)
 	}
 	p := Part{Kind: kind}
-	if err = b.disposition(h, related, &p); err != nil {
+	if err = b.disposition(h, params["name"], related, &p); err != nil {
 		return err
 	}
 	src, err = transferReader(src, h.Get("Content-Transfer-Encoding"))
@@ -138,17 +140,13 @@ func (b *mimeBody) read(h mail.Header, src io.Reader, related bool, save func(Pa
 }
 
 func (b *mimeBody) multipart(h mail.Header, src io.Reader, kind, boundary string, save func(Part) error) error {
-	switch kind {
-	case "multipart/mixed", "multipart/alternative", "multipart/related":
-	default:
-		return ErrBounce
-	}
+	// RFC 2046 has readers treat a kind they don't know, such as signed or report, as mixed.
 	switch strings.ToLower(h.Get("Content-Transfer-Encoding")) {
 	case "", "7bit", "8bit":
 	default:
 		return ErrBounce
 	}
-	if boundary == "" || len(h["Content-Disposition"]) > 0 {
+	if boundary == "" {
 		return ErrBounce
 	}
 	return b.children(multipart.NewReader(src, boundary), kind == "multipart/related", save)
@@ -170,11 +168,18 @@ func transferReader(src io.Reader, encoding string) (io.Reader, error) {
 var bodyEncodings = map[string]encoding.Encoding{
 	"iso-8859-1":   charmap.ISO8859_1,
 	"iso-8859-2":   charmap.ISO8859_2,
+	"iso-8859-9":   charmap.ISO8859_9,
+	"iso-8859-15":  charmap.ISO8859_15,
+	"koi8-r":       charmap.KOI8R,
+	"windows-1250": charmap.Windows1250,
 	"windows-1251": charmap.Windows1251,
 	"windows-1252": charmap.Windows1252,
 	"shift_jis":    japanese.ShiftJIS,
 	"euc-jp":       japanese.EUCJP,
+	"iso-2022-jp":  japanese.ISO2022JP,
 	"gbk":          simplifiedchinese.GBK,
+	"gb2312":       simplifiedchinese.GBK, // GBK extends it, and mail programs mislabel one as the other.
+	"gb18030":      simplifiedchinese.GB18030,
 	"big5":         traditionalchinese.Big5,
 	"euc-kr":       korean.EUCKR,
 }
@@ -201,31 +206,41 @@ func partBytes(src io.Reader, charset string, remaining int) ([]byte, error) {
 	return data, nil
 }
 
-func (b *mimeBody) disposition(h mail.Header, related bool, p *Part) error {
+// unnamed is what a file without a name gets, since only body text has none.
+const unnamed = "attachment"
+
+// disposition decides whether a leaf is body text or a file. Mail programs often leave out
+// a picture's disposition, its name or both.
+func (b *mimeBody) disposition(h mail.Header, typeName string, related bool, p *Part) error {
 	text := p.Kind == "text/plain" || p.Kind == "text/html"
-	if len(h["Content-Disposition"]) == 0 {
-		if !text {
+	mode, name := "", ""
+	if len(h["Content-Disposition"]) > 0 {
+		var params map[string]string
+		var err error
+		if mode, params, err = mime.ParseMediaType(h.Get("Content-Disposition")); err != nil {
 			return ErrBounce
 		}
+		name = params["filename"]
+	}
+	if text && name == "" && (mode == "" || mode == "inline") {
 		return nil
 	}
-	mode, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
-	name, named := params["filename"]
-	p.Name = name
-	if err == nil && mode == "inline" && !named && text {
-		return nil
-	}
+	p.Name = cmp.Or(name, typeName, unnamed)
 	// PostgreSQL text rejects NUL and malformed UTF-8. Retry cannot help.
-	if err != nil || p.Name == "" || !utf8.ValidString(p.Name) || strings.ContainsRune(p.Name, 0) {
+	if !utf8.ValidString(p.Name) || strings.ContainsRune(p.Name, 0) {
 		return ErrBounce
 	}
 	if mode == "attachment" {
 		return nil
 	}
-	if mode != "inline" || !related {
-		return ErrBounce
+	if related && mode == "inline" {
+		return b.inlineID(h, p)
 	}
-	return b.inlineID(h, p)
+	// Nothing says that the text refers to this file, so a bad ID only loses the reference.
+	if err := b.inlineID(h, p); err != nil {
+		p.CID = ""
+	}
+	return nil
 }
 
 func (b *mimeBody) inlineID(h mail.Header, p *Part) error {
@@ -233,14 +248,15 @@ func (b *mimeBody) inlineID(h mail.Header, p *Part) error {
 	if len(h["Content-Id"]) != 1 || !strings.HasPrefix(raw, "<") || !strings.HasSuffix(raw, ">") {
 		return ErrBounce
 	}
-	p.CID = raw[1 : len(raw)-1]
-	if !mailid.Incoming(p.CID) || b.ids[p.CID] {
+	id := raw[1 : len(raw)-1]
+	if !mailid.Incoming(id) || b.ids[id] {
 		return ErrBounce
 	}
+	p.CID = id
 	if b.ids == nil {
 		b.ids = make(map[string]bool)
 	}
-	b.ids[p.CID] = true
+	b.ids[id] = true
 	return nil
 }
 

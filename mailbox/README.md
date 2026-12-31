@@ -220,14 +220,19 @@ These are the defaults. MaxParts includes containers and cannot exceed
 128. MaxBodyBytes counts the encoded body including multipart framing.
 Set the relay limit separately to bound the whole message including headers.
 
-The decoder converts ISO-8859-1 and ISO-8859-2 bodies to UTF-8 and checks
-ASCII and UTF-8 declarations. Undeclared text must be UTF-8. It
+The decoder converts bodies in common Western, Central European, Cyrillic, Turkish
+and East Asian encodings to UTF-8 and checks ASCII and UTF-8 declarations.
+Undeclared text must be UTF-8, and another encoding bounces. A signed message or
+a delivery report is read like `multipart/mixed`, and its signature becomes an
+attachment. Grail doesn't check signatures. A file without a name is called
+`attachment`, since only body text has an empty `Name`. It
 uses `multipart.Reader.NextRawPart` so transfer decoding happens once.
 Treat HTML, filenames
 and declared types as untrusted. Attachments retain
 their original bytes after transfer decoding, including text files.
 
-The shop accepts named inline parts under `multipart/related`. It uses
+The shop shows inline parts by their content ID. Under `multipart/related` the ID
+must be valid. In other messages a bad one is left out. It uses
 the same content ID syntax as [outbound mail](../mailer/README.md#inline-images)
 and rejects duplicate inline IDs. Resolve a `cid:` reference with the ticket
 and the authenticated agent in the same query. Assign agents separately
