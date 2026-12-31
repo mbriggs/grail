@@ -61,6 +61,7 @@ type Compiler struct {
 	args    []any
 	highest int
 	dialect Dialect
+	inline  bool                      // writes values into the SQL, for a partial index
 	rowOnly bool                      // inside an expression about one row
 	levels  []func(alias string) bool // sources of the subqueries around it, outermost first
 	reads   []aggregateReads
@@ -87,6 +88,10 @@ func (c *Compiler) truth(value bool) {
 }
 
 func (c *Compiler) bind(value any) {
+	if c.inline {
+		c.literal(value)
+		return
+	}
 	if c.dialect == SQLite {
 		value = SQLiteArgument(value)
 	}

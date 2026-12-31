@@ -96,6 +96,34 @@ func TestConflictTargets(t *testing.T) {
 	}
 }
 
+// A sixth run is the first for which PostgreSQL considers a plan without the values.
+func TestConflictPredicateValues(t *testing.T) {
+	db, ns, q := fixture(t)
+	ctx := t.Context()
+	awkward := `it's a \' "test"`
+	_, err := db.Exec(ctx, "CREATE UNIQUE INDEX hot ON items(score) WHERE title = E'it''s a \\\\'' \"test\"'; CREATE UNIQUE INDEX team ON items(title) WHERE team = -7")
+	must(t, err)
+	for i := range int32(8) {
+		m := arel.Insert[item](ns, "items").Values(id.Set(10+i), title.Set(awkward), score.Set(50)).
+			OnConflict(score).ConflictWhere(title.Eq(awkward)).Set(score.SetExpr(score.Excluded()))
+		_, err = pgdb.Exec(ctx, db, m)
+		must(t, err)
+	}
+	ids(t, db, q.Where(score.Eq(50)), 10)
+	_, err = db.Exec(ctx, "SET plan_cache_mode=force_generic_plan")
+	must(t, err)
+	for i := range int32(2) {
+		m := arel.Insert[item](ns, "items").Values(id.Set(20+i), title.Set("x"), group.Set(-7)).OnConflict(title).ConflictWhere(group.Eq(-7))
+		_, err = pgdb.Exec(ctx, db, m)
+		must(t, err)
+	}
+	ids(t, db, q.Where(group.Eq(-7)), 20)
+	m := arel.Insert[item](ns, "items").Values(id.Set(30)).OnConflict(title).ConflictWhere(title.Eq("a\x00b"))
+	if _, _, err := m.Build(); err == nil {
+		t.Fatal("accepted NUL")
+	}
+}
+
 func TestTransactionOptions(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()

@@ -80,7 +80,8 @@ func (m Mutation[T]) OnConflict(cols ...Target[T]) Mutation[T] {
 	return m
 }
 
-// ConflictWhere is the partial index predicate, separate from DO UPDATE WHERE.
+// ConflictWhere is the partial index predicate, separate from DO UPDATE WHERE. Its values
+// become part of the SQL, because a database can't match an index to a parameter.
 func (m Mutation[T]) ConflictWhere(p ...Predicate[T]) Mutation[T] {
 	m.edit().IndexWhere = append(slices.Clip(ast.Read(m).IndexWhere), ast.ReadAll(p)...)
 	return m

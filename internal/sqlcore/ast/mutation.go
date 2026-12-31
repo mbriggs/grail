@@ -257,7 +257,11 @@ func (m MutationCore) conflictTarget(c *Compiler) error {
 			}
 		}
 		c.names(m.keys)
+		// Both engines match a partial index by its text. A generic plan doesn't know a
+		// parameter's value, so PostgreSQL would refuse the statement once it uses one.
+		c.inline = true
 		conditions(c, "", " WHERE ", m.IndexWhere)
+		c.inline = false
 	}
 	return nil
 }

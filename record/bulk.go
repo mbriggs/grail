@@ -29,7 +29,8 @@ type InsertOptions[T any] struct {
 }
 
 // UpsertOptions uses the primary key by default. IndexWhere identifies a
-// partial index. UpdateOnly narrows the columns copied from the input.
+// partial index, and its values become part of the SQL. UpdateOnly narrows
+// the columns copied from the input.
 type UpsertOptions[T any] struct {
 	CreateFrom     arel.Scope[*T] // Supply creation attributes, not an update filter.
 	UniqueIndex    string         // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
