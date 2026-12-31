@@ -60,6 +60,22 @@ func TestInspect(t *testing.T) {
 		t.Fatalf("unexpected tables: %+v", tables)
 	}
 	p := tables[2]
+	// Old rows can hold NULL until the constraint is validated.
+	for _, step := range []struct {
+		sql      string
+		nullable bool
+	}{{"ALTER TABLE products ADD CONSTRAINT coded NOT NULL code NOT VALID", true}, {"ALTER TABLE products VALIDATE CONSTRAINT coded", false}, {"ALTER TABLE products ALTER code DROP NOT NULL", true}} {
+		if _, err := conn.Exec(ctx, step.sql); err != nil {
+			t.Fatal(err)
+		}
+		again, err := schemapg.Inspect(ctx, conn, ns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := again[2].Columns[1]; got.Name != "code" || got.Nullable != step.nullable {
+			t.Errorf("%s: %+v", step.sql, got)
+		}
+	}
 	if len(p.Columns) != 6 || p.Columns[0].Identity != "always" || p.Columns[3].Comment != "List price" {
 		t.Fatalf("columns: %+v", p.Columns)
 	}

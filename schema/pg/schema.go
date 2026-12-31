@@ -58,10 +58,12 @@ const typeExtensionSQL = `coalesce((SELECT e.extname FROM pg_depend dep
 
 // Follow domain and array links by OID. A leading underscore on a type name
 // alone is insufficient to identify a PostgreSQL array.
+// Older rows can still hold NULL while a NOT NULL constraint is NOT VALID.
 const columnSQL = `
  WITH RECURSIVE types AS (
    SELECT a.attrelid, a.attnum, a.atttypid AS oid, false AS is_array,
-          a.atttypmod AS typmod, a.attnotnull AS required, NULL::text COLLATE "C" AS domain_default
+          a.atttypmod AS typmod, a.attnotnull AND NOT EXISTS (SELECT FROM pg_constraint c
+            WHERE c.conrelid=a.attrelid AND c.contype='n' AND NOT c.convalidated AND a.attnum=ANY(c.conkey)) AS required, NULL::text COLLATE "C" AS domain_default
    FROM pg_attribute a WHERE a.attrelid=ANY($1) AND a.attnum>0 AND NOT a.attisdropped
    UNION ALL
    SELECT x.attrelid,x.attnum,
