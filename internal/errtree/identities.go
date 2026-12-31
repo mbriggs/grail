@@ -16,6 +16,13 @@ func Identities(err error) (objects []error, chain int) {
 
 // Inspect also reports whether the bounded traversal visited every cause.
 func Inspect(err error) (objects []error, chain int, complete bool) {
+	return walk(err, func(error) {})
+}
+
+// Each visits the same bounded walk, with errors that are values too.
+func Each(err error, visit func(error)) { walk(err, visit) }
+
+func walk(err error, visit func(error)) (objects []error, chain int, complete bool) {
 	pending := []error{err}
 	truncated := false
 	linear := true
@@ -35,6 +42,7 @@ func Inspect(err error) (objects []error, chain int, complete bool) {
 				chain++
 			}
 		}
+		visit(e)
 		//nolint:errorlint // Walk exactly one edge to preserve the branch and depth limits.
 		switch u := e.(type) {
 		case interface{ Unwrap() error }:

@@ -391,10 +391,9 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 // appendCauses names what fmt.Errorf and errors.Join wrapped, and the first database code.
 // Neither can hold a message. Reuse the bounded walk so that a cyclic wrapper can't hang.
 func appendCauses(attrs []slog.Attr, err error) []slog.Attr {
-	causes, _ := errtree.Identities(err)
 	var types []string
 	var code slog.Attr
-	for _, cause := range causes {
+	errtree.Each(err, func(cause error) {
 		name := fmt.Sprintf("%T", cause)
 		wrapper := strings.HasPrefix(name, "*fmt.wrapError") || name == "*errors.joinError"
 		if !wrapper && !slices.Contains(types, name) && len(types) < 8 {
@@ -403,7 +402,7 @@ func appendCauses(attrs []slog.Attr, err error) []slog.Attr {
 		if code.Key == "" {
 			code = databaseCode(cause)
 		}
-	}
+	})
 	// The type of err itself is in the entry already.
 	if len(types) > 0 && (len(types) > 1 || types[0] != fmt.Sprintf("%T", err)) {
 		attrs = append(attrs, slog.String("cause_types", strings.Join(types, " ")))

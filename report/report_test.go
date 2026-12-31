@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"os"
+	"syscall"
 )
 
 func checkRecord(t *testing.T, ctx context.Context, err error) {
@@ -375,5 +377,21 @@ func TestDefaultSubscriber(t *testing.T) {
 		if !slices.Equal(got, test.want) || Enabled(ctx) != (len(test.want) > 0) {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+// Some causes are values and not pointers, such as a timeout or a full disk.
+func TestLogNamesValueCauses(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := WithSubscriber(t.Context(), "log", Log(slog.New(slog.NewJSONHandler(&buf, nil))))
+	Send(ctx, fmt.Errorf("save: %w", context.DeadlineExceeded), Options{})
+	Send(ctx, fmt.Errorf("save: %w", &os.PathError{Op: "write", Path: "private", Err: syscall.ENOSPC}), Options{})
+	for _, want := range []string{`"cause_types":"context.deadlineExceededError"`, `"cause_types":"*fs.PathError syscall.Errno"`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("no %s in %s", want, &buf)
+		}
+	}
+	if strings.Contains(buf.String(), "private") {
+		t.Error(buf.String())
 	}
 }
