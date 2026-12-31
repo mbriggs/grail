@@ -7,8 +7,8 @@ Start with the [blog and its comments](/guides/blog-comments). Stop the server.
 ## Install live updates {#install}
 
 ```bash
-bin/grail generate live
-bin/grail db:prepare
+grail generate live
+grail db:prepare
 go mod tidy
 ```
 
@@ -61,7 +61,7 @@ saved, err := f.Save(in.Validate(), func() error {
 })
 ```
 
-The write now goes through `tx`, not `c.DB`. Anything you send to `c.DB` in there would happen outside the transaction. `bin/grail lint` points it out if you forget.
+The write now goes through `tx`, not `c.DB`. Anything you send to `c.DB` in there would happen outside the transaction. `grail lint` points it out if you forget.
 
 Removing a comment is a change too. In `RemoveComment`, replace the line that calls `Destroy` and the two lines after it.
 
@@ -110,7 +110,7 @@ Start the server. Open a published post in two windows and comment in one. The c
 The tests so far read HTML. They don’t run a script or hold a connection open, so they can’t tell you whether this works. For that you need a real browser. This part needs [Node.js](https://nodejs.org).
 
 ```bash
-bin/grail generate browser
+grail generate browser
 npm --prefix browser install
 npm --prefix browser exec playwright install chromium
 ```
@@ -152,7 +152,7 @@ In `changeComments`, replace the last line with `return nil` and run it again. T
 
 ```bash
 go test ./...
-bin/grail lint
+grail lint
 ```
 
 Next, tell people about a post when they aren’t on the page at all, [by email](/guides/blog-subscribers).

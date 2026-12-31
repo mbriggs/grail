@@ -68,6 +68,10 @@ Configure record packages in grail.json. The default is domain/records.gen.go.
 Use --dump=false to skip automatic development snapshots and Go generation.`
 
 func main() {
+	if err := handOver(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {
@@ -124,6 +128,9 @@ func run(ctx context.Context, args []string) error {
 }
 
 func (c cli) run(ctx context.Context, args []string) error {
+	for len(args) >= 2 && args[0] == "--sqlite" && args[1] == "--sqlite" {
+		args = args[1:] // One from the caller and one from bin/grail.
+	}
 	if len(args) >= 2 && args[0] == "--sqlite" && args[1] == "new" {
 		// New chooses the generated driver before the app has a database path.
 		args = append([]string{"new", "--sqlite"}, args[2:]...)

@@ -7,7 +7,7 @@ Start with the [blog and its live comments](/guides/blog-live). Stop the server.
 ## Keep a list of readers {#subscribers}
 
 ```bash
-bin/grail generate model Subscriber email:string:uniq token:string:uniq
+grail generate model Subscriber email:string:uniq token:string:uniq
 ```
 
 `uniq` adds an index that refuses a second row with the same value. The token goes into the link that stops the emails. It’s random, so nobody can unsubscribe other people by counting through IDs.
@@ -20,7 +20,7 @@ In the new migration, make both columns required.
 ```
 
 ```bash
-bin/grail db:migrate
+grail db:migrate
 ```
 
 Save this as `domain/subscribers.go`.
@@ -183,8 +183,8 @@ A job is work you write down now and do later. A second program, the worker, tak
 You need two jobs. The first runs once for a post and makes a list of who to write to. The second sends one email, so a problem with one address doesn’t hold up the others.
 
 ```bash
-bin/grail generate job domain SendPost post_id:bigint subscriber_id:bigint
-bin/grail generate job domain AnnouncePost post_id:bigint
+grail generate job domain SendPost post_id:bigint subscriber_id:bigint
+grail generate job domain AnnouncePost post_id:bigint
 ```
 
 In `domain/announce_post_job.go`, replace `Run` and its comment.
@@ -345,7 +345,7 @@ In development, mail goes to a folder. The messages have real addresses in them,
 
 ```bash
 mkdir -p tmp/mail && chmod 700 tmp/mail
-MAIL_OUTBOX="$PWD/tmp/mail" bin/grail server --worker ./cmd/worker
+MAIL_OUTBOX="$PWD/tmp/mail" grail server --worker ./cmd/worker
 ```
 
 Subscribe with an address, then publish a new post. Within a few seconds a file ending in `.eml` appears in `tmp/mail`. Open it in a mail program or a text editor.
@@ -441,7 +441,7 @@ In `SendPostJob`, replace the call to `job.Once` with `return j.Deliver(ctx, mes
 Mail servers go down. See what your blog does about it. Stop the server and start it without a place to send mail.
 
 ```bash
-bin/grail server --worker ./cmd/worker
+grail server --worker ./cmd/worker
 ```
 
 Publish another post. The worker’s log shows `event=retry_scheduled` for `domain-send-post`. It waits three seconds and tries again, five times in all. Then it sets the job aside, so a job that can’t succeed doesn’t run forever.
@@ -450,19 +450,19 @@ Stop the server and ask what’s waiting for you.
 
 ```bash
 export GRAIL_SQLITE_PATH="$PWD/db/development.sqlite3"
-bin/grail jobs:failures domain-send-post
+grail jobs:failures domain-send-post
 ```
 
-Each line is one failed job. `LastError` says what went wrong, here `mailer: no delivery is configured`. The log leaves that text out, because an error can contain a reader’s address. While you develop, `bin/grail server --debug-errors` shows it.
+Each line is one failed job. `LastError` says what went wrong, here `mailer: no delivery is configured`. The log leaves that text out, because an error can contain a reader’s address. While you develop, `grail server --debug-errors` shows it.
 
 The `ID` at the end names the failure. Once the mail server is back, tell the job to try again with that ID. Yours may differ.
 
 ```bash
-bin/grail jobs:retry domain-send-post failure-4-1
+grail jobs:retry domain-send-post failure-4-1
 ```
 
 Start the server with `MAIL_OUTBOX` again, and the missing email arrives.
 
-One case needs you. If the connection drops just after a mail server got the message, nobody can say whether it was accepted. `Once` doesn’t guess. The job fails, and `bin/grail jobs:effects` lists it. Check with your mail provider, then settle it with `jobs:effect-done` if the message went out, or `jobs:effect-release` to allow another try.
+One case needs you. If the connection drops just after a mail server got the message, nobody can say whether it was accepted. `Once` doesn’t guess. The job fails, and `grail jobs:effects` lists it. Check with your mail provider, then settle it with `jobs:effect-done` if the message went out, or `jobs:effect-release` to allow another try.
 
 Your blog does everything it needs to. The last page [puts it on the internet](/guides/blog-deploy).

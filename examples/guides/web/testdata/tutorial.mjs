@@ -711,7 +711,7 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
       assert.ok(response.status<500,response.status+"\n"+body)
       return address
     }
-    if (script.trim().endsWith("bin/grail server")) await nextBuild()
+    if (script.trim().endsWith("grail server")) await nextBuild()
     await visit(address,nextBuild,lines)
   } finally {
     if (server.exitCode===null) {
@@ -1628,10 +1628,16 @@ async function checkQuestions(create,generate,serve) {
 }
 
 async function buildBlog(guide) {
-  const [clone,create,scaffold,prepare,serve,show,article]=chapter("getting-started",7)
+  const [clone,install,create,scaffold,prepare,serve,show,article]=chapter("getting-started",8)
   const [auth,user,filters,...authors]=chapter("blog-authors",18)
   assert.equal(clone.trim(),"git clone https://github.com/mbriggs/grail.git\ncd grail")
   const blog=join(workspace,"blog")
+  // Install into the workspace, never into the developer's own Go programs.
+  process.env.GOBIN=join(workspace,"gobin")
+  process.env.PATH=process.env.GOBIN+":"+process.env.PATH
+  // With this flag a program can't tell where its source is.
+  if (execFileSync("go",["env","GOFLAGS"],{cwd:root,encoding:"utf8"}).includes("-trimpath")) process.env.GRAIL_ROOT=root
+  run(root,install)
   run(root,create.replaceAll(" ../blog",' "$BLOG"'),{...process.env,BLOG:blog})
   run(blog,scaffold+prepare)
   const controller=join(blog,"web/controllers/posts/posts_controller.go")

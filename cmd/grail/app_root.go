@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Resolve application commands against the nearest Grail project. Formatting,
@@ -22,10 +24,23 @@ func (c cli) applicationRoot(command string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for dir := start; ; dir = filepath.Dir(dir) {
+	root, err := findApplication(start)
+	if err != nil {
+		return "", err
+	}
+	if root == "" {
+		return c.dir, nil
+	}
+	return root, nil
+}
+
+// findApplication looks upward for a Grail project, within the current module and
+// repository. It returns "" if there is none.
+func findApplication(dir string) (string, error) {
+	for ; ; dir = filepath.Dir(dir) {
 		for _, name := range []string{"grail.json", "db/migrate", "go.mod", ".git"} {
 			_, err := os.Lstat(filepath.Join(dir, name))
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) { // A file named db.
 				continue
 			}
 			if err != nil {
@@ -35,11 +50,11 @@ func (c cli) applicationRoot(command string) (string, error) {
 			case "grail.json", "db/migrate":
 				return dir, nil
 			default:
-				return c.dir, nil
+				return "", nil
 			}
 		}
 		if filepath.Dir(dir) == dir {
-			return c.dir, nil
+			return "", nil
 		}
 	}
 }

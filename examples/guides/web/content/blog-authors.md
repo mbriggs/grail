@@ -7,8 +7,8 @@ Start with the [blog](/guides/getting-started) and at least one saved post. Stop
 ## Add sign-in {#sign-in}
 
 ```bash
-bin/grail generate authentication
-bin/grail db:prepare
+grail generate authentication
+grail db:prepare
 go test ./...
 ```
 
@@ -20,7 +20,7 @@ Create an author. Use 12 characters or more. The terminal doesn’t show the pas
 go run ./cmd/create-user ada@example.org
 ```
 
-Run `bin/grail server` and open your post. You get the sign-in page.
+Run `grail server` and open your post. You get the sign-in page.
 
 Why does the post need sign-in when you didn’t touch its controller? Every controller in the blog embeds `ApplicationController`. Open `web/controllers/application_controller.go` and find its `Filters` method at the end. A filter runs before an action and can answer in its place. `session` finds out who is visiting and sets `UserID`. `sign_in` sends a guest to the sign-in page.
 
@@ -49,7 +49,7 @@ Sign-in answers one question, who is this? It doesn’t decide what they may do.
 A post has to say whose it is before the blog can check. Stop the server and generate a migration.
 
 ```bash
-bin/grail generate migration AddUserToPosts user:references
+grail generate migration AddUserToPosts user:references
 ```
 
 Open the new file in `db/migrate`. `NOT NULL` would fail here, because the posts you already have get no author. Replace the `ALTER TABLE` line above the divider with these two.
@@ -62,7 +62,7 @@ UPDATE "posts" SET "user_id" = (SELECT min(id) FROM "users");
 The first statement adds a column that may be empty. The second gives your existing posts to the first account you created. The foreign key makes sure every author exists.
 
 ```bash
-bin/grail db:migrate
+grail db:migrate
 ```
 
 Look at `Post` in `domain/records.gen.go`. It now has `UserID *int64`. A pointer is how Go says that the column can be empty.

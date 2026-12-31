@@ -36,7 +36,7 @@ func sourceDirectory(path string) (string, error) {
 			path = filepath.Join(filepath.Dir(file), "../..")
 		}
 	}
-	const missing = "set GRAIL_ROOT or pass --source pointing to a Grail checkout"
+	const missing = "can't tell where your Grail checkout is. Run go install -trimpath=false ./cmd/grail in it, or pass its path with --source or GRAIL_ROOT"
 	if path == "" {
 		return "", errors.New(missing)
 	}
@@ -205,7 +205,7 @@ func writeSkeleton(stage *os.Root, r resource) error {
 			return err
 		}
 	}
-	wrapper := "#!/bin/sh\nset -eu\ncd \"$(dirname \"$0\")/..\"\nexport GOWORK=off\n"
+	wrapper := "#!/bin/sh\nset -eu\nexport GOWORK=off GRAIL_CALLED_FROM=\"${GRAIL_CALLED_FROM:-$PWD}\"\ncd \"$(dirname \"$0\")/..\"\n"
 	if r.SQLite {
 		wrapper += "exec go tool grail --sqlite \"$@\"\n"
 	} else {

@@ -115,7 +115,7 @@ openssl rand -hex 32
 Then check the settings before you send them anywhere.
 
 ```bash
-(set -a; . ../blog-build/blog.env; bin/grail check --deploy)
+(set -a; . ../blog-build/blog.env; grail check --deploy)
 ```
 
 Expect `Deployment settings passed.` The parentheses keep these settings out of your terminal afterwards.
@@ -240,7 +240,7 @@ On your own machine, fetch it and start the blog with it.
 
 ```bash
 scp you@blog.example.org:backup-1.sqlite3 .
-GRAIL_SQLITE_PATH="$PWD/backup-1.sqlite3" bin/grail server
+GRAIL_SQLITE_PATH="$PWD/backup-1.sqlite3" grail server
 ```
 
 Your posts should all be there. Delete both copies when you’re done, since they hold people’s addresses.

@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
+export GOWORK=off GRAIL_CALLED_FROM="${GRAIL_CALLED_FROM:-$PWD}"
 cd "$(dirname "$0")/.."
-export GOWORK=off
 exec go tool grail --sqlite "$@"

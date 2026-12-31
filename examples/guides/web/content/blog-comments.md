@@ -9,7 +9,7 @@ Start with the [blog and its drafts](/guides/blog-drafts). Stop the server.
 A comment has a name, some text and the post it belongs to.
 
 ```bash
-bin/grail generate model Comment post:references author:string body:text
+grail generate model Comment post:references author:string body:text
 ```
 
 You used `generate scaffold` for posts because they needed a page for each action. Comments live on the post’s page, so this time you only want the table.
@@ -23,7 +23,7 @@ Open the new migration. It leaves two decisions to you. A model’s columns may 
 ```
 
 ```bash
-bin/grail db:migrate
+grail db:migrate
 ```
 
 `domain/records.gen.go` now has a `Comment` type and a `Comments` table to go with it.

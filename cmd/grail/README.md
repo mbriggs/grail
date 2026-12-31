@@ -5,6 +5,18 @@ commands from the shop root. PostgreSQL users should repeat
 `DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare` after migrations
 and before running the generated request tests.
 
+Run `go install ./cmd/grail` in a Grail checkout to have `grail` in every
+directory. Inside an application, it runs the application's own `bin/grail`,
+so the version in `go.mod` and the choice of database still apply. `grail new`
+uses the checkout that the command was installed from. If your `GOFLAGS`
+include `-trimpath`, install with `go install -trimpath=false ./cmd/grail`.
+An application created before this works too. Its commands start a little
+faster if you copy the script from a new application.
+
+`lint` and `fmt` work from where you are. In `web`, `grail lint` checks
+that directory, and file names are relative to it. This needs an application
+whose Grail version has the installed command too.
+
 From a subdirectory, `grail generate`, `grail server`, `db:*` and `jobs:*`
 look upward for `grail.json` or `db/migrate` within the current Go module
 and repository. Relative database paths resolve from that app root.

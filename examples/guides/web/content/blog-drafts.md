@@ -9,7 +9,7 @@ Start with the [blog and its two authors](/guides/blog-authors). Stop the server
 You could add a `published` checkbox. A time tells you more. If it’s empty, the post is a draft. If it’s set, you know when readers first saw the post, and you can sort by it.
 
 ```bash
-bin/grail generate migration AddPublishedAtToPosts published_at:datetime
+grail generate migration AddPublishedAtToPosts published_at:datetime
 ```
 
 Your readers have already seen the posts you wrote, so those shouldn’t turn into drafts. Open the migration and add this line below `ALTER TABLE`.
@@ -19,10 +19,10 @@ UPDATE "posts" SET "published_at" = "created_at";
 ```
 
 ```bash
-bin/grail db:migrate
+grail db:migrate
 ```
 
-Below the divider is the `DROP COLUMN` that undoes it. Run `bin/grail db:rollback`, then `bin/grail db:migrate`, to see both directions work before other people depend on this change.
+Below the divider is the `DROP COLUMN` that undoes it. Run `grail db:rollback`, then `grail db:migrate`, to see both directions work before other people depend on this change.
 
 The form doesn’t change. A new column doesn’t appear in `Input` by itself, so nobody can publish a post by adding a field to a request.
 
@@ -85,7 +85,7 @@ Connect the action to a URL. Add this line at the top of the `web.Methods` list.
 Member: web.Custom[*PostsController]{"POST publish": web.WithID((*PostsController).Publish)},
 ```
 
-`Member` means that the action is about one post, so its URL is `POST /posts/{id}/publish`. It’s a POST because it changes something. Browsers and search engines follow links freely, and following a link shouldn’t publish anything. Run `bin/grail routes posts` to see it in the list.
+`Member` means that the action is about one post, so its URL is `POST /posts/{id}/publish`. It’s a POST because it changes something. Browsers and search engines follow links freely, and following a link shouldn’t publish anything. Run `grail routes posts` to see it in the list.
 
 In `web/views/posts/show.html.grail`, add the button just inside `{% if view.Owns(data) %}`.
 

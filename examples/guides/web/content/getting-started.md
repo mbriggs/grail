@@ -19,23 +19,31 @@ git clone https://github.com/mbriggs/grail.git
 cd grail
 ```
 
+Install the `grail` command.
+
+```bash
+go install ./cmd/grail
+```
+
+If your terminal can’t find `grail` afterwards, add Go’s folder for programs to your `PATH`. It’s what `go env GOBIN` prints, or the `bin` folder in `go env GOPATH` if that’s empty.
+
 Create the blog next to Grail. Choose a location where `../blog` doesn’t exist yet.
 
 ```bash
-go run ./cmd/grail new --sqlite --module example.com/blog --source "$PWD" ../blog
+grail new --sqlite --module example.com/blog ../blog
 cd ../blog
 ```
 
-The blog is a Go module. Its packages have import paths such as `example.com/blog/web`. The `--source` flag tells Go where to find your copy of Grail. Keep both directories in place.
+The blog is a Go module. Its packages have import paths such as `example.com/blog/web`. Its `go.mod` says where your copy of Grail is, so keep both directories in place.
 
-Run the remaining commands from the blog directory. The `bin/grail` script uses the version of Grail in the blog’s `go.mod`.
+Run the remaining commands from the blog directory. Inside an application, `grail` runs that application’s own `bin/grail`, which uses the version of Grail in its `go.mod`. So you can work on two applications with different versions. In a script, or where `grail` isn’t installed, call `bin/grail` yourself.
 
 ## Give each post a title and a body {#scaffold}
 
 A reader needs a list of posts and a page for each one. As the author, you also need forms to write and revise them. Grail calls this starting set of pages and the code behind them a scaffold.
 
 ```bash
-bin/grail generate scaffold Post title:string body:text
+grail generate scaffold Post title:string body:text
 ```
 
 Open the file ending in `_create_posts.sql` in `db/migrate`. This file is a migration, a change you can apply to the database and undo later. Look for `CREATE TABLE posts`. Each row has an ID so you can change a title without breaking a link to the post.
@@ -43,7 +51,7 @@ Open the file ending in `_create_posts.sql` in `db/migrate`. This file is a migr
 Both fields store text. The difference shows up in the form. Grail uses a single line for `title:string` and a text area for `body:text`.
 
 ```bash
-bin/grail db:prepare
+grail db:prepare
 go test ./...
 ```
 
@@ -56,12 +64,12 @@ Look for `ok` next to `example.com/blog/web`. The generated test writes to a tem
 Start the development server. Leave it running while you work on the page.
 
 ```bash
-bin/grail server
+grail server
 ```
 
 Open [the list of posts](http://127.0.0.1:3000/posts). If you see the welcome page, check that the address ends in `/posts`. Keep the server on your own machine for now. Anyone who can reach it can edit the blog.
 
-If port 3000 is busy, run `bin/grail server --port 3001` and use `http://127.0.0.1:3001/posts`. Keep using the same port when you restart the server.
+If port 3000 is busy, run `grail server --port 3001` and use `http://127.0.0.1:3001/posts`. Keep using the same port when you restart the server.
 
 Choose **New post**. Leave the title blank, type **The herons are back.** in the body and choose **Save post**. The form should keep your sentence and ask for a title. In `domain/post/input.go`, find the line in `Input.Validate` that supplies the message.
 
@@ -107,6 +115,6 @@ The development server reads the template again when you refresh the page. When 
 
 ## Where to go next {#next}
 
-Stop the server with Ctrl+C. Your posts stay in the SQLite file. Run `bin/grail server` from the blog directory whenever you want to write again.
+Stop the server with Ctrl+C. Your posts stay in the SQLite file. Run `grail server` from the blog directory whenever you want to write again.
 
 Anyone who can open the blog can still edit it. On the next page, [add sign-in and give each post an author](/guides/blog-authors). From there you’ll add drafts, comments that appear as they’re written and new posts by email, then put the blog online.
