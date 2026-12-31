@@ -197,6 +197,10 @@ func (s Source) appendSQL(c *Compiler) {
 // parameter as two different slots would make otherwise identical terms differ.
 // Key by expression identity, never by value (two equal values can need different casts).
 func (c *Compiler) bindOnce(p *any) {
+	if c.inline { // A literal has no slot to share.
+		c.bind(*p)
+		return
+	}
 	if i, ok := c.slots[p]; ok {
 		c.slot(i)
 		return

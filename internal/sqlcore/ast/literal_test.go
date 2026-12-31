@@ -18,10 +18,11 @@ func TestLiterals(t *testing.T) {
 	}{
 		{nil, "NULL", "NULL"},
 		{(*int32)(nil), "NULL", "NULL"},
-		{&n, "-4", "-4"},
+		{&n, "(-4)", "(-4)"},
 		{uint8(7), "7", "7"},
+		{uint64(math.MaxUint64), "18446744073709551615", ""},
 		{1.5, "1.5", "1.5"},
-		{float32(0.1), "0.1", "0.1"},
+		{float32(0.1), "0.1", "0.10000000149011612"},
 		{math.Inf(1), "", ""},
 		{math.NaN(), "", ""},
 		{true, "TRUE", "1"},
@@ -33,6 +34,7 @@ func TestLiterals(t *testing.T) {
 		{sql.NullString{}, "NULL", "NULL"},
 		{at, "'2026-01-02 02:04:05.0000006Z'", "'2026-01-02 02:04:05.000000600'"},
 		{sql.NullTime{Time: at, Valid: true}, "'2026-01-02 02:04:05.0000006Z'", "'2026-01-02 02:04:05.000000600'"},
+		{time.Date(2026, 1, 2, 0, 30, 0, 0, time.FixedZone("", 7200)), "", "'2026-01-01 22:30:00'"},
 		{[]byte("x"), "", ""},
 	} {
 		for dialect, want := range map[Dialect]string{PostgreSQL: tc.postgres, SQLite: tc.sqlite} {
@@ -41,5 +43,13 @@ func TestLiterals(t *testing.T) {
 				t.Errorf("%T %v on %d: got %s, %v, want %s", tc.value, tc.value, dialect, got, err, want)
 			}
 		}
+	}
+}
+
+func TestDateLiteralKeepsItsDay(t *testing.T) {
+	c := Compiler{dialect: PostgreSQL, inline: true}
+	DateLiteral(time.Date(2026, 1, 2, 0, 30, 0, 0, time.FixedZone("", 7200)))(&c, "")
+	if got := c.sql.String(); got != "'2026-01-02'" || c.err != nil {
+		t.Errorf("got %s, %v", got, c.err)
 	}
 }

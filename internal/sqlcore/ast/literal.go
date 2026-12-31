@@ -33,6 +33,10 @@ func literalText(value any, dialect Dialect) (string, error) {
 		return "NULL", nil
 	}
 	if at, ok := value.(time.Time); ok {
+		// A bound time gives a DATE column its own day, and any other column its instant.
+		if dialect == PostgreSQL && at.Format(time.DateOnly) != at.UTC().Format(time.DateOnly) {
+			return "", fmt.Errorf("arel: %v is on another day in UTC, so give a partial index predicate the UTC time", at)
+		}
 		return quoteLiteral(at.UTC().Format("2006-01-02 15:04:05.999999999Z07:00"), dialect)
 	}
 	v := reflect.ValueOf(value)
@@ -45,7 +49,7 @@ func literalText(value any, dialect Dialect) (string, error) {
 		}
 		return map[bool]string{true: "1", false: "0"}[v.Bool()], nil
 	}
-	if text, ok := numberText(v); ok {
+	if text, ok := numberText(v, dialect); ok {
 		return text, nil
 	}
 	return "", fmt.Errorf("arel: cannot write %T in a partial index predicate, use UniqueIndex to name the index", value)
@@ -73,15 +77,23 @@ func storedValue(value any, dialect Dialect) (any, error) {
 	return value, nil
 }
 
-func numberText(v reflect.Value) (string, bool) {
+func numberText(v reflect.Value, dialect Dialect) (string, bool) {
 	if v.CanInt() {
-		return strconv.FormatInt(v.Int(), 10), true
+		text := strconv.FormatInt(v.Int(), 10)
+		if v.Int() < 0 {
+			text = "(" + text + ")" // A cast binds tighter than the sign, and the lowest integer has no positive one.
+		}
+		return text, true
 	}
-	if v.CanUint() {
+	if v.CanUint() && (dialect == PostgreSQL || v.Uint() <= math.MaxInt64) {
 		return strconv.FormatUint(v.Uint(), 10), true
 	}
 	if v.CanFloat() && !math.IsNaN(v.Float()) && !math.IsInf(v.Float(), 0) {
-		return strconv.FormatFloat(v.Float(), 'f', -1, v.Type().Bits()), true
+		bits := v.Type().Bits()
+		if dialect == SQLite {
+			bits = 64 // It has no smaller float, so a driver widens the value.
+		}
+		return strconv.FormatFloat(v.Float(), 'f', -1, bits), true
 	}
 	return "", false
 }

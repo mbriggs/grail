@@ -118,6 +118,14 @@ func TestConflictPredicateValues(t *testing.T) {
 		must(t, err)
 	}
 	ids(t, db, q.Where(group.Eq(-7)), 20)
+	// One predicate in both places. The second needs a parameter of its own.
+	hot := title.Eq(awkward)
+	tag, err := pgdb.Exec(ctx, db, arel.Insert[item](ns, "items").Values(id.Set(10), title.Set(awkward), score.Set(50), group.Set(3)).
+		OnConflict(score).ConflictWhere(hot).Set(group.SetExpr(group.Excluded())).Where(hot))
+	must(t, err)
+	if tag.RowsAffected() != 1 {
+		t.Errorf("a predicate used twice updated %d rows", tag.RowsAffected())
+	}
 	m := arel.Insert[item](ns, "items").Values(id.Set(30)).OnConflict(title).ConflictWhere(title.Eq("a\x00b"))
 	if _, _, err := m.Build(); err == nil {
 		t.Fatal("accepted NUL")
