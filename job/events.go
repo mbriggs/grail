@@ -431,6 +431,14 @@ func (e Event) appendAttemptAttrs(attrs []slog.Attr) []slog.Attr {
 	if e.Err != nil {
 		attrs = append(attrs, slog.String("error_type", fmt.Sprintf("%T", e.Err)))
 	}
+	switch {
+	case e.Cause != nil && e.Err != nil:
+		attrs = errtree.AppendCauses(attrs, errors.Join(e.Cause, e.Err))
+	case e.Cause != nil:
+		attrs = errtree.AppendCauses(attrs, e.Cause)
+	case e.Err != nil:
+		attrs = errtree.AppendCauses(attrs, e.Err)
+	}
 	return attrs
 }
 

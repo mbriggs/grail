@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -22,7 +23,11 @@ func ErrorHandler(service string, handle func(error)) func(error) {
 		}
 		if handle == nil {
 			if !sent {
-				slog.Error("job "+service, "error_type", fmt.Sprintf("%T", err))
+				args := []any{"error_type", fmt.Sprintf("%T", err)}
+				for _, attr := range errtree.AppendCauses(nil, err) {
+					args = append(args, attr)
+				}
+				slog.Error("job "+service, args...)
 			}
 			return
 		}

@@ -603,8 +603,10 @@ schedule, retry delay or lease.
 Use [report](../report/README.md) to correlate infrastructure failures and
 job events. Subscribe on the context that you pass to the worker.
 
-Without a subscriber or an `OnError`, a failure is logged with its type only, such as
-`job worker error_type=*pgconn.ConnectError`. With a subscriber, the report takes the place
+Without a subscriber or an `OnError`, a failure is logged without its message, such as
+`job worker error_type=*pgconn.ConnectError`. If the error wraps others, `cause_types` names
+them, and `sqlstate` or `error_code` has the first database code. The job events of
+`LogEvents` say the same about a job that failed. With a subscriber, the report takes the place
 of that line. An `OnError` of your own gets every failure either way.
 
 `job.WithLogging` installs a logger for both the events and the reports. A service that
