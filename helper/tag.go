@@ -85,6 +85,10 @@ type FrameOptions struct {
 
 // Turbo inserts what a frame loads, so another site must never supply it.
 func localURL(src string) bool {
+	// Browsers drop spaces around an address before they read it.
+	if strings.TrimSpace(src) != src {
+		return false
+	}
 	parsed, err := url.Parse(src)
 	return err == nil && parsed.Scheme == "" && parsed.Host == "" && !strings.HasPrefix(src, "//") && !strings.Contains(src, "\\")
 }

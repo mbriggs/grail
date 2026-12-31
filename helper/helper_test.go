@@ -212,7 +212,7 @@ func TestNilPointers(t *testing.T) {
 	if _, err := h.ContentTag("meta", "", helper.TagOptions{Attrs: helper.Attrs{Other: map[string]any{"http-equiv": "refresh"}}}); err == nil {
 		t.Error("accepted a redirect")
 	}
-	for _, src := range []string{"//evil.example/x", `\\\\evil.example/x`, "/\\evil.example", "https://evil.example/", "mailto:a@b"} {
+	for _, src := range []string{"//evil.example/x", `\\\\evil.example/x`, "/\\evil.example", "https://evil.example/", "mailto:a@b", " //evil.example/x", "\u00a0//evil.example/x", "/\t/evil.example/x"} {
 		if out, err := h.TurboFrameTag("f", helper.FrameOptions{Src: src}); err == nil {
 			t.Error("frame loads", src, out)
 		}
