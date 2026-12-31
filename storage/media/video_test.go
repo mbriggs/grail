@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -238,3 +239,50 @@ func TestPrepareRejectsUnknownMediaBeforeReading(t *testing.T) {
 type unreadableMedia struct{}
 
 func (unreadableMedia) Read([]byte) (int, error) { panic("unsupported input read") }
+
+// The poster is ready long before a film that takes too long to convert.
+func TestSlowConversion(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("TMPDIR", dir)
+	testcases.WriteExecutable(t, dir, "ffprobe", `#!/bin/sh
+echo '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p"}]}'`)
+	testcases.WriteExecutable(t, dir, "ffmpeg", `#!/bin/sh
+for last do :; done
+case "$last" in
+pipe:1) printf poster ;;
+*) exec /bin/sleep 30 ;;
+esac`)
+	film := func(ctx context.Context, limit time.Duration) (Result, error) {
+		return prepare(ctx, strings.NewReader("input"), "video/mp4", limit)
+	}
+	got, err := film(t.Context(), 2*time.Second)
+	if err != nil || string(got.Poster) != "poster" || got.MP4 != nil || !errors.Is(got.Warning, context.DeadlineExceeded) {
+		t.Error(got, err)
+	}
+	// The caller's own deadline is a reason to try again.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	_, err = film(ctx, time.Minute)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrMedia) {
+		t.Error(err)
+	}
+	testcases.WriteExecutable(t, dir, "ffprobe", "#!/bin/sh\nexec /bin/sleep 30")
+	_, err = film(t.Context(), 100*time.Millisecond)
+	if !errors.Is(err, ErrMedia) || errors.Is(err, context.DeadlineExceeded) {
+		t.Error(err)
+	}
+	// Files that stay behind are a problem of this machine, so they must show.
+	testcases.WriteExecutable(t, dir, "ffprobe", "#!/bin/sh\n/bin/chmod 500 '"+dir+"'/grail-media-*\nexec /bin/sleep 30")
+	_, err = film(t.Context(), time.Second)
+	if !errors.Is(err, ErrMedia) || !errors.Is(err, os.ErrPermission) {
+		t.Error(err)
+	}
+	left, globErr := filepath.Glob(filepath.Join(dir, "grail-media-*"))
+	if globErr != nil || len(left) != 1 {
+		t.Fatal(left, globErr)
+	}
+	if chmodErr := os.Chmod(left[0], 0o700); chmodErr != nil { //nolint:gosec // So that the test can clean up.
+		t.Error(chmodErr)
+	}
+}

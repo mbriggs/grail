@@ -38,24 +38,38 @@ const maxBytes = 256 << 20
 // worker with its own CPU, memory and temporary disk limits. A codec failure
 // or cleanup failure that leaves a usable output sets Result.Warning and
 // returns a nil error.
-func Prepare(ctx context.Context, src io.Reader, media string) (result Result, err error) {
+// Media that takes longer than the deadline is over budget too, so trying again won't help.
+func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
+	return prepare(ctx, src, media, 15*time.Minute)
+}
+
+var errSlow = errors.New("media: took too long")
+
+func prepare(ctx context.Context, src io.Reader, media string, limit time.Duration) (result Result, err error) {
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	if src == nil || !supportedMedia(media) {
 		return Result{}, ErrMedia
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	defer cancel()
 	dir, err := os.MkdirTemp("", "grail-media-")
 	if err != nil {
 		return Result{}, err
 	}
 	defer func() { result.finish(&err, os.RemoveAll(dir)) }()
 	path := filepath.Join(dir, "original")
-	if err := stage(path, src); err != nil {
+	if err = stage(path, src); err != nil {
 		return Result{}, err
 	}
+	// Only the work on the media counts. Its source has limits of its own, and what goes
+	// wrong while cleaning up must not disappear behind this error.
+	ctx, cancel := context.WithTimeoutCause(ctx, limit, errSlow)
+	defer cancel()
+	defer func() {
+		if slow(ctx, err) {
+			err = fmt.Errorf("%w: it took over %v", ErrMedia, limit)
+		}
+	}()
 	if strings.HasPrefix(media, "audio/") {
 		return audio(ctx, path)
 	}
@@ -72,6 +86,11 @@ func (r *Result) finish(err *error, cleanup error) {
 		return
 	}
 	errtree.Append(&r.Warning, cleanup)
+}
+
+// slow reports whether our own deadline ended the work, rather than the caller's.
+func slow(ctx context.Context, err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) && errors.Is(context.Cause(ctx), errSlow)
 }
 
 func supportedMedia(kind string) bool {
@@ -97,7 +116,7 @@ func prepareVideo(ctx context.Context, path, dir, media string) (Result, error) 
 	}
 	mp4, err := convert(ctx, path, filepath.Join(dir, "playable.mp4"), plan)
 	if err != nil {
-		if posterErr != nil || !errors.Is(err, ErrMedia) {
+		if posterErr != nil || !errors.Is(err, ErrMedia) && !slow(ctx, err) {
 			return Result{}, err
 		}
 		return Result{Poster: poster, Warning: fmt.Errorf("playback copy: %w", err)}, nil
