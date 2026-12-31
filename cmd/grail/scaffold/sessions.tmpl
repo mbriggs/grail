@@ -2,13 +2,18 @@ package controllers
 
 import(
  "context"
+ "crypto/rand"
+ "crypto/sha256"
  "errors"
+ "fmt"
  "net/http"
  "os"
+ "testing"
  "time"
 
  domain "<%.Module%>/<%.Domain%>"
  "github.com/mbriggs/grail/cache/memory"
+ "github.com/mbriggs/grail/signed"
  "github.com/mbriggs/grail/web"
 )
 
@@ -17,6 +22,43 @@ const SessionCookie web.SessionCookie="session_token"
 type SessionsController struct{
  ApplicationController
  NewResetPath string
+ Known KnownBrowser
+}
+
+// signInsEach is for one email address, wherever the requests come from.
+var signInsEach=web.RateLimit{Scope:"session-each",Max:10,Within:15*time.Minute}
+
+func addressKey(address string)string{return fmt.Sprintf("%x",sha256.Sum256([]byte(address)))}
+
+// KnownBrowser remembers for 30 days who signed in from a browser. signInsEach doesn't count
+// that person there, so someone who guesses elsewhere can't lock them out.
+type KnownBrowser struct{cookie *web.EncryptedCookie[string]}
+
+func newKnownBrowser()(KnownBrowser,error){
+ secret:=os.Getenv("SECRET_KEY_BASE")
+ if secret==""&&testing.Testing(){
+ secret="only the tests sign with this key"
+ }
+ if secret==""{
+ if env:=os.Getenv("GRAIL_ENV");env=="production"||env=="staging"{
+ return KnownBrowser{},errors.New("sign-in needs SECRET_KEY_BASE, at least 32 random bytes and the same on every server")
+ }
+ secret=rand.Text()+rand.Text() // Forget browsers when this process stops.
+ }
+ if len(secret)<32{return KnownBrowser{},errors.New("SECRET_KEY_BASE must have at least 32 bytes")}
+ key,err:=signed.DeriveKey([]byte(secret),"known browser")
+ if err!=nil{return KnownBrowser{},err}
+ cookie,err:=web.NewEncryptedCookie[string]("known_browser",key)
+ return KnownBrowser{cookie},err
+}
+
+func(k KnownBrowser) Remember(w web.HeaderWriter,r *http.Request,address string)error{
+ return k.cookie.Set(w,r,address,time.Now().Add(30*24*time.Hour))
+}
+
+func(k KnownBrowser) Remembers(r *http.Request,address string)bool{
+ known,err:=k.cookie.Get(r)
+ return err==nil&&known==address
 }
 
 var signInPage = web.Page("session/new",(*SessionsController).New)
@@ -25,7 +67,9 @@ func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
  if app.Limits==nil{
  app.Limits=memory.NewCounters(16<<20) // For this process. Share a cache's counters to count across several.
  }
- c:=SessionsController{ApplicationController:app}
+ known,err:=newKnownBrowser()
+ if err!=nil{return web.Actions{},nil,err}
+ c:=SessionsController{ApplicationController:app,Known:known}
  c.Heading="Account"
  c.Paths=web.Paths("/session")
  var resets *web.Actions
@@ -33,7 +77,7 @@ func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{return web.Actions{},nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
  c.NewResetPath=NewResetPath
- resets=PasswordResetsController{ApplicationController:app,Links:passwords}.actions()
+ resets=PasswordResetsController{ApplicationController:app,Links:passwords,Known:known}.actions()
  }
  account:=web.Page("session/show",(*SessionsController).Show)
  c.LoadViews(signInPage,account)
@@ -86,10 +130,20 @@ func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  if emailErr!=nil||passwordErr!=nil{
  return signInPage.Render(c,rejection,http.StatusBadRequest),nil //nolint:nilerr // Malformed fields produce a client response.
  }
- token,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
+ address,err:=domain.NormalizeEmail(email)
+ if err!=nil{
+ return signInPage.Render(c,rejection,http.StatusUnauthorized),nil //nolint:nilerr // It gets the same answer as an unknown address.
+ }
+ if !c.Known.Remembers(r,address){
+ // Unknown addresses count too, so the limit doesn't tell which accounts exist.
+ allowed,err:=signInsEach.Allow(ctx,c.Limits,addressKey(address))
+ if err!=nil{return nil,err}
+ if !allowed{return signInPage.Render(c,"Too many attempts for this email address. Try again in 15 minutes.",http.StatusTooManyRequests),nil}
+ }
+ session,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
  if errors.Is(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return c.Redirect(c.ReturnTo("/session")),SessionCookie.Set(c,c.Request,token)
+ return c.Redirect(c.ReturnTo("/session")),errors.Join(c.Known.Remember(c,r,address),SessionCookie.SetUntil(c,r,session.Token,session.ExpiresAt))
 }
 
 func(c *SessionsController) Destroy(ctx context.Context)(web.Response,error){

@@ -22,6 +22,9 @@ func (c cli) checkDeploy(args []string, w io.Writer) error {
 			err = errors.Join(err, errors.New("RESET_KEY must be a hex-encoded 32-byte key"))
 		}
 	}
+	if key := c.getenv(secretEnv); key != "" && len(key) < 32 {
+		err = errors.Join(err, errors.New(secretEnv+" must have at least 32 bytes"))
+	}
 	var warnings []string
 	if c.getenv("GRAIL_ADDR") == "" {
 		warnings = append(warnings, web.LocalAddressWarning)

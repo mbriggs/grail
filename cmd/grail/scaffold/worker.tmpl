@@ -45,8 +45,9 @@ func run()(result error){
  }else{
  slog.Warn("password resets are off, set RESET_KEY here and on the web server to send them")
  }
- <%end%> if len(runtime.Handlers)==0&&len(runtime.Worker.Queues)==0{return errors.New("<%if .Domain%>set RESET_KEY or <%end%>register a job in cmd/worker/queues.go")}
- if check{
+ runtime.Worker.Queues=append(runtime.Worker.Queues,job.MaintenancePoll(domain.SweepSessions(db)))
+ <%else%> if len(runtime.Handlers)==0&&len(runtime.Worker.Queues)==0{return errors.New("register a job in cmd/worker/queues.go")}
+<%end%> if check{
  if err:=runtime.Check(db);err!=nil{return err}
  fmt.Println("Worker configuration is valid.")
  return nil

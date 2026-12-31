@@ -19,6 +19,13 @@ import (
 
 var ErrUnauthorized=errors.New("invalid credentials")
 
+// Each step up doubles the time that a guess takes, and a sign-in. Passwords keep the cost
+// they were stored with until they change.
+const passwordCost=12
+
+// nobodysDigest has the same cost and belongs to a random password that nobody kept.
+const nobodysDigest="$2a$12$kN2VVULAcY6GGOaN2vkiYeCRV2PvDiTOVdK.kZ0z12/5vHlMYpX4u"
+
 func tokenDigest(token string)string{
  return fmt.Sprintf("%x",sha256.Sum256([]byte(token)))
 }
@@ -38,40 +45,49 @@ func CreateUser(ctx context.Context,db record.DB,email,password string)(User,err
  address,err:=NormalizeEmail(email)
  if err!=nil||!mailer.ValidAddress(address){return User{},errors.New("invalid email address")}
  if !validPassword(password){return User{},ErrPassword}
- hash,err:=bcrypt.GenerateFromPassword([]byte(password),bcrypt.DefaultCost)
+ hash,err:=bcrypt.GenerateFromPassword([]byte(password),passwordCost)
  if err!=nil{return User{},err}
  return Users.Create(ctx,db,Users.EmailAddress.Set(address),Users.PasswordDigest.Set(string(hash)))
 }
 
-func SignIn(ctx context.Context, db record.DB, email,password,previous string)(string,error){
- if password==""||len(password)>72{return "",ErrUnauthorized}
+// NewSession has what the browser keeps. The database has only a digest of the token.
+type NewSession struct{
+ Token string
+ ExpiresAt time.Time
+}
+
+func SignIn(ctx context.Context, db record.DB, email,password,previous string)(NewSession,error){
+ if password==""||len(password)>72{return NewSession{},ErrUnauthorized}
  address,err:=NormalizeEmail(email)
- if err!=nil{return "",ErrUnauthorized}
+ if err!=nil{return NewSession{},ErrUnauthorized}
  user,err:=Users.Where(Users.EmailAddress.Eq(address)).First(ctx,db)
- if errors.Is(err,sql.ErrNoRows){
-  // Do the expensive step even for an unknown email address.
-  if _,err:=bcrypt.GenerateFromPassword([]byte("missing"),bcrypt.DefaultCost);err!=nil{return "",err}
-  return "",ErrUnauthorized
+ if err!=nil&&!errors.Is(err,sql.ErrNoRows){return NewSession{},err}
+ digest:=nobodysDigest
+ if err==nil{digest=user.PasswordDigest}
+ wrong:=bcrypt.CompareHashAndPassword([]byte(digest),[]byte(password))
+ if wrong!=nil&&!errors.Is(wrong,bcrypt.ErrMismatchedHashAndPassword){
+ // This account has no password that works, such as an empty one. Take as long as for the
+ // others, so that the time doesn't tell which accounts exist.
+ wrong=errors.Join(wrong,bcrypt.CompareHashAndPassword([]byte(nobodysDigest),[]byte(password)))
  }
- if err!=nil{return "",err}
- if bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest),[]byte(password))!=nil{return "",ErrUnauthorized}
+ if err!=nil||wrong!=nil{return NewSession{},ErrUnauthorized}
  return startSession(ctx,db,*user,previous)
 }
 
 // Check the same credentials again under the writer lock after bcrypt.
-func startSession(ctx context.Context,db record.DB,user User,previous string)(string,error){
- return record.Transaction(ctx,db,func(tx record.Tx)(string,error){
- token:=rand.Text()
+func startSession(ctx context.Context,db record.DB,user User,previous string)(NewSession,error){
+ return record.Transaction(ctx,db,func(tx record.Tx)(NewSession,error){
+ session:=NewSession{Token:rand.Text(),ExpiresAt:time.Now().Add(24*time.Hour)}
  var id int64
  err:=record.ScanRow(ctx,tx,`INSERT INTO sessions(user_id,token_digest,expires_at)
  SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5<%if not .SQLite%> FOR SHARE<%end%>
- RETURNING user_id`,[]any{tokenDigest(token),time.Now().Add(24*time.Hour).Unix(),user.ID,user.EmailAddress,user.PasswordDigest},&id)
- if errors.Is(err,sql.ErrNoRows){return "",ErrUnauthorized}
- if err!=nil{return "",err}
+ RETURNING user_id`,[]any{tokenDigest(session.Token),session.ExpiresAt.Unix(),user.ID,user.EmailAddress,user.PasswordDigest},&id)
+ if errors.Is(err,sql.ErrNoRows){return NewSession{},ErrUnauthorized}
+ if err!=nil{return NewSession{},err}
  if previous!=""{
- if _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(previous))).DeleteAll(ctx,tx);err!=nil{return "",err}
+ if _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(previous))).DeleteAll(ctx,tx);err!=nil{return NewSession{},err}
  }
- return token,nil
+ return session,nil
  })
 }
 
@@ -87,4 +103,17 @@ func Resume(ctx context.Context,db record.DB,token string)(int64,error){
 func SignOut(ctx context.Context,db record.DB,token string)error{
  _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx,db)
  return err
+}
+
+// SweepSessions returns a job for the worker. Each run deletes one batch of expired sessions.
+func SweepSessions(db record.DB)func(context.Context)(count int64,more bool,err error){
+ return func(ctx context.Context)(int64,bool,error){
+ const batch=500
+ dead,err:=Sessions.Where(Sessions.ExpiresAt.Lte(time.Now().Unix())).Order(Sessions.ExpiresAt.Asc()).Limit(batch).All(ctx,db)
+ if err!=nil||len(dead)==0{return 0,false,err}
+ ids:=make([]int64,len(dead))
+ for i,session:=range dead{ids[i]=session.ID}
+ n,err:=Sessions.Where(Sessions.ID.In(ids...)).DeleteAll(ctx,db)
+ return n,len(dead)==batch,err
+ }
 }

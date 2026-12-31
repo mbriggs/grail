@@ -67,7 +67,8 @@ CREATE TABLE sessions (
     token_digest text NOT NULL UNIQUE,
     expires_at %[2]s NOT NULL
 );
-CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference)
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE INDEX sessions_expiry ON sessions(expires_at);`, dialect.id, dialect.reference)
 	plans := map[string]string{
 		"cmd/create-user/main.go":                                   "create_user",
 		filepath.Join(r.Domain, "passwords.go"):                     "passwords",

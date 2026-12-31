@@ -741,9 +741,24 @@ and lowercases the address. Check address syntax separately. The unique
 index compares stored values. Before importing older accounts, resolve any
 [collisions after normalization](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#email-normalization).
 
-Sessions expire after 24 hours on the server. The cookie lasts for the
-browser session. The example limits sign-in to ten attempts per IP per
-three minutes in one process. Use a shared counter for multiple replicas.
+Sessions expire after 24 hours, in the browser and on the server. `cmd/worker` deletes
+expired ones.
+
+Sign-in allows ten attempts from one address on the network every three minutes, and ten for
+one email address every 15 minutes, wherever they come from. An encrypted cookie remembers
+for 30 days who signed in or reset their password in a browser. The second limit doesn't
+count that person there, so someone who guesses elsewhere can't lock them out. Anyone else
+waits, or resets the password. Attempts are counted in one process. For several, set
+`Limits` on ApplicationController to a [shared cache](../../cache/README.md).
+
+The cookie needs `SECRET_KEY_BASE`: at least 32 random bytes, the same on every server. In
+staging and production the server doesn't start without it. If you change it, browsers have
+to sign in once more to be remembered.
+
+Passwords are stored with bcrypt at a cost of 12, which takes about a quarter of a second.
+Change `passwordCost` in `domain/authentication.go` together with `nobodysDigest`, which makes
+an unknown address take as long. In an application that you import users into, passwords keep
+the cost they were stored with until they change, so those answers can be faster.
 See the [session checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#editable-session-handlers) for coverage.
 
 ### Enable password resets

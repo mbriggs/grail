@@ -103,7 +103,7 @@ SMTP_PASSWORD=replace-me
 | `GRAIL_ALLOWED_HOSTS` | The blog answers only to its own name. |
 | `GRAIL_TRUSTED_PROXIES` | The program in front of the blog. Only it may say who a visitor is, which the limits depend on. |
 | `GRAIL_ADDR` | Listens on the server itself, so visitors have to come through that program. |
-| `SECRET_KEY_BASE` | Signs the live connections. |
+| `SECRET_KEY_BASE` | Signs the live connections, and lets sign-in recognize browsers it has seen. |
 | `RESET_KEY` | Protects password reset links. |
 
 Run this twice, and use one result for `SECRET_KEY_BASE` and the other for `RESET_KEY`.

@@ -33,6 +33,16 @@ func TestDeploymentCheck(t *testing.T) {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
+	c.env["SECRET_KEY_BASE"] = "private-value"
+	if err := c.checkDeploy(args, &out); err == nil || !strings.Contains(err.Error(), "SECRET_KEY_BASE") || strings.Contains(out.String()+err.Error(), "private-value") {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	c.env["SECRET_KEY_BASE"] = strings.Repeat("ab", 32)
+	if err := c.checkDeploy(args, &out); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
 	c.env["RESET_KEY"] = "private-value"
 	if err := c.checkDeploy(args, &out); err == nil || !strings.Contains(out.String(), `"passed":false`) || strings.Contains(out.String()+err.Error(), "private-value") {
 		t.Fatal(out.String(), err)

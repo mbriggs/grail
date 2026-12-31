@@ -1,10 +1,13 @@
 package web_test
 
 import(
+ "fmt"
  "net/http"
+ "net/http/httptest"
  "net/url"
  "strings"
  "testing"
+ "time"
 
  "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/web/webtest"
@@ -24,9 +27,9 @@ func signInForTest(t *testing.T,db record.DB,client *webtest.Session){
  hash,err:=bcrypt.GenerateFromPassword([]byte("test password"),bcrypt.MinCost)
  if err!=nil{t.Fatal(err)}
  if _,err=domain.Users.Create(ctx,db,domain.Users.EmailAddress.Set(email),domain.Users.PasswordDigest.Set(string(hash)));err!=nil{t.Fatal(err)}
- token,err:=domain.SignIn(ctx,db,email,"test password","")
+ session,err:=domain.SignIn(ctx,db,email,"test password","")
  if err!=nil{t.Fatal(err)}
- client.SetSession(controllers.SessionCookie,token)
+ client.SetSession(controllers.SessionCookie,session.Token)
 }
 
 // exampleUser returns the ID of the first user. Tests of resources that
@@ -71,7 +74,7 @@ func TestSessions(t *testing.T){
  webtest.AssertRedirect(t,login,"/session")
  const name="__Host-session_token"
  first:=webtest.Cookie(t,login,name)
- if !first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
+ if first.MaxAge<=0||!first.HttpOnly||!first.Secure||first.SameSite!=http.SameSiteLaxMode||first.Path!="/"{t.Fatal("bad cookie")}
  if !strings.Contains(client.Get("/session",200).Body.String(),"ada@example.org"){t.Fatal("missing account")}
  logout:=url.Values{"_method":{"DELETE"},"authenticity_token":{pre}}
  // Even a restored pre-login secret cannot authenticate this session.
@@ -101,4 +104,56 @@ func TestSessions(t *testing.T){
  if !strings.Contains(limited.Body.String(), `name="return_to" value="/session?tab=security"`) {
   t.Fatal("rate limit lost the return path")
  }
+}
+
+// Someone who guesses from many addresses is stopped, and can't lock the owner out.
+func TestSignInGuesses(t *testing.T){
+ db:=requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test sessions")}<%end%>
+ for _,email:=range []string{"ada@example.org","new@example.org"}{
+ if _,err:=domain.CreateUser(t.Context(),db,email,"secret phrase");err!=nil{t.Fatal(err)}
+ }
+ handler,err:=web.Routes(db)
+ if err!=nil{t.Fatal(err)}
+ network:=0
+ attempt:=func(client *webtest.Session,email,password string,status int)*httptest.ResponseRecorder{
+ t.Helper()
+ token:=client.GetToken("/session/new")
+ r:=webtest.Form(t,"POST","/session",url.Values{"email_address":{email},"password":{password},"authenticity_token":{token}})
+ network++
+ r.RemoteAddr=fmt.Sprintf("192.0.2.%d:1000",network)
+ return client.Do(r,status)
+ }
+ owner,guesser:=webtest.New(t,handler,"https://shop.example"),webtest.New(t,handler,"https://shop.example")
+ known:=webtest.Cookie(t,attempt(owner,"ada@example.org","secret phrase",303),"__Host-known_browser")
+ if known.MaxAge<=0||!known.HttpOnly||!known.Secure||strings.Contains(known.Value,"ada"){t.Fatal(known)}
+ // An empty password counts as a guess, and saves the test the slow digest.
+ for range 9{attempt(guesser," ADA@example.org","",401)}
+ attempt(guesser,"ada@example.org","secret phrase",429)
+ attempt(owner,"ada@example.org","secret phrase",303)
+ // It counts for one person. The answer is the same without an account.
+ for range 10{attempt(owner,"nobody@example.org","",401)}
+ attempt(owner,"nobody@example.org","",429)
+ attempt(guesser,"new@example.org","secret phrase",303)
+}
+
+func TestSweepSessions(t *testing.T){
+ ctx,db:=t.Context(),requestDB(t)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test sessions")}<%end%>
+ user,err:=domain.CreateUser(ctx,db,"ada@example.org","secret phrase")
+ if err!=nil{t.Fatal(err)}
+ var tokens []string
+ for range 2{
+ session,err:=domain.SignIn(ctx,db,user.EmailAddress,"secret phrase","")
+ if err!=nil{t.Fatal(err)}
+ tokens=append(tokens,session.Token)
+ }
+ old,err:=domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).First(ctx,db)
+ if err!=nil{t.Fatal(err)}
+ if _,err:=domain.Sessions.Where(domain.Sessions.ID.Eq(old.ID)).UpdateAll(ctx,db,domain.Sessions.ExpiresAt.Set(time.Now().Unix()-1));err!=nil{t.Fatal(err)}
+ n,more,err:=domain.SweepSessions(db)(ctx)
+ if n!=1||more||err!=nil{t.Fatal(n,more,err)}
+ left:=0
+ for _,token:=range tokens{if _,err:=domain.Resume(ctx,db,token);err==nil{left++}}
+ if left!=1{t.Fatal(left,"sessions left")}
 }

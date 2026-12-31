@@ -172,12 +172,12 @@ func signedIn(t *testing.T, db record.DB, reader *webtest.Session, email string)
 	if _, err := domain.CreateUser(t.Context(), db, email, password); err != nil {
 		t.Fatal(err)
 	}
-	token, err := domain.SignIn(t.Context(), db, email, password, "")
+	session, err := domain.SignIn(t.Context(), db, email, password, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := reader.NewSession()
-	client.SetSession(controllers.SessionCookie, token)
+	client.SetSession(controllers.SessionCookie, session.Token)
 	return client
 }
 

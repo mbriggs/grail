@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"testing"
+	"time"
 
 	"example.com/shop/domain"
 	"example.com/shop/internal/testapp"
@@ -34,6 +35,18 @@ func TestEmailIdentity(t *testing.T) {
 		}
 		if err := domain.RequestReset(ctx, db, bad); err != nil {
 			t.Fatal(err)
+		}
+	}
+	// The time to refuse someone mustn't tell which accounts exist. A real check takes far longer.
+	for address, digest := range map[string]string{"none@example.org": "", "locked@example.org": "!"} {
+		if _, err := users.Create(ctx, db, users.EmailAddress.Set(address), users.PasswordDigest.Set(digest)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, address := range []string{"nobody@example.org", "none@example.org", "locked@example.org"} {
+		start := time.Now()
+		if _, err := domain.SignIn(ctx, db, address, "phrase", ""); !errors.Is(err, domain.ErrUnauthorized) || time.Since(start) < 30*time.Millisecond {
+			t.Error(address, "was refused after", time.Since(start), err)
 		}
 	}
 	var n int

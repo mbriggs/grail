@@ -31,7 +31,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	env = append(env,
 		"SMTP_ADDRESS=", "RESET_KEY="+strings.Repeat("ab", 32), "MAIL_OUTBOX="+t.TempDir(),
 		"RESET_ORIGIN=https://shop.example", "RESET_FROM=reset@shop.example",
-		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=")
+		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=", "SECRET_KEY_BASE="+strings.Repeat("cd", 32))
 	command := func(name string, override ...string) *exec.Cmd {
 		switch name {
 		case "shop", "worker", "grail":
@@ -147,6 +147,10 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 		if backend == "postgres" {
 			relabel(t, database, env)
+		}
+		if env == "production" {
+			// Two servers with keys of their own would each forget the other's visitors.
+			bootFailure(t, command("shop", "GRAIL_ENV="+env, "GRAIL_ALLOWED_HOSTS=localhost", "GRAIL_TRUSTED_PROXIES="+trusted, "SECRET_KEY_BASE="), "SECRET_KEY_BASE")
 		}
 		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1", "GRAIL_ALLOWED_HOSTS=127.0.0.1,localhost", "GRAIL_TRUSTED_PROXIES="+trusted)
 		server.Args = append(server.Args, "server")

@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"math"
 	"net/http"
 	"net/url"
 	"time"
@@ -52,15 +51,7 @@ func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expir
 	// #nosec G124 -- hostCookie applies the same attributes for setting and expiring cookies.
 	cookie := hostCookie(r, c.name)
 	cookie.Value = url.QueryEscape(token)
-	cookie.Expires = expiresAt.UTC()
-	if !expiresAt.IsZero() {
-		// Max-Age survives client clock skew. Round up partial seconds so
-		// short lifetimes never turn into session cookies.
-		cookie.MaxAge = -1
-		if ttl := time.Until(expiresAt); ttl > 0 {
-			cookie.MaxAge = int(min(1+(ttl-1)/time.Second, math.MaxInt))
-		}
-	}
+	setLifetime(cookie, expiresAt)
 	return writeCookie(w, cookie)
 }
 

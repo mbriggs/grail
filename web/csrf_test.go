@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
@@ -214,6 +215,14 @@ func TestSessionCookie(t *testing.T) {
 					t.Fatal("lost session token")
 				}
 			}
+		}
+		w := httptest.NewRecorder()
+		until := time.Now().Add(24 * time.Hour)
+		if err := session.SetUntil(w, r, "opaque-123", until); err != nil {
+			t.Fatal(err)
+		}
+		if c := w.Result().Cookies()[0]; c.Name != prefix+"login" || c.MaxAge < 86390 || c.MaxAge > 86400 || !c.Expires.Equal(until.UTC().Truncate(time.Second)) {
+			t.Error("the browser won't keep the session until", until, c)
 		}
 		for _, name := range []web.SessionCookie{"", "bad name", "__Host-login", "grail_csrf"} {
 			w := httptest.NewRecorder()

@@ -137,7 +137,7 @@ func TestResetWait(t *testing.T) {
 	if err != nil || current.PasswordDigest != user.PasswordDigest {
 		t.Fatal("late password committed", err)
 	}
-	if id, err := Resume(ctx, db, session); err != nil || id != user.ID {
+	if id, err := Resume(ctx, db, session.Token); err != nil || id != user.ID {
 		t.Fatal("session not restored", err)
 	}
 

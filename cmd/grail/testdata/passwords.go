@@ -147,11 +147,11 @@ func TestPasswordReset(t *testing.T) {
 	change(email)
 	var sessions []string
 	for range 2 {
-		token, err := domain.SignIn(ctx, db, email, "old password", "")
+		session, err := domain.SignIn(ctx, db, email, "old password", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		sessions = append(sessions, token)
+		sessions = append(sessions, session.Token)
 	}
 	send(email, 303)
 	if err := worker.Drain(ctx); !errors.Is(err, temporary) {
@@ -208,8 +208,13 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal("password leaked")
 	}
 	values.Set("password_confirmation", "changed password")
-	if got := client.Post(update, values, 303).Header().Get("Location"); got != "/session/new" {
+	done := client.Post(update, values, 303)
+	if got := done.Header().Get("Location"); got != "/session/new" {
 		t.Fatal("reset failed")
+	}
+	// Guesses elsewhere may have used up the attempts that sign-in allows for this address.
+	if webtest.Cookie(t, done, "__Host-known_browser").Value == "" {
+		t.Fatal("the browser that reset the password isn't known")
 	}
 	for _, token := range sessions {
 		if _, err := domain.Resume(ctx, db, token); !errors.Is(err, domain.ErrUnauthorized) {

@@ -28,6 +28,6 @@ func TestPasswordResetDisconnectsApps(t *testing.T){
  if err!=nil{t.Fatal(err)}
  link,err:=passwords.links.EncryptURL(resetFor(user),time.Now().Add(time.Hour))
  if err!=nil{t.Fatal(err)}
- if err=passwords.Reset(ctx,db,link,"another secret phrase");err!=nil{t.Fatal(err)}
+ if _,err=passwords.Reset(ctx,db,link,"another secret phrase");err!=nil{t.Fatal(err)}
  if _,err=server.Authenticate(ctx,"/api",token);err==nil{t.Fatal("a connected app outlived the password")}
 }

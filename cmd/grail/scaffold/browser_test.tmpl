@@ -44,6 +44,6 @@ func seed(t testing.TB,<%if .Domain%>db<%else%>_<%end%> *<%if .SQLite%>sql.DB<%e
  if _,err:=domain.CreateUser(ctx,records,email,password);err!=nil{t.Fatal(err)}
  session,err:=domain.SignIn(ctx,records,email,password,"")
  if err!=nil{t.Fatal(err)}
- return map[string]string{"cookie":string(controllers.SessionCookie),"session":session}<%else%>t.Helper()
+ return map[string]string{"cookie":string(controllers.SessionCookie),"session":session.Token}<%else%>t.Helper()
  return nil<%end%>
 }
