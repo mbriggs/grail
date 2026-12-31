@@ -6,35 +6,40 @@ import "github.com/mbriggs/grail/internal/sqlcore/ast"
 // Nil and empty slices match no rows. The driver must support the array
 // type inferred from the column. The slice is copied, its elements are not.
 func EqAny[T, V any](col Field[T, V], values []V) Predicate[T] {
-	p := ast.AnyPred(field(col), ast.Value(append([]V{}, values...)))
+	p := ast.AnyPred(field(col), list(values))
 	p.Local = true
 	return ast.Wrap[Predicate[T]](p)
 }
 
+// list copies values. A nil slice would be sent as NULL, which hides every row
+// even from a negated predicate, so it becomes an empty one.
+func list[V any](values []V) ast.Node { return ast.Value(append([]V{}, values...)) }
+
+// ContainsAll and the other methods that take a list read nil as an empty one.
 func (a Array[T, V]) ContainsAll(values []V) Predicate[T] {
-	return a.compare(" @> ", ast.Value(values))
+	return a.compare(" @> ", list(values))
 }
 
 func (a Array[T, V]) ContainedBy(values []V) Predicate[T] {
-	return a.compare(" <@ ", ast.Value(values))
+	return a.compare(" <@ ", list(values))
 }
 
-func (a Array[T, V]) Overlaps(values []V) Predicate[T] { return a.compare(" && ", ast.Value(values)) }
+func (a Array[T, V]) Overlaps(values []V) Predicate[T] { return a.compare(" && ", list(values)) }
 
 type JSONB[T, V any] struct{ Column[T, V] }
 
 func (j JSONB[T, V]) Contains(v V) Predicate[T]          { return j.compare(" @> ", ast.Value(v)) }
 func (j JSONB[T, V]) ContainedBy(v V) Predicate[T]       { return j.compare(" <@ ", ast.Value(v)) }
 func (j JSONB[T, V]) HasKey(key string) Predicate[T]     { return j.compare(" ? ", ast.Value(key)) }
-func (j JSONB[T, V]) HasAny(keys ...string) Predicate[T] { return j.compare(" ?| ", ast.Value(keys)) }
-func (j JSONB[T, V]) HasAll(keys ...string) Predicate[T] { return j.compare(" ?& ", ast.Value(keys)) }
+func (j JSONB[T, V]) HasAny(keys ...string) Predicate[T] { return j.compare(" ?| ", list(keys)) }
+func (j JSONB[T, V]) HasAll(keys ...string) Predicate[T] { return j.compare(" ?& ", list(keys)) }
 
 func (j JSONB[T, V]) Path(keys ...string) Expr[T, V] {
-	return expression[T, V](ast.BinaryExpression(ast.ColumnNode(string(j.Column)), " #> ", ast.Value(keys)))
+	return expression[T, V](ast.BinaryExpression(ast.ColumnNode(string(j.Column)), " #> ", list(keys)))
 }
 
 func (j JSONB[T, V]) TextAt(keys ...string) Expr[T, string] {
-	return expression[T, string](ast.BinaryExpression(ast.ColumnNode(string(j.Column)), " #>> ", ast.Value(keys)))
+	return expression[T, string](ast.BinaryExpression(ast.ColumnNode(string(j.Column)), " #>> ", list(keys)))
 }
 
 // Range keeps the element type separate from the range itself.

@@ -319,6 +319,16 @@ func TestJoinedLockScope(t *testing.T) {
 func TestOperatorResults(t *testing.T) {
 	db, _, q := fixture(t)
 	ids(t, db, q.Where(flags.ContainedBy([]string{"y"})), 2)
+	for _, none := range [][]string{nil, {}} {
+		ids(t, db, q.Where(flags.Overlaps(none).Not()), 1, 2)
+		ids(t, db, q.Where(flags.ContainsAll(none)), 1, 2)
+		ids(t, db, q.Where(attrs.HasAny(none...).Not()), 1, 2)
+		ids(t, db, q.Where(attrs.HasAll(none...)), 1, 2)
+	}
+	changed := []string{"y"}
+	built := q.Where(flags.ContainedBy(changed))
+	changed[0] = "z"
+	ids(t, db, built, 2)
 	ids(t, db, q.Where(attrs.ContainedBy(json.RawMessage(`{"color":"blue","other":true}`)), attrs.HasAll("color"), attrs.HasAny("other", "color"), attrs.Path("color").Eq(json.RawMessage(`"blue"`))), 1)
 	interval := func(lo, hi int32) pgtype.Range[pgtype.Int4] {
 		return pgtype.Range[pgtype.Int4]{Lower: pgtype.Int4{Int32: lo, Valid: true}, Upper: pgtype.Int4{Int32: hi, Valid: true}, LowerType: pgtype.Inclusive, UpperType: pgtype.Exclusive, Valid: true}
