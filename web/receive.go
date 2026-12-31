@@ -145,11 +145,19 @@ func receive(w http.ResponseWriter, r *http.Request, o ReceiveOptions) error {
 	if large, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return large
 	}
-	// A full or missing temporary folder isn't the sender's doing.
+	if stored := storageFailure(err); stored != nil {
+		return stored
+	}
+	return errInvalidForm
+}
+
+// storageFailure returns nil unless the temporary folder is full or missing,
+// which isn't the sender's doing.
+func storageFailure(err error) error {
 	if _, ok := errors.AsType[*fs.PathError](err); ok {
 		return fmt.Errorf("web: store an upload: %w", err)
 	}
-	return errInvalidForm
+	return nil
 }
 
 // patientBody moves the read deadline along while bytes arrive, up to end.

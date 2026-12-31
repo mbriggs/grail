@@ -189,7 +189,7 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 			return
 		}
 		if err != nil {
-			formParseError(w, err)
+			formParseError(w, r, err)
 			return
 		}
 		if !matches(token, r.PostForm.Get("authenticity_token")) && !matches(token, r.Header.Get("X-CSRF-Token")) {
@@ -204,10 +204,14 @@ func (p FormProtection) handler(next http.Handler, explain func(http.ResponseWri
 	}))
 }
 
-func formParseError(w http.ResponseWriter, err error) {
+func formParseError(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		http.Error(w, "Form too large.", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if stored := storageFailure(err); stored != nil {
+		Failure(w, r, stored)
 		return
 	}
 	http.Error(w, "Invalid form.", http.StatusBadRequest)

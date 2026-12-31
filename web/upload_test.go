@@ -2,9 +2,12 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -763,5 +767,56 @@ func TestMultipartRejectsBeforeSpooling(t *testing.T) {
 	handler.ServeHTTP(w, r)
 	if w.Code != 403 || data.Len() < 1<<20 || r.MultipartForm != nil {
 		t.Fatal(w.Code, data.Len(), r.MultipartForm != nil)
+	}
+}
+
+// A full or missing temporary folder isn't the visitor's doing.
+func TestMultipartStorageFailure(t *testing.T) {
+	var reports []error
+	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) {
+		reports = append(reports, e.Err)
+	})
+	h := web.FormProtection{MaxMultipartBytes: 4 << 20}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			testcases.WriteString(t, w, web.Token(r))
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+	send := func() *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		part, err := form.CreateFormFile("photo", "photo.jpg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(make([]byte, 2<<20)); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequestWithContext(ctx, "POST", "/", &body)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r.Header.Set("X-CSRF-Token", first.Body.String())
+		r.AddCookie(first.Result().Cookies()[0])
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	if w := send(); w.Code != 204 || len(reports) != 0 {
+		t.Fatal(w.Code, reports)
+	}
+	t.Setenv("TMPDIR", dir+"/missing")
+	w := send()
+	if w.Code != 500 || strings.Contains(w.Body.String(), dir) {
+		t.Error(w.Code, w.Body)
+	}
+	if len(reports) != 1 || !errors.Is(reports[0], fs.ErrNotExist) {
+		t.Error("reported", reports)
 	}
 }
