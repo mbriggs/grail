@@ -2,6 +2,8 @@ package sqlite_test
 
 import (
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"testing"
 	"time"
 
@@ -9,6 +11,11 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
+
+// moment is an application's own type for a time.
+type moment struct{ at time.Time }
+
+func (m moment) Value() (driver.Value, error) { return m.at, nil }
 
 // Your own SQL must see the same instants as generated SQL, whatever zone they are in.
 func TestTimeArguments(t *testing.T) {
@@ -39,6 +46,10 @@ func TestTimeArguments(t *testing.T) {
 		"null time":    {"at = ?", sql.NullTime{Time: local, Valid: true}, 1},
 		"generic null": {"at = ?", sql.Null[time.Time]{V: local, Valid: true}, 1},
 		"no time":      {"? IS NULL", sql.NullTime{}, 1},
+		"null pointer": {"at = :at", sql.Named("at", &sql.NullTime{Time: local, Valid: true}), 1},
+		"generic":      {"at = ?", &sql.Null[time.Time]{V: local, Valid: true}, 1},
+		"own type":     {"at = ?", moment{local}, 1},
+		"nil pointer":  {"? IS NULL", (*sql.NullTime)(nil), 1},
 	} {
 		var n int
 		args := []any{tc.arg}
@@ -49,5 +60,31 @@ func TestTimeArguments(t *testing.T) {
 		if args[0] != tc.arg {
 			t.Errorf("%s: changed the caller's argument", name)
 		}
+	}
+}
+
+// once is a driver.Valuer that answers differently the second time.
+type once struct {
+	err  error
+	asks int
+}
+
+func (o *once) Value() (driver.Value, error) {
+	if o.asks++; o.asks > 1 {
+		return "again", nil
+	}
+	return "first", o.err
+}
+
+func TestValuerIsAskedOnce(t *testing.T) {
+	db := sqlite.Wrap(testdb.SQLite(t))
+	var got string
+	must(t, record.ScanRow(t.Context(), db, "SELECT ?", []any{&once{}}, &got))
+	if got != "first" {
+		t.Errorf("stored %q", got)
+	}
+	refused := errors.New("no")
+	if err := record.ScanRow(t.Context(), db, "SELECT ?", []any{&once{err: refused}}, &got); !errors.Is(err, refused) {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

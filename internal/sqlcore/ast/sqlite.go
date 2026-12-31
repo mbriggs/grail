@@ -2,7 +2,9 @@ package ast
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -34,7 +36,7 @@ func SQLiteArgument(value any) any {
 		v.Value = SQLiteArgument(v.Value)
 		return v
 	default:
-		return value
+		return lazily(value)
 	}
 	layout := time.DateTime
 	if ns := at.Nanosecond(); ns%1000 != 0 {
@@ -43,6 +45,29 @@ func SQLiteArgument(value any) any {
 		layout += ".000000"
 	}
 	return at.UTC().Format(layout)
+}
+
+// lazyArgument encodes a time from any other driver.Valuer, such as a *sql.NullTime. It
+// leaves the driver to ask when the statement runs, since some read the clock then.
+type lazyArgument struct{ driver.Valuer }
+
+func (l lazyArgument) Value() (driver.Value, error) {
+	stored, err := l.Valuer.Value()
+	if at, ok := stored.(time.Time); ok && err == nil {
+		return SQLiteArgument(at), nil
+	}
+	return stored, err
+}
+
+func lazily(value any) any {
+	valuer, ok := value.(driver.Valuer)
+	if _, lazy := value.(lazyArgument); !ok || lazy {
+		return value
+	}
+	if v := reflect.ValueOf(value); v.Kind() == reflect.Pointer && v.IsNil() {
+		return value
+	}
+	return lazyArgument{valuer}
 }
 
 //go:noinline
