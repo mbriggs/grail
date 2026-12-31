@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -49,7 +50,40 @@ func (c change) validateSQLite() error {
 	if c.down {
 		empty = ErrIrreversible
 	}
-	return validateSQLiteScript(c.sql, empty, c.outsideTx)
+	if err := validateSQLiteScript(c.sql, empty, c.outsideTx); err != nil {
+		return err
+	}
+	if !c.rebuild && !c.outsideTx && disablesForeignKeys(c.sql) {
+		return errors.New(`PRAGMA foreign_keys does nothing in a transaction, so dropping a table can delete the rows that refer to it. Start this direction with "---- grail: sqlite-rebuild ----" instead`)
+	}
+	return nil
+}
+
+// disablesForeignKeys finds SQLite's own recipe for rebuilding a table. SQLite ignores
+// the pragma inside the runner's transaction and reports no error.
+func disablesForeignKeys(rest string) bool {
+	var words []string
+	for word := sqliteWord(&rest); word != ""; word = sqliteWord(&rest) {
+		if word != ";" {
+			if len(words) < 6 {
+				words = append(words, strings.Trim(word, "'\"`[]"))
+			}
+			continue
+		}
+		if turnsKeysOff(words) {
+			return true
+		}
+		words = words[:0]
+	}
+	return turnsKeysOff(words)
+}
+
+func turnsKeysOff(words []string) bool {
+	if len(words) > 3 && words[2] == "." { // After a schema's name.
+		words = slices.Delete(words, 1, 3)
+	}
+	return len(words) > 3 && words[0] == "PRAGMA" && words[1] == "FOREIGN_KEYS" &&
+		slices.Contains([]string{"OFF", "NO", "FALSE", "0"}, words[3])
 }
 
 func transactionControl(word, rest string, outsideTx bool) bool {

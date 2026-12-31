@@ -166,6 +166,8 @@ DROP TABLE products;
 ALTER TABLE replacement RENAME TO products;
 ```
 
+SQLite ignores `PRAGMA foreign_keys=OFF` inside a transaction, so the runner refuses it in a migration without the marker.
+
 The runner disables foreign-key enforcement on that connection before starting the transaction so dropping the original table cannot cascade into its children. A database-wide foreign_key_check must pass before commit. This follows the transaction and referential-integrity boundaries in Rails' `connection_adapters/sqlite3_adapter.rb` and `sqlite3/database_statements.rb`. The SQL author controls the replacement table and data copy.
 
 For VACUUM or another operation that must run outside a transaction, use `---- tern: disable-tx ----` in that direction. Grail requests exclusive file locking and records the version afterward. A crash can leave a completed operation without its version. Check the file before retrying. The rebuild and disable-tx directives are mutually exclusive.

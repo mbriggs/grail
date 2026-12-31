@@ -214,6 +214,40 @@ func TestSQLiteRebuild(t *testing.T) {
 	}
 }
 
+// SQLite ignores the pragma in a transaction, so this rebuild would delete the children.
+func TestSQLiteRebuildNeedsMarker(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	const rebuild = `CREATE TABLE replacement(id INTEGER PRIMARY KEY) STRICT;
+ INSERT INTO replacement SELECT id FROM parents;
+ DROP TABLE parents;
+ ALTER TABLE replacement RENAME TO parents;`
+	for _, pragma := range []string{
+		"PRAGMA foreign_keys=OFF;", "pragma main.foreign_keys = 0;", "PRAGMA foreign_keys(no);",
+		`/* rebuild */ PRAGMA "foreign_keys" = 'false';`, "SELECT 1; PRAGMA foreign_keys=off;",
+	} {
+		files := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);`)}
+		r := sqliteRunner(t, files)
+		must(t, r.Migrate(ctx))
+		files["2_rebuild.sql"] = sql(pragma + rebuild + "PRAGMA foreign_keys=ON;")
+		if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "grail: sqlite-rebuild") {
+			t.Errorf("%s: %v", pragma, err)
+		}
+		if n := sqliteInt(t, r, "SELECT count(*) FROM children"); n != 1 {
+			t.Errorf("%s: %d children left", pragma, n)
+		}
+		files["2_rebuild.sql"] = sql("---- grail: sqlite-rebuild ----\n" + pragma + rebuild)
+		must(t, r.Migrate(ctx))
+		if n := sqliteInt(t, r, "SELECT count(*) FROM children"); n != 1 {
+			t.Errorf("%s with the marker: %d children left", pragma, n)
+		}
+	}
+	r := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("PRAGMA foreign_keys=ON; PRAGMA foreign_keys; PRAGMA defer_foreign_keys=OFF; CREATE TABLE t(note TEXT DEFAULT 'PRAGMA foreign_keys=OFF')")})
+	must(t, r.Migrate(ctx))
+}
+
 func TestSQLiteSnapshotMissingSource(t *testing.T) {
 	t.Parallel()
 	r := sqliteRunner(t, nil)
