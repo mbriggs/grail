@@ -45,6 +45,10 @@ connection by default. Pass the current transaction to nested operations
 so they don't wait for their own connection. To allow concurrent readers,
 raise `SetMaxOpenConns` and `SetMaxIdleConns` on the native pool together.
 
+A time in your own SQL is stored and compared as UTC text, like one that Grail
+writes. SQLite has no date type, so compare a `DATE` column with text, such as
+`day.Format(time.DateOnly)`.
+
 ## Back up a live database
 
 Use a fresh path in a private directory on a filesystem that supports

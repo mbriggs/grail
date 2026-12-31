@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore/ast"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -115,9 +116,19 @@ func Unwrap(tx record.Tx) (*sql.Tx, error) {
 
 func (handle) Dialect() arel.Dialect { return arel.SQLite }
 
+// encoded gives times in your own SQL the format of generated statements. The driver
+// would write the caller's zone, which doesn't compare with stored values.
+func encoded(args []any) []any {
+	out := make([]any, len(args))
+	for i, arg := range args {
+		out[i] = ast.SQLiteArgument(arg)
+	}
+	return out
+}
+
 func (h handle) Query(ctx context.Context, q string, args ...any) (record.Rows, error) {
 	//nolint:rowserrcheck // The caller owns the returned cursor and checks Err after iteration.
-	rows, err := h.db.QueryContext(ctx, q, args...)
+	rows, err := h.db.QueryContext(ctx, q, encoded(args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +140,7 @@ func (h handle) Exec(ctx context.Context, q string, args ...any) (int64, error) 
 	if !ok {
 		return 0, errors.New("sqlite: read-only handle")
 	}
-	result, err := writer.ExecContext(ctx, q, args...)
+	result, err := writer.ExecContext(ctx, q, encoded(args)...)
 	if err != nil {
 		return 0, err
 	}

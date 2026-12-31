@@ -88,7 +88,7 @@ func (c *Compiler) truth(value bool) {
 
 func (c *Compiler) bind(value any) {
 	if c.dialect == SQLite {
-		value = sqliteArgument(value)
+		value = SQLiteArgument(value)
 	}
 	c.args = append(c.args, value)
 	c.slot(len(c.args))

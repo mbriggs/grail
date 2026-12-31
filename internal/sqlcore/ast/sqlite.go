@@ -1,15 +1,16 @@
 package ast
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"time"
 )
 
-// SQLite compares timestamps as text. Match CURRENT_TIMESTAMP at whole
+// SQLiteArgument encodes a time. SQLite compares timestamps as text. Match CURRENT_TIMESTAMP at whole
 // seconds and Rails at microseconds, retaining Go precision when needed.
 // Apply the same encoding to writes, predicates and cursor boundaries.
-func sqliteArgument(value any) any {
+func SQLiteArgument(value any) any {
 	var at time.Time
 	switch v := value.(type) {
 	case time.Time:
@@ -19,6 +20,19 @@ func sqliteArgument(value any) any {
 			return nil
 		}
 		at = *v
+	case sql.NullTime:
+		if !v.Valid {
+			return nil
+		}
+		at = v.Time
+	case sql.Null[time.Time]:
+		if !v.Valid {
+			return nil
+		}
+		at = v.V
+	case sql.NamedArg:
+		v.Value = SQLiteArgument(v.Value)
+		return v
 	default:
 		return value
 	}
