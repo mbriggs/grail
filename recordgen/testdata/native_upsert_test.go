@@ -938,7 +938,6 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	check(tx, p.Where(p.DefaultTerm.IsNull()), 0, 0)
 	check(tx, p.None(), 0, 0)
 	check(tx, p.Limit(0), 0, 0)
-	check(tx, p.Offset(1), 0, 0)
 	sum, err := record.Pick(ctx, tx, arel.Sum(p, p.DefaultTerm))
 	if err != nil || sum != (pgtype.Interval{Months: 80, Valid: true}) {
 		t.Fatal("sum with duplicates", sum, err)

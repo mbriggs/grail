@@ -22,6 +22,9 @@ type aggregateColumn[T, V, S, A any] interface {
 func (n Number[T, V, S, A]) sumZero() (ast.Node, string) { return ast.ZeroNode, "0" }
 
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
+//
+// Sum, Average, Minimum and Maximum read every row that the scope matches, so they refuse
+// one with a limit or offset, unless the limit is zero. To calculate over a page, wrap it: Sum(Derived(page, "page"), n).
 func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Scope[T], n N) Projection[S] {
 	q := scopeCore(src)
 	sum := n.Sum
@@ -29,7 +32,7 @@ func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Scope[T], n N) Proje
 		sum = n.SumDistinct
 	}
 	zero, literal := n.sumZero()
-	return calculation[S](ast.CalculationCore(q, ast.Read(sum()).Write, zero), literal)
+	return calculation[S](ast.WholeCalculationCore(q, ast.Read(sum()).Write, zero), literal)
 }
 
 // Average keeps the database's native average type and returns nil for NULL.
@@ -39,7 +42,7 @@ func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Scope[T], n N) P
 	if q.Distinct {
 		avg = n.AvgDistinct
 	}
-	return calculation[*A](ast.CalculationCore(q, ast.Read(avg()).Write, nil), "")
+	return calculation[*A](ast.WholeCalculationCore(q, ast.Read(avg()).Write, nil), "")
 }
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
@@ -58,7 +61,7 @@ func Maximum[T, V any](src Scope[T], v interface{ Max() Expr[T, V] }) Projection
 }
 
 func extremum[T, V any](src Scope[T], e Expr[T, V]) Projection[*V] {
-	p := calculation[*V](ast.CalculationCore(scopeCore(src), ast.Read(e).Write, nil), "")
+	p := calculation[*V](ast.WholeCalculationCore(scopeCore(src), ast.Read(e).Write, nil), "")
 	p.edit().Literal = nullableLiteral(ast.Read(e).Literal)
 	return p
 }

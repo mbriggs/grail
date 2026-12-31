@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
@@ -27,10 +28,19 @@ func TestInventoryCalculations(t *testing.T) {
 	if n, err := record.Pick(ctx, db, arel.CountOf(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := record.Pick(ctx, db, arel.Sum(q.Limit(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 9 {
-		t.Fatal(n, err)
+	for _, page := range []record.Relation[inv.Product]{q.Limit(1), q.Offset(1)} {
+		stock := arel.NumberOf(p.InventoryCount)
+		_, sum := record.Pick(ctx, db, arel.Sum(page, stock))
+		_, mean := record.Pick(ctx, db, arel.Average(page, stock))
+		_, low := record.Pick(ctx, db, arel.Minimum(page, stock.Expr()))
+		_, high := record.Pick(ctx, db, arel.Maximum(page, stock.Expr()))
+		for _, err := range []error{sum, mean, low, high} {
+			if err == nil || !strings.Contains(err.Error(), "use Derived") {
+				t.Error(err)
+			}
+		}
 	}
-	if n, err := record.Pick(ctx, db, arel.Sum(q.Offset(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
+	if n, err := record.Pick(ctx, db, arel.Sum(arel.Derived(q.Limit(2), "page"), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	if n, err := record.Pick(ctx, db, arel.Sum(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {

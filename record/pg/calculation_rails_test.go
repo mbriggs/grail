@@ -70,6 +70,14 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		count, pickErr := record.Pick(ctx, pgdb.Wrap(db), arel.CountOf(s, amount))
 		check(pickErr)
 		sum, pickErr := record.Pick(ctx, pgdb.Wrap(db), arel.Sum(s, amount))
+		if i := len(results); i == 2 || i == 3 {
+			// Rails applies a page to the total, not to the rows. Grail refuses instead.
+			if pickErr == nil {
+				t.Errorf("scope %d: total of a page: %v", i, sum)
+			}
+			results = append(results, []any{count, "refused", "refused", "refused", "refused"})
+			continue
+		}
 		check(pickErr)
 		mean, pickErr := record.Pick(ctx, pgdb.Wrap(db), arel.Average(s, amount))
 		check(pickErr)
@@ -97,8 +105,13 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 	}
 	got, err := json.Marshal([]any{results, sums, means})
 	check(err)
-	var ruby any
+	var ruby [][][]any
 	check(json.Unmarshal(want, &ruby))
+	for _, page := range ruby[0][2:4] {
+		for i := range page[1:] {
+			page[1+i] = "refused"
+		}
+	}
 	expected, err := json.Marshal(ruby)
 	check(err)
 	if !bytes.Equal(got, expected) {

@@ -38,7 +38,7 @@ func TestStockCalculations(t *testing.T) {
 	for _, tc := range []struct {
 		src  arel.Scope[*inv.Product]
 		want int64
-	}{{q, ids}, {q.Where(p.ID.In()), 0}, {q.Offset(1), 0}} {
+	}{{q, ids}, {q.Where(p.ID.In()), 0}} {
 		n, pickErr := record.Pick(ctx, records, arel.Sum(tc.src, arel.NumberOf(p.ID)))
 		check(t, pickErr)
 		v, pickErr := n.Int64Value()

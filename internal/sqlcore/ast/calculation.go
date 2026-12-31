@@ -61,6 +61,15 @@ func failedProjected(err error) ProjectedQuery {
 
 func ZeroNode(c *Compiler, _ string) { c.writeByte('0') }
 
+// WholeCalculationCore refuses a page. SQL would apply the page to the single result, which
+// gives the total of every row without a word. An empty page has the same total either way.
+func WholeCalculationCore(q SelectCore, expr, zero Node) ProjectedQuery {
+	if (q.Limit != nil || q.Offset != nil) && !q.EmptyPage() {
+		return failedProjected(errors.New("arel: a limit or offset would apply after calculating; use Derived to calculate over a page"))
+	}
+	return CalculationCore(q, expr, zero)
+}
+
 // CalculationCore builds a scalar aggregate. When pagination or HAVING
 // removes the result, a scalar subquery converts the missing row to SQL NULL
 // before applying the operation's empty-result convention.
