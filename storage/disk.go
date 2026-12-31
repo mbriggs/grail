@@ -10,8 +10,10 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
@@ -58,7 +60,25 @@ func (d Disk) Reserve() (string, error) {
 	if err := d.Root.Mkdir(key, 0700); err != nil {
 		return "", err
 	}
+	if err := d.sync("."); err != nil {
+		return "", err
+	}
 	return key, nil
+}
+
+// sync makes new names in a directory survive a power cut, as far as the filesystem
+// allows. Syncing a file does not cover its name.
+func (d Disk) sync(dir string) (err error) {
+	f, err := d.Root.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	err = f.Sync()
+	if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) || runtime.GOOS == "windows" {
+		return nil // The filesystem has no such thing for a directory.
+	}
+	return err
 }
 
 var _ Store = Disk{}
@@ -155,10 +175,15 @@ func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(i
 		return false, stageFileErr
 	}
 	err = d.Root.Link(tmp, key+"/"+name)
-	if errors.Is(err, fs.ErrExist) {
-		return false, nil
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return false, err
 	}
-	return err == nil, err
+	created = err == nil
+	// Another writer may not have reached this point yet, so sync its name too.
+	if err := d.sync(key); err != nil {
+		return false, err
+	}
+	return created, nil
 }
 
 func stageFile(f *os.File, src io.Reader, limit int64, check func(io.Reader, int64) error) (err error) {

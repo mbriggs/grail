@@ -199,8 +199,9 @@ the same reservation row before checking references.
 
 Sweep itself removes old temporary files and explicitly retired variants
 from surviving directories. A callback failure stops the pass. Retry
-after correcting it. Atomic publication prevents partial reads. Durability
-across power loss depends on the filesystem and its sync policy.
+after correcting it. Atomic publication prevents partial reads. Each
+new file and its name are synced before `Put` or `Publish` returns. Whether that survives
+a power cut then depends on the filesystem and the disk.
 
 ## Private S3-compatible storage
 

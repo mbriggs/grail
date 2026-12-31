@@ -163,3 +163,27 @@ func TestSweepCleansOldFilesInRecentReservation(t *testing.T) {
 		t.Fatalf("recent variant: %q %v", data, err)
 	}
 }
+
+// Without a sync, a power cut can lose the directory that a record's key names. A root
+// that can't be opened stands in for a failed sync.
+func TestDiskReportsUnsyncedKey(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can open any directory")
+	}
+	dir := t.TempDir()
+	root, openErr := os.OpenRoot(dir)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	defer testcases.Close(t, root)
+	if err := os.Chmod(dir, 0300); err != nil { //nolint:gosec // A directory needs its execute bit.
+		t.Fatal(err)
+	}
+	_, err := storage.Disk{Root: root}.Reserve()
+	if restoreErr := os.Chmod(dir, 0700); restoreErr != nil { //nolint:gosec // A directory needs its execute bit.
+		t.Fatal(restoreErr)
+	}
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Error(err)
+	}
+}
