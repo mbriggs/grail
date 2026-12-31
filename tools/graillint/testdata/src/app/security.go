@@ -21,13 +21,31 @@ type CachedController struct{ AuthBase }
 type SkippedAllController struct{ AuthBase }
 type SkippedOneController struct{ AuthBase }
 
-func securityFilters() {
+type DesignerController struct{ web.Controller }
+type DevicesController struct{ DesignerController }
+type BorrowedController struct{ web.Controller }
+type LoanController struct{ BorrowedController }
+
+func requireAuth(c *AuthBase)   { toLogin(c) }
+func toLogin(c *AuthBase)       { c.RedirectToLogin() }
+func admit(*DesignerController) {}
+
+func securityFilters(elsewhere func(*BorrowedController)) {
+	_ = web.Filters[*AuthBase]{{Name: "requireAuth", Before: requireAuth}}
+	_ = web.Filters[*DesignerController]{{Before: admit}}
+	_ = web.Filters[*BorrowedController]{{Before: elsewhere}}
 	_ = web.Filters[*SkippedAllController]{
 		{Skip: "requireAuth"},
 	}
 	_ = web.Filters[*SkippedOneController]{
 		{Skip: "requireAuth", Only: []string{"Public"}},
 	}
+}
+
+func (*DevicesController) Show() { web.PublicCache{}.Serve(nil) }
+
+func (*LoanController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
 }
 
 func (c *CachedController) Show(w http.ResponseWriter) {

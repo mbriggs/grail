@@ -70,9 +70,11 @@ func (c *checker) declaredFilters() map[string][]declaredFilter {
 			}
 			key := deref(typ.TypeArgs().At(0)).String()
 			for _, item := range list.Elts {
+				f := declaredFilter{before: item} // Something else makes this one, so nobody can read it.
 				if lit, ok := item.(*ast.CompositeLit); ok {
-					declared[key] = append(declared[key], c.declaredFilter(lit))
+					f = c.declaredFilter(lit)
 				}
+				declared[key] = append(declared[key], f)
 			}
 		}
 	}
@@ -128,7 +130,7 @@ func (c *checker) stringSlice(expr ast.Expr) ([]string, bool) {
 
 // skipsSignIn reports whether an action goes without every sign-in filter that its
 // controller inherits. A controller can skip one for those that embed it. If none can be
-// found, such as when the parent is in another package, any skipped filter will do.
+// found because a parent or its filter is in another package, any skipped filter will do.
 func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.Type, action string) bool {
 	below := declared[deref(recv).String()]
 	skipped := func(name string) bool {
@@ -136,10 +138,16 @@ func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.T
 			return f.skip != "" && (name == "" || f.skip == name) && f.has(action)
 		})
 	}
-	found := false
+	found, hidden := false, false
 	for _, parent := range parentControllers(recv) {
+		hidden = hidden || !c.hasSource(parent)
 		for _, f := range declared[parent.String()] {
-			if f.before == nil || !c.sendsToSignIn(f.before) {
+			if f.before == nil {
+				continue
+			}
+			sends, readable := c.sendsToSignIn(f.before)
+			hidden = hidden || !readable
+			if !sends {
 				continue
 			}
 			found = true
@@ -149,7 +157,15 @@ func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.T
 		}
 		below = slices.Concat(below, declared[parent.String()])
 	}
-	return found || skipped("")
+	return found || !hidden || skipped("")
+}
+
+// hasSource reports whether a controller is declared in the package under check.
+func (c *checker) hasSource(controller types.Type) bool {
+	named, ok := controller.(*types.Named)
+	return ok && slices.ContainsFunc(c.sources(), func(file *ast.File) bool {
+		return file.FileStart <= named.Obj().Pos() && named.Obj().Pos() < file.FileEnd
+	})
 }
 
 func parentControllers(typ types.Type) []types.Type {
@@ -167,8 +183,9 @@ func parentControllers(typ types.Type) []types.Type {
 	return parents
 }
 
-// sendsToSignIn recognizes a sign-in filter by what it does, since an application picks its name.
-func (c *checker) sendsToSignIn(before ast.Expr) bool {
+// sendsToSignIn recognizes a sign-in filter by what it does, since an application picks its
+// name. It follows calls within the package, and can't read a filter from another one.
+func (c *checker) sendsToSignIn(before ast.Expr) (sends, readable bool) {
 	var body ast.Node
 	switch x := ast.Unparen(before).(type) {
 	case *ast.FuncLit:
@@ -179,10 +196,22 @@ func (c *checker) sendsToSignIn(before ast.Expr) bool {
 		body = c.functionBody(c.info.ObjectOf(x.Sel))
 	}
 	if body == nil {
-		return false
+		return false, false
 	}
+	return c.redirectsToLogin(body, map[ast.Node]bool{}), true
+}
+
+func (c *checker) redirectsToLogin(body ast.Node, seen map[ast.Node]bool) bool {
+	seen[body] = true
 	for node := range ast.Preorder(body) {
-		if id, ok := node.(*ast.Ident); ok && id.Name == "RedirectToLogin" && owner(c.info, id) == webPackage {
+		id, ok := node.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		if id.Name == "RedirectToLogin" && owner(c.info, id) == webPackage {
+			return true
+		}
+		if called := c.functionBody(c.info.ObjectOf(id)); called != nil && !seen[called] && c.redirectsToLogin(called, seen) {
 			return true
 		}
 	}
@@ -190,7 +219,7 @@ func (c *checker) sendsToSignIn(before ast.Expr) bool {
 }
 
 func (c *checker) functionBody(fn types.Object) ast.Node {
-	if fn == nil {
+	if _, ok := fn.(*types.Func); !ok {
 		return nil
 	}
 	for _, file := range c.sources() {
