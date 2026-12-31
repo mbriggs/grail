@@ -14,4 +14,8 @@ CREATE INDEX grail_jobs_effects_open ON grail_jobs_effects(started_at,key) WHERE
 
 ---- create above / drop below ----
 
+-- Without its row, a late retry would make a call again.
+CREATE TEMP TABLE grail_jobs_effects_guard (empty INTEGER CONSTRAINT archive_grail_jobs_effects_first CHECK (empty = 1));
+INSERT INTO grail_jobs_effects_guard SELECT NOT EXISTS (SELECT 1 FROM grail_jobs_effects);
+DROP TABLE grail_jobs_effects_guard;
 DROP TABLE grail_jobs_effects;

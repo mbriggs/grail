@@ -14,4 +14,15 @@ CREATE INDEX effects_open ON grail_jobs.effects(started_at,key) WHERE finished_a
 
 ---- create above / drop below ----
 
+-- Without its row, a late retry would make a call again. The lock keeps new rows out
+-- until the table is gone.
+LOCK TABLE grail_jobs.effects IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM grail_jobs.effects) THEN
+        RAISE EXCEPTION 'Archive the calls in grail_jobs.effects before removing it';
+    END IF;
+END
+$$;
+
 DROP TABLE grail_jobs.effects;
