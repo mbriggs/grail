@@ -308,6 +308,15 @@ application size cap. Allow space for a temporary copy, the SQLite archive,
 its write log and the imported history. Without JavaScript the regular
 multipart form limit applies. Individual attachments follow
 `MAX_ATTACHMENT_SIZE`. Imported profile photos use the 1 MiB profile limit.
+Each JSON file can have up to 16 MiB. The import refuses the whole archive if
+one is larger, before it saves anything. For Discord, set the exporter's
+partition limit to split large channels.
+
+If the server with an attachment is down or busy, the import tries it four
+times over about half a minute. Then it leaves a note with the file's name in
+its place. After three such files in a row, the next ones get one try each
+until one works. If this server runs out of disk space, the import stops and
+keeps the archive, so you can try again.
 
 Opening another import while one is running returns to its progress page.
 If two uploads overlap, the first to commit wins. Both tabs show that

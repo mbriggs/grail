@@ -7,8 +7,10 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"math"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -16,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"golang.org/x/image/webp"
@@ -611,4 +614,32 @@ func TestSlackDirectMembers(t *testing.T) {
 	if _, err := RoomFor(ctx, h.db, otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("deactivated account could read the room", err)
 	}
+}
+
+// The waits are real ones, on a clock that the test moves.
+func TestImportWaitsForServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tries := 0
+		outages := 0
+		up := 3
+		h := history{outages: &outages, fetch: func(context.Context, string, imports.File) (*storage.Upload, error) {
+			if tries++; tries < up {
+				return nil, imports.ErrUnavailable
+			}
+			return storage.SpoolUpload(strings.NewReader("Ship it"), "notes.txt", "", 10)
+		}}
+		file, err := h.download(t.Context(), "", imports.File{}, 10)
+		if err != nil || file == nil || tries != 3 {
+			t.Fatal(file, err, tries)
+		}
+		testcases.Close(t, file)
+		// It never answers again. Three files wait for it, and the rest don't.
+		up = math.MaxInt
+		for i, want := range []int{4, 4, 4, 1, 1} {
+			tries = 0
+			if file, err := h.download(t.Context(), "", imports.File{}, 10); file != nil || err != nil || tries != want {
+				t.Errorf("file %d: %v %v, %d tries, want %d", i, file, err, tries, want)
+			}
+		}
+	})
 }

@@ -12,6 +12,7 @@ import (
 
 func (h history) run(ctx context.Context) error {
 	photos := make(importPhotos)
+	h.outages = new(int)
 	for index, source := range h.plan.Rooms {
 		var id int64
 		err := h.change(ctx, func(tx record.Tx) error {

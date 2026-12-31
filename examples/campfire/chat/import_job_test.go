@@ -3,6 +3,7 @@ package chat
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
@@ -441,5 +442,41 @@ func TestImportClaimWaitsForCompleteStage(t *testing.T) {
 	run, err = claimImport(ctx, records, id, 1)
 	if err != nil || run.ID != id {
 		t.Fatalf("complete stage: %#v %v", run, err)
+	}
+}
+
+// Ten slow files in one message took longer than the claim lasts, and the import then gave
+// up without a word because it thought that another worker had it.
+func TestImportKeepsClaimDuringDownloads(t *testing.T) {
+	t.Parallel()
+	db, _ := importDB(t)
+	records := sqlite.Wrap(db)
+	ctx := t.Context()
+	id, err := StartImport(ctx, records, 1, importArchive(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := claimImport(ctx, records, id, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := history{db: records, claim: &r, fetch: func(ctx context.Context, _ string, _ imports.File) (*storage.Upload, error) {
+		// Six minutes pass.
+		_, err := db.ExecContext(ctx, "UPDATE import_runs SET updated_at=updated_at-360000000")
+		return nil, err
+	}}
+	for range 3 {
+		if _, err := h.download(ctx, "", imports.File{}, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.progress(ctx, records); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := claimImport(ctx, records, id, 42); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.download(ctx, "", imports.File{}, 10); !errors.Is(err, errSuperseded) {
+		t.Fatal("went on downloading after another worker took over:", err)
 	}
 }

@@ -32,9 +32,46 @@ type history struct {
 	plan    imports.Plan
 	creator int64
 	limit   int64
+	outages *int // Files in a row that stayed unavailable.
 }
 
+// download gives a busy server a few chances before the file counts as missing. If it stays
+// down, the files after that get one chance each, or an import would take days.
 func (h history) download(ctx context.Context, channel string, file imports.File, limit int64) (*storage.Upload, error) {
+	waits := []time.Duration{time.Second, 5 * time.Second, 30 * time.Second}
+	if h.outages != nil && *h.outages >= 3 {
+		waits = nil
+	}
+	for {
+		// One message can have many slow files. Each try is within the claim's ten minutes.
+		if h.claim != nil {
+			if err := h.claim.progress(ctx, h.db); err != nil {
+				return nil, err
+			}
+		}
+		upload, err := h.fetchFile(ctx, channel, file, limit)
+		if !errors.Is(err, imports.ErrUnavailable) {
+			if upload != nil && h.outages != nil {
+				*h.outages = 0
+			}
+			return upload, err
+		}
+		if len(waits) == 0 {
+			if h.outages != nil {
+				*h.outages++
+			}
+			return nil, nil //nolint:nilnil // The message then names the missing file.
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(waits[0]):
+			waits = waits[1:]
+		}
+	}
+}
+
+func (h history) fetchFile(ctx context.Context, channel string, file imports.File, limit int64) (*storage.Upload, error) {
 	if h.fetch != nil {
 		return h.fetch(ctx, channel, file)
 	}
