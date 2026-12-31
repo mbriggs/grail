@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"reflect"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -340,8 +341,8 @@ func Record(ctx context.Context, err error) error {
 }
 
 // WithEnvironment configures Log for the supplied environment. Only
-// GRAIL_ENV=development with GRAIL_DEBUG_ERRORS=1 enables raw error text
-// and database codes. These can contain secrets.
+// GRAIL_ENV=development with GRAIL_DEBUG_ERRORS=1 enables raw error text,
+// which can contain secrets.
 func WithEnvironment(ctx context.Context, getenv func(string) string) context.Context {
 	cfg := config(ctx)
 	debug := getenv != nil && getenv("GRAIL_ENV") == "development" && getenv("GRAIL_DEBUG_ERRORS") == "1"
@@ -352,7 +353,8 @@ func WithEnvironment(ctx context.Context, getenv func(string) string) context.Co
 	return context.WithValue(ctx, configKey{}, cfg)
 }
 
-// Log emits the error type, source, disposition and explicitly allowed fields.
+// Log emits the error type, the types it wraps, a database code, the source,
+// disposition and explicitly allowed fields.
 // See WithEnvironment for private development diagnostics.
 func Log(logger *slog.Logger, keys ...string) Subscriber {
 	keys = slices.Clone(keys)
@@ -371,9 +373,11 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 			// Keep the default, also used for unknown levels.
 		}
 		attrs := []slog.Attr{slog.String("source", e.Source), slog.Bool("handled", e.Handled), slog.String("error_type", fmt.Sprintf("%T", e.Err))}
-		if config(ctx).debugErrors && e.Err != nil {
-			attrs = append(attrs, slog.String("error", e.Err.Error()))
-			attrs = appendDatabaseCode(attrs, e.Err)
+		if e.Err != nil {
+			attrs = appendCauses(attrs, e.Err)
+			if config(ctx).debugErrors {
+				attrs = append(attrs, slog.String("error", e.Err.Error()))
+			}
 		}
 		for _, key := range keys {
 			if v, ok := e.Fields[key]; ok {
@@ -384,18 +388,44 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 	}
 }
 
-// PostgreSQL and SQLite both return pointer errors. Reuse the bounded
-// cause walk so a cyclic wrapper cannot hang the development server.
-func appendDatabaseCode(attrs []slog.Attr, err error) []slog.Attr {
+// appendCauses names what fmt.Errorf and errors.Join wrapped, and the first database code.
+// Neither can hold a message. Reuse the bounded walk so that a cyclic wrapper can't hang.
+func appendCauses(attrs []slog.Attr, err error) []slog.Attr {
 	causes, _ := errtree.Identities(err)
+	var types []string
+	var code slog.Attr
 	for _, cause := range causes {
-		//nolint:errorlint // Inspect one node of the bounded walk. errors.As would traverse cycles.
-		switch e := cause.(type) {
-		case interface{ SQLState() string }:
-			return append(attrs, slog.String("sqlstate", e.SQLState()))
-		case interface{ Code() int }:
-			return append(attrs, slog.Int("error_code", e.Code()))
+		name := fmt.Sprintf("%T", cause)
+		wrapper := strings.HasPrefix(name, "*fmt.wrapError") || name == "*errors.joinError"
+		if !wrapper && !slices.Contains(types, name) && len(types) < 8 {
+			types = append(types, name)
 		}
+		if code.Key == "" {
+			code = databaseCode(cause)
+		}
+	}
+	// The type of err itself is in the entry already.
+	if len(types) > 0 && (len(types) > 1 || types[0] != fmt.Sprintf("%T", err)) {
+		attrs = append(attrs, slog.String("cause_types", strings.Join(types, " ")))
+	}
+	if code.Key != "" {
+		attrs = append(attrs, code)
 	}
 	return attrs
 }
+
+// databaseCode reads PostgreSQL's and SQLite's codes, which both drivers have on pointers.
+func databaseCode(cause error) slog.Attr {
+	//nolint:errorlint // Inspect one node of the bounded walk. errors.As would traverse cycles.
+	switch e := cause.(type) {
+	case interface{ SQLState() string }:
+		if state := e.SQLState(); sqlState.MatchString(state) {
+			return slog.String("sqlstate", state)
+		}
+	case interface{ Code() int }:
+		return slog.Int("error_code", e.Code())
+	}
+	return slog.Attr{}
+}
+
+var sqlState = regexp.MustCompile(`^[0-9A-Z]{5}$`)

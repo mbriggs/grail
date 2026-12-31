@@ -129,8 +129,9 @@ shop saved before you submit it again.
 
 Jobs, JSON clients and Turbo Frames have no page to show. For those, start
 the server with `--debug-errors` and look up the request ID in the
-terminal. The `error` field now includes the message. For database errors,
-look for PostgreSQL’s `sqlstate` or SQLite’s `error_code` as well.
+terminal. The `error` field now includes the message. In production the log
+still has the types of the wrapped errors in `cause_types`, and PostgreSQL’s
+`sqlstate` or SQLite’s `error_code` for database errors.
 
 The flag applies to the server and any worker it starts. Error messages
 can include customer data or credentials. Restart without the flag before

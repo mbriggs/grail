@@ -188,7 +188,12 @@ func TestSafeLogging(t *testing.T) {
 		Send(local, fmt.Errorf("retry: %w", &codeFailure{}), Options{Fields: Fields{"detail": "unselected"}})
 		Send(local, &circular{}, Options{})
 		text := buf.String()
-		for _, value := range []string{`"error":"save item: constraint failed"`, `"sqlstate":"23505"`, `"error":"retry: database busy"`, `"error_code":5`, `"error":"cycle"`} {
+		for _, value := range []string{`"cause_types":"*report.stateFailure"`, `"sqlstate":"23505"`, `"cause_types":"*report.codeFailure"`, `"error_code":5`} {
+			if !strings.Contains(text, value) {
+				t.Errorf("environment %q debug %q: missing %s: %s", tc.env, tc.debug, value, text)
+			}
+		}
+		for _, value := range []string{`"error":"save item: constraint failed"`, `"error":"retry: database busy"`, `"error":"cycle"`} {
 			if strings.Contains(text, value) != tc.verbose {
 				t.Errorf("environment %q debug %q: unexpected diagnostics for %q: %s", tc.env, tc.debug, value, text)
 			}

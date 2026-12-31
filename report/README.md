@@ -60,12 +60,11 @@ context are ignored.
 
 Only trusted subscribers should receive raw errors and stacks. `report.Log`
 uses the supplied slog logger or the default logger. It includes the error
-type, source, handled flag and explicitly selected fields. Keep secrets out
+type, the types it wraps as `cause_types`, a PostgreSQL `sqlstate` or SQLite `error_code`, source, handled flag and explicitly selected fields. Keep secrets out
 of source names and selected fields.
 
 For private local debugging run `bin/grail server --debug-errors`. This
-also logs the error message and, when available, the PostgreSQL `sqlstate`
-or SQLite `error_code`. The server enables it for the app and its worker
+also logs the error message. The server enables it for the app and its worker
 only in development. Other fields still require explicit selection and the
 stack stays out of the log, except for a panic in a job, whose message ends with it. Messages may include credentials or user data,
 so keep this output out of shared logs. For a standalone process, pass
