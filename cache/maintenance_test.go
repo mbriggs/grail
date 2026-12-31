@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 )
 
@@ -154,5 +155,37 @@ func TestMaintenancePolicy(t *testing.T) {
 	}
 	if err := m.Run(t.Context(), prune); !errors.Is(err, failure) || calls != 1 {
 		t.Fatal(err, calls)
+	}
+}
+
+// The guide's Retry has to survive what it was written for.
+func TestMaintenanceSurvivesLostConnection(t *testing.T) {
+	t.Parallel()
+	pool := testdb.Postgres(t, cache.Migrations())
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	var failures []error
+	m := cache.Maintenance{Batch: 1, Interval: 10 * time.Millisecond, Retry: func(err error) bool {
+		failures = append(failures, err)
+		return true
+	}}
+	runs := 0
+	err := m.Run(ctx, func(ctx context.Context, limits cache.Limits, batch int) (int64, error) {
+		var n int64
+		err := pg.Wrap(pool).Transaction(ctx, func(tx record.Tx) error {
+			if runs++; runs == 1 {
+				_, _ = tx.Exec(ctx, "SELECT pg_terminate_backend(pg_backend_pid())")
+			}
+			var err error
+			n, err = cache.Store{DB: tx}.Prune(ctx, limits, batch)
+			return err
+		})
+		if runs == 2 {
+			stop()
+		}
+		return n, err
+	})
+	if !errors.Is(err, context.Canceled) || runs != 2 || len(failures) != 1 || record.IsRetryable(failures[0]) {
+		t.Fatal(err, runs, failures)
 	}
 }

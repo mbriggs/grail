@@ -75,10 +75,8 @@ func (p *labelPrinter) print(ctx context.Context, product inventory.Product) (st
 // MaintainLabels clears expired labels between print runs. Cancel ctx
 // and wait for it to return before closing the store.
 func MaintainLabels(ctx context.Context, store cache.Store, batch int) error {
+	// Deleting expired labels is always safe to try again, whatever went wrong.
 	sweep := cache.Maintenance{Batch: batch, MaxBatches: 4, Interval: time.Second, Retry: func(err error) bool {
-		if !record.IsRetryable(err) {
-			return false
-		}
 		report.Send(ctx, err, report.Options{Source: "inventory.labels.maintenance"})
 		return true
 	}}

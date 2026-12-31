@@ -299,9 +299,6 @@ sweep := cache.Maintenance{
     Limits: cache.Limits{MaxAge: 14 * 24 * time.Hour, MaxEntries: 100_000, MaxBytes: 64 << 20},
     Batch: 100, MaxBatches: 2, Interval: time.Second,
     Retry: func(err error) bool {
-        if !record.IsRetryable(err) {
-            return false
-        }
         report.Send(ctx, err, report.Options{Source: "cache.maintenance"})
         return true
     },
@@ -314,8 +311,10 @@ removed at least 100 entries across all shards. It waits a full second
 after each run, including slow runs. Leave MaxBatches at zero for one
 batch. A larger budget increases the time spent competing with writers.
 
-Retry reports a failure that may pass, such as a lost connection, and
-returns true to end the current run and try again after the interval.
+Retry reports the failure and returns true to end the current run and try
+again after the interval. Do that for every error: pruning is safe to repeat,
+and `record.IsRetryable` covers conflicts but not a lost connection. Choose an
+interval that you can bear to see reported during an outage.
 Without Retry the first failure ends Run, so a short database outage would
 stop the cleanup, and the process too if it exits when Run returns. The
 [label printer](../examples/sqlite/labels.go) does the same.
