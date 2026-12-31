@@ -38,20 +38,27 @@ func linux(r runner) error {
 	dir, dirErr := os.Getwd()
 	repository, gitErr := r.read("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
 	modules, goErr := r.read("go", "env", "GOMODCACHE")
-	err := errors.Join(dirErr, gitErr, goErr)
-	if err != nil {
+	if err := errors.Join(dirErr, gitErr, goErr); err != nil {
+		return err
+	}
+	// Its logs go straight to this folder, so they survive however the run ends.
+	logs := filepath.Join(r.logs, "linux")
+	if err := os.Mkdir(logs, 0700); err != nil {
+		return err
+	}
+	if err := os.Chmod(logs, 0777); err != nil { //nolint:gosec // The container has another user, and the folder around it is private.
 		return err
 	}
 	id := "grail-linux-" + rand.Text()
 	args := []string{"run", "--name=" + id, "--init", "--network=none", "--shm-size=1g", "--workdir=" + dir,
-		"-v", "grail-linux-cache:/cache", "-v", dir + ":" + dir + ":ro", "-v", repository + ":" + repository + ":ro",
+		"-v", "grail-linux-cache:/cache", "-v", dir + ":" + dir + ":ro",
 		"-v", modules + ":/modules:ro", "-e", "GOMODCACHE=/modules", "-e", "GRAIL_DEPLOYED",
 		"--tmpfs=/memory:exec,mode=1777", "-e", "GOTMPDIR=/tmp",
-		"grail-linux:local", "sh", "-c", inLinux, "verify", fmt.Sprintf("-times=%d", r.times)}
-	err = r.run(container(), args...)
-	if err != nil {
-		// The log has only the end of each part that failed there.
-		err = errors.Join(err, r.run(container(), "cp", id+":/tmp/.", filepath.Join(r.logs, "linux")))
+		"-v", logs + ":/logs", "-e", "GRAIL_LOGS=/logs",
 	}
-	return errors.Join(err, r.discard(id, nil))
+	if !strings.HasPrefix(repository, dir+string(filepath.Separator)) { // A worktree's is elsewhere.
+		args = append(args, "-v", repository+":"+repository+":ro")
+	}
+	args = append(args, "grail-linux:local", "sh", "-c", inLinux, "verify", fmt.Sprintf("-times=%d", r.times))
+	return errors.Join(r.run(container(), args...), r.discard(id, nil))
 }

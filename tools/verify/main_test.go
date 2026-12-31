@@ -119,7 +119,7 @@ func TestParts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = errors.Join(p.run(runner{ctx: t.Context(), out: &out, log: log, tmp: t.TempDir(), packages: map[string]int64{}, times: 2}), log.Close())
+			err = errors.Join(p.run(runner{ctx: t.Context(), out: &out, log: log, tmp: t.TempDir(), logs: t.TempDir(), packages: map[string]int64{}, times: 2}), log.Close())
 			if p.name == "tests" { // The pretend tests cover nothing.
 				if err == nil || !strings.Contains(err.Error(), "profile is empty") {
 					t.Error(err)
@@ -137,6 +137,7 @@ func TestParts(t *testing.T) {
 		"docker rm -f -v grail-postgres-",
 		"docker rm -f -v grail-linux-",
 		"verify -times=2",
+		"/linux:/logs -e GRAIL_LOGS=/logs",
 		"golangci-lint run",
 		"go build github.com/mbriggs/grail/...",
 	} {
@@ -165,12 +166,17 @@ func TestRuns(t *testing.T) {
 			t.Errorf("accepted %q", args)
 		}
 	}
+	kept := t.TempDir() // The Linux container writes there, since its own files go.
+	t.Setenv("GRAIL_LOGS", kept)
 	t.Setenv("VERIFY_FAIL", "govulncheck")
 	out, err := run("slow", "drivers", "vulnerabilities")
 	if err == nil || !strings.Contains(out, "FAIL  vulnerabilities") || !strings.Contains(out, "told to fail") || !strings.Contains(out, "ok    drivers") {
 		t.Fatal(out, err)
 	}
 	_, logs, _ := strings.Cut(err.Error(), "Logs are in ")
+	if !strings.HasPrefix(logs, kept) {
+		t.Fatal(logs)
+	}
 	if data, readErr := os.ReadFile(filepath.Join(strings.TrimSpace(logs), "vulnerabilities.log")); readErr != nil || !strings.Contains(string(data), "told to fail") {
 		t.Fatal(string(data), readErr)
 	}

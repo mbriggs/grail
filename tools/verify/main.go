@@ -199,7 +199,7 @@ func perform(r runner, name string, waves []wave) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(r.tmp)) }()
-	if r.logs, err = os.MkdirTemp("", "grail-verify-"); err != nil {
+	if r.logs, err = os.MkdirTemp(os.Getenv("GRAIL_LOGS"), "grail-verify-"); err != nil {
 		return err
 	}
 	r = r.with("GOMAXPROCS=3")
@@ -236,7 +236,7 @@ func perform(r runner, name string, waves []wave) (err error) {
 		state = " with changes"
 	}
 	_, _ = fmt.Fprintf(r.out, "%s passed in %s on %s%s\n", name, elapsed, entry.Revision[:min(8, len(entry.Revision))], state)
-	return os.RemoveAll(r.logs)
+	return os.RemoveAll(r.logs) //nolint:gosec // The folder this run just made.
 }
 
 func (r runner) wave(w wave, entry *record) {
