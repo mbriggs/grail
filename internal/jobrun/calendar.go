@@ -675,9 +675,16 @@ func FreshRun(spec string, at, cutoff time.Time, within time.Duration) (time.Tim
 	if within <= 0 || cutoff.Sub(at) <= within {
 		return at, nil
 	}
+	if every := interval(spec); every > 0 {
+		latest := cutoff.Add(-(cutoff.Sub(at) % every))
+		if cutoff.Sub(latest) > within {
+			return at, nil
+		}
+		return latest, nil
+	}
 	latest, late := at, cutoff
-	after := cutoff.Add(-within)
-	for range 64 { // Halving gets from the longest duration to a second long before that.
+	after := cutoff.Add(-within - 1) // NextRun is strictly later, and a run on the limit still counts.
+	for range 64 {                   // Halving gets from the longest duration to a second long before that.
 		next, err := NextRun(spec, after)
 		if err != nil {
 			return at, err
@@ -694,6 +701,21 @@ func FreshRun(spec string, at, cutoff time.Time, within time.Duration) (time.Tim
 		after = latest.Add(late.Sub(latest) / 2)
 	}
 	return latest, nil
+}
+
+// interval is that of an @every schedule, whose runs count from the one before and not
+// from the clock.
+func interval(spec string) time.Duration {
+	spec, _, err := scheduleZone(spec)
+	if err != nil {
+		return 0
+	}
+	schedule, _, err := parseCron(spec)
+	if err != nil {
+		return 0
+	}
+	every, _ := schedule.(cron.ConstantDelaySchedule)
+	return every.Delay
 }
 
 // Schedule is a normalized recurring expression, independent of a database.

@@ -55,6 +55,7 @@ func (s Scheduler) validateRunner(db record.DB) (map[string]ScheduledProducer, e
 type occurrence struct {
 	cutoff           time.Time
 	at               time.Time
+	due              time.Time // What the schedule holds, which is before at if an outage made that run too late.
 	key, queue, spec string
 	id               int64
 	within           int64 // Milliseconds in which a run may start late, or 0.
@@ -194,6 +195,7 @@ func (s Scheduler) runPage(ctx context.Context, db record.DB, tasks []occurrence
 
 func (t occurrence) enqueue(ctx context.Context, db record.DB, producer ScheduledProducer) (id int64, err error) {
 	start := time.Now()
+	t, freshErr := t.fresh()
 	if report.Enabled(ctx) {
 		ctx = report.WithFields(report.Scope(ctx), report.Fields{"task": t.key, "queue": t.queue, "scheduled_at": t.at.UTC().Format(time.RFC3339Nano)})
 	}
@@ -213,15 +215,15 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 		threadError(ctx, "schedule_enqueue", event)
 		line.release(err)
 	}()
+	if freshErr != nil {
+		return 0, freshErr
+	}
 	after := t.at
 	if t.cutoff.After(after) {
 		after = t.cutoff
 	}
 	next, err := jobrun.NextRun(t.spec, after)
 	if err != nil {
-		return 0, err
-	}
-	if t, err = t.skipLate(ctx, db); err != nil {
 		return 0, err
 	}
 	if nested {
@@ -235,23 +237,24 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 	return id, err
 }
 
-// skipLate moves a task past the runs that an outage made too late, to one that can still
-// start. Without it the first run would be queued and dropped, and the last one never queued.
-func (t occurrence) skipLate(ctx context.Context, db record.DB) (occurrence, error) {
+// fresh skips the runs that an outage made too late, to one that can still start. Without it
+// the first run would be queued and dropped, and the last one never queued.
+func (t occurrence) fresh() (occurrence, error) {
+	t.due = t.at
 	if t.cutoff.IsZero() {
 		return t, nil // Catching up queues them all.
 	}
-	fresh, err := jobrun.FreshRun(t.spec, t.at, t.cutoff, time.Duration(t.within)*time.Millisecond)
-	if err != nil || fresh.Equal(t.at) {
-		return t, err
-	}
-	err = limitCall(ctx, limitsFor(ctx).call, func(ctx context.Context) error {
-		_, updateErr := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at=$5 WHERE id=(SELECT id FROM grail_jobs.recurring_tasks
- WHERE id=$1 AND next_at=$2 AND schedule=$3 AND queue=$4 FOR UPDATE SKIP LOCKED)`, t.id, t.at, t.spec, t.queue, fresh)
-		return updateErr
-	})
-	t.at = fresh
+	var err error
+	t.at, err = jobrun.FreshRun(t.spec, t.at, t.cutoff, time.Duration(t.within)*time.Millisecond)
 	return t, err
+}
+
+// advance moves the schedule to a fresh run, which enqueue_recurring takes from there. It
+// reports false if another scheduler has the task or has moved it.
+func (t occurrence) advance(ctx context.Context, tx record.DB) (bool, error) {
+	n, err := tx.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at=$5 WHERE id=(SELECT id FROM grail_jobs.recurring_tasks
+ WHERE id=$1 AND next_at=$2 AND schedule=$3 AND queue=$4 FOR UPDATE SKIP LOCKED)`, t.id, t.due, t.spec, t.queue, t.at)
+	return n == 1, err
 }
 
 func (t occurrence) insertRun(ctx context.Context, db record.DB, producer ScheduledProducer, next time.Time) (int64, error) {
@@ -268,7 +271,13 @@ func (t occurrence) insertRun(ctx context.Context, db record.DB, producer Schedu
 	}
 	// One PostgreSQL statement is atomic. In a caller's transaction, isolate
 	// errors using a savepoint so later tasks can still run.
+	late := !t.at.Equal(t.due)
 	execute := func(conn record.DB) (int64, error) {
+		if late {
+			if moved, err := t.advance(ctx, conn); !moved || err != nil {
+				return 0, err
+			}
+		}
 		var jobID int64
 		err := record.ScanRow(ctx, conn, "SELECT grail_jobs.enqueue_recurring($1,$2,$3,$4,$5)", []any{t.id, t.at, t.spec, t.queue, next}, &jobID)
 		if err != nil {
@@ -276,7 +285,7 @@ func (t occurrence) insertRun(ctx context.Context, db record.DB, producer Schedu
 		}
 		return jobID, nil
 	}
-	if nested || observer(ctx) != nil {
+	if late || nested || observer(ctx) != nil {
 		return promotionTransaction(ctx, db, func(tx record.Tx) (int64, error) { return execute(tx) })
 	}
 	return execute(db)

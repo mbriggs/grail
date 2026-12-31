@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -62,6 +63,35 @@ func TestStartWithinAfterOutage(t *testing.T) {
 			}
 			_, err = db.Exec(ctx, "DELETE FROM "+table)
 			check(t, err)
+		}
+	})
+}
+
+// A failed hook must leave the schedule as it was, so that the run is tried again.
+func TestFailedRunAfterOutage(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	eachEngine(t, func(t *testing.T, e engine, db record.DB) {
+		ctx := t.Context()
+		task, err := Recurring("report", "@every 1h", lane, 1, Options{StartWithin: 90 * time.Minute})
+		check(t, err)
+		refused := errors.New("no")
+		s := Scheduler{Static: []Task{task}, Producers: []ScheduledProducer{lane.WithEnqueueHook(func(context.Context, record.Tx, *Entry[int], Next) error { return refused }).Scheduled()}}
+		check(t, s.Sync(ctx, db))
+		overdue, next := "UPDATE grail_jobs.recurring_tasks SET next_at=date_trunc('second',now())-interval '330 minutes'", "SELECT extract(epoch FROM next_at)::bigint FROM grail_jobs.recurring_tasks"
+		if e.name == "sqlite" {
+			overdue, next = "UPDATE grail_jobs_recurring_tasks SET next_at=(unixepoch()-330*60)*1000", "SELECT next_at/1000 FROM grail_jobs_recurring_tasks"
+		}
+		_, err = db.Exec(ctx, overdue)
+		check(t, err)
+		var before, after int64
+		check(t, record.ScanRow(ctx, db, next, nil, &before))
+		if _, tickErr := s.Tick(ctx, db); !errors.Is(tickErr, refused) {
+			t.Error(tickErr)
+		}
+		check(t, record.ScanRow(ctx, db, next, nil, &after))
+		if before != after {
+			t.Errorf("the schedule moved by %ds", after-before)
 		}
 	})
 }

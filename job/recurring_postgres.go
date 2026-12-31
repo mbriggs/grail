@@ -64,7 +64,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 		err := record.ScanRow(ctx, tx, `UPDATE grail_jobs.recurring_tasks SET next_at=$6
  WHERE id=(SELECT id FROM grail_jobs.recurring_tasks
  WHERE id=$1 AND next_at=$2 AND schedule=$3 AND queue=$4 AND task_key=$5 FOR UPDATE SKIP LOCKED)
- RETURNING payload,priority,EXISTS(SELECT FROM grail_jobs.recurring_executions WHERE task_key=$5 AND run_at=$2)`, []any{t.id, t.at, t.spec, t.queue, t.key, next}, &task.payload, &task.priority, &recorded)
+ RETURNING payload,priority,EXISTS(SELECT FROM grail_jobs.recurring_executions WHERE task_key=$5 AND run_at=$7)`, []any{t.id, t.due, t.spec, t.queue, t.key, next, t.at}, &task.payload, &task.priority, &recorded)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, nil
 		}
