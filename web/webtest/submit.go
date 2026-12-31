@@ -1,6 +1,7 @@
 package webtest
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -13,7 +14,8 @@ import (
 )
 
 // Submit opens a page, fills in one of its forms and sends it as a browser would,
-// with the token, hidden fields, untouched values and first button of the form.
+// with the token, hidden fields, untouched values and first button of the form. It names
+// the page as the Referer, unless the page or form asks browsers not to.
 // Action is where the form goes. If several go there, put the method first, as in
 // "DELETE /items/3". A PATCH, PUT or DELETE form counts as that method.
 //
@@ -31,14 +33,15 @@ func (s *Session) Submit(page, action string, changes url.Values, status int) *h
 	if err != nil {
 		s.t.Fatalf("webtest: page %q: %v", page, err)
 	}
-	return s.sendForm(findForm(s.t, document(s.t, s.Get(page, 200)), base, action, changes), changes, status)
+	opened := s.Get(page, 200)
+	return s.sendForm(opened, findForm(s.t, document(s.t, opened), base, action, changes), changes, status)
 }
 
 // SubmitFrom is Submit for a page that the test already has. Use it to answer a
 // challenge that the page holds, correct a rejected form or send one form twice.
 func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
-	return s.sendForm(findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
+	return s.sendForm(page, findForm(s.t, document(s.t, page), s.address(page), action, changes), changes, status)
 }
 
 // Press opens a page and presses the button with this label, as a visitor reads it.
@@ -50,7 +53,7 @@ func (s *Session) SubmitFrom(page *httptest.ResponseRecorder, action string, cha
 func (s *Session) Press(page, label string, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	opened := s.Get(page, 200)
-	return s.sendForm(findButton(s.t, document(s.t, opened), s.address(opened), label, changes), changes, status)
+	return s.sendForm(opened, findButton(s.t, document(s.t, opened), s.address(opened), label, changes), changes, status)
 }
 
 // FormValues returns what SubmitFrom would send, without its files. Change them to
@@ -69,7 +72,41 @@ func (s *Session) address(page *httptest.ResponseRecorder) *url.URL {
 	return s.origin.JoinPath("/") // Another session opened it.
 }
 
-func (s *Session) sendForm(form pageForm, changes url.Values, status int) *httptest.ResponseRecorder {
+// referer is what a browser would send from a page to its own site. The session doesn't
+// know the address of a page that another one opened.
+func (s *Session) referer(page *httptest.ResponseRecorder) string {
+	at, ok := s.pages.Load(page)
+	if !ok {
+		return ""
+	}
+	address := *at.(*url.URL)
+	address.User, address.Fragment, address.RawFragment = nil, "", ""
+	named := page.Result().Header.Values("Referrer-Policy")
+	for n := range document(s.t, page).Descendants() {
+		if n.DataAtom == atom.Meta && strings.EqualFold(attribute(n, "name"), "referrer") && !inTemplate(n) {
+			named = append(named, attribute(n, "content"))
+		}
+	}
+	policy := ""
+	for name := range strings.SplitSeq(strings.Join(named, ","), ",") {
+		if name = strings.ToLower(strings.TrimSpace(name)); slices.Contains(referrerPolicies, name) {
+			policy = name // The last one that a browser knows counts.
+		}
+	}
+	full := address.String()
+	switch {
+	case policy == "no-referrer":
+		return ""
+	case policy == "origin" || policy == "strict-origin" || len(full) > 4096: // A browser's limit.
+		return s.origin.Scheme + "://" + s.origin.Host + "/"
+	}
+	return full
+}
+
+var referrerPolicies = []string{"no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin",
+	"origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"}
+
+func (s *Session) sendForm(page *httptest.ResponseRecorder, form pageForm, changes url.Values, status int) *httptest.ResponseRecorder {
 	s.t.Helper()
 	target := form.target
 	if target.Scheme != s.origin.Scheme || target.Host != s.origin.Host {
@@ -77,17 +114,23 @@ func (s *Session) sendForm(form pageForm, changes url.Values, status int) *httpt
 	}
 	values, files := form.values(s.t, changes)
 	target = &url.URL{Path: target.Path, RawPath: target.RawPath, RawQuery: target.RawQuery}
-	if !form.post {
+	var r *http.Request
+	switch {
+	case !form.post:
 		target.RawQuery = values.Encode()
-		return s.Get(target.String(), status)
+		r = httptest.NewRequestWithContext(s.t.Context(), http.MethodGet, target.String(), nil)
+	case form.multipart:
+		r = Multipart(s.t, target.String(), values, files...)
+	default:
+		for _, file := range files {
+			values.Add(file.Field, "") // Without multipart a browser sends only the name.
+		}
+		r = Form(s.t, http.MethodPost, target.String(), values)
 	}
-	if form.multipart {
-		return s.Do(Multipart(s.t, target.String(), values, files...), status)
+	if from := s.referer(page); from != "" && !form.noReferrer {
+		r.Header.Set("Referer", from)
 	}
-	for _, file := range files {
-		values.Add(file.Field, "") // Without multipart a browser sends only the name.
-	}
-	return s.Post(target.String(), values, status)
+	return s.Do(r, status)
 }
 
 // pageForm is a form together with the button that sends it.
@@ -97,6 +140,7 @@ type pageForm struct {
 	method          string
 	controls        []*html.Node
 	post, multipart bool
+	noReferrer      bool
 }
 
 func findForm(t testing.TB, doc *html.Node, page *url.URL, action string, changes url.Values) pageForm {
@@ -204,7 +248,8 @@ func submissions(t testing.TB, doc, form *html.Node, page *url.URL) []pageForm {
 			t.Fatalf("webtest: form action: %v", err)
 		}
 		target.Fragment, target.RawFragment = "", ""
-		f := pageForm{target: target, button: button, controls: controls, method: "GET"}
+		f := pageForm{target: target, button: button, controls: controls, method: "GET",
+			noReferrer: slices.Contains(strings.Fields(strings.ToLower(attribute(form, "rel"))), "noreferrer")}
 		if strings.EqualFold(setting("method"), "post") {
 			f.post, f.method = true, overriddenMethod(controls)
 			f.multipart = strings.EqualFold(setting("enctype"), "multipart/form-data")

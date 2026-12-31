@@ -274,3 +274,63 @@ func TestPress(t *testing.T) {
 		}
 	}
 }
+
+// An action that sends people back finds the page from its Referer.
+func TestSubmitReferer(t *testing.T) {
+	policy, head, rel, got := "", "", "", ""
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/send" {
+			got = strings.Join(r.Header.Values("Referer"), " ")
+			return
+		}
+		if policy != "" {
+			w.Header().Set("Referrer-Policy", policy)
+		}
+		method := "get"
+		if r.URL.Query().Get("method") == "post" {
+			method = "post"
+		}
+		_, _ = fmt.Fprintf(w, `%s<form action="/send" method="%s" rel="%s"><button>Send</button></form>`, head, method, rel)
+	})
+	s := webtest.New(t, handler, "https://shop.example")
+	const page = "/items/a%2Fb?method="
+	for _, method := range []string{"get", "post"} {
+		want := "https://shop.example" + page + method
+		for sent, submit := range map[string]func(){
+			"Submit":     func() { s.Submit(page+method, "/send", nil, 200) },
+			"Press":      func() { s.Press(page+method, "Send", nil, 200) },
+			"SubmitFrom": func() { s.SubmitFrom(s.Get(page+method, 200), "/send", nil, 200) },
+		} {
+			if submit(); got != want {
+				t.Errorf("%s of a %s form came from %q, want %q", sent, method, got, want)
+			}
+		}
+	}
+	for name, want := range map[string]string{
+		"no-referrer": "", "same-origin": "https://shop.example" + page + "post", "strict-origin": "https://shop.example/",
+		"no-referrer, origin": "https://shop.example/", "no-referrer, unheard-of": "",
+	} {
+		policy = name
+		if s.Submit(page+"post", "/send", nil, 200); got != want {
+			t.Errorf("with %q it came from %q, want %q", name, got, want)
+		}
+	}
+	policy = ""
+	if s.Submit(page+"post&q="+strings.Repeat("a", 4096), "/send", nil, 200); got != "https://shop.example/" {
+		t.Error("a long address came as", len(got), "bytes")
+	}
+	for name, set := range map[string]func(){
+		"meta": func() { head = `<meta name="Referrer" content="no-referrer">` },
+		"rel":  func() { rel = "noopener NoReferrer" },
+	} {
+		head, rel = "", ""
+		set()
+		if s.Press(page+"post", "Send", nil, 200); got != "" {
+			t.Errorf("with a %s that opts out it came from %q", name, got)
+		}
+	}
+	head, rel = "", ""
+	if s.SubmitFrom(s.NewSession().Get(page+"post", 200), "/send", nil, 200); got != "" {
+		t.Error("another session's page came from", got)
+	}
+}

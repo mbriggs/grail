@@ -93,6 +93,9 @@ JavaScript, SameSite behavior and cross-origin policies.
 the token, hidden fields and values already shown, so a test names only what a
 visitor changes.
 
+The request names the page as its `Referer`, so an action that uses `BackPath` goes back
+there, as it does in a browser. `Post` and `Do` send only the headers you set.
+
 ```go
 customer.Submit("/items/3/edit", "/items/3", url.Values{
     "item[name]":   {"Mug"},
