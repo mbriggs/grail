@@ -107,6 +107,16 @@ for _, person := range people {
 
 The limit applies to people. The filter and order apply to each person's posts. People without matching posts get an empty slice. Reading a field never runs a query.
 
+A forgotten preload leaves a list nil. It leaves a single record nil too, and there nil
+can also mean that there is none. A post here always has a person, so a nil
+`post.Person` means that nothing loaded it. With an optional key, compare both:
+
+```go
+if post.ReviewerID != nil && post.Reviewer == nil {
+    return errors.New("load Posts.Reviewer first")
+}
+```
+
 ```go
 // Query one association as a normal relation.
 latest, err := People.Posts.For(person).Order(Posts.ID.Desc()).First(ctx, db)
