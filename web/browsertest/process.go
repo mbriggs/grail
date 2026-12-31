@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -141,15 +142,14 @@ func startProcess(t *testing.T, path, dir, log string, env []string) *process {
 		close(p.exited)
 	}()
 	t.Cleanup(func() {
-		select {
-		case <-p.exited:
+		// Ask the process, since exited can close a moment after the program has gone.
+		if errors.Is(cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
+			<-p.exited
 			t.Errorf("%s stopped by itself: %v\n%s", filepath.Base(log), p.err, tail(log))
-		default:
-			if !stopGently(cmd, p.exited, stopTime) {
-				t.Errorf("%s didn't stop within %v\n%s", filepath.Base(log), stopTime, tail(log))
-			} else if p.err != nil && !interrupted(cmd) {
-				t.Errorf("%s failed while stopping: %v\n%s", filepath.Base(log), p.err, tail(log))
-			}
+		} else if !stopGently(cmd, p.exited, stopTime) {
+			t.Errorf("%s didn't stop within %v\n%s", filepath.Base(log), stopTime, tail(log))
+		} else if p.err != nil && !interrupted(cmd) {
+			t.Errorf("%s failed while stopping: %v\n%s", filepath.Base(log), p.err, tail(log))
 		}
 		endGroup(cmd) // Programs that it started, such as ffmpeg.
 	})

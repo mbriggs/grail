@@ -109,7 +109,12 @@ if (!story) {
   console.log("RESULT " + JSON.stringify([{...app, ...await about(app)}]))
   if (story === "crash") process.exit(1)
   if (story === "dies") {
+    const {pid} = await about(app)
     await fetch(app.url + "/die").catch(() => {})
+    // Until the suite has collected the process, it can't tell a crash from a stop.
+    for (let gone = false; !gone; await new Promise(done => setTimeout(done, 5))) {
+      try { process.kill(pid, 0) } catch { gone = true }
+    }
     await app.stop().catch(error => console.log("STOPPED " + error.message))
   }
   if (story === "late") await app.stop().catch(error => console.log("STOPPED " + error.message))
