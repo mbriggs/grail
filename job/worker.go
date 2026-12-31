@@ -33,8 +33,11 @@ type Worker struct {
 	Queues      []Poll
 	Concurrency int
 	Interval    time.Duration
-	Grace       time.Duration
+	// Grace is how long active polls get to finish at shutdown, 30 seconds by default.
+	Grace time.Duration
 }
+
+const defaultGrace = 30 * time.Second
 
 var errWorkerConfiguration = errors.New("job: invalid worker configuration")
 
@@ -92,7 +95,7 @@ func (w Worker) plan() workerPlan {
 		w.Interval = 100 * time.Millisecond
 	}
 	if w.Grace == 0 {
-		w.Grace = 30 * time.Second
+		w.Grace = defaultGrace
 	}
 	w.Concurrency = max(w.Concurrency, 1)
 	plan := workerPlan{slots: w.Concurrency, interval: w.Interval, grace: w.Grace}

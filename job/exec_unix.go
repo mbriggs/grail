@@ -319,11 +319,13 @@ func (s *ExecSupervisor) settings(children []Process) (*Scheduler, error) {
 	if s.BootTimeout == 0 {
 		s.BootTimeout = 5 * time.Minute
 	}
-	if s.ShutdownTimeout == 0 {
-		s.ShutdownTimeout = 35 * time.Second
-	}
-	if s.BootTimeout < 0 || s.ShutdownTimeout < 0 {
+	if s.BootTimeout < 0 {
 		return nil, errors.New("job: invalid process deadlines")
 	}
-	return s.configure(children)
+	scheduler, err := s.configure(children)
+	if err != nil {
+		return nil, err
+	}
+	s.ShutdownTimeout, err = shutdownTimeout(s.ShutdownTimeout, children)
+	return scheduler, err
 }

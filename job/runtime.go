@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/record"
 )
@@ -23,6 +24,8 @@ type Runtime struct {
 	Worker     Worker
 	Dispatcher Dispatcher
 	Scheduler  Scheduler
+	// ShutdownTimeout is ExecSupervisor's, for RunProcesses. Run doesn't use it.
+	ShutdownTimeout time.Duration
 }
 
 // Any setting asks for a scheduler, so an invalid one is still reported.
@@ -72,7 +75,10 @@ func (r *Runtime) plan(db record.DB) ([]Process, error) {
 		children = append(children, r.Scheduler.Process(prefix+"scheduler"))
 	}
 	supervisor := r.Supervisor
-	_, err := supervisor.configure(bindProcesses(store.sqlite(), children))
+	if _, err := supervisor.configure(bindProcesses(store.sqlite(), children)); err != nil {
+		return nil, err
+	}
+	_, err := shutdownTimeout(r.ShutdownTimeout, children)
 	return children, err
 }
 
@@ -98,7 +104,7 @@ func (r Runtime) RunProcesses(ctx context.Context, db record.DB) error {
 	if err != nil {
 		return err
 	}
-	return (ExecSupervisor{Supervisor: r.Supervisor}).Run(ctx, db, children...)
+	return (ExecSupervisor{Supervisor: r.Supervisor, ShutdownTimeout: r.ShutdownTimeout}).Run(ctx, db, children...)
 }
 
 // Drain synchronizes schedules, performs maintenance and polls serially

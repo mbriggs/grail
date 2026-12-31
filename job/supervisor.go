@@ -1,6 +1,7 @@
 package job
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -34,10 +35,11 @@ type Process struct {
 	sqlite      *jobrun.SQLiteService
 	name, kind  string
 	concurrency int
+	grace       time.Duration // Only a worker has one.
 }
 
 func (w Worker) Process(name string) Process {
-	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), validate: w.Check,
+	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), grace: cmp.Or(w.Grace, defaultGrace), validate: w.Check,
 		serve: func(ctx context.Context, _ processStore) error { return w.Run(ctx) }}
 }
 

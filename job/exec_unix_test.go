@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -57,7 +59,11 @@ func TestExecHelper(t *testing.T) {
 	if mode == "boot" {
 		s.BootTimeout = 300 * time.Millisecond
 	}
-	worker := Worker{Interval: 10 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
+	grace := 3 * time.Second
+	if mode == "timeout" {
+		grace = 100 * time.Millisecond
+	}
+	worker := Worker{Interval: 10 * time.Millisecond, Grace: grace, Queues: []Poll{func(ctx context.Context) (bool, error) {
 		return pollOne(ctx, db, processQueue.Handle(func(ctx context.Context, id int64, _ int) error {
 			marker("running")
 			switch mode {
@@ -419,6 +425,34 @@ func TestExecSupervisorConfiguration(t *testing.T) {
 	t.Setenv(childEnv, "other:delivery")
 	if err := s.Run(t.Context(), pg.Wrap(db), p); err == nil {
 		t.Fatal("accepted invalid child marker")
+	}
+}
+
+// A child killed before its Grace is up leaves jobs that should have finished.
+func TestExecOutlastsGrace(t *testing.T) {
+	idle := []Poll{func(context.Context) (bool, error) { return false, nil }}
+	for _, tc := range []struct{ grace, set, want time.Duration }{
+		{0, 0, time.Minute},
+		{2 * time.Minute, 0, 150 * time.Second},
+		{0, 31 * time.Second, 31 * time.Second},
+		{0, 30 * time.Second, 0},
+		{time.Minute, 35 * time.Second, 0},
+		{time.Duration(math.MaxInt64), 0, 0},
+	} {
+		s := ExecSupervisor{ShutdownTimeout: tc.set}
+		_, err := s.settings([]Process{Dispatcher{}.Process("dispatch"), Worker{Queues: idle, Grace: tc.grace}.Process("slow"), Worker{Queues: idle, Grace: time.Second}.Process("quick")})
+		if tc.want == 0 {
+			if err == nil {
+				t.Errorf("accepted %v for a Grace of %v", tc.set, tc.grace)
+			}
+		} else if err != nil || s.ShutdownTimeout != tc.want {
+			t.Errorf("a Grace of %v and a timeout of %v gave %v, want %v (%v)", tc.grace, tc.set, s.ShutdownTimeout, tc.want, err)
+		}
+	}
+	db := pg.Wrap(new(pgxpool.Pool))
+	r := Runtime{Worker: Worker{Queues: idle}, ShutdownTimeout: time.Second}
+	if err := r.Check(db); err == nil || !strings.Contains(err.Error(), "Grace") {
+		t.Error(err)
 	}
 }
 

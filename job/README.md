@@ -576,6 +576,12 @@ configuration stable across restarts and cancel the parent for shutdown.
 Use `ExecSupervisor` on Unix for process isolation. A child process must
 reconstruct its dependencies on startup.
 
+At shutdown a child gets the longest `Worker.Grace` and 30 seconds more, so a minute by default.
+Then it is killed, and its jobs run again once their claims expire. Set `ShutdownTimeout` on
+`Runtime` or `ExecSupervisor` to change that. It has to be longer than `Grace`. Give whatever
+runs the command, such as systemd's `TimeoutStopSec` or Kubernetes'
+`terminationGracePeriodSeconds`, more time still.
+
 ## Job events
 
 Pass a context from `job.WithObserver` through submissions, workers and
