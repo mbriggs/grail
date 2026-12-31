@@ -72,20 +72,34 @@ func checkThread(t *testing.T, m mailer.Message, refs []string) {
 	}
 }
 
-func TestInvalidThread(t *testing.T) {
-	for _, h := range []mail.Header{
-		{"Message-Id": {"<a@b>", "<b@c>"}},
-		{"Message-Id": {"<a@b> <b@c>"}},
-		{"Message-Id": {"<a@b>"}, "References": {"<x@y>", "<z@w>"}},
-		{"Message-Id": {"<a@b>"}, "In-Reply-To": {"missing"}},
-		{"Message-Id": {"<a@b>"}, "References": {"<x@y>\r\n <z@w>"}},
-		{"Message-Id": {"<>"}},
-		{"Message-Id": {" "}},
+// A sender's odd headers must not keep an answer from going out.
+func TestUnusableThread(t *testing.T) {
+	for _, tc := range []struct {
+		h    mail.Header
+		want []string
+	}{
+		{mail.Header{"Message-Id": {"<a@b>", "<b@c>"}}, nil},
+		{mail.Header{"Message-Id": {"<a@b> <b@c>"}}, nil},
+		{mail.Header{"Message-Id": {"<no-at-sign>"}}, nil},
+		{mail.Header{"Message-Id": {"<>"}}, nil},
+		{mail.Header{"Message-Id": {" "}}, nil},
+		{mail.Header{"Message-Id": {"<a@b"}}, nil},
+		{mail.Header{"Message-Id": {"<a@b>"}, "References": {"<x@y>", "<z@w>"}}, []string{"a@b"}},
+		{mail.Header{"Message-Id": {"<a@b>"}, "In-Reply-To": {"missing"}}, []string{"a@b"}},
+		{mail.Header{"Message-Id": {"<a@b>"}, "References": {"<x@y><z@w>\r\n <v@u>"}}, []string{"x@y", "z@w", "v@u", "a@b"}},
+		{mail.Header{"Message-Id": {"<a@b>"}, "References": {"<x@y> <bad> <z@w"}}, []string{"x@y", "a@b"}},
+		{mail.Header{"Message-Id": {"<a@b>"}, "References": {"<x@y> <bad <z@w>"}}, []string{"x@y", "z@w", "a@b"}},
 	} {
-		if _, err := ticketReply().WithParent(h); err == nil {
-			t.Fatal(h)
+		reply, err := ticketReply().WithParent(tc.h)
+		if err != nil || !slices.Equal(reply.References, tc.want) {
+			t.Error(tc.h, reply.References, err)
+			continue
 		}
+		checkThread(t, reply, tc.want)
 	}
+}
+
+func TestInvalidThread(t *testing.T) {
 	for _, bad := range []string{"<x@example.org>", "a@b\r\nBcc: copy@example.org", "é@example.org", "invalid", strings.Repeat("a", 980) + "@x"} {
 		m := ticketReply()
 		m.InReplyTo = bad
@@ -164,6 +178,9 @@ func FuzzReplyThread(f *testing.F) {
 		}
 		if parsed.Header.Get("To") != m.To[0].Address || parsed.Header["Bcc"] != nil || parsed.Header["Cc"] != nil {
 			t.Fatal("address changed")
+		}
+		if reply.InReplyTo == "" && parsed.Header["In-Reply-To"] != nil {
+			t.Fatal("a thread without a parent")
 		}
 		next, err := m.WithParent(parsed.Header)
 		if err != nil || next.InReplyTo != m.ID || !slices.Equal(next.References, append(reply.References, m.ID)) {

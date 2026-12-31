@@ -334,10 +334,9 @@ References, a single In-Reply-To supplies the earlier ancestor. A missing
 Message-ID starts a new thread. The sender, recipients, Reply-To, subject
 and body stay as supplied by the application.
 
-Use canonical, unfolded header values. Each field read must occur once
-when present. The parser accepts angle-bracketed ASCII IDs in Grail's
-`local@domain` form separated by spaces or tabs. It rejects comments,
-malformed IDs and ambiguous parent IDs. To construct a reply directly,
+The sender controls these headers, and they only group messages on a screen, so they
+never stop an answer. A Message-ID that is repeated or isn't in the `local@domain` form
+starts a new thread. Ancestors that can't be used are left out. To construct a reply directly,
 set `InReplyTo` and `References` with bare IDs. Encoding adds the brackets
 and folds between references.
 

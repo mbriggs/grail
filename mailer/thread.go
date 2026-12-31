@@ -10,27 +10,20 @@ var errThread = errors.New("mailer: invalid thread identifiers")
 
 // WithParent returns a copy whose thread headers follow the incoming
 // message. It never changes recipients, sender, subject or body.
-// A missing Message-ID starts a new thread. Use a parsed mail.Header
-// with canonical keys and unfolded values.
+//
+// Whoever sent that message controls its headers, and they only group messages on a
+// screen. So a parent without one usable Message-ID starts a new thread, unusable
+// ancestors are left out, and the error is always nil.
+// Use a parsed mail.Header with canonical keys.
 func (m Message) WithParent(h mail.Header) (Message, error) {
 	m.InReplyTo, m.References = "", nil
-	parent, err := headerIDs(h, "Message-Id")
-	if err != nil || len(parent) > 1 {
-		return Message{}, errThread
-	}
-	if len(parent) == 0 {
+	parent := headerIDs(h, "Message-Id")
+	if len(parent) != 1 {
 		return m, nil
 	}
-	refs, err := headerIDs(h, "References")
-	if err != nil {
-		return Message{}, err
-	}
+	refs := headerIDs(h, "References")
 	if len(refs) == 0 {
-		refs, err = headerIDs(h, "In-Reply-To")
-		if err != nil {
-			return Message{}, err
-		}
-		if len(refs) > 1 {
+		if refs = headerIDs(h, "In-Reply-To"); len(refs) > 1 {
 			refs = nil
 		}
 	}
@@ -40,28 +33,29 @@ func (m Message) WithParent(h mail.Header) (Message, error) {
 	return m, nil
 }
 
-func headerIDs(h mail.Header, key string) ([]string, error) {
-	values := h[key]
-	if len(values) == 0 {
-		return nil, nil
+// headerIDs returns the usable IDs of a header that occurs once. RFC 5322 allows them
+// without a space between.
+func headerIDs(h mail.Header, key string) (ids []string) {
+	if len(h[key]) != 1 {
+		return nil
 	}
-	if len(values) != 1 || strings.ContainsAny(values[0], "\r\n") {
-		return nil, errThread
-	}
-	ids := strings.FieldsFunc(values[0], func(r rune) bool { return r == ' ' || r == '\t' })
-	if len(ids) == 0 {
-		return nil, errThread
-	}
-	for i, raw := range ids {
-		if len(raw) < 3 || raw[0] != '<' || raw[len(raw)-1] != '>' {
-			return nil, errThread
+	rest := h[key][0]
+	for {
+		_, after, found := strings.Cut(rest, "<")
+		if !found {
+			return ids
 		}
-		ids[i] = raw[1 : len(raw)-1]
-		if !validID(ids[i]) {
-			return nil, errThread
+		id, next, closed := strings.Cut(after, ">")
+		if !closed {
+			return ids
 		}
+		// A stray bracket before it belongs to something else.
+		id = id[strings.LastIndexByte(id, '<')+1:]
+		if validID(id) {
+			ids = append(ids, id)
+		}
+		rest = next
 	}
-	return ids, nil
 }
 
 func validID(id string) bool { return ValidAddress(id) && !nonASCII(id) }
