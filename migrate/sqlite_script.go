@@ -59,7 +59,8 @@ func (c change) validateSQLite() error {
 	return nil
 }
 
-// sqliteStatements returns the first words of each statement, without quotes.
+// sqliteStatements returns the first words of each statement, without quotes, and a later
+// REFERENCES.
 func sqliteStatements(rest string) [][]string {
 	const most = 9 // ALTER TABLE main . old RENAME TO new, and one more.
 	var all [][]string
@@ -67,7 +68,7 @@ func sqliteStatements(rest string) [][]string {
 	for word := sqliteWord(&rest); word != ""; word = sqliteWord(&rest) {
 		if word == ";" {
 			all, words = append(all, words), nil
-		} else if len(words) < most {
+		} else if len(words) < most || word == "REFERENCES" && words[len(words)-1] != word {
 			words = append(words, unquoted(word))
 		}
 	}
@@ -79,7 +80,7 @@ func unquoted(word string) string {
 	case "'", `"`, "`":
 		return strings.ReplaceAll(strings.TrimSuffix(word[1:], quote), quote+quote, quote)
 	case "[":
-		return strings.Trim(word, "[]")
+		return strings.TrimSuffix(word[1:], "]")
 	}
 	return word
 }
@@ -102,29 +103,100 @@ func withoutSchema(words []string, name int) []string {
 	return words
 }
 
-// droppedTables names each table that a script drops, in upper case. One that it renamed
-// first also has its earlier name, which is what the schema calls it before the script.
-func droppedTables(script string) []string {
-	var dropped []string
-	earlier := make(map[string]string)
+// tableChanges follows the tables that a script drops and renames, in upper case.
+type tableChanges struct {
+	drops     []tableDrop
+	renamed   []string          // Every name that a rename gave.
+	origin    map[string]string // The name before the script, or "" for a new or missing table.
+	live      map[string]bool   // Whether a name that the script touched has a table.
+	refers    bool              // Whether a new table or column may refer to another table.
+	uncertain bool              // A rollback can bring any of them back.
+	run       int               // How many of the last drops had no other statement between them.
+}
+
+type tableDrop struct {
+	before string   // Its name before the script.
+	name   string   // Its name when it was dropped.
+	safe   bool     // Whether tables in gone can't have a replacement that refers to this one.
+	gone   []string // Tables dropped before it or directly after it, as named before the script.
+}
+
+func followTables(script string) tableChanges {
+	c := tableChanges{origin: make(map[string]string), live: make(map[string]bool)}
 	for _, words := range sqliteStatements(script) {
-		if len(words) < 3 || words[1] != "TABLE" {
+		if len(words) == 0 {
 			continue
 		}
-		if words[0] == "DROP" {
-			if words[2] == "IF" && len(words) > 4 {
-				words = slices.Delete(slices.Clone(words), 2, 4)
-			}
-			name := withoutSchema(words, 2)[2]
-			dropped = append(dropped, name)
-			for before := earlier[name]; before != "" && !slices.Contains(dropped, before); before = earlier[before] {
-				dropped = append(dropped, before)
-			}
-		} else if words = withoutSchema(words, 2); words[0] == "ALTER" && len(words) > 5 && words[3] == "RENAME" && words[4] == "TO" {
-			earlier[words[5]] = words[2]
+		if words[0] != "DROP" {
+			c.run = 0 // It could copy what the drop left of another table.
+		}
+		if words[0] == "ROLLBACK" {
+			c.uncertain = true
+		}
+		if len(words) > 2 && words[1] == "TABLE" {
+			c.follow(words)
 		}
 	}
-	return dropped
+	return c
+}
+
+func (c *tableChanges) follow(words []string) {
+	c.refers = c.refers || slices.Contains(words[3:], "REFERENCES")
+	optional := words[2] == "IF" // IF EXISTS, or IF NOT EXISTS.
+	if skip := map[string]int{"DROP": 2, "CREATE": 3}[words[0]]; optional && len(words) > 2+skip {
+		words = slices.Delete(slices.Clone(words), 2, 2+skip)
+	}
+	words = withoutSchema(words, 2)
+	name := words[2]
+	switch words[0] {
+	case "CREATE":
+		if !optional { // It may have been there already.
+			c.origin[name] = ""
+		}
+		c.live[name] = true
+	case "DROP":
+		c.drop(name)
+	case "ALTER":
+		if len(words) > 5 && words[3] == "RENAME" && words[4] == "TO" {
+			c.origin[words[5]], c.origin[name] = c.before(name), ""
+			c.live[words[5]], c.live[name] = true, false
+			c.renamed = append(c.renamed, words[5])
+		}
+	}
+}
+
+func (c *tableChanges) drop(name string) {
+	if before := c.before(name); before != "" || c.uncertain {
+		d := tableDrop{before: before, name: name, safe: !c.refers}
+		for _, earlier := range c.drops {
+			if !c.live[earlier.before] && !c.live[earlier.name] {
+				d.gone = append(d.gone, earlier.before)
+			}
+		}
+		for i := len(c.drops) - c.run; i < len(c.drops); i++ {
+			c.drops[i].gone = append(c.drops[i].gone, before)
+		}
+		c.drops = append(c.drops, d)
+		c.run++
+	}
+	c.origin[name], c.live[name] = "", false
+}
+
+func (c *tableChanges) before(name string) string {
+	if before, ok := c.origin[name]; ok {
+		return before
+	}
+	return name
+}
+
+// takes reports whether dropping the parent could change rows of the child.
+func (c *tableChanges) takes(child, parent string) bool {
+	child, parent = strings.ToUpper(child), strings.ToUpper(parent)
+	if c.uncertain {
+		return len(c.drops) > 0
+	}
+	i := slices.IndexFunc(c.drops, func(d tableDrop) bool { return d.before == parent })
+	return i >= 0 && !(c.drops[i].safe && (child == parent || slices.Contains(c.drops[i].gone, child)))
 }
 
 func transactionControl(word, rest string, outsideTx bool) bool {

@@ -300,12 +300,82 @@ func TestSQLiteRebuildNeedsMarker(t *testing.T) {
 	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
 		t.Errorf("a renamed table: %v", err)
 	}
+	moved := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);`)}
+	r = sqliteRunner(t, moved)
+	must(t, r.Migrate(ctx))
+	moved["2_rebuild.sql"] = sql("ALTER TABLE children RENAME TO moved;" + rebuild)
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+		t.Errorf("renamed children: %v", err)
+	}
+	moved["2_rebuild.sql"] = sql("ALTER TABLE children RENAME TO moved; DROP TABLE moved;" + rebuild)
+	must(t, r.Migrate(ctx))
+	const plain = `CREATE TABLE parents(id INTEGER PRIMARY KEY); CREATE TABLE children(parent_id INTEGER REFERENCES parents(id));`
+	broken := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(plain), "2_rebuild.sql": sql("ALTER TABLE parents RENAME TO old; CREATE TABLE parents(id INTEGER PRIMARY KEY); DROP TABLE old")})
+	if err := broken.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "children refers to old") {
+		t.Errorf("a renamed table without the marker: %v", err)
+	}
+	bracket := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("CREATE TABLE [[parents](id INTEGER PRIMARY KEY); CREATE TABLE children(parent_id INTEGER REFERENCES [[parents](id) ON DELETE CASCADE)"),
+		"2_rebuild.sql": sql("DROP TABLE [[parents]; CREATE TABLE [[parents](id INTEGER PRIMARY KEY)")})
+	if err := bracket.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+		t.Errorf("a bracketed name: %v", err)
+	}
+	const family = `CREATE TABLE parents(id INTEGER PRIMARY KEY); CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);`
+	const saved = "CREATE TABLE saved AS SELECT * FROM children;"
+	const recreate = "CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE); INSERT INTO children SELECT * FROM saved;"
+	const rebuildAfter = "CREATE TABLE parents(id INTEGER PRIMARY KEY); INSERT INTO parents VALUES(1);"
+	for script, safe := range map[string]bool{
+		// The parents move to the name that their replacement gets.
+		"ALTER TABLE parents RENAME TO customers;" + strings.ReplaceAll(rebuild, "parents", "customers"): false,
+		// Both tables are replaced. Only children that exist by then go with the parents.
+		saved + "DROP TABLE children;" + rebuild + recreate: true,
+		saved + "DROP TABLE children;" + recreate + rebuild: false,
+		// The children are copied after they lost their rows.
+		"DROP TABLE parents;" + saved + "DROP TABLE children;" + rebuildAfter + recreate: false,
+		// SQLite takes the first change back.
+		"SAVEPOINT draft; ALTER TABLE parents RENAME TO old; ROLLBACK TO draft; RELEASE draft;" + rebuild: false,
+		"SAVEPOINT draft; DROP TABLE children; ROLLBACK TO draft; RELEASE draft;" + rebuild:               false,
+		// Neither the parents nor the children have a name that they had before.
+		rebuild + "ALTER TABLE parents RENAME TO customers;": false,
+	} {
+		family := fstest.MapFS{"1_base.sql": sql(family)}
+		both := sqliteRunner(t, family)
+		must(t, both.Migrate(ctx))
+		family["2_rebuild.sql"] = sql(script)
+		if err := both.Migrate(ctx); (err == nil) != safe || !safe && !strings.Contains(err.Error(), "rows in children") {
+			t.Errorf("%s: %v", script, err)
+		}
+		if n := sqliteInt(t, both, "SELECT count(*) FROM children"); n != 1 {
+			t.Errorf("%s: %d children left", script, n)
+		}
+	}
+	const rebuildItems = `CREATE TABLE new_items(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
+ INSERT INTO new_items SELECT parent_id FROM children; DROP TABLE children; ALTER TABLE new_items RENAME TO items;`
+	items := fstest.MapFS{"1_base.sql": sql(family), "2_rebuild.sql": sql(rebuildItems + rebuild)}
+	if err := sqliteRunner(t, items).Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+		t.Errorf("rebuilt children with a new name: %v", err)
+	}
+	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": tree["1_base.sql"], "2_drop.sql": sql("DROP TABLE nodes")}).Migrate(ctx))
+	// Dropping both is fine in either order.
+	for _, script := range []string{"DROP TABLE parents; DROP TABLE children", "DROP TABLE children; DROP TABLE parents"} {
+		must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(family), "2_drop.sql": sql(script)}).Migrate(ctx))
+	}
+	// A name used twice is two tables. The one that others refer to stays.
+	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(`CREATE TABLE legacy(id INTEGER PRIMARY KEY); CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`),
+		"2_swap.sql": sql("ALTER TABLE legacy RENAME TO dead; ALTER TABLE parents RENAME TO legacy; DROP TABLE IF EXISTS dead; CREATE TABLE IF NOT EXISTS parents(id INTEGER PRIMARY KEY)")}).Migrate(ctx))
 	// Only the unreferenced table goes, and the references follow the other to its name.
 	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(`CREATE TABLE legacy(id INTEGER PRIMARY KEY); CREATE TABLE parents(id INTEGER PRIMARY KEY);
  CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`), "2_swap.sql": sql("DROP TABLE legacy; ALTER TABLE parents RENAME TO legacy")}).Migrate(ctx))
 	// The children go first here, so the parents take nothing with them.
 	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
  CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`), "2_rebuild.sql": sql("DROP TABLE children;" + rebuild)}).Migrate(ctx))
+	forest := fstest.MapFS{"1_base.sql": tree["1_base.sql"], "2_rebuild.sql": sql("ALTER TABLE nodes RENAME TO items;" + strings.ReplaceAll(replaceTree, "nodes", "items"))}
+	if err := sqliteRunner(t, forest).Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in nodes") {
+		t.Errorf("a renamed tree: %v", err)
+	}
 	// Nothing refers to the first table, and the second is only dropped.
 	harmless := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("CREATE TABLE parents(id INTEGER PRIMARY KEY); INSERT INTO parents VALUES(1);"), "2_rebuild.sql": sql(rebuild),
 		"3_children.sql": sql("CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)"), "4_drop.sql": sql("DROP TABLE children; DROP TABLE parents")})
