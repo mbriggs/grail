@@ -14,7 +14,7 @@ Use Go 1.27 or newer, a running PostgreSQL server and matching client tools on P
 cd examples/store
 export DATABASE_URL=postgres:///grail_store_development
 go run ../../cmd/grail db:prepare
-go run .
+GRAIL_ENV=development go run .
 ```
 
 Open [the inventory](http://127.0.0.1:3000/products). The default address is loopback. Set `STORE_ADDR` to change it. This development example has no login or authorization.

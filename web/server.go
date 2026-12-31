@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/internal/environment"
 )
 
 // Serve listens on server.Addr. An empty address defaults to
@@ -30,7 +32,7 @@ func Serve(ctx context.Context, server *http.Server, shutdown ...func(context.Co
 	if err != nil {
 		return err
 	}
-	if server.Addr == "" && os.Getenv("GRAIL_ENV") == "production" && os.Getenv("GRAIL_READY_FILE") == "" {
+	if server.Addr == "" && environment.Protected(os.Getenv("GRAIL_ENV")) && os.Getenv("GRAIL_READY_FILE") == "" {
 		slog.Warn(LocalAddressWarning)
 	}
 	if err := announce(ln.Addr().String()); err != nil {

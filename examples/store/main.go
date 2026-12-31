@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
@@ -41,6 +42,13 @@ func run(args []string, out io.Writer) error {
 		_, err = out.Write(data)
 		return err
 	}
+	if len(args) == 0 {
+		if err := web.CheckEnvironment(os.Getenv); err != nil {
+			return err
+		}
+	} else if _, err := migrate.Environment(os.Getenv("GRAIL_ENV")); err != nil {
+		return err
+	}
 	raw := os.Getenv("DATABASE_URL")
 	if raw == "" {
 		return errors.New("set DATABASE_URL to the store database and run db:prepare first")
@@ -57,6 +65,9 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	defer db.Close()
+	if err := migrate.CheckEnvironment(context.Background(), pg.Wrap(db), os.Getenv("GRAIL_ENV")); err != nil {
+		return err
+	}
 	return runStore(pg.Wrap(db), args, out)
 }
 func runStore(db record.DB, args []string, out io.Writer) error {

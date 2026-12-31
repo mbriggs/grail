@@ -31,7 +31,7 @@ func TestWorkerReport(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := testcases.Reexec(ctx, "-test.run=^TestWorkerReport$")
-	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_WORKER_CHILD=1", "GRAIL_SQLITE_PATH="+path, "JOB_CONCURRENCY=3", "VAPID_PUBLIC_KEY=", "VAPID_PRIVATE_KEY=", "RESET_KEY=", "MAX_ATTACHMENT_SIZE=")
+	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_WORKER_CHILD=1", "GRAIL_ENV=test", "GRAIL_SQLITE_PATH="+path, "JOB_CONCURRENCY=3", "VAPID_PUBLIC_KEY=", "VAPID_PRIVATE_KEY=", "RESET_KEY=", "MAX_ATTACHMENT_SIZE=")
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

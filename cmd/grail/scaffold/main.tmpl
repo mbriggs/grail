@@ -23,9 +23,7 @@ func main(){
 func run()(result error){
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer stop()
- if os.Getenv("GRAIL_ENV")=="production"{
- if _,err:=web.Production(os.Getenv);err!=nil{return err}
- }
+ if err:=web.CheckEnvironment(os.Getenv);err!=nil{return err}
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
  defer func(){result=errors.Join(result,<%if .SQLite%>pool.Close()<%else%>pg.ClosePool(pool,5*time.Second)<%end%>)}()

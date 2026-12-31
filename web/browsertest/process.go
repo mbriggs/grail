@@ -77,7 +77,7 @@ func environment(scratch, address, mail string, own map[string]string) []string 
 	_, _ = rand.Read(secret) // It never fails.
 	env := map[string]string{
 		"PATH": os.Getenv("PATH"), "HOME": filepath.Join(scratch, "home"), "TMPDIR": filepath.Join(scratch, "tmp"),
-		"GRAIL_ADDR": address, "SECRET_KEY_BASE": hex.EncodeToString(secret), "MAIL_OUTBOX": mail,
+		"GRAIL_ADDR": address, "GRAIL_ENV": "test", "SECRET_KEY_BASE": hex.EncodeToString(secret), "MAIL_OUTBOX": mail,
 	}
 	maps.Copy(env, own)
 	list := make([]string, 0, len(env))

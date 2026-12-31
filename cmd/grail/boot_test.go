@@ -59,6 +59,12 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			bootFailure(t, command(name, "RESET_KEY="+key, "GRAIL_ADDR=bad"), "RESET_KEY")
 		}
 	}
+	// Neither may guess where it runs, or serve another environment's database.
+	bootFailure(t, command("shop", "GRAIL_ENV="), "set GRAIL_ENV")
+	for _, name := range []string{"shop", "worker"} {
+		bootFailure(t, command(name, "GRAIL_ENV=prod", "DATABASE_URL=postgres://localhost:bad/shop"), "unknown GRAIL_ENV")
+		bootFailure(t, command(name, "GRAIL_ENV=test", "GRAIL_SQLITE_PATH="+filepath.Join(app, "db/development.sqlite3")), "belongs to environment")
+	}
 	standalone := command("worker")
 	if backend == "sqlite" {
 		standalone.Env = append(standalone.Env, "GRAIL_SQLITE_PATH="+filepath.Join(app, "db/development.sqlite3"))
@@ -133,10 +139,14 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 			t.Fatal(err, string(out))
 		}
 	}
-	for _, env := range []string{"development", "production"} {
+	database := env
+	for _, env := range []string{"production", "development"} {
 		trusted := ""
 		if env == "production" {
 			trusted = "127.0.0.1/32"
+		}
+		if backend == "postgres" {
+			relabel(t, database, env)
 		}
 		server := command("grail", "GRAIL_ENV="+env, "GRAIL_RELOAD_VIEWS=1", "GRAIL_ALLOWED_HOSTS=127.0.0.1,localhost", "GRAIL_TRUSTED_PROXIES="+trusted)
 		server.Args = append(server.Args, "server")
@@ -199,6 +209,7 @@ func checkMigrateCommand(t *testing.T, ctx context.Context, backend, app, dir st
 		cmd.Dir, cmd.Env = t.TempDir(), append(env, override...) //nolint:gocritic // The test builds a separate variant of the input.
 		return cmd
 	}
+	bootFailure(t, command("GRAIL_ENV=prod"), "unknown GRAIL_ENV")
 	help := command()
 	help.Args = append(help.Args, "--help")
 	bootFailure(t, help, "usage: migrate")
@@ -439,5 +450,24 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 	}
 	if strings.Count(log, "view reload:") != want || development && !strings.Contains(log, "session/new.html.grail:2:") {
 		t.Fatalf("unexpected reload diagnostics: %s", log)
+	}
+}
+
+// relabel changes a database's environment, as after copying it.
+func relabel(t *testing.T, env []string, environment string) {
+	t.Helper()
+	var url string
+	for _, pair := range env {
+		if value, ok := strings.CutPrefix(pair, "DATABASE_URL="); ok {
+			url = value
+		}
+	}
+	conn, err := pgx.Connect(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(t.Context(), "UPDATE grail_metadata SET value=$1 WHERE key='environment'", environment)
+	if err = errors.Join(err, conn.Close(t.Context())); err != nil {
+		t.Fatal(err)
 	}
 }

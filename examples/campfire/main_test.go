@@ -41,6 +41,7 @@ func TestServerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("failed setup releases the database and checkpointer", func(t *testing.T) {
+		t.Setenv("GRAIL_ENV", "test")
 		t.Setenv("GRAIL_SQLITE_PATH", db)
 		t.Setenv("GRAIL_TRUSTED_PROXIES", "broken-prefix")
 		t.Setenv("GRAIL_ADDR", "invalid address")
@@ -53,7 +54,7 @@ func TestServerLifecycle(t *testing.T) {
 	defer cancel()
 	cmd := testcases.Reexec(ctx, "-test.run=^TestServerLifecycle$")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_SERVER_CHILD=1", "GRAIL_SQLITE_PATH="+db, "GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=", "GRAIL_RELOAD_VIEWS=1", "RESET_KEY=")
+	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_SERVER_CHILD=1", "GRAIL_ENV=test", "GRAIL_SQLITE_PATH="+db, "GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=", "GRAIL_RELOAD_VIEWS=1", "RESET_KEY=")
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -223,6 +224,7 @@ func TestServerTimeouts(t *testing.T) {
 }
 
 func TestInvalidStartupTimeout(t *testing.T) {
+	t.Setenv("GRAIL_ENV", "test")
 	t.Setenv("HTTP_READ_TIMEOUT", "invalid")
 	if err := run(); err == nil || !strings.Contains(err.Error(), "HTTP_READ_TIMEOUT") {
 		t.Fatal(err)

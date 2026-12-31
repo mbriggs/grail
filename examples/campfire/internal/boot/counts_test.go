@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/db"
@@ -173,7 +174,7 @@ func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 		{"", "", "development"},
 		{"test", "", "test"},
 		{"production", "", "production"},
-		{"test", "db/production.sqlite3", "production"},
+		{"production", "db/production.sqlite3", "production"},
 	} {
 		t.Setenv("GRAIL_ENV", tc.env)
 		t.Setenv("GRAIL_SQLITE_PATH", tc.override)
@@ -187,5 +188,10 @@ func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 		if err != nil || filepath.Base(file) != tc.want+".sqlite3" {
 			t.Errorf("env %q path %q opened %q, want %s.sqlite3: %v", tc.env, tc.override, file, tc.want, err)
 		}
+	}
+	t.Setenv("GRAIL_ENV", "")
+	t.Setenv("GRAIL_SQLITE_PATH", "db/production.sqlite3")
+	if _, err := Database(t.Context()); err == nil || !strings.Contains(err.Error(), `environment "production"`) {
+		t.Error("development opened production's database:", err)
 	}
 }

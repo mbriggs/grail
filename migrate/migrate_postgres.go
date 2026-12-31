@@ -209,10 +209,7 @@ func (r Runner) checkEnvironment(ctx context.Context, conn Session) error {
 	if err != nil {
 		return err
 	}
-	if stored != r.Environment {
-		return fmt.Errorf("database environment %q differs from %q", stored, r.Environment)
-	}
-	return nil
+	return sameEnvironment(stored, r.Environment)
 }
 
 const bookkeeping = `CREATE TABLE IF NOT EXISTS public.schema_migrations(version text PRIMARY KEY);

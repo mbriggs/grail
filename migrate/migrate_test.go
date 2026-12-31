@@ -46,6 +46,10 @@ func TestCheckPostgres(t *testing.T) {
 	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{src}, Environment: "test"}
 	must(t, r.Migrate(ctx))
 	must(t, migrate.Check(ctx, pg.Wrap(conn), src))
+	must(t, migrate.CheckEnvironment(ctx, pg.Wrap(conn), "test"))
+	if err := migrate.CheckEnvironment(ctx, pg.Wrap(conn), ""); err == nil || !strings.Contains(err.Error(), `environment "test"`) {
+		t.Fatal("ran on another environment's database", err)
+	}
 	must(t, os.MkdirAll("db/migrate", 0700))
 	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
 	must(t, migrate.Check(ctx, pg.Wrap(conn), src))

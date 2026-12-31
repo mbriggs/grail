@@ -241,9 +241,9 @@ type dbOptions struct {
 }
 
 func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, dir string) error {
-	env := c.getenv("GRAIL_ENV")
-	if env == "" {
-		env = "development"
+	env, err := migrate.Environment(c.getenv("GRAIL_ENV"))
+	if err != nil {
+		return err
 	}
 	r := migrate.Runner{Connect: migratepg.Connect, URL: c.databaseURL(), Environment: env, Progress: os.Stdout}
 
@@ -263,10 +263,10 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if op == "db:inspect" {
 		flags.StringVar(&opts.namespace, "namespace", "public", "PostgreSQL schema")
 	}
-	if err := opts.registerFlags(flags); err != nil {
+	if err = opts.registerFlags(flags); err != nil {
 		return err
 	}
-	if err := flags.Parse(args[1:]); err != nil {
+	if err = flags.Parse(args[1:]); err != nil {
 		return err
 	}
 	if sqliteDefault != "" && flags.Lookup("sqlite") == nil {
@@ -278,7 +278,7 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
 	}
-	err := opts.resolve(ctx, flags, sqliteDefault)
+	err = opts.resolve(ctx, flags, sqliteDefault)
 	// Migration and schema operations may parse the URL inside the driver.
 	if _, ok := errors.AsType[*pgconn.ParseConfigError](err); ok {
 		return errors.New("invalid DATABASE_URL")

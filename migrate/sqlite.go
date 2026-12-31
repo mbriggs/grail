@@ -133,11 +133,15 @@ func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) erro
 
 // CheckedSQLitePath returns the absolute path of an existing application
 // database after checking the binary's embedded migrations. It never opens a writer.
-// An empty path selects db/<environment>.sqlite3, defaulting to development.
+// An empty path selects db/<environment>.sqlite3, defaulting to development. It refuses
+// a database that was prepared for another environment.
 // Pass the result to sqlite.OpenPool or sqlite.OpenPool.
 func CheckedSQLitePath(ctx context.Context, path, environment string, embedded fs.FS) (string, error) {
+	environment, err := Environment(environment)
+	if err != nil {
+		return "", err
+	}
 	if path == "" {
-		var err error
 		path, err = sqlitefile.DefaultPath(environment)
 		if err != nil {
 			return "", err
@@ -157,7 +161,11 @@ func CheckedSQLitePath(ctx context.Context, path, environment string, embedded f
 	if embedded == nil {
 		return "", errors.New("missing embedded migrations")
 	}
-	versions, err := (Runner{SQLitePath: file}).sqliteHistory(ctx)
+	r := Runner{SQLitePath: file}
+	if err = r.sqliteRead(ctx, func(c *sql.Conn) error { return checkSQLiteLabel(ctx, c, environment) }); err != nil {
+		return "", err
+	}
+	versions, err := r.sqliteHistory(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -193,6 +201,10 @@ func (r Runner) sqliteEnvironment(ctx context.Context, c *sql.Conn) error {
 	if r.Environment == "" {
 		return nil
 	}
+	return checkSQLiteLabel(ctx, c, r.Environment)
+}
+
+func checkSQLiteLabel(ctx context.Context, c *sql.Conn, environment string) error {
 	if exists, err := sqliteExists(ctx, c, "grail_metadata"); err != nil || !exists {
 		return err
 	}
@@ -204,10 +216,7 @@ func (r Runner) sqliteEnvironment(ctx context.Context, c *sql.Conn) error {
 	if err != nil {
 		return err
 	}
-	if stored != r.Environment {
-		return fmt.Errorf("database environment %q differs from %q", stored, r.Environment)
-	}
-	return nil
+	return sameEnvironment(stored, environment)
 }
 
 func (r Runner) sqliteInitialize(ctx context.Context, c *sqliteTx) error {

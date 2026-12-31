@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/deverror"
+	"github.com/mbriggs/grail/migrate"
 )
 
 func (c cli) server(ctx context.Context, args []string) error {
@@ -62,17 +63,20 @@ func (c cli) server(ctx context.Context, args []string) error {
 	if flags.NArg() != 0 || port < 0 || port > 65535 {
 		return errors.New("usage: grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]")
 	}
-	env := c.getenv("GRAIL_ENV")
-	development := env == "" || env == "development"
+	env, err := migrate.Environment(c.getenv("GRAIL_ENV"))
+	if err != nil {
+		return err
+	}
+	development := env == "development"
 	if *debugErrors && !development {
 		return errors.New("grail server --debug-errors requires development")
 	}
 	// Explicitly clear inherited debug output for both child processes.
 	child := make(map[string]string, len(c.env)+2)
 	maps.Copy(child, c.env)
+	child["GRAIL_ENV"] = env // The app refuses to start without one.
 	child["GRAIL_DEBUG_ERRORS"] = ""
 	if *debugErrors {
-		child["GRAIL_ENV"] = "development"
 		child["GRAIL_DEBUG_ERRORS"] = "1"
 	}
 	c.env = child

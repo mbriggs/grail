@@ -53,10 +53,11 @@ MAIL_OUTBOX="$PWD" ./worker check
 
 ## Check the web process {#web}
 
-Keep the test key from the previous step. Listen on loopback.
+Keep the test key from the previous step. Listen on loopback. A built server won’t start until `GRAIL_ENV` says where it runs. Here that’s your own machine.
 
 ```bash
 unset GRAIL_TRUSTED_PROXIES
+export GRAIL_ENV=development
 export GRAIL_ADDR=127.0.0.1:3000
 ./server
 ```
@@ -83,7 +84,7 @@ Expect `Deployment settings passed.` Remove `GRAIL_ALLOWED_HOSTS` and run it aga
 | `GRAIL_ALLOWED_HOSTS` | The host names visitors use, separated by commas. |
 | `GRAIL_TRUSTED_PROXIES` | The addresses your proxy connects from. |
 | `GRAIL_ADDR` | `:3000` if the proxy runs on another machine or outside the container. Without it the server only listens on the machine itself. |
-| `SECRET_KEY_BASE` | At least 32 random bytes, if the shop has live pages or lets agents in. Use the same value on every server. |
+| `SECRET_KEY_BASE` | At least 32 random bytes, if the shop has sign-in, live pages or agents. Use the same value on every server. |
 
 In production the server refuses requests that didn't arrive at the proxy over HTTPS, and tells browsers to use HTTPS for the next year.
 

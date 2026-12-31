@@ -4,7 +4,6 @@
 package main
 
 import (
- "cmp"
  "context"
  "errors"
  "fmt"
@@ -34,7 +33,9 @@ func main(){
 
 func run(ctx context.Context)error{
  if len(os.Args)!=1{return errors.New("usage: migrate, without arguments, applies every pending migration")}
- runner:=migrate.Runner{Sources:[]fs.FS{database.Migrations},Environment:cmp.Or(os.Getenv("GRAIL_ENV"),"development"),Progress:os.Stdout}
+ environment,err:=migrate.Environment(os.Getenv("GRAIL_ENV"))
+ if err!=nil{return err}
+ runner:=migrate.Runner{Sources:[]fs.FS{database.Migrations},Environment:environment,Progress:os.Stdout}
  <%if .SQLite%>if runner.SQLitePath=os.Getenv("GRAIL_SQLITE_PATH");runner.SQLitePath==""{return errors.New("set GRAIL_SQLITE_PATH to the database file")}
  <%else%>url,err:=boot.DatabaseURL()
  if err!=nil{return err}

@@ -18,6 +18,7 @@ import (
 
 func localMail(t *testing.T) {
 	t.Helper()
+	t.Setenv("GRAIL_ENV", "test")
 	for _, key := range []string{"STORE_MAIL_URL", "STORE_MAIL_FROM", "STORE_MAIL_ORIGIN", "STORE_MAIL_TOKEN"} {
 		t.Setenv(key, "")
 	}

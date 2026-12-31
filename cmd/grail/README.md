@@ -136,6 +136,23 @@ Set `GRAIL_ENV` consistently when preparing and running the app. It defaults
 to `development`. For example, `GRAIL_ENV=test bin/grail db:prepare` uses
 `db/test.sqlite3`. An explicit `GRAIL_SQLITE_PATH` takes precedence.
 
+The web server refuses to start without `GRAIL_ENV`. `bin/grail server` sets it to
+`development`, so only `go run .` and a built server need it. The names are
+`development`, `test`, `staging` and `production`. Staging needs the same settings as
+production, but still limits who gets mail.
+
+The server and worker also refuse a database that was prepared for another environment.
+After you copy production's database for staging, or if a database got the wrong label,
+change it once you're sure it's the right one:
+
+```sql
+UPDATE grail_metadata SET value='staging' WHERE key='environment';
+```
+
+An earlier application keeps its own `main.go` and `internal/boot/database.go`. To add the
+checks, call `web.CheckEnvironment(os.Getenv)` in `run` and, on PostgreSQL, `migrate.CheckEnvironment`
+before `migrate.Check`. On SQLite `migrate.CheckedSQLitePath` already compares the label.
+
 To run SQLite outside the checkout, set `GRAIL_SQLITE_PATH` to the
 absolute database path.
 

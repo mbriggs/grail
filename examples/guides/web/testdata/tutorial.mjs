@@ -1081,6 +1081,9 @@ async function checkDeployment(page) {
     assert.match(bad.stdout,/Worker configuration is valid/)
     assert.match(bad.stderr,/choose either MAIL_OUTBOX or SMTP_ADDRESS/)
     const start=server.replace("127.0.0.1:3000","127.0.0.1:0").replace("./server","exec ./server")
+    // The guide has to say where a built server runs, since the server refuses to guess.
+    const unnamed={...env}
+    delete unnamed.GRAIL_ENV
     await withServer(settings+start,async origin=>{
       assert.equal((await page.request.get(origin+"/up")).status(),200)
       await page.goto(origin+"/session/new")
@@ -1092,14 +1095,14 @@ async function checkDeployment(page) {
       await page.goto(origin+"/session")
       await page.getByRole("button",{name:"Sign out"}).click()
       await page.getByLabel("Email address").waitFor()
-    },app,env)
+    },app,unnamed)
     const proxy=start.replace("unset GRAIL_TRUSTED_PROXIES","export GRAIL_TRUSTED_PROXIES=127.0.0.1/32")
     await withServer(settings+proxy,async origin=>{
       assert.equal((await page.request.get(origin+"/up")).status(),200)
       assert.equal((await page.request.get(origin+"/session/new")).status(),400)
       const headers={"X-Forwarded-Proto":"https","X-Forwarded-For":"192.0.2.12"}
       assert.equal((await page.request.get(origin+"/session/new",{headers})).status(),200)
-    },app,env)
+    },app,unnamed)
   }
 }
 

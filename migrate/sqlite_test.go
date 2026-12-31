@@ -664,3 +664,27 @@ func TestCheckSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A server or worker once opened another environment's database without a word.
+func TestCheckEnvironment(t *testing.T) {
+	ctx := t.Context()
+	src := fstest.MapFS{"1_setup.sql": sql("CREATE TABLE items(id INTEGER)")}
+	for _, tc := range []struct{ label, env, want string }{
+		{"production", "production", ""}, {"development", "", ""}, {"", "production", ""},
+		{"production", "", `environment "production"`}, {"production", "staging", `means "staging"`},
+		{"production", "prod", "unknown GRAIL_ENV"},
+	} {
+		file := filepath.Join(t.TempDir(), "app.sqlite3")
+		must(t, (migrate.Runner{SQLitePath: file, Environment: tc.label, Sources: []fs.FS{src}}).Migrate(ctx))
+		_, pathErr := migrate.CheckedSQLitePath(ctx, file, tc.env, src)
+		db, err := sqlite.OpenPool(ctx, file)
+		must(t, err)
+		handleErr := migrate.CheckEnvironment(ctx, sqlite.Wrap(db), tc.env)
+		must(t, db.Close())
+		for _, err := range []error{pathErr, handleErr} {
+			if (err == nil) != (tc.want == "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%+v: %v", tc, err)
+			}
+		}
+	}
+}

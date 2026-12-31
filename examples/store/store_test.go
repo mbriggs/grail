@@ -504,7 +504,12 @@ func TestPreviewWithoutDatabase(t *testing.T) {
 }
 
 func TestStoreStartup(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://localhost/store")
+	t.Setenv("DATABASE_URL", testdb.Postgres(t, os.DirFS("db/migrate")).Config().ConnString())
+	t.Setenv("GRAIL_ENV", "")
+	if err := run(nil, io.Discard); err == nil || !strings.Contains(err.Error(), "set GRAIL_ENV") {
+		t.Fatal(err)
+	}
+	t.Setenv("GRAIL_ENV", "test")
 	t.Setenv("STORE_SECRET_KEY_BASE", "")
 	t.Setenv("STORE_FALLBACK_SECRET_KEY_BASE", "old")
 	t.Setenv("GRAIL_TRUSTED_PROXIES", "invalid")

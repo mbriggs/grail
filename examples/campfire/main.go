@@ -28,6 +28,9 @@ func main() {
 func run() (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if err := web.CheckEnvironment(os.Getenv); err != nil {
+		return err
+	}
 	server, err := serverConfig()
 	if err != nil {
 		return err

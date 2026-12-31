@@ -36,8 +36,13 @@ for all routes. GET and HEAD on `/up` and `/up.json` run before deployment
 checks so local probes can omit forwarding headers. Set `GRAIL_ALLOWED_HOSTS`
 to a comma-separated list of exact host names. An entry with a port accepts
 only that port. Set `GRAIL_TRUSTED_PROXIES` to the proxy CIDRs. With
-`GRAIL_ENV=production`, both settings and HTTPS are required. Leave Env
+`GRAIL_ENV=production` or `staging`, both settings and HTTPS are required. The
+other names are `development` and `test`, and any other name stops the app. Leave Env
 nil in isolated tests to accept any host and trust no proxies.
+
+Call `web.CheckEnvironment(os.Getenv)` first in `main`, as generated applications do. It
+also refuses an unset `GRAIL_ENV`, which App can't do. Without that call, a server
+behind a proxy that isn't listed only logs a warning at the first such request.
 
 `/up` says that the process runs, and never asks the database. Otherwise an outage of the
 database would get every process restarted. Point a load balancer at `/ready`, so that it

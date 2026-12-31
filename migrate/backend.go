@@ -1,11 +1,15 @@
 package migrate
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/environment"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
@@ -73,6 +77,52 @@ func Check(ctx context.Context, db record.DB, embedded fs.FS) error {
 		return err
 	}
 	return checkApplication(embedded, versions)
+}
+
+// Environment returns the name for a value of GRAIL_ENV, which is development when
+// it's unset. It refuses names that Grail doesn't know.
+func Environment(env string) (string, error) {
+	return cmp.Or(env, "development"), environment.Check(env)
+}
+
+// CheckEnvironment compares GRAIL_ENV with the environment that the database was
+// prepared for, so that a server or worker can't run on another one's data. A database
+// without a label passes.
+func CheckEnvironment(ctx context.Context, db record.DB, env string) error {
+	env, err := Environment(env)
+	if err != nil {
+		return err
+	}
+	var exists bool
+	var probe, query string
+	switch db.Dialect() {
+	case arel.PostgreSQL:
+		probe = "SELECT to_regclass('public.grail_metadata') IS NOT NULL"
+		query = "SELECT value FROM public.grail_metadata WHERE key='environment'"
+	case arel.SQLite:
+		probe = "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='grail_metadata')"
+		query = "SELECT value FROM main.grail_metadata WHERE key='environment'"
+	default:
+		return record.ErrDialectMismatch
+	}
+	if err := record.ScanRow(ctx, db, probe, nil, &exists); err != nil || !exists {
+		return err
+	}
+	var stored string
+	if err := record.ScanRow(ctx, db, query, nil, &stored); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	return sameEnvironment(stored, env)
+}
+
+func sameEnvironment(stored, env string) error {
+	if stored == env {
+		return nil
+	}
+	return fmt.Errorf("the database belongs to environment %q, but GRAIL_ENV means %q", stored, env)
 }
 
 func applied(ctx context.Context, db record.DB) (versions map[Version]bool, failure error) {
