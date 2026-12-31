@@ -244,7 +244,73 @@ func TestSQLiteRebuildNeedsMarker(t *testing.T) {
 			t.Errorf("%s with the marker: %d children left", pragma, n)
 		}
 	}
-	r := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("PRAGMA foreign_keys=ON; PRAGMA foreign_keys; PRAGMA defer_foreign_keys=OFF; CREATE TABLE t(note TEXT DEFAULT 'PRAGMA foreign_keys=OFF')")})
+	for _, replace := range []string{rebuild,
+		`CREATE TABLE copy AS SELECT * FROM parents; DROP TABLE parents; CREATE TABLE Parents(id INTEGER PRIMARY KEY);
+ INSERT INTO parents SELECT id FROM copy; DROP TABLE copy;`,
+		`ALTER TABLE main."parents" RENAME TO [old]; CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ INSERT INTO parents SELECT id FROM old; DROP TABLE IF EXISTS main.old;`} {
+		for _, action := range []string{"CASCADE", "SET NULL"} {
+			files := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES Parents(id) ON DELETE ` + action + `);
+ INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);`)}
+			r := sqliteRunner(t, files)
+			must(t, r.Migrate(ctx))
+			files["2_rebuild.sql"] = sql(replace)
+			if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+				t.Errorf("%s with %s: %v", replace, action, err)
+			}
+			if n := sqliteInt(t, r, "SELECT count(parent_id) FROM children"); n != 1 {
+				t.Errorf("%s with %s: %d references left", replace, action, n)
+			}
+		}
+	}
+	tree := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE nodes(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes(id) ON DELETE CASCADE);
+ INSERT INTO nodes VALUES(1,NULL),(2,1);`)}
+	r := sqliteRunner(t, tree)
+	must(t, r.Migrate(ctx))
+	const replaceTree = `CREATE TABLE replacement(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes(id) ON DELETE CASCADE);
+ INSERT INTO replacement SELECT * FROM nodes; DROP TABLE nodes; ALTER TABLE replacement RENAME TO nodes;`
+	tree["2_rebuild.sql"] = sql(replaceTree)
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in nodes") {
+		t.Errorf("a tree: %v", err)
+	}
+	tree["2_rebuild.sql"] = sql("---- grail: sqlite-rebuild ----\n" + replaceTree)
+	must(t, r.Migrate(ctx))
+	if n := sqliteInt(t, r, "SELECT count(*) FROM nodes"); n != 2 {
+		t.Errorf("%d nodes left", n)
+	}
+	const awkward = `"l'""école"`
+	quoted := fstest.MapFS{"1_base.sql": sql("CREATE TABLE " + awkward + "(id INTEGER PRIMARY KEY); CREATE TABLE children(parent_id INTEGER REFERENCES " + awkward + " ON DELETE CASCADE)")}
+	r = sqliteRunner(t, quoted)
+	must(t, r.Migrate(ctx))
+	quoted["2_rebuild.sql"] = sql("DROP TABLE " + awkward + "; CREATE TABLE " + awkward + "(id INTEGER PRIMARY KEY)")
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+		t.Errorf("a quoted name: %v", err)
+	}
+	renamed := fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`)}
+	r = sqliteRunner(t, renamed)
+	must(t, r.Migrate(ctx))
+	renamed["2_rebuild.sql"] = sql(`---- grail: sqlite-rebuild ----
+ ALTER TABLE parents RENAME TO older; ALTER TABLE older RENAME TO oldest; CREATE TABLE parents(id INTEGER PRIMARY KEY); DROP TABLE oldest`)
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "children refers to oldest") {
+		t.Errorf("a renamed table with the marker: %v", err)
+	}
+	renamed["2_rebuild.sql"] = sql(strings.TrimPrefix(string(renamed["2_rebuild.sql"].Data), "---- grail: sqlite-rebuild ----"))
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "rows in children") {
+		t.Errorf("a renamed table: %v", err)
+	}
+	// Only the unreferenced table goes, and the references follow the other to its name.
+	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(`CREATE TABLE legacy(id INTEGER PRIMARY KEY); CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`), "2_swap.sql": sql("DROP TABLE legacy; ALTER TABLE parents RENAME TO legacy")}).Migrate(ctx))
+	// The children go first here, so the parents take nothing with them.
+	must(t, sqliteRunner(t, fstest.MapFS{"1_base.sql": sql(`CREATE TABLE parents(id INTEGER PRIMARY KEY);
+ CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)`), "2_rebuild.sql": sql("DROP TABLE children;" + rebuild)}).Migrate(ctx))
+	// Nothing refers to the first table, and the second is only dropped.
+	harmless := sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("CREATE TABLE parents(id INTEGER PRIMARY KEY); INSERT INTO parents VALUES(1);"), "2_rebuild.sql": sql(rebuild),
+		"3_children.sql": sql("CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE)"), "4_drop.sql": sql("DROP TABLE children; DROP TABLE parents")})
+	must(t, harmless.Migrate(ctx))
+	r = sqliteRunner(t, fstest.MapFS{"1_base.sql": sql("PRAGMA foreign_keys=ON; PRAGMA foreign_keys; PRAGMA defer_foreign_keys=OFF; CREATE TABLE t(note TEXT DEFAULT 'PRAGMA foreign_keys=OFF')")})
 	must(t, r.Migrate(ctx))
 }
 

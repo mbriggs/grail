@@ -166,7 +166,7 @@ DROP TABLE products;
 ALTER TABLE replacement RENAME TO products;
 ```
 
-SQLite ignores `PRAGMA foreign_keys=OFF` inside a transaction, so the runner refuses it in a migration without the marker.
+SQLite ignores `PRAGMA foreign_keys=OFF` inside a transaction, so the runner refuses it in a migration without the marker. It also refuses to replace a table there if any table refers to it with `ON DELETE CASCADE`, `SET NULL` or `SET DEFAULT`, because dropping the old table would change those rows. It runs the migration if that table is dropped too. Keep the order above. If you rename the old table first, SQLite makes other tables refer to its new name, and the runner refuses the migration when that table is gone.
 
 The runner disables foreign-key enforcement on that connection before starting the transaction so dropping the original table cannot cascade into its children. A database-wide foreign_key_check must pass before commit. This follows the transaction and referential-integrity boundaries in Rails' `connection_adapters/sqlite3_adapter.rb` and `sqlite3/database_statements.rb`. The SQL author controls the replacement table and data copy.
 

@@ -9,6 +9,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
@@ -328,6 +330,74 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 	return nil
 }
 
+// dependent is a table whose rows are deleted or changed with those of its parent.
+type dependent struct{ child, parent string }
+
+// dependents finds those of the tables that a script drops, before it runs.
+func (tx *sqliteTx) dependents(ctx context.Context, script string) (all []dependent, err error) {
+	dropped := droppedTables(script)
+	if len(dropped) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT m.name, f."table" FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
+ WHERE m.type='table' AND f.on_delete IN ('CASCADE','SET NULL','SET DEFAULT') ORDER BY 1,2`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var d dependent
+		if err = rows.Scan(&d.child, &d.parent); err != nil {
+			return nil, err
+		}
+		if slices.Contains(dropped, strings.ToUpper(d.parent)) {
+			all = append(all, d)
+		}
+	}
+	return all, rows.Err()
+}
+
+// checkReplaced refuses a script that dropped a table and left another of the same name.
+// It meant to keep the rows, but those that referred to them went with the old table.
+// If a dependent table is gone too, the script dropped both on purpose.
+func (tx *sqliteTx) checkReplaced(ctx context.Context, all []dependent) error {
+	for _, d := range all {
+		var left int
+		//grail:ignore query-in-loop A script rarely drops a table that others refer to.
+		if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT lower(name)) FROM sqlite_schema WHERE type='table' AND lower(name) IN (lower(?),lower(?))`, d.child, d.parent).Scan(&left); err != nil {
+			return err
+		}
+		if left == 2 || left == 1 && strings.EqualFold(d.child, d.parent) {
+			return fmt.Errorf(`replacing table %s would change the rows in %s that refer to it. Start this direction with "---- grail: sqlite-rebuild ----". %s`, d.parent, d.child, rebuildOrder)
+		}
+	}
+	return nil
+}
+
+const rebuildOrder = "Create the new table under another name, drop the old one, and then rename the new one"
+
+// checkReferences refuses a rebuild that renamed the old table first. SQLite then points the
+// references at the old name too, and only a later insert would fail.
+func (tx *sqliteTx) checkReferences(ctx context.Context, script string) (err error) {
+	dropped := droppedTables(script)
+	rows, err := tx.QueryContext(ctx, `SELECT m.name, f."table" FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
+ WHERE m.type='table' AND lower(f."table") NOT IN (SELECT lower(name) FROM sqlite_schema WHERE type='table') ORDER BY 1,2`)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var d dependent
+		if err = rows.Scan(&d.child, &d.parent); err != nil {
+			return err
+		}
+		if slices.Contains(dropped, strings.ToUpper(d.parent)) {
+			return fmt.Errorf("table %s refers to %s, which is gone. %s", d.child, d.parent, rebuildOrder)
+		}
+	}
+	return rows.Err()
+}
+
 func (r Runner) sqliteApply(ctx context.Context, c *sqliteTx, step change) error {
 	if step.outsideTx {
 		// Exclusive locking mode retains the file lock across this commit.
@@ -335,8 +405,23 @@ func (r Runner) sqliteApply(ctx context.Context, c *sqliteTx, step change) error
 			return err
 		}
 	}
+	var dependents []dependent
+	if !step.rebuild && !step.outsideTx {
+		var err error
+		if dependents, err = c.dependents(ctx, step.sql); err != nil {
+			return err
+		}
+	}
 	if _, err := c.ExecContext(ctx, step.sql); err != nil {
 		return err
+	}
+	if err := c.checkReplaced(ctx, dependents); err != nil {
+		return err
+	}
+	if step.rebuild {
+		if err := c.checkReferences(ctx, step.sql); err != nil {
+			return err
+		}
 	}
 	if step.outsideTx {
 		if err := c.begin(ctx, "BEGIN EXCLUSIVE"); err != nil {
