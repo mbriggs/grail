@@ -3,9 +3,13 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"sync/atomic"
+	"syscall"
 )
+
+func stopSignals() []os.Signal { return []os.Signal{os.Interrupt, syscall.SIGTERM} }
 
 // Windows does not support os.Interrupt through Process.Signal. Only
 // suppress an exit error when this supervisor successfully stopped the child.

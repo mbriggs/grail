@@ -107,7 +107,7 @@ func TestServerGroup(t *testing.T) {
 			t.Fatalf("accepted library: %v", err)
 		}
 	})
-	for _, mode := range []string{"terminate", "terminal", "app", "worker", "ignored"} {
+	for _, mode := range []string{"terminate", "terminal", "hangup", "app", "worker", "ignored"} {
 		t.Run(mode, func(t *testing.T) { checkServerGroup(t, dir, mode) })
 	}
 	// Include the Go tool process that receives Ctrl-C with the CLI.
@@ -191,6 +191,8 @@ func checkServerGroup(t *testing.T, dir, mode string) {
 	switch mode {
 	case "terminal", "launcher":
 		err = syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
+	case "hangup":
+		err = syscall.Kill(-cmd.Process.Pid, syscall.SIGHUP)
 	case "terminate":
 		err = cmd.Process.Signal(syscall.SIGTERM)
 	default:
