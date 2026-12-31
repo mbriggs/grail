@@ -1100,7 +1100,7 @@ async function checkSessions(page,serve) {
 }
 
 function checkReviewWorker([review,register,check]) {
-  writeFileSync(join(shop,"domain/review.go"),review)
+  writeFileSync(join(shop,"domain/restock_review.go"),review)
   const path=join(shop,"cmd/worker/queues.go")
   const original=readFileSync(path,"utf8")
   const marker="\t// grail:jobs\n"

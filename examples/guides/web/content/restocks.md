@@ -170,7 +170,7 @@ also creates a worker, or adds password mail to the generated one.
 Leave `cmd/worker/main.go` as generated until you have added sign-in.
 
 The worker needs a function to call for each review. Save this one in
-`domain/review.go`. It only writes a log line, so you can run it before you
+`domain/restock_review.go`. It only writes a log line, so you can run it before you
 have a warehouse to call.
 
 ```go
