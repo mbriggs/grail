@@ -336,6 +336,11 @@ func TestRefusedTrades(t *testing.T) {
 		wants(t, s.send("POST", "/oauth/token", "application/json", "{}", 400), "invalid_request")
 		wants(t, s.form("/oauth/token", 400, trade(client, strings.Repeat("a", 20<<10))), "invalid_request")
 
+		// OAuth 2.1 has no redirect_uri here.
+		bare := trade(client, s.approve(client, ada))
+		bare.Del("redirect_uri")
+		s.form("/oauth/token", 200, bare)
+
 		// None of that used the code up. Using it twice ends the first tokens too.
 		// Some libraries send an empty secret, and repeat the scopes they first asked for.
 		tokens := s.form("/oauth/token", 200, trade(client, code, "client_secret", "", "scope", "orders.read admin"))

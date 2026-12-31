@@ -233,8 +233,11 @@ func (g grant) check(c connection, client Client, form url.Values) error {
 	if !g.code {
 		return nil
 	}
-	if redirect, err := parseRedirect(form.Get("redirect_uri")); err != nil || redirect.String() != g.redirect {
-		return invalidGrant("The redirect_uri isn't the one that the code was sent to.")
+	// OAuth 2.1 leaves this field out, since the verifier does its job. OAuth 2.0 clients send it.
+	if form.Has("redirect_uri") {
+		if redirect, err := parseRedirect(form.Get("redirect_uri")); err != nil || redirect.String() != g.redirect {
+			return invalidGrant("The redirect_uri isn't the one that the code was sent to.")
+		}
 	}
 	verifier := form.Get("code_verifier")
 	sum := sha256.Sum256([]byte(verifier))
