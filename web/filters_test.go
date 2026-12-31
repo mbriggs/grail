@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -415,6 +416,11 @@ func TestFilterContinuation(t *testing.T) {
 	}
 	err = runAround(func(next func() error) error { return nil }, run)
 	if !errors.Is(err, errFilterNext) || calls != 2 {
+		t.Fatal(err, calls)
+	}
+	err = runAround(func(next func() error) error { return sql.ErrConnDone }, run)
+	//nolint:errorlint // A Rescue and a disconnect need the error itself.
+	if err != sql.ErrConnDone || calls != 2 {
 		t.Fatal(err, calls)
 	}
 }

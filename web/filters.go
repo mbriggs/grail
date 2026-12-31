@@ -18,7 +18,8 @@ import (
 //
 // Before returns (nil, nil) to continue, a response to halt, or an error.
 // After runs on successful action and render, before HTTP publication.
-// Around calls next exactly once, synchronously, and can return an error.
+// Around calls next exactly once, synchronously, and can return an error. It can also
+// return one instead of calling next, as when a transaction does not begin.
 // Ordinary Go defers unwind on halts, errors and panics.
 //
 // Rescue answers an error from the action or a filter before it, in place of the
@@ -234,7 +235,7 @@ func runAround(around func(func() error) error, next func() error) (err error) {
 				repeated.Store(true)
 				<-done
 			}
-		} else {
+		} else if err == nil {
 			repeated.Store(true)
 		}
 		if repeated.Load() {
