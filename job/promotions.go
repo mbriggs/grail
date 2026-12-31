@@ -49,7 +49,7 @@ func capturePromotions(ctx context.Context, tx record.Tx, work func(record.Tx) e
 		return managedErr
 	}
 	err = work(tx)
-	if errtree.Exact(err, errGraceExpired) || (err != nil && aborted(tx)) {
+	if errtree.Exact(err, errGraceExpired) || err != nil && (aborted(tx) || ctx.Err() != nil) {
 		return err
 	}
 	type promotion struct {

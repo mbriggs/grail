@@ -451,10 +451,23 @@ func (h Handler) workTx(ctx context.Context, pool record.DB, c claim) error {
 			return limit.run(work, func() error { return h.tx(work, &attempt, tx, c) })
 		})
 	})
+	if !attempt.committed && graceInterrupted(work, operationError(err)) {
+		err = errGraceExpired // It can also run out after the handler, up to the commit.
+	}
 	if err != nil && !attempt.committed && !errors.Is(err, ErrClaimLost) {
 		err = c.putBack(work, pool, &attempt, err)
 	}
 	return attempt.finish(work, err)
+}
+
+// operationError leaves out that the rollbacks failed too, since cancelling a statement
+// also closes its connection.
+func operationError(err error) error {
+	//nolint:errorlint // Only what the transaction helper itself added.
+	if undone, ok := err.(*record.RollbackError); ok {
+		return operationError(undone.OpErr)
+	}
+	return err
 }
 
 // putBack releases a job whose transaction failed. If the commit went through and only its
@@ -472,6 +485,9 @@ func (c claim) putBack(ctx context.Context, pool record.DB, attempt *attemptResu
 		saved := attemptResult{result: resolution{action: reschedule, cause: cause, wait: wait}}
 		return saved.acknowledge(saving, pool, c)
 	})
+	if errors.Is(err, ErrClaimLost) && errtree.Exact(cause, errGraceExpired) {
+		return err // Nothing was interrupted: the work is committed, or another worker has the job.
+	}
 	if err == nil || errors.Is(err, ErrClaimLost) {
 		return cause
 	}

@@ -222,3 +222,47 @@ func TestExpiredTransactionClaim(t *testing.T) {
 		})
 	}
 }
+
+// A shutdown can also interrupt what follows the handler. The job then starts over, with
+// all its attempts.
+func TestGraceExpiresAfterHandler(t *testing.T) {
+	t.Parallel()
+	const lane Queue[int] = "lane"
+	eachPoll(t, func(t *testing.T, build func(record.DB, Handler) Poll) {
+		for _, tc := range []struct {
+			during   string
+			observed bool
+		}{{"OnStop", false}, {"OnStop", true}, {"acknowledgement", false}, {"acknowledgement", true}} {
+			during := tc.during
+			raw := pgtest.Postgres(t, Migrations())
+			db := pg.Wrap(raw)
+			_, err := raw.Exec(t.Context(), `CREATE FUNCTION wait() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(5); RETURN OLD; END';
+ CREATE TRIGGER wait BEFORE DELETE ON grail_jobs.pending FOR EACH ROW EXECUTE FUNCTION wait()`)
+			check(t, err)
+			enqueueOne(t, db, lane, 1)
+			ctx, cancel := context.WithCancelCause(t.Context())
+			if tc.observed {
+				ctx = WithObserver(ctx, func(context.Context, Event) {})
+			}
+			runner := Runner[int]{Queue: lane, Attempts: 1, OnStop: func(ctx context.Context, _ record.Tx, _ *int, _ Stop) error {
+				cancel(errGraceExpired)
+				return ctx.Err()
+			}}
+			_, pollErr := build(db, runner.HandleTx(func(context.Context, record.Tx, int64, int) error {
+				if during == "OnStop" {
+					return errors.New("no")
+				}
+				time.AfterFunc(200*time.Millisecond, func() { cancel(errGraceExpired) })
+				return nil
+			}))(ctx)
+			cancel(nil)
+			check(t, pollErr)
+			var attempts int
+			var ready bool
+			check(t, raw.QueryRow(t.Context(), "SELECT attempts,claim_token IS NULL AND failed_at IS NULL AND last_error IS NULL AND available_at<=clock_timestamp() FROM grail_jobs.pending").Scan(&attempts, &ready))
+			if attempts != 0 || !ready {
+				t.Errorf("%+v: %d attempts used, ready %v", tc, attempts, ready)
+			}
+		}
+	})
+}
