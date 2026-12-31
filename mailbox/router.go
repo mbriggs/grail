@@ -112,6 +112,27 @@ func terminal(status string) func(context.Context, record.Tx, *int64, job.Stop) 
 	}
 }
 
+// abandon fails a receipt whose job stopped without a rule, as when its worker died each
+// time. Otherwise it would stay pending with nothing left to deliver it.
+func abandon(ctx context.Context, tx record.Tx, id *int64, stop job.Stop) error {
+	if id == nil {
+		return nil
+	}
+	query := "SELECT status='pending' FROM grail_mailbox.inbound_emails WHERE id=$1"
+	if tx.Dialect() == arel.SQLite {
+		query = "SELECT status='pending' FROM grail_mailbox_inbound_emails WHERE id=?"
+	}
+	var pending bool
+	if err := record.ScanRow(ctx, tx, query, []any{*id}, &pending); err != nil || !pending {
+		return err
+	}
+	if err := terminal("failed")(ctx, tx, id, stop); err != nil {
+		return err
+	}
+	stop.Settle() // Retry makes a job of its own.
+	return nil
+}
+
 // Poll binds the retry policy and handler once for a worker. SQL effects,
 // delivered status and job acknowledgement share a transaction.
 func (r Router) Poll(db record.DB, handle func(context.Context, record.Tx, *mail.Message) error) (job.Poll, error) {
@@ -135,7 +156,7 @@ func (r Router) Poll(db record.DB, handle func(context.Context, record.Tx, *mail
 		}
 		return finish(ctx, tx, id, "processing", "delivered")
 	}
-	runner := job.Runner[int64]{Queue: route, Rules: []job.Rule[int64]{
+	runner := job.Runner[int64]{Queue: route, OnStop: abandon, Rules: []job.Rule[int64]{
 		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: r.Attempts, Wait: r.Wait, Handle: terminal("failed")},
 	}}

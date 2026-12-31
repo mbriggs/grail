@@ -155,3 +155,36 @@ func TestUnmanagedAttemptReport(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+// A worker that dies during each attempt leaves no error for a rule. The receipt must not
+// wait for a job that has stopped.
+func TestAbandonedReceipt(t *testing.T) {
+	t.Parallel()
+	raw := database(t)
+	db, ctx := pg.Wrap(raw), t.Context()
+	if ok, err := Receive(ctx, db, []byte("To: a@example.org\r\n\r\nhi")); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if _, err := raw.Exec(ctx, "UPDATE grail_jobs.pending SET attempts=99"); err != nil {
+		t.Fatal(err)
+	}
+	worked, err := (Router{}).ProcessOne(ctx, db, func(context.Context, record.Tx, *mail.Message) error { t.Error("ran"); return nil })
+	if !worked || err == nil {
+		t.Error(worked, err)
+	}
+	var status string
+	if err := raw.QueryRow(ctx, "SELECT status FROM grail_mailbox.inbound_emails").Scan(&status); err != nil || status != "failed" {
+		t.Error(status, err)
+	}
+	var id int64
+	if err := raw.QueryRow(ctx, "SELECT id FROM grail_mailbox.inbound_emails").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Retry(ctx, db, id); !ok || err != nil {
+		t.Error(ok, err)
+	}
+	var jobs int
+	if err := raw.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&jobs); err != nil || jobs != 1 {
+		t.Errorf("%d jobs for one receipt, %v", jobs, err)
+	}
+}
