@@ -270,6 +270,7 @@ func TestJobThatCannotBeSaved(t *testing.T) {
 			time.Sleep(time.Second)
 			jobs.Store(200)
 			time.Sleep(time.Second)
+			synctest.Wait() // A poll that finds nothing takes one off for a moment.
 			if left := jobs.Load(); left != 0 {
 				t.Errorf("%d of 200 jobs are still waiting after a second", left)
 			}
