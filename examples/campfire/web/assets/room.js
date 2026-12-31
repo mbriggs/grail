@@ -153,6 +153,8 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   }
 
   const missingEdge = new Error("History boundary disappeared")
+  const unavailable = new Error("History unavailable")
+  let outages = 0
   async function page(direction, cursor) {
     const url = new URL(timeline.dataset.history, location.href)
     if (cursor) url.searchParams.set(direction, cursor)
@@ -160,9 +162,21 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     // A post can disappear between pages. Read the authorized window
     // again without that cursor before treating the room as gone.
     if (response.status === 404 && !response.redirected && cursor && direction !== "around") throw missingEdge
+    // A restart or an overloaded server says nothing about the room. Reloading
+    // would drop picked files, so read it again later instead.
+    if (serverBusy(response)) throw unavailable
     if (response.redirected || !response.ok) return null
     if (response.status === 204) return []
     return [...parser.parseFromString(await response.text(), "text/html").body.children].map(remember)
+  }
+
+  // The socket can work while history doesn't, so reconnecting would try again without
+  // end. Wait up to half a minute, and not in step with every other reader.
+  function readLater() {
+    const current = generation
+    setTimeout(() => {
+      if (!signal.aborted && current === generation) synchronize()
+    }, outageWait(outages++))
   }
 
   // Reconnect from the newest page until we overlap the old window.
@@ -260,9 +274,11 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       window.scrollBy(0, edge.getBoundingClientRect().top - top)
       pending.forEach(apply)
       pending = null
+      outages = 0
     } catch (error) {
       if (current !== generation) return
       if (error === missingEdge) return synchronize()
+      if (error === unavailable) return readLater()
       consumer.connection.close()
     }
   }
@@ -397,10 +413,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       showHistory(history, readers.find(post => history.some(article => article.id === post.id)))
       pending.forEach(apply)
       pending = null
+      outages = 0
       timeline.dataset.connected = "true"
     } catch (error) {
       if (current !== generation) return
       if (retry && error === missingEdge) return synchronize(false)
+      if (error === unavailable) return readLater()
       consumer.connection.close()
     }
   }
@@ -463,6 +481,9 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   })
 }
 
+const serverBusy = response => response.status >= 500 || response.status === 429
+const outageWait = failures => Math.min(30_000, 1000 * 2 ** failures) * (1 + Math.random()) / 2
+
 // Notifications contain no room data. Fetch the current user's authorized
 // list after subscribing and after each change, ignoring superseded reads.
 function sidebar(rooms, timeline, subscribe, signal) {
@@ -478,6 +499,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
   let revision = 0
   let running = 0
   let queued = false
+  let outages = 0
   let connection = new AbortController()
   async function refreshRooms() {
     // A read in another tab supersedes both in-flight snapshots, even
@@ -504,6 +526,13 @@ function sidebar(rooms, timeline, subscribe, signal) {
       const response = await fetch(rooms.dataset.sidebar, {signal:connection.signal, cache:"no-cache"})
       if (current !== revision || signal.aborted) return
       if (response.redirected) return location.reload()
+      if (serverBusy(response)) {
+        // As with the history, a working socket is no reason to ask again at once.
+        setTimeout(() => {
+          if (!signal.aborted && current === revision) refreshRooms()
+        }, outageWait(outages++))
+        return
+      }
       if (!response.ok) throw new Error("Sidebar unavailable")
       const body = parser.parseFromString(await response.text(), "text/html")
       list = ["ping-list", "shared-rooms", "sidebar-avatar"].map(id => body.getElementById(id))
@@ -517,6 +546,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
       return
     }
     if (current !== revision) return
+    outages = 0
     // Keep the scroll container and the picker mounted across broadcasts.
     for (const section of list) rooms.closest("aside").querySelector("#" + section.id).replaceWith(section)
     const unread = rooms.querySelectorAll(".unread").length

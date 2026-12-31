@@ -594,6 +594,12 @@ func TestBrowserHistoryMerge(t *testing.T) {
 	runRoomBrowser(t, testapp.Database(t), "history-merge")
 }
 
+func TestBrowserHistoryOutage(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, token, second := twoReaders(t)
+	runRoomBrowser(t, db, "history-outage", token, second)
+}
+
 func TestBrowserCatchUp(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
