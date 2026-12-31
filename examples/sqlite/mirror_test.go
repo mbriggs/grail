@@ -3,18 +3,22 @@ package sqlite
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestPhotoMirrorRecovery(t *testing.T) {
@@ -287,5 +291,42 @@ func TestPhotoMirrorInventory(t *testing.T) {
 	defer mu.Unlock()
 	if puts != 2 || lists != 4 || checks != 1 {
 		t.Fatalf("PUTs=%d lists=%d checks=%d", puts, lists, checks)
+	}
+}
+
+// Gallery originals were left out of the copy, and one that lives only in the bucket was
+// deleted from it as if it had been swept.
+func TestPhotoMirrorGallery(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, _ := photoShop(t)
+	local := a.upload(t, 32)
+	remote, reserved, swept := photoPrefix+rand.Text(), photoPrefix+rand.Text(), photoPrefix+rand.Text()
+	f := inventory.GalleryPhotos
+	for token, set := range map[string][]record.Assignment[inventory.GalleryPhoto]{
+		"local":  {f.BlobKey.Set(local.key), f.Preview.Null()},
+		"remote": {f.BlobKey.Set(remote), f.Preview.Set([]byte("png"))},
+	} {
+		if _, err := f.Create(ctx, a.DB, append(set, f.AccessToken.Set(token), f.ProductID.Set(1), f.Filename.Set("tea.png"))...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := inventory.OriginalUploads.Create(ctx, a.DB, inventory.OriginalUploads.BlobKey.Set(reserved)); err != nil {
+		t.Fatal(err)
+	}
+	b := &bucket{t: t, objects: map[string][]byte{}}
+	for _, key := range []string{remote, reserved, swept} {
+		b.objects["inventory/"+key] = []byte("original")
+	}
+	server := httptest.NewServer(b)
+	defer server.Close()
+	if err := a.Mirror(ctx, server.Client().Transport, server.URL); err != nil {
+		t.Fatal(err)
+	}
+	got := slices.Sorted(maps.Keys(b.objects))
+	want := []string{"inventory/" + local.key, "inventory/" + remote, "inventory/" + reserved}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("the bucket has %v, want %v", got, want)
 	}
 }

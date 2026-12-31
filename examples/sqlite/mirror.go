@@ -24,12 +24,17 @@ func (p Photos) Mirror(ctx context.Context, transport http.RoundTripper, bucket 
 	if err != nil {
 		return err
 	}
-	f := inventory.ProductPhotos
+	f, g := inventory.ProductPhotos, inventory.GalleryPhotos
 	keys, err := record.Pluck(ctx, p.DB, f.BlobKey.SelectFrom(f.Distinct()))
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
+	// A stored preview means that the original went straight to a bucket.
+	gallery, err := record.Pluck(ctx, p.DB, g.BlobKey.SelectFrom(g.Where(g.Preview.IsNull()).Distinct()))
+	if err != nil {
+		return err
+	}
+	for _, key := range append(keys, gallery...) {
 		if !m.Owns(key) {
 			return errInvalidPhoto
 		}
@@ -54,8 +59,12 @@ func (p Photos) Mirror(ctx context.Context, transport http.RoundTripper, bucket 
 
 // An unattached original can be linked again until Sweep removes its
 // directory. Once gone, neither Attach nor a late browser PUT can revive it.
+// An original without a directory may also be one that only a bucket has.
 func (p Photos) removeSwept(ctx context.Context, m storage.Store, key string) error {
 	if _, err := p.Files.Stat(key); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if used, err := inventory.OriginalInUse(ctx, p.DB, key); err != nil || used {
 		return err
 	}
 	return m.Remove(ctx, key)

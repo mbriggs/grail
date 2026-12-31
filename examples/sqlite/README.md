@@ -1084,8 +1084,8 @@ so an attachment alone does not establish that a remote copy exists.
 
 Run [Photos.Mirror](mirror.go) periodically and after local cleanup. Give
 each shop its own private, unversioned S3-compatible bucket. Reserve
-`inventory/` for this process. **It deletes photo keys whose local
-directories have been swept.** Check the database, mounted root and
+`inventory/` for this process. It copies product and gallery photos. **It
+deletes photo keys that have no local directory and that no row uses.** Check the database, mounted root and
 bucket together before starting maintenance. Pause it during restores.
 
 ```go
