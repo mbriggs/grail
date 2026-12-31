@@ -53,13 +53,17 @@ func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 		ctx := report.Scope(requestReports(r.Context()))
 		r = r.WithContext(context.WithValue(ctx, panicContextKey{}, &slot))
 		defer func() {
-			v := recover()
-			if v == nil {
+			raised := recover()
+			if raised == nil {
 				return
+			}
+			v, stack := raised, []byte(nil)
+			if p, again := raised.(*report.Panic); again && p != nil { // It began on another goroutine.
+				v, stack = p.Value, p.Stack
 			}
 			err, ok := v.(error)
 			if errtree.Exact(err, http.ErrAbortHandler) {
-				panic(v)
+				panic(raised)
 			}
 			if !ok {
 				err = fmt.Errorf("web: panic of type %T", v)
@@ -67,9 +71,9 @@ func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 			if matched := slot.Load(); matched != nil {
 				r = matched
 			}
-			reportRequest(r, nil, err)
-			sendPanic(w, r, v)
-			panic(v)
+			reportFrom(r, nil, err, stack)
+			sendPanic(w, r, v, stack)
+			panic(raised)
 		}()
 		next.ServeHTTP(w, r)
 	})
@@ -140,12 +144,15 @@ func failureStack(stack string) string {
 // sendPanic gives the development server the cause before net/http drops the
 // connection. If the response has started, flushing it here could make a
 // broken response look complete, so leave it alone.
-func sendPanic(w http.ResponseWriter, r *http.Request, v any) {
+func sendPanic(w http.ResponseWriter, r *http.Request, v any, stack []byte) {
 	if !deverror.Wanted(r.Context()) {
 		return
 	}
+	if len(stack) == 0 {
+		stack = debug.Stack()
+	}
 	d := deverror.Detail{
-		Title: "Panic", Message: fmt.Sprint(v), Stack: string(debug.Stack()),
+		Title: "Panic", Message: fmt.Sprint(v), Stack: string(stack),
 		Route: r.Pattern, RequestID: RequestID(r.Context()),
 	}
 	if err, ok := v.(error); ok {
@@ -178,12 +185,15 @@ func requestReports(ctx context.Context) context.Context {
 	return report.WithDefaultSubscriber(ctx, "log", logRequest)
 }
 
-func reportRequest(r, current *http.Request, err error) {
+func reportRequest(r, current *http.Request, err error) { reportFrom(r, current, err, nil) }
+
+// reportFrom takes the stack of an error that happened on another goroutine.
+func reportFrom(r, current *http.Request, err error, stack []byte) {
 	if current == nil {
 		current = r
 	}
 	ctx := requestReports(context.WithoutCancel(current.Context()))
 	failurehook.Notify(ctx, err)
 	// A concrete URL may contain a private invitation or reset token.
-	report.Send(ctx, err, report.Options{Source: requestSource, Unhandled: true, Fields: report.Fields{"route": r.Pattern}})
+	report.Send(ctx, err, report.Options{Source: requestSource, Unhandled: true, Stack: stack, Fields: report.Fields{"route": r.Pattern}})
 }

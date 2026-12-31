@@ -56,12 +56,13 @@ type Options struct {
 	Fields    Fields
 	Severity  Severity
 	Source    string
+	Stack     []byte // Where the error happened, if not here.
 	Unhandled bool
 }
 
 // Event carries the original error and the reporting stack. Both may contain
 // sensitive information. Each subscriber owns its Fields and Stack copies. Stack is where a
-// recovered panic in a job happened, and otherwise where the error was reported.
+// recovered panic happened, or Options.Stack, and otherwise where the error was reported.
 type Event struct {
 	Err      error
 	Fields   Fields
@@ -293,7 +294,11 @@ func Send(ctx context.Context, err error, opts Options) {
 			opts.Severity = Error
 		}
 	}
-	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: stackOf(err)}
+	stack := slices.Clone(opts.Stack)
+	if len(stack) == 0 {
+		stack = stackOf(err)
+	}
+	e := Event{Err: err, Handled: !opts.Unhandled, Severity: opts.Severity, Source: opts.Source, Fields: merge(cfg.fields, opts.Fields), Stack: stack}
 	for _, m := range cfg.middleware {
 		e.Fields = m.apply(ctx, e)
 	}

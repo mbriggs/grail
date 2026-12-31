@@ -11,6 +11,8 @@ if answer.Code != "" {
 }
 ```
 
+If a tool panics, the test fails with the panic and where it happened.
+
 `ConnectPerson` stands in for a client that can ask someone, and takes the function that
 answers a preview. If something changes before they answer, they are asked again within the
 same call. To test that, count the questions and make the change during the first:

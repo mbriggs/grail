@@ -17,6 +17,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/deverror"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/report"
 )
 
 type (
@@ -160,6 +161,39 @@ func TestCausePlaces(t *testing.T) {
 	}
 }
 
+// Reports leave out what a panic held unless it is an error, whichever goroutine it began on.
+func TestPanicReports(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		value any
+		want  string
+	}{
+		"text":                {"a secret", "web: panic of type string"},
+		"text, raised again":  {&report.Panic{Value: "a secret", Stack: []byte("the first stack")}, "web: panic of type string"},
+		"error":               {errors.New("disk full"), "disk full"},
+		"error, raised again": {&report.Panic{Value: errors.New("disk full"), Stack: []byte("the first stack")}, "disk full"},
+	} {
+		var events []report.Event
+		h := reportErrors(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(tc.value) }), nil)
+		ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+		func() {
+			defer func() {
+				if v := recover(); v != tc.value {
+					t.Errorf("%s: the server got %v", name, v)
+				}
+			}()
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+		}()
+		if len(events) != 1 || events[0].Message() != tc.want || strings.Contains(events[0].Err.Error(), "secret") {
+			t.Errorf("%s: reported %v", name, events)
+			continue
+		}
+		if again := strings.Contains(name, "again"); again != (string(events[0].Stack) == "the first stack") {
+			t.Errorf("%s: reported the stack %s", name, events[0].Stack)
+		}
+	}
+}
+
 // A returned error and a panic both carry the chain, but only to the
 // development server.
 func TestAttachedCauses(t *testing.T) {
@@ -168,13 +202,16 @@ func TestAttachedCauses(t *testing.T) {
 	err := fmt.Errorf("find: %w", sql.ErrTxDone)
 	mux.HandleFunc("GET /error", func(w http.ResponseWriter, r *http.Request) { Failure(w, r, err) })
 	mux.HandleFunc("GET /panic", func(http.ResponseWriter, *http.Request) { panic(err) })
+	mux.HandleFunc("GET /again", func(http.ResponseWriter, *http.Request) {
+		panic(&report.Panic{Value: err, Stack: []byte("the first stack")})
+	})
 	broken := fmt.Errorf("find: %w", sql.ErrTxDone)
 	mux.HandleFunc("GET /broken", func(w http.ResponseWriter, r *http.Request) { Failure(w, r, mutedError{broken}) })
 	h, buildErr := App{Env: func(key string) string { return map[string]string{deverror.Env: "run"}[key] }}.Handler(mux)
 	if buildErr != nil {
 		t.Fatal(buildErr)
 	}
-	for _, path := range []string{"/error", "/panic", "/broken"} {
+	for _, path := range []string{"/error", "/panic", "/again", "/broken"} {
 		for _, sent := range []string{"run", "guess"} {
 			r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 			r.Header.Set(deverror.Token, sent)
@@ -184,8 +221,11 @@ func TestAttachedCauses(t *testing.T) {
 				h.ServeHTTP(w, r)
 			}()
 			d, ok := deverror.Take(w.Header())
-			if ok != (sent == "run") || ok && (len(d.Causes) < 2 || d.Title != map[bool]string{true: "Panic", false: "Application error"}[path == "/panic"] || d.Causes[len(d.Causes)-1].Name != "sql.ErrTxDone") {
+			if ok != (sent == "run") || ok && (len(d.Causes) < 2 || d.Title != map[bool]string{true: "Panic", false: "Application error"}[path == "/panic" || path == "/again"] || d.Causes[len(d.Causes)-1].Name != "sql.ErrTxDone") {
 				t.Errorf("%s %s: %t %+v", path, sent, ok, d.Causes)
+			}
+			if ok && path == "/again" && (d.Message != err.Error() || d.Stack != "the first stack") {
+				t.Errorf("a panic that was raised again shows %q at %q", d.Message, d.Stack)
 			}
 		}
 	}

@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mbriggs/grail/report"
 )
 
 // Agent is a client with one user's access token.
@@ -50,7 +53,7 @@ func connect(t testing.TB, handler http.Handler, path, token string, person func
 		}
 	}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "mcptest", Version: "1"}, options).Connect(t.Context(), &sdk.StreamableClientTransport{
-		Endpoint: "http://example.com" + path, HTTPClient: &http.Client{Transport: direct{handler, token}}, DisableStandaloneSSE: true}, nil)
+		Endpoint: "http://example.com" + path, HTTPClient: &http.Client{Transport: direct{t, handler, token}}, DisableStandaloneSSE: true}, nil)
 	if err != nil {
 		t.Fatal("mcptest: connect:", err)
 	}
@@ -60,6 +63,7 @@ func connect(t testing.TB, handler http.Handler, path, token string, person func
 
 // direct gives requests to a handler without a network.
 type direct struct {
+	t       testing.TB
 	handler http.Handler
 	token   string
 }
@@ -69,8 +73,29 @@ func (d direct) RoundTrip(r *http.Request) (*http.Response, error) {
 	in.Header = r.Header.Clone()
 	in.Header.Set("Authorization", "Bearer "+d.token)
 	w := httptest.NewRecorder()
-	d.handler.ServeHTTP(w, in)
+	if !d.serve(w, in) {
+		w = httptest.NewRecorder()
+		w.WriteHeader(http.StatusInternalServerError)
+	}
 	return w.Result(), nil
+}
+
+// serve fails the test if a tool panics. Without an answer, closing the session would wait
+// for one until the test's time is over, and nobody would see the panic.
+func (d direct) serve(w http.ResponseWriter, r *http.Request) (answered bool) {
+	defer func() {
+		v := recover()
+		if v == nil {
+			return
+		}
+		failure, ok := v.(*report.Panic) // A tool's, with its own stack.
+		if !ok {
+			failure = &report.Panic{Value: v, Stack: debug.Stack()}
+		}
+		d.t.Errorf("mcptest: the server panicked: %v", failure)
+	}()
+	d.handler.ServeHTTP(w, r)
+	return true
 }
 
 // Answer is what an agent reads. Code is set if the call failed.

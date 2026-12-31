@@ -335,8 +335,9 @@ func TestFailures(t *testing.T) {
 	w := httptest.NewRecorder()
 	func() {
 		defer func() {
-			if v := recover(); v != "broken" || w.Body.Len() > 0 {
-				t.Error("the request got", v, w.Body)
+			failure, ok := recover().(*report.Panic)
+			if !ok || failure.Value != "broken" || !strings.Contains(string(failure.Stack), "mcp_test.go") || w.Body.Len() > 0 {
+				t.Error("the request got", failure, w.Body)
 			}
 		}()
 		r := httptest.NewRequestWithContext(context.WithValue(t.Context(), whoKey{}, ann("orders.read")), http.MethodPost, "/mcp",
@@ -348,6 +349,25 @@ func TestFailures(t *testing.T) {
 	if strings.Contains(logs.String(), "ann@example.com") || !strings.Contains(logs.String(), "order:A1") {
 		t.Error(logs.String())
 	}
+}
+
+// A client can leave before its tool panics. The request waits, so the panic isn't lost.
+func TestLatePanic(t *testing.T) {
+	ctx, leave := context.WithCancel(context.WithValue(t.Context(), whoKey{}, ann("orders.read")))
+	server := serve(t, settings(), mcp.Read[caller, struct{}]{Tool: "slow", Description: "Is slow.", Scope: "orders.read",
+		Run: func(ctx context.Context, _ record.DB, _ caller, _ struct{}) (any, error) {
+			leave()
+			<-ctx.Done()
+			panic("broken")
+		}})
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"slow","arguments":{}}}`))
+	r.Header.Set("Content-Type", "application/json")
+	defer func() {
+		if failure, ok := recover().(*report.Panic); !ok || failure.Value != "broken" {
+			t.Error("the request got", failure)
+		}
+	}()
+	server.ServeHTTP(httptest.NewRecorder(), r)
 }
 
 func TestDeclarations(t *testing.T) {

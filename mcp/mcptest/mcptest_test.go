@@ -3,7 +3,9 @@ package mcptest_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -108,10 +110,36 @@ func TestAgent(t *testing.T) {
 	}
 }
 
+// The clean-up of a real test closes the session, which waits for every answer.
+func TestServerPanic(t *testing.T) {
+	watch := &quiet{TB: t}
+	server, err := mcp.New(mcp.Settings[user]{Name: "shop", Key: bytes.Repeat([]byte("k"), 32),
+		DB:     sqlite.Wrap(testdb.SQLite(t)),
+		Forbid: func(http.ResponseWriter, *http.Request, ...string) bool { return false },
+		Caller: func(context.Context) (user, error) { return user{oauth.Access{Scopes: []string{"read"}}}, nil }},
+		mcp.Read[user, none]{Tool: "look", Description: "Looks.", Scope: "read", Run: brokenTool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := mcptest.Connect(watch, server, "/mcp", "")
+	if _, err := agent.TryCall("look"); err == nil || watch.failures != 1 {
+		t.Error(err, watch.failures)
+	}
+	if !strings.Contains(watch.last, "broken") || !strings.Contains(watch.last, "brokenTool") {
+		t.Error("the failure doesn't say what broke, and where:", watch.last)
+	}
+}
+
+func brokenTool(context.Context, record.DB, user, none) (any, error) { panic("broken") }
+
 // quiet counts failures instead of having them.
 type quiet struct {
 	testing.TB
 	failures int
+	last     string
 }
 
-func (q *quiet) Errorf(string, ...any) { q.failures++ }
+func (q *quiet) Errorf(format string, args ...any) {
+	q.failures++
+	q.last = fmt.Sprintf(format, args...)
+}

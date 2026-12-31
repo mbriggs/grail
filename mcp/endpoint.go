@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -243,11 +244,21 @@ func (w private) Write(data []byte) (int, error) {
 
 var errInternal = &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "Internal error"}
 
+// withStack keeps where a tool failed, since its goroutine is gone when the panic is
+// raised again. net/http looks for its own value, so that one stays as it is.
+func withStack(v any) any {
+	if _, has := v.(*report.Panic); has || v == http.ErrAbortHandler { //nolint:errorlint // As net/http compares it.
+		return v
+	}
+	return &report.Panic{Value: v, Stack: debug.Stack()}
+}
+
 // answer runs a tool on the SDK's own goroutine, where a panic would end the process. It
 // keeps one for the request's goroutine to raise again.
 func (s *Server[C]) answer(ctx context.Context, who C, t *tool[C], req *sdk.CallToolRequest, version string, crash *atomic.Pointer[any]) (result *sdk.CallToolResult, err error) {
 	defer func() {
 		if v := recover(); v != nil {
+			v = withStack(v)
 			crash.Store(&v)
 			result, err = nil, errInternal
 		}

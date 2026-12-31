@@ -48,8 +48,9 @@ fields before delivery. If a filter panics or returns nil, the next filter
 receives an empty map so partially redacted fields cannot escape. A panic
 logs a generic message and delivery of the original error continues.
 Subscribers receive independent copies of fields and stack bytes. The stack is where the
-error was reported, or where a panic in a job happened. `Message()` is the error's text
-without the stack of such a panic.
+error was reported, or where a panic in a job or an MCP tool happened. `Message()` is the
+error's text without the stack of such a panic. If an error happened on another goroutine,
+pass its stack in `Options.Stack`.
 Their context retains the caller’s values without its cancellation or
 deadline. Set a timeout on any I/O you do in a subscriber.
 Subscribers run synchronously in registration order and may be
