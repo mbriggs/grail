@@ -1,6 +1,7 @@
 package mailer
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"strconv"
 	"strings"
@@ -138,7 +140,7 @@ func (r relay) submit(ctx context.Context, msg Message) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New("mailer: SMTP connection failed")
+		return fmt.Errorf("mailer: SMTP connection failed: %w", err)
 	}
 	// Closing the socket may race with QUIT or cancellation. A close
 	// error cannot undo the server's final DATA reply or justify a retry.
@@ -171,16 +173,36 @@ func (r relay) connect(conn net.Conn) (*smtp.Client, error) {
 	}
 	c, err := smtp.NewClient(conn, r.host)
 	if err != nil {
-		return nil, errors.New("mailer: SMTP greeting failed")
+		return nil, connectFailure("greeting", err)
 	}
-	if r.domain != "" && c.Hello(r.domain) != nil {
-		return nil, errors.New("mailer: SMTP hello failed")
+	if err := c.Hello(cmp.Or(r.domain, "localhost")); err != nil {
+		return nil, connectFailure("hello", err)
 	}
-	if !r.implicit && c.StartTLS(cfg) != nil {
-		return nil, errors.New("mailer: SMTP STARTTLS failed")
+	if !r.implicit {
+		if ok, _ := c.Extension("STARTTLS"); !ok {
+			return nil, errors.New("mailer: the relay doesn't offer STARTTLS")
+		}
+		if err := c.StartTLS(cfg); err != nil {
+			return nil, connectFailure("STARTTLS", err)
+		}
 	}
-	if r.user != "" && c.Auth(smtp.PlainAuth("", r.user, r.password, r.host)) != nil {
-		return nil, errors.New("mailer: SMTP authentication failed")
+	if r.user != "" {
+		if err := c.Auth(smtp.PlainAuth("", r.user, r.password, r.host)); err != nil {
+			return nil, connectFailure("authentication", err)
+		}
 	}
 	return c, nil
+}
+
+// connectFailure keeps network and certificate errors, and only the code of a
+// reply. The code isn't a *textproto.Error, which means the relay refused the
+// message: a caller may drop that message, but a wrong password can be fixed.
+func connectFailure(step string, err error) error {
+	if reply, ok := errors.AsType[*textproto.Error](err); ok {
+		return fmt.Errorf("mailer: SMTP %s failed with code %d", step, reply.Code)
+	}
+	if _, ok := errors.AsType[textproto.ProtocolError](err); ok { // It quotes the reply.
+		return fmt.Errorf("mailer: SMTP %s failed", step)
+	}
+	return fmt.Errorf("mailer: SMTP %s failed: %w", step, err)
 }

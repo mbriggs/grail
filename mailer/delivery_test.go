@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -226,5 +227,93 @@ func TestDeliveryNotApplied(t *testing.T) {
 	}
 	if err := (&Delivery{send: func(context.Context, Message) error { return nil }}).Send(t.Context(), Message{}); err != nil {
 		t.Error(err)
+	}
+}
+
+// A worker's log has to tell a wrong name, certificate and password apart.
+func TestRelayFailureCause(t *testing.T) {
+	t.Parallel()
+	cert := httptest.NewTLSServer(nil)
+	defer cert.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(cert.Certificate())
+	const hello = "250-localhost\r\n250 STARTTLS"
+	for name, tt := range map[string]struct {
+		implicit, trusted bool
+		plain, secure     []string
+		want              string
+	}{
+		"greeting":           {plain: []string{"554 private"}, want: "mailer: SMTP greeting failed with code 554"},
+		"not SMTP":           {plain: []string{"private"}, want: "mailer: SMTP greeting failed"},
+		"hello":              {plain: []string{"220 ready", "550 private", "550 private"}, want: "mailer: SMTP hello failed with code 550"},
+		"no STARTTLS":        {plain: []string{"220 ready", "250 localhost"}, want: "mailer: the relay doesn't offer STARTTLS"},
+		"refused STARTTLS":   {plain: []string{"220 ready", hello, "454 private"}, want: "mailer: SMTP STARTTLS failed with code 454"},
+		"certificate":        {plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250 localhost"}, want: "certificate"},
+		"implicit":           {implicit: true, secure: []string{"220 ready"}, want: "certificate"},
+		"password":           {trusted: true, plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250-localhost\r\n250 AUTH PLAIN", "535 private"}, want: "mailer: SMTP authentication failed with code 535"},
+		"password for later": {trusted: true, implicit: true, secure: []string{"220 ready", "250-localhost\r\n250 AUTH PLAIN", "454 private"}, want: "mailer: SMTP authentication failed with code 454"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			near, far := net.Pipe()
+			defer testcases.Close(t, near)
+			r := relay{host: "example.com", domain: "app.example.org", user: "team", password: "private", implicit: tt.implicit}
+			if tt.trusted {
+				r.roots = roots
+			}
+			go func() {
+				defer func() { _ = far.Close() }()
+				answerRelay(far, tt.plain, false)
+				if tt.secure != nil {
+					answerRelay(tls.Server(far, cert.TLS), tt.secure, tt.implicit)
+				}
+			}()
+			_, err := r.connect(near)
+			if err == nil || strings.Contains(err.Error(), "private") {
+				t.Fatal("missing cause or leaked text:", err)
+			}
+			if tt.want == "certificate" {
+				if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
+					t.Fatal("lost the certificate error:", err)
+				}
+				return
+			}
+			if err.Error() != tt.want {
+				t.Fatalf("got %q, want %q", err, tt.want)
+			}
+			// Callers give up on a message when this type has a 5xx code.
+			if _, ok := errors.AsType[*textproto.Error](err); ok {
+				t.Fatal("a failed connection looks like a refused message")
+			}
+		})
+	}
+}
+
+// answerRelay sends each reply after the client's next line. The first plain or implicit reply is the greeting.
+func answerRelay(conn net.Conn, replies []string, greets bool) {
+	lines := bufio.NewReader(conn)
+	for i, reply := range replies {
+		_, secure := conn.(*tls.Conn)
+		if i > 0 || secure && !greets {
+			if _, err := lines.ReadString('\n'); err != nil {
+				return
+			}
+		}
+		if _, err := fmt.Fprintf(conn, "%s\r\n", reply); err != nil {
+			return
+		}
+	}
+}
+
+func TestRelayConnectionCause(t *testing.T) {
+	t.Parallel()
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	testcases.Close(t, listener)
+	if err := (relay{host: host, port: port}).submit(t.Context(), relayMessage()); !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatal(err)
 	}
 }
