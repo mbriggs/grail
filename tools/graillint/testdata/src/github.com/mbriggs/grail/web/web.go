@@ -34,6 +34,7 @@ type Methods[P any] struct {
 }
 type Filter[P any] struct {
 	Before       func(P)
+	Around       func(P, func())
 	Name, Skip   string
 	Only, Except []string
 }

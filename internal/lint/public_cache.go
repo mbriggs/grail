@@ -23,6 +23,7 @@ type declaredFilter struct {
 	before     ast.Expr
 	name, skip string
 	selected
+	around bool
 }
 
 // checkPublicCache reports an action that sets public caching while a sign-in filter still
@@ -64,8 +65,8 @@ func (c *checker) declaredFilters() map[string][]declaredFilter {
 			if !ok {
 				continue
 			}
-			typ, ok := types.Unalias(c.info.TypeOf(list)).(*types.Named)
-			if !ok || !isNamedType(typ, webPackage, "Filters") || typ.TypeArgs().Len() != 1 {
+			typ := c.filterList(list)
+			if typ == nil {
 				continue
 			}
 			key := deref(typ.TypeArgs().At(0)).String()
@@ -79,6 +80,19 @@ func (c *checker) declaredFilters() map[string][]declaredFilter {
 		}
 	}
 	return declared
+}
+
+// filterList returns the type of a web.Filters literal, and nil for any other expression.
+func (c *checker) filterList(expr ast.Expr) *types.Named {
+	list, ok := ast.Unparen(expr).(*ast.CompositeLit)
+	if !ok {
+		return nil
+	}
+	typ, ok := types.Unalias(c.info.TypeOf(list)).(*types.Named)
+	if !ok || !isNamedType(typ, webPackage, "Filters") || typ.TypeArgs().Len() != 1 {
+		return nil
+	}
+	return typ
 }
 
 func (c *checker) declaredFilter(lit *ast.CompositeLit) declaredFilter {
@@ -100,6 +114,8 @@ func (c *checker) declaredFilter(lit *ast.CompositeLit) declaredFilter {
 			f.skip = c.constString(kv.Value)
 		case "Before":
 			f.before = kv.Value
+		case "Around":
+			f.around = true
 		case "Only":
 			f.hasOnly = true
 			f.only, readable = c.stringSlice(kv.Value)
@@ -138,10 +154,11 @@ func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.T
 			return f.skip != "" && (name == "" || f.skip == name) && f.has(action)
 		})
 	}
-	found, hidden := false, false
+	hidden := false
 	for _, parent := range parentControllers(recv) {
-		hidden = hidden || !c.hasSource(parent)
+		hidden = hidden || !c.listsFilters(parent)
 		for _, f := range declared[parent.String()] {
+			hidden = hidden || f.around // It can send people anywhere.
 			if f.before == nil {
 				continue
 			}
@@ -150,22 +167,39 @@ func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.T
 			if !sends {
 				continue
 			}
-			found = true
 			if applies := f.unknown || f.has(action); applies && (f.name == "" || !skipped(f.name)) {
 				return false
 			}
 		}
 		below = slices.Concat(below, declared[parent.String()])
 	}
-	return found || !hidden || skipped("")
+	return !hidden || skipped("")
 }
 
-// hasSource reports whether a controller is declared in the package under check.
-func (c *checker) hasSource(controller types.Type) bool {
+// listsFilters reports whether the package under check declares a controller, and with all
+// its filters in one list. An appended one would go unnoticed.
+func (c *checker) listsFilters(controller types.Type) bool {
 	named, ok := controller.(*types.Named)
-	return ok && slices.ContainsFunc(c.sources(), func(file *ast.File) bool {
+	if !ok || !slices.ContainsFunc(c.sources(), func(file *ast.File) bool {
 		return file.FileStart <= named.Obj().Pos() && named.Obj().Pos() < file.FileEnd
-	})
+	}) {
+		return false
+	}
+	for method := range named.Methods() {
+		if method.Name() != "Filters" {
+			continue
+		}
+		body, ok := c.functionBody(method).(*ast.BlockStmt)
+		if !ok || len(body.List) != 1 {
+			return false
+		}
+		result, ok := body.List[0].(*ast.ReturnStmt)
+		if !ok || len(result.Results) != 1 {
+			return false
+		}
+		return c.filterList(result.Results[0]) != nil
+	}
+	return true
 }
 
 func parentControllers(typ types.Type) []types.Type {

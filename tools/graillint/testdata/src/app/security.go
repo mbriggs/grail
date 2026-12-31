@@ -26,8 +26,37 @@ type DevicesController struct{ DesignerController }
 type BorrowedController struct{ web.Controller }
 type LoanController struct{ BorrowedController }
 
-func requireAuth(c *AuthBase)   { toLogin(c) }
-func toLogin(c *AuthBase)       { c.RedirectToLogin() }
+func requireAuth(c *AuthBase) { toLogin(c) }
+func toLogin(c *AuthBase)     { c.RedirectToLogin() }
+
+type AppendingController struct{ web.Controller }
+type AppendedController struct{ AppendingController }
+
+func (*AppendingController) Filters() web.Filters[*AppendingController] {
+	filters := web.Filters[*AppendingController]{}
+	return append(filters, web.Filter[*AppendingController]{Before: func(c *AppendingController) { c.RedirectToLogin() }})
+}
+
+type SliceController struct{ web.Controller }
+type SlicePageController struct{ SliceController }
+
+func (*SliceController) Filters() web.Filters[*SliceController] {
+	return []web.Filter[*SliceController]{{Before: func(c *SliceController) { c.RedirectToLogin() }}}
+}
+
+// A sign-in filter for another action says nothing about a filter that can't be read.
+type MixedController struct{ web.Controller }
+type MixedPageController struct{ MixedController }
+
+func (*MixedController) Filters() web.Filters[*MixedController] {
+	return web.Filters[*MixedController]{
+		{Name: "admin", Before: func(c *MixedController) { c.RedirectToLogin() }, Only: []string{"Edit"}},
+		{Around: around},
+	}
+}
+
+func around(_ *MixedController, next func()) { next() }
+
 func admit(*DesignerController) {}
 
 func securityFilters(elsewhere func(*BorrowedController)) {
@@ -43,6 +72,18 @@ func securityFilters(elsewhere func(*BorrowedController)) {
 }
 
 func (*DevicesController) Show() { web.PublicCache{}.Serve(nil) }
+
+func (*MixedPageController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*SlicePageController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*AppendedController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
 
 func (*LoanController) Show() {
 	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
