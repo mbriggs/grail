@@ -277,9 +277,17 @@ func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) 
 // Only a clean savepoint rollback lets the caller record an application
 // failure and commit the surrounding transaction. A failed RELEASE or
 // ROLLBACK TO can leave PostgreSQL ready to commit the work we meant to undo.
-func workSavepoint(ctx context.Context, tx record.Tx, run func(record.Tx) error) (failure, storage error) {
+//
+// owned means that the transaction is the job's own. Its deferred constraints are checked
+// here, where a violation is an ordinary failure that rules and OnStop hear of. The commit
+// would only lose the whole transaction, again and again. A caller's constraints can wait.
+func workSavepoint(ctx context.Context, tx record.Tx, owned bool, run func(record.Tx) error) (failure, storage error) {
 	err := tx.Transaction(ctx, func(work record.Tx) error {
-		if err := run(work); err != nil {
+		err := run(work)
+		if err == nil && owned {
+			_, err = work.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
+		}
+		if err != nil {
 			return &workFailure{err}
 		}
 		return nil
@@ -335,7 +343,7 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 			return err
 		}
 		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard, settled: new(bool)}
-		callbackErr, storage := workSavepoint(ctx, tx, func(work record.Tx) (err error) {
+		callbackErr, storage := workSavepoint(ctx, tx, !attempt.nested, func(work record.Tx) (err error) {
 			defer func() {
 				if v := recover(); v != nil {
 					assert.Rethrow(v)
@@ -371,49 +379,103 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, attempt 
 	})
 }
 
-// pollTx preserves the caller's savepoint and commits handler writes with
-// acknowledgement. Roll back a failed handler before recording its retry.
-func (h Handler) pollTx(ctx context.Context, db record.DB) (bool, error) {
+// pollTx works in a caller's transaction. Its savepoint keeps a failed handler's writes
+// apart from the retry, and the caller owns the commit of both.
+func (h Handler) pollTx(ctx context.Context, db record.Tx) (bool, error) {
 	report := observeClaim(ctx)
 	var attempt attemptResult
 	work := ctx
 	defer func() { attempt.unwind(work) }()
-	_, nested := db.(record.Tx)
 	for page := 0; page < jobrun.MaxPages; page++ {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
 		more := false
-		worked, err := limitClaim(ctx, db, func(claiming context.Context, limit *claimLimit) (bool, error) {
-			return promotionTransaction(claiming, db, func(tx record.Tx) (bool, error) {
-				limit.begun = true
-				c, err := takeTx(claiming, tx, h.name, h.batch)
-				if errors.Is(err, sql.ErrNoRows) {
-					return false, nil
-				}
-				if err != nil {
-					return false, err
-				}
-				if c.more {
-					more = true
-					return false, nil
-				}
-				return true, limit.run(ctx, func() error {
-					report(h.name, c, true, nil)
-					work, attempt = beginAttempt(ctx, h.name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
-					attempt.nested, attempt.limit = nested, limit
-					return h.tx(work, &attempt, tx, c)
-				})
-			})
+		worked, err := promotionTransaction(ctx, db, func(tx record.Tx) (bool, error) {
+			c, err := takeTx(ctx, tx, h.name, h.batch)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			if c.more {
+				more = true
+				return false, nil
+			}
+			report(h.name, c, true, nil)
+			work, attempt = beginAttempt(ctx, h.name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
+			attempt.nested, attempt.limit = true, &claimLimit{lifted: true}
+			return true, h.tx(work, &attempt, tx, c)
 		})
 		if !more || err != nil {
 			if err != nil && attempt.start.IsZero() {
-				report(h.name, claim{}, nested, err)
+				report(h.name, claim{}, true, err)
 			}
 			return worked, attempt.finish(work, err)
 		}
 	}
 	return false, jobrun.ErrWorkLimit
+}
+
+// run starts a claimed job.
+func (h Handler) run(ctx context.Context, pool record.DB, c claim) error {
+	if h.external != nil {
+		return h.external(ctx, pool, c)
+	}
+	return h.workTx(ctx, pool, c)
+}
+
+// workTx commits a handler's writes together with the job's result. The claim is already
+// committed, so that an attempt counts even if this commit fails or the worker dies.
+func (h Handler) workTx(ctx context.Context, pool record.DB, c claim) error {
+	work, attempt := beginAttempt(ctx, h.name, c)
+	defer func() { attempt.unwind(work) }()
+	_, err := limitClaim(work, pool, func(claiming context.Context, limit *claimLimit) (struct{}, error) {
+		return struct{}{}, observePromotions(claiming, pool, func(tx record.Tx) error {
+			limit.begun = true
+			attempt.limit = limit
+			// Polls skip a locked row, so nobody takes the job back while the handler runs,
+			// however long that is. The advisory lock shows that a recurring task is at work
+			// even then.
+			var locked bool
+			err := record.ScanRow(claiming, tx, `SELECT CASE WHEN task_id IS NULL THEN true ELSE
+ pg_try_advisory_xact_lock_shared(`+jobrun.TaskLockClass+`,`+jobrun.TaskLockID("task_id")+`) END
+ FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR UPDATE`, []any{c.id, c.token}, &locked)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrClaimLost
+			}
+			if err != nil {
+				return err
+			}
+			return limit.run(work, func() error { return h.tx(work, &attempt, tx, c) })
+		})
+	})
+	if err != nil && !attempt.committed && !errors.Is(err, ErrClaimLost) {
+		err = c.putBack(work, pool, &attempt, err)
+	}
+	return attempt.finish(work, err)
+}
+
+// putBack releases a job whose transaction failed. If the commit went through and only its
+// answer was lost, the job is gone or has no token, and this changes nothing. Don't hold up
+// the worker for long. Nothing is lost if the job waits for its claim to run out.
+//
+// A job stopped by the grace period gets its attempt back. If its claim had run out by then,
+// another worker may take it first, and that attempt counts.
+func (c claim) putBack(ctx context.Context, pool record.DB, attempt *attemptResult, cause error) error {
+	err := jobrun.Save(ctx, limitsFor(ctx).saveUntil(time.Now()), func(saving context.Context) error {
+		if !attempt.ran || errtree.Exact(cause, errGraceExpired) {
+			return c.releaseInterrupted(saving, pool, nil)
+		}
+		wait := min(time.Second<<min(c.attempt-1, 12), time.Hour)
+		saved := attemptResult{result: resolution{action: reschedule, cause: cause, wait: wait}}
+		return saved.acknowledge(saving, pool, c)
+	})
+	if err == nil || errors.Is(err, ErrClaimLost) {
+		return cause
+	}
+	return errors.Join(cause, err)
 }
 
 // Register before the handler's savepoint transfers any application callbacks.
@@ -435,8 +497,9 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx rec
 	var decoded *T
 	// The transaction helper rolls back with its own bounded cleanup
 	// context, even when grace expired inside the handler.
-	failure, storage := workSavepoint(saving, tx, func(work record.Tx) error {
+	failure, storage := workSavepoint(saving, tx, !attempt.nested, func(work record.Tx) error {
 		return limit.run(ctx, func() (err error) {
+			attempt.ran = true
 			decoded, err = r.perform(ctx, attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
 			return err
 		})
@@ -455,7 +518,8 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx rec
 	return r.finalize(saving, tx, c, attempt)
 }
 
-func (h Handler) pollExternal(ctx context.Context, pool record.DB) (bool, error) {
+// pollClaimed commits the claim before the job starts.
+func (h Handler) pollClaimed(ctx context.Context, pool record.DB) (bool, error) {
 	report := observeClaim(ctx)
 	var c claim
 	var err error
@@ -478,7 +542,7 @@ func (h Handler) pollExternal(ctx context.Context, pool record.DB) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	return true, h.external(ctx, pool, c)
+	return true, h.run(ctx, pool, c)
 }
 
 func (r Runner[T]) execute(ctx context.Context, pool record.DB, c claim, handle func(context.Context, int64, T) error) error {
@@ -594,6 +658,7 @@ type attemptResult struct {
 	start          time.Time
 	result         resolution
 	nested         bool
+	ran            bool // The handler or a hook may have started, so the attempt counts.
 	committed      bool
 	finished       bool
 }

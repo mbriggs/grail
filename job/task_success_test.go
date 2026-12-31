@@ -321,7 +321,7 @@ func TestRunNowHookFailure(t *testing.T) {
 	})
 }
 
-// HandleTx keeps its claim to itself until it commits.
+// HandleTx locks its job, so it is still at work when its claim has run out.
 func TestTaskRunningInTransaction(t *testing.T) {
 	t.Parallel()
 	eachEngine(t, func(t *testing.T, e engine, db record.DB) {
@@ -356,7 +356,16 @@ func TestTaskRunningInTransaction(t *testing.T) {
 		}).Poll(db)
 		check(t, err)
 		done := make(chan error, 1)
-		go func() { _, pollErr := poll(ctx); done <- pollErr }()
+		expired := ctx
+		if e.name == "postgres" {
+			expired = WithObserver(ctx, func(_ context.Context, e Event) {
+				if e.Kind == Claim {
+					_, updateErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+					check(t, updateErr)
+				}
+			})
+		}
+		go func() { _, pollErr := poll(expired); done <- pollErr }()
 		<-started
 		during, other := taskStatus(t, page, "long").Running, taskStatus(t, page, "other").Running
 		close(release)

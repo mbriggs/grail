@@ -159,7 +159,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 	checkKinds(t, *events, Enqueue, Claim, Started, RetryScheduled, Claim, Started, Discarded)
 	for _, i := range []int{1, 4} {
 		e := (*events)[i]
-		if e.Err != nil || e.Count != 1 || e.Duration <= 0 || e.InTransaction != (i == 1) || e.Execution != (*events)[i+1].Execution {
+		if e.Err != nil || e.Count != 1 || e.Duration <= 0 || e.InTransaction || e.Execution != (*events)[i+1].Execution {
 			t.Fatal(e)
 		}
 	}
@@ -177,24 +177,23 @@ func TestJobInterruptedEvents(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "commit"
-	_, err := db.Exec(ctx, `CREATE TABLE parent(id int primary key);
- CREATE TABLE child(parent_id int references parent(id) deferrable initially deferred)`)
-	check(t, err)
-	_, err = StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
+	_, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueWith(ctx, tx, 42, Options{Batch: id})
 	})
 	check(t, err)
 	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx record.Tx, id int64, v int) error {
-		_, execErr := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
+		_, execErr := tx.Exec(ctx, "SELECT pg_terminate_backend(pg_backend_pid())")
 		return execErr
 	}))
-	if worked || err == nil {
+	if !worked || err == nil {
 		t.Fatal(worked, err)
 	}
 	checkKinds(t, *events, Enqueue, Claim, Started, Interrupted)
 	if (*events)[3].Cause != nil || (*events)[3].Err == nil {
 		t.Fatal(*events)
 	}
+	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+	check(t, err)
 	worked, err = pollOne(ctx, db, q.Handle(func(ctx context.Context, id int64, v int) error {
 		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token='different' WHERE id=$1", id)
 		return execErr

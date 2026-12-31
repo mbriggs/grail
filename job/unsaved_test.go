@@ -10,8 +10,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testcases/pgproxy"
 	pgtest "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/pg"
@@ -55,13 +57,17 @@ func TestFinishedJobIsSavedLater(t *testing.T) {
 // was saved, so the attempt says so, and the callback's own writes happen once.
 func TestSaveWithLostReply(t *testing.T) {
 	t.Parallel()
-	db, pool, _, proxy := silentQueue(t, 5)
+	direct := pgtest.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
-	// The commit itself takes long enough to lose its reply.
-	_, err := db.Exec(ctx, `CREATE TABLE stopped (job_id bigint);
-CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.6); RETURN NULL; END $$;
-CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON stopped DEFERRABLE INITIALLY DEFERRED
- FOR EACH ROW EXECUTE FUNCTION slow_commit()`)
+	mute := new(muteCommit)
+	raw, proxy := pgproxy.Open(t, direct, func(cfg *pgxpool.Config) {
+		cfg.ConnConfig.Tracer = mute
+		cfg.ConnConfig.ConnectTimeout = 300 * time.Millisecond
+	})
+	mute.proxy = proxy
+	t.Cleanup(raw.Close)
+	db, pool := pg.Wrap(direct), pg.Wrap(raw)
+	_, err := db.Exec(ctx, "CREATE TABLE stopped (job_id bigint)")
 	check(t, err)
 	const q Queue[int] = "mail"
 	enqueueOne(t, db, q, 1)
@@ -71,7 +77,7 @@ CREATE CONSTRAINT TRIGGER slow_commit AFTER INSERT ON stopped DEFERRABLE INITIAL
 			return insertErr
 		}
 		if stops.Add(1) == 1 {
-			time.AfterFunc(300*time.Millisecond, proxy.Mute)
+			mute.armed.Store(true)
 			time.AfterFunc(6*time.Second, proxy.Heal)
 		}
 		return nil

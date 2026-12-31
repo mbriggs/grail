@@ -434,7 +434,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 				}
 				finishing := limit.within(claimed(ctx))
 				limit.start(limitsFor(ctx).app)
-				failure, err = workSavepoint(finishing, tx, func(work record.Tx) error {
+				failure, err = workSavepoint(finishing, tx, false, func(work record.Tx) error {
 					return finishWithProducers(finishing, work, id, registered)
 				})
 				if err != nil {

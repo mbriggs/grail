@@ -65,16 +65,19 @@ func TestSoak(t *testing.T) {
 			if err := testcases.KillChild(ctx, "TestSoak", "GRAIL_KILL_STORE_WORKER="+db.Config().ConnString()); err != nil {
 				return err
 			}
-			// Process exit can precede PostgreSQL dropping the writer's row
-			// lock. Wait within this round's deadline, then require the very
-			// first SKIP LOCKED poll to reclaim the original untouched job.
-			var ready bool
-			if err := db.QueryRow(ctx, `SELECT claim_token IS NULL AND attempts=0 AND NOT blocked AND failed_at IS NULL
-                FROM grail_jobs.pending WHERE queue=$1 AND payload=to_jsonb($2::bigint) FOR UPDATE`, string(jobs), sequence).Scan(&ready); err != nil {
+			// Process exit can precede PostgreSQL dropping the writer's row lock. Wait
+			// within this round's deadline. The work is undone, but the attempt counts,
+			// and the claim keeps the job until it runs out.
+			var kept bool
+			if err := db.QueryRow(ctx, `SELECT claim_token IS NOT NULL AND available_at>clock_timestamp() AND attempts=1 AND failed_at IS NULL
+                FROM grail_jobs.pending WHERE queue=$1 AND payload=to_jsonb($2::bigint) FOR UPDATE`, string(jobs), sequence).Scan(&kept); err != nil {
 				return fmt.Errorf("waiting for job %d rollback: %w", sequence, err)
 			}
-			if !ready {
-				return fmt.Errorf("job %d retained its attempted claim after rollback", sequence)
+			if !kept {
+				return fmt.Errorf("job %d lost its claim or its attempt with the worker", sequence)
+			}
+			if _, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp() WHERE queue=$1", string(jobs)); err != nil {
+				return err
 			}
 			if _, found, readErr := values.Get(ctx, key); readErr != nil {
 				return readErr

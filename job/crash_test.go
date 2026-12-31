@@ -104,6 +104,9 @@ func TestWorkerCrashRecovery(t *testing.T) {
 					if pending != id || count != 1 || delivered != i {
 						t.Fatal(point, "partial effects or lost claim", pending, count, delivered)
 					}
+					if ran, err := w.run("recover"); ran || err != nil {
+						t.Fatal(point, "somebody took a live claim", ran, err)
+					}
 					if err := w.expire(); err != nil {
 						t.Fatal(err)
 					}

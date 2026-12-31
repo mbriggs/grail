@@ -58,16 +58,16 @@ func (h Handler) Poll(db record.DB) (Poll, error) {
 	if checkErr := checkPostgres(db); checkErr != nil {
 		return nil, checkErr
 	}
-	if h.tx != nil {
-		return func(ctx context.Context) (bool, error) { return h.pollTx(ctx, db) }, nil
-	}
-	if h.external == nil {
+	if h.tx == nil && h.external == nil {
 		return nil, fmt.Errorf("job: invalid handler for %q", h.name)
 	}
-	if checkPool(db) != nil {
+	if tx, nested := db.(record.Tx); nested && h.tx != nil {
+		return func(ctx context.Context) (bool, error) { return h.pollTx(ctx, tx) }, nil
+	}
+	if h.external != nil && checkPool(db) != nil {
 		return nil, errors.New("job: external handler requires a pool")
 	}
-	return func(ctx context.Context) (bool, error) { return h.pollExternal(ctx, db) }, nil
+	return func(ctx context.Context) (bool, error) { return h.pollClaimed(ctx, db) }, nil
 }
 
 func (r Runner[T]) handler() Handler {
@@ -148,17 +148,12 @@ func Select(pool record.DB, patterns []string, handlers ...Handler) (Poll, error
 	}
 	return func(ctx context.Context) (bool, error) {
 		report := observeClaim(ctx)
-		var attempt attemptResult
-		work := ctx
-		defer func() { attempt.unwind(work) }()
 		for range jobrun.MaxPages {
 			if err := ctx.Err(); err != nil {
 				return false, err
 			}
 			c := claim{token: rand.Text()}
 			var name string
-			var h Handler
-
 			_, err := limitClaim(ctx, pool, func(claiming context.Context, limit *claimLimit) (struct{}, error) {
 				return struct{}{}, observePromotions(claiming, pool, func(tx record.Tx) error {
 					limit.begun = true
@@ -166,48 +161,28 @@ func Select(pool record.DB, patterns []string, handlers ...Handler) (Poll, error
 					if errors.Is(err, sql.ErrNoRows) {
 						return nil
 					}
-					if err != nil {
-						return err
-					}
-					if c.more {
-						return nil
-					}
-
-					h = s.handlers[name]
-					if h.tx != nil {
-						return limit.run(ctx, func() error {
-							report(name, c, true, nil)
-							work, attempt = beginAttempt(ctx, name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
-							attempt.limit = limit
-							return h.tx(work, &attempt, tx, c)
-						})
-					}
-					if h.external == nil {
+					if _, known := s.handlers[name]; err == nil && !c.more && !known {
 						return fmt.Errorf("job: unexpected queue %q", name)
 					}
-					return nil
+					return err
 				})
 			})
 			if err != nil {
-				if attempt.start.IsZero() {
-					if name == "" && len(s.names) == 1 {
-						name = s.names[0]
-					}
-					report(name, claim{}, false, err)
+				if name == "" && len(s.names) == 1 {
+					name = s.names[0]
 				}
-				return false, attempt.finish(work, err)
+				report(name, claim{}, false, err)
+				return false, err
 			}
 			if c.more {
 				continue
 			}
-			if h.tx == nil && h.external == nil {
+			h, found := s.handlers[name]
+			if !found {
 				return false, nil
 			}
-			if h.external != nil {
-				report(name, c, false, nil)
-				return true, h.external(ctx, pool, c)
-			}
-			return true, attempt.finish(work, nil)
+			report(name, c, false, nil)
+			return true, h.run(ctx, pool, c)
 		}
 		return false, jobrun.ErrWorkLimit
 	}, nil

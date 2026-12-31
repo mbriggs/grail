@@ -154,7 +154,7 @@ func TestDrainPastConflictPage(t *testing.T) {
 			observed, events := captureEvents(t)
 			check(t, (Worker{Queues: []Poll{poll}}).Drain(observed))
 			checkKinds(t, *events, Claim, Started, Completed, Polling, Polling)
-			if e := (*events)[0]; e.Queue != "deliver" || e.InTransaction != (mode == "transactional") || e.Count != 1 || e.Execution != (*events)[1].Execution {
+			if e := (*events)[0]; e.Queue != "deliver" || e.InTransaction || e.Count != 1 || e.Execution != (*events)[1].Execution {
 				t.Fatal(e)
 			}
 			if !slices.Equal(seen, []int{6}) {

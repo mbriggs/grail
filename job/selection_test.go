@@ -273,7 +273,8 @@ func TestAttemptCallbackPanic(t *testing.T) {
 			}
 			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
-			if stats.Claimed != 0 || (stats.Ready == 1) != (want == Interrupted) || (stats.Failed == 1) != (want == Failed) {
+			// A panic can end the process, so nothing is released. The claim runs out.
+			if stats.Ready != 0 || (stats.Claimed == 1) != (want == Interrupted) || (stats.Failed == 1) != (want == Failed) {
 				t.Fatal(stats)
 			}
 			checkKinds(t, *events, Enqueue, Claim, Started, want)

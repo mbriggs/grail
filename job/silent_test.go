@@ -217,6 +217,7 @@ func TestSilenceAfterHandler(t *testing.T) {
 		}
 	})
 	proxy.Heal()
+	check(t, record.ScanRow(t.Context(), db, "UPDATE grail_jobs.pending SET available_at=now() RETURNING 1", nil, new(int)))
 	for deadline := time.Now().Add(10 * time.Second); runs.Load() < 2; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the job didn't come back")

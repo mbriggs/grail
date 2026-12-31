@@ -93,12 +93,9 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		var attempts int
 		var leased bool
 		check(t, db.QueryRow(ctx, "SELECT attempts,claim_token IS NOT NULL FROM grail_jobs.pending WHERE queue='work' AND failed_at IS NULL").Scan(&attempts, &leased))
-		// An external handler's claim committed before the callback.
-		wantAttempts := 0
-		if stage == "external" {
-			wantAttempts = 1
-		}
-		if leased != (stage == "external") || attempts != wantAttempts {
+		// The claim committed before the handler, so the attempt counts. Only a finished
+		// external handler's job stays claimed, since its work can't be undone.
+		if leased != (stage == "external") || attempts != 1 {
 			t.Errorf("attempts=%d leased=%v", attempts, leased)
 		}
 		checkKinds(t, *events, Enqueue, Claim, Started, Interrupted)
@@ -135,7 +132,8 @@ func TestJobCommitReply(t *testing.T) {
 	t.Parallel()
 	for _, outcome := range []string{"accepted", "constraint"} {
 		t.Run(outcome, func(t *testing.T) {
-			ctx, events := captureEvents(t)
+			// The only connection is gone after the fault, so don't try to release the job for long.
+			ctx, events := observeEvents(t, context.WithValue(t.Context(), limitsKey{}, limits{call: time.Minute, app: time.Minute, save: time.Second}))
 			db := testdb.Postgres(t, Migrations())
 			_, err := db.Exec(ctx, "CREATE TABLE effects(id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED)")
 			check(t, err)
@@ -169,12 +167,13 @@ func TestJobCommitReply(t *testing.T) {
 				t.Fatal("missing commit error")
 			}
 			checkKinds(t, *events, Enqueue, Claim, Started, Interrupted)
-			if commits != 0 || rollbacks != 0 {
-				t.Fatal("unconfirmed transaction ran callbacks")
-			}
+			// A violated constraint undoes the handler's work and commits a retry.
 			wantRetries := 0
 			if outcome == "constraint" {
 				wantRetries = 1
+			}
+			if commits != 0 || rollbacks != wantRetries {
+				t.Fatal("unconfirmed transaction ran callbacks")
 			}
 			assertRows := func(wantEffects, wantPending int) {
 				t.Helper()
@@ -185,10 +184,12 @@ func TestJobCommitReply(t *testing.T) {
 				}
 			}
 			assertRows(1-wantRetries, wantRetries)
+			_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+			check(t, err)
 			worked, err := pollOne(t.Context(), db, q.HandleTx(handle))
 			check(t, err)
 			assertRows(1, 0)
-			if worked != (wantRetries == 1) || calls != 1+wantRetries || commits != wantRetries || rollbacks != 0 {
+			if worked != (wantRetries == 1) || calls != 1+wantRetries || commits != wantRetries || rollbacks != wantRetries {
 				t.Fatalf("worked=%v calls=%d commits=%d rollbacks=%d", worked, calls, commits, rollbacks)
 			}
 		})

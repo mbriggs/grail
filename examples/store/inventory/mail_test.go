@@ -302,8 +302,8 @@ func alternatives(msg *mail.Message) (string, string, error) {
 	return bodies[0], bodies[1], nil
 }
 
-// The worker loses the same COMMIT reply whether PostgreSQL kept the
-// unsubscribe or rejected it. Only committed state can guide recovery.
+// The worker loses the same COMMIT reply whether PostgreSQL kept the unsubscribe
+// or a constraint turned it into a retry. Only committed state can guide recovery.
 func TestUnsubscribeCommitReply(t *testing.T) {
 	for _, outcome := range []string{"committed", "rejected"} {
 		t.Run(outcome, func(t *testing.T) {
@@ -317,14 +317,15 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			}
 			rejected := outcome == "rejected"
 			if rejected {
-				// Let the handler and acknowledgement succeed before rejecting the deletion.
+				// The deletion only fails once the handler has returned.
 				if _, err := db.Exec(ctx, `CREATE TABLE hold(subscriber_id bigint REFERENCES subscribers DEFERRABLE INITIALLY DEFERRED);
  INSERT INTO hold SELECT id FROM subscribers`); err != nil {
 					t.Fatal(err)
 				}
 			}
 			cfg := db.Config().ConnConfig
-			fault := &testdb.CommandFault{Prefix: "commit", Drop: testdb.DropNextReply(cfg)}
+			// The first commit is the claim's.
+			fault := &testdb.CommandFault{Prefix: "commit", Drop: testdb.DropNextReply(cfg), SkipFirst: true}
 			cfg.Tracer = fault
 			conn, err := pgx.ConnectConfig(ctx, cfg)
 			if err != nil {
@@ -334,7 +335,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			router := mailbox.Router{}
 			worked, err := router.ProcessOne(ctx, pg.Wrap(conn), (RestockMailer{}).routeStop)
 			fault.Check(t)
-			if worked || err == nil {
+			if !worked || err == nil {
 				t.Fatalf("uncertain commit worked=%t err=%v", worked, err)
 			}
 			checkState := func(pending bool) {
@@ -363,7 +364,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 				if n, err := mailbox.Purge(ctx, records, future); err != nil || n != 0 {
 					t.Fatal("pending receipt purged", n, err)
 				}
-				if _, err := db.Exec(ctx, "DROP TABLE hold"); err != nil {
+				if _, err := db.Exec(ctx, "DROP TABLE hold; UPDATE grail_jobs.pending SET available_at=now()"); err != nil {
 					t.Fatal(err)
 				}
 			}

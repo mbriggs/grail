@@ -316,8 +316,8 @@ func TestLostTurnStaysFree(t *testing.T) {
 	if check(t, err); !ran {
 		t.Fatal("another job ran")
 	}
-	// It got the turn when the work was done, and the next claim finds nothing left to clear.
-	s.want(turned, 3*time.Hour, map[int64]State{first: StateReady})
+	// That claim showed that workers are here, so what the job waited before is over.
+	s.want(turned, 0, map[int64]State{first: StateReady})
 	s.claim(first, -time.Hour)
 	s.want(turned, 0, map[int64]State{first: StateClaimed})
 }

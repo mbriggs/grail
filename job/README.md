@@ -97,13 +97,19 @@ so don't change it, and keep outside effects out of them. When the worker's grac
 over, it has five more seconds. If nothing can be saved, the error says that the handler had
 finished and that the job can run again. The result may still have been saved, because a
 lost reply looks the same, so the attempt is reported as `Interrupted`. A `HandleTx` job
-doesn't need this, since its work is rolled back with the result.
+doesn't need this, since its work is rolled back with the result. It returns to the queue
+with a delay, and the attempt counts.
 
 After a failed save, the goroutine leaves the queue alone for one `Interval`.
 
 External handlers such as `sendNotice` receive a context, job ID and typed
 payload. For short database work, use `HandleTx`. Its second argument is
 a `record.Tx` on both engines. Its writes commit with the acknowledgement.
+The claim commits before that, so a job whose worker died waits up to a minute until its
+claim runs out. On PostgreSQL the job's row stays locked while the handler runs, and nobody
+else takes the job however long that is. Deferred constraints are checked when the handler
+returns, so your rules and `OnStop` hear of a violation. In a poll within your own
+transaction they still wait for your commit.
 A configured `Runner` offers the same two methods for custom retry rules.
 For a single attempt, register `restocks.Handle(sendNotice).Poll(db)`,
 check the error, then call the returned poller with the context.
