@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
@@ -364,6 +365,9 @@ func (a Audience) send(ctx context.Context, tx record.Tx, action, target string,
 	}
 	if err == nil {
 		_, err = io.WriteString(&out, "</turbo-stream>")
+	}
+	if err == nil && !utf8.Valid(out.buf.Bytes()) {
+		err = errors.New("the text isn't valid UTF-8") // Browsers couldn't be sent it.
 	}
 	if err != nil {
 		return fmt.Errorf("turbo: %s on %.80q: %w", action, target, err)

@@ -197,6 +197,10 @@ func TestBroadcastFollowsTransaction(t *testing.T) {
 	}); !errors.Is(err, rollback) {
 		t.Fatal(err)
 	}
+	// Every reader's connection would end if this committed.
+	if err := s.write(ctx, func(tx record.Tx) error { return seven.Append(ctx, tx, s.views, "list", row, "caf\xe9") }); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Error("invalid text:", err)
+	}
 	for name, send := range map[string]func(record.Tx) error{
 		"request helpers": func(tx record.Tx) error { return seven.Append(ctx, tx, s.views, "list", unsafe, "x") },
 		"too large": func(tx record.Tx) error {
