@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
@@ -53,7 +54,20 @@ func rootHandle(db any) (bool, error) {
 // created by Transaction. A release never runs commit callbacks itself.
 type transaction struct {
 	pgx.Tx
-	hooks txhooks.Hooks
+	hooks      txhooks.Hooks
+	committing bool // The server may have been asked to commit.
+}
+
+// errEnded marks the failed rollback of a savepoint whose whole transaction is over.
+type errEnded struct{ error }
+
+func (e errEnded) Unwrap() error { return e.error }
+
+// closed reports a lost connection. pgx also closes it when a statement is canceled.
+// The server then undoes any transaction that it wasn't asked to commit.
+func (tx *transaction) closed() bool {
+	conn := tx.Conn()
+	return conn != nil && conn.IsClosed()
 }
 
 func (tx *transaction) Begin(ctx context.Context) (pgx.Tx, error) {
@@ -83,7 +97,7 @@ func (tx *transaction) Commit(ctx context.Context) error {
 	// pgx closes a nested handle even when RELEASE fails. Roll back an
 	// aborted savepoint while the handle can still recover its parent.
 	nested := tx.hooks.Nested()
-	if nested && tx.Conn().PgConn().TxStatus() == 'E' {
+	if conn := tx.Conn(); nested && conn != nil && !conn.IsClosed() && conn.PgConn().TxStatus() == 'E' {
 		if err := tx.Rollback(ctx); err != nil {
 			return err
 		}
@@ -93,11 +107,14 @@ func (tx *transaction) Commit(ctx context.Context) error {
 	if err := tx.hooks.CommitError(); err != nil {
 		return err
 	}
+	tx.committing = !nested
 	err := tx.Tx.Commit(ctx)
 	var server *pgconn.PgError
 	switch {
 	case err == nil:
 		tx.hooks.Commit()
+	case nested && tx.closed():
+		tx.hooks.End(err)
 	case nested:
 		// pgx has closed the savepoint even if RELEASE never reached
 		// the server. Its writes could still commit with the parent.
@@ -111,12 +128,19 @@ func (tx *transaction) Commit(ctx context.Context) error {
 }
 
 func (tx *transaction) Rollback(ctx context.Context) error {
-	err := tx.Tx.Rollback(ctx)
-	if err == nil {
+	// Look first. A connection lost during ROLLBACK leaves the outcome to the server too,
+	// but the caller has to hear that it was never confirmed.
+	ended := !tx.committing && !tx.hooks.Closed() && tx.closed()
+	err := tx.Tx.Rollback(ctx) // This also gives a lost connection back to its pool.
+	switch {
+	case err == nil || ended && !tx.hooks.Nested():
 		tx.hooks.Rollback()
-	} else {
-		tx.hooks.Fail(err)
+		return nil
+	case ended:
+		tx.hooks.End(err)
+		return errEnded{err}
 	}
+	tx.hooks.Fail(err)
 	return err
 }
 
@@ -157,7 +181,12 @@ func runTransaction[T any](ctx context.Context, db any, begin func(context.Conte
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if undo := tx.Rollback(cleanup); undo != nil && !errors.Is(undo, pgx.ErrTxClosed) {
-			err = &record.RollbackError{OpErr: err, RollbackErr: undo}
+			//nolint:errorlint // Only this savepoint's own rollback can say so.
+			if ended, ok := undo.(errEnded); ok {
+				err = errtree.Ended(err, ended.error)
+			} else {
+				err = &record.RollbackError{OpErr: err, RollbackErr: undo}
+			}
 		}
 	}()
 	result, err = run(tx)

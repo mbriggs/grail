@@ -58,5 +58,15 @@ func (h *Hooks) Fail(err error) {
 	h.Close()
 }
 
+// End leaves the rollback callbacks of a savepoint to its parent, because the whole
+// transaction is over without a commit. The outermost one runs them.
+func (h *Hooks) End(err error) {
+	assert.That(!h.closed && h.parent != nil, "record: only an open savepoint can end with its transaction")
+	h.parent.rollback = append(h.parent.rollback, h.rollback...)
+	h.Fail(err)
+}
+
+func (h *Hooks) Closed() bool { return h.closed }
+
 // Close drops callbacks when the database outcome cannot be confirmed.
 func (h *Hooks) Close() { *h = Hooks{closed: true} }

@@ -569,7 +569,7 @@ whether any of those changes survive.
 | Savepoint released | The parent can use the result. Callback registrations transfer to the parent. Another connection still sees the previously committed state. |
 | Savepoint rolled back | Discard that scope's commit callbacks and invoke its rollback callbacks. A failed rollback requires separate handling. |
 | Outer commit confirmed | Publish the result and invoke commit callbacks. A callback panic cannot undo the write. |
-| Application rejection, cancellation before commit or confirmed database rollback | Return the zero result and an error. Rollback callbacks run after confirmed rollback. |
+| Application rejection, cancellation before commit or confirmed database rollback | Return the zero result and an error. Rollback callbacks run after confirmed rollback, or once the connection is gone and no commit was sent. PostgreSQL may take a moment longer to undo the work then. The callbacks of a savepoint wait for the outer transaction. |
 | Commit outcome unknown | No success result. Neither set of callbacks can establish durability. Reconcile by durable operation identity before retrying a non-idempotent operation. |
 
 Rails `active_record/transaction.rb` transfers callbacks to enclosing

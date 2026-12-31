@@ -34,15 +34,9 @@ func TestConstraintBeforeRollback(t *testing.T) {
 			return createErr
 		})
 		conn.Release()
-		failure, failed := errors.AsType[*record.RollbackError](err)
-		if failed != drop {
+		// Without a commit, a lost connection undoes the work just as surely.
+		if _, failed := errors.AsType[*record.RollbackError](err); failed {
 			t.Fatal(err)
-		}
-		if failed {
-			if pg.Constraint(err, pg.CheckViolation, "products_inventory_count_check") || report.Single(err) {
-				t.Fatal(err)
-			}
-			err = failure.OpErr
 		}
 		_, input := errors.AsType[model.Errors[Product]](err)
 		if input || !pg.Constraint(err, pg.CheckViolation, "products_inventory_count_check") {

@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/mbriggs/grail/internal/assert"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
@@ -23,6 +25,7 @@ type Tx struct {
 // A failed ROLLBACK TO can mean SQLite already ended the transaction.
 // Even a retained outer handle would then execute new SQL in autocommit.
 type transactionState struct {
+	ctx          context.Context //nolint:containedctx // database/sql rolls back when this one ends, whatever a savepoint uses.
 	rollbackOnly error
 	native       *sql.Tx
 	sequence     uint64
@@ -179,7 +182,7 @@ func transactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 		return zero, err
 	}
 
-	tx := &Tx{transactionState: &transactionState{native: raw}}
+	tx := &Tx{transactionState: &transactionState{ctx: ctx, native: raw}}
 	defer func() {
 		if tx.closed {
 			return
@@ -244,6 +247,16 @@ func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 		_, undoErr := tx.native.ExecContext(cleanup, "ROLLBACK TO "+name)
 		if undoErr == nil {
 			_, undoErr = tx.native.ExecContext(cleanup, "RELEASE "+name)
+		}
+		ended := tx.ctx.Err()
+		if ended != nil && errors.Is(undoErr, sql.ErrTxDone) && (parent.rollbackOnly == nil || errtree.Exact(parent.rollbackOnly, ended)) {
+			parent.rollbackOnly = ended
+			tx.hooks.End(ended)
+			if errtree.Only(err, sql.ErrTxDone) { // It only repeats that the context ended.
+				err = fmt.Errorf("%w: %v", ended, err) //nolint:errorlint // ErrTxDone would hide the reason.
+			}
+			err = errtree.Ended(err, undoErr)
+			return
 		}
 		if undoErr != nil {
 			if parent.rollbackOnly == nil {
