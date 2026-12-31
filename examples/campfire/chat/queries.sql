@@ -571,10 +571,13 @@ SELECT m.*,
           WHERE other.room_id=r.id
           WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)
  ELSE r.name END AS room_name,false AS allowed,false AS has_emoji
- FROM message_search_index idx CROSS JOIN messages hit ON hit.id=idx.rowid
- CROSS JOIN memberships a ON a.room_id=hit.room_id AND a.user_id=:viewer
- CROSS JOIN message_cards m ON m.id=hit.id
+ -- An imported message has a new ID but its original time, so order by the time.
+ FROM (SELECT hit.id, hit.created_at FROM message_search_index idx
+  CROSS JOIN messages hit ON hit.id=idx.rowid
+  CROSS JOIN memberships a ON a.room_id=hit.room_id AND a.user_id=:viewer
+  WHERE idx.body MATCH :match
+  ORDER BY hit.created_at DESC, hit.id DESC LIMIT 100) found
+ CROSS JOIN message_cards m ON m.id=found.id
  JOIN rooms r ON r.id=m.room_id
- JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE idx.body MATCH :match
- ORDER BY idx.rowid DESC LIMIT 100;
+ JOIN users viewer ON viewer.id=:viewer AND viewer.status='active'
+ ORDER BY found.created_at DESC, found.id DESC;

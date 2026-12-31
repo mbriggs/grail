@@ -876,9 +876,10 @@ reuse a cached response per session and database version. Grail sends
 on every request. There is no server-side response cache for this page.
 
 [Once](https://github.com/basecamp/once-campfire/blob/8a58768a38d3a6e77cdedcf4a0d39fef66e0fe93/app/models/message/searchable.rb)
-probes 1,000 matches and falls back to a scoped query. Grail walks
-FTS5 in descending row ID order, checks membership before taking 100
-hits, then displays those in ascending order. Both use Porter stemming
+probes 1,000 matches and falls back to a scoped query. Grail checks
+membership for every match, takes the 100 newest by time and displays
+those in ascending order. Imported messages have new IDs but old times,
+so the ID order can't stand in for the time. Both use Porter stemming
 and quote operator words. Grail indexes stored text with placeholders
 for signed slots so a name cannot survive revocation in the index.
 File-only messages use the filename. [Existing rows](../examples/campfire/README.md)

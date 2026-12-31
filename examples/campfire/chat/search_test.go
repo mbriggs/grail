@@ -275,10 +275,10 @@ func TestSearchPlan(t *testing.T) {
 		_, err := searchCards(t.Context(), sqlite.Wrap(reader), 1, "cat")
 		return err
 	})
-	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
-		t.Fatal("expected ordered FTS scan with primary key lookups")
+	if !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
+		t.Fatal("expected an FTS scan with primary key lookups")
 	}
-	// Discard hits in rooms the viewer can't see before reading their files.
+	// Discard hits in rooms the viewer can't see, and all but 100, before reading files.
 	member, file := strings.Index(search, "SEARCH a USING"), strings.Index(search, "SEARCH f USING")
 	if member < 0 || file < member {
 		t.Fatal("expected the membership check before the file lookup")
@@ -450,6 +450,29 @@ func TestSearchHistory(t *testing.T) {
 	}
 	if got, want := queries(), append([]string{"café 東京", first[9]}, first[:8]...); !slices.Equal(got, want) {
 		t.Fatalf("history %q, want %q", got, want)
+	}
+}
+
+// Imported messages get higher IDs than everything posted before them.
+func TestSearchAfterImport(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
+	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'lunch today','recent',5000);
+ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<150)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) SELECT 1,1,'lunch '||i,'imported'||i,i FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReindexMessages(ctx, records); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := SearchMessages(ctx, records, 1, "lunch", "")
+	if err != nil || len(posts) != 100 {
+		t.Fatal(len(posts), err)
+	}
+	if first, last := posts[0].Body.Text, posts[99].Body.Text; first != "lunch 52" || last != "lunch today" {
+		t.Errorf("found %q to %q", first, last)
 	}
 }
 
