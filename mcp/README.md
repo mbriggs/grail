@@ -42,7 +42,8 @@ Add it to the end of `mcp.New` in `agents.go`, and its scope to `Scopes`. Agents
 one `get` tool for every record, with a ref such as `order:12`. Give a resource a `List`
 and they can `find` it. Give it `State` and `Until` and they can `wait` for it, for up to
 50 seconds. Set `WorkerRunning` in `agents.go` so that a wait stops early when no worker
-would move the work along. `admin.Processes` in `job/admin` lists
+would move the work along. A wait also ends when the web server stops. It says `timed_out`
+with the states it last saw, so the agent asks again. `admin.Processes` in `job/admin` lists
 workers that run under a supervisor. The generated `cmd/worker` runs without one, so it
 isn't listed.
 

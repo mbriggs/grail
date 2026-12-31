@@ -77,6 +77,8 @@ type Server[C Caller] struct {
 	declared  map[string]*declared[C]
 	offered   map[string][]string // The tools that a kind offers, to check once all are known.
 	waits     waits
+	stopping  context.Context //nolint:containedctx // It ends when the web server stops.
+	stop      context.CancelFunc
 }
 
 // Part is something that a Server offers, such as a Resource.
@@ -96,6 +98,8 @@ func New[C Caller](settings Settings[C], parts ...Part[C]) (*Server[C], error) {
 	settings.MaxMessage = cmp.Or(settings.MaxMessage, 1<<20)
 	settings.CallTime = cmp.Or(settings.CallTime, time.Minute)
 	s := &Server[C]{settings: settings, kinds: map[string]resource[C]{}, declared: map[string]*declared[C]{}, offered: map[string][]string{}, waits: waits{actors: map[string]int{}}}
+	// #nosec G118 -- The first wait gives s.stop to the web server.
+	s.stopping, s.stop = context.WithCancel(context.Background())
 	var err error
 	if s.hashKey, err = signed.DeriveKey(settings.Key, "mcp-digest"); err != nil {
 		return nil, err

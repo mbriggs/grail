@@ -9,12 +9,14 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -24,6 +26,7 @@ import (
 	"github.com/mbriggs/grail/mcp"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
+	grailweb "github.com/mbriggs/grail/web"
 )
 
 type caller struct {
@@ -516,6 +519,78 @@ func TestTagDeclarations(t *testing.T) {
 		}
 	}
 	if text := (&mcp.Error{Code: mcp.Stale, Message: "read it again"}).Error(); !strings.Contains(text, "read it again") {
+		t.Error(text)
+	}
+}
+
+// A deploy would otherwise wait ten seconds for it, and then cut it off.
+func TestWaitAtShutdown(t *testing.T) {
+	for _, during := range []string{"a pause", "a query", "the worker check", "a failure"} {
+		t.Run(during, func(t *testing.T) {
+			t.Parallel()
+			waitAtShutdown(t, during)
+		})
+	}
+}
+
+func waitAtShutdown(t *testing.T, during string) {
+	t.Helper()
+	s := newShop()
+	waiting := make(chan struct{})
+	reached := sync.OnceFunc(func() { close(waiting) })
+	// A slow database answers only once it's told to give up.
+	stuck := func(ctx context.Context) error { reached(); <-ctx.Done(); return ctx.Err() }
+	set := settings()
+	var looks atomic.Int64
+	set.WorkerRunning = func(ctx context.Context, _ record.DB) (bool, error) {
+		if during == "a pause" {
+			reached()
+		} else if looks.Add(1) == 2 {
+			err := stuck(ctx)
+			if during == "a failure" {
+				err = errors.Join(err, errors.New("the connection broke"))
+			}
+			return false, err
+		}
+		return true, nil
+	}
+	if during == "a query" {
+		s.load = func(ctx context.Context) error {
+			if looks.Load() == 0 {
+				return nil
+			}
+			return stuck(ctx)
+		}
+	}
+	server := serve(t, set, s.resource())
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	address := make(chan string, 1)
+	// #nosec G112 -- Serve supplies the missing timeouts.
+	web := &http.Server{Addr: "127.0.0.1:0",
+		BaseContext: func(ln net.Listener) context.Context { address <- ln.Addr().String(); return context.Background() },
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), whoKey{}, ann("orders.read"))))
+		})}
+	served := make(chan error, 1)
+	go func() { served <- grailweb.Serve(ctx, web) }()
+	go func() { <-waiting; stop() }()
+	response, err := http.Post("http://"+<-address, "application/json", //nolint:noctx // The server stops first.
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"refs":["order:A1"],"until":["paid"]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err = errors.Join(err, response.Body.Close(), <-served); err != nil {
+		t.Fatal(err)
+	}
+	if during == "a failure" {
+		if text := string(body); strings.Contains(text, "timed_out") || !strings.Contains(text, "Internal error") {
+			t.Error("hid a failure behind the timeout", text)
+		}
+		return
+	}
+	if text := string(body); !strings.Contains(text, `\"timed_out\":true`) || !strings.Contains(text, `\"order:A1\":\"open\"`) {
 		t.Error(text)
 	}
 }

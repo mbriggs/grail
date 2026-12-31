@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/report"
+	"github.com/mbriggs/grail/web"
 )
 
 const (
@@ -89,6 +92,8 @@ type awaited[C Caller] struct {
 	key string
 }
 
+var errStopping = errors.New("mcp: the web server is stopping")
+
 // wait holds nothing of the database's while it sleeps. Its time covers the queries too.
 func (s *Server[C]) wait(ctx context.Context, who C, q waiting) (any, error) {
 	limit := maxWait
@@ -99,9 +104,14 @@ func (s *Server[C]) wait(ctx context.Context, who C, q waiting) (any, error) {
 	limit = min(limit, s.settings.CallTime*9/10)
 	looking, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	looking, interrupt := context.WithCancelCause(looking)
+	defer context.AfterFunc(s.stopping, func() { interrupt(errStopping) })() //nolint:contextcheck // The server stops, not the request.
+	// Another failure at the same moment is still a failure.
 	late := func(err error) bool {
-		return ctx.Err() == nil && looking.Err() != nil && errors.Is(looking.Err(), context.DeadlineExceeded) && err != nil
+		return ctx.Err() == nil && looking.Err() != nil && report.IsOnly(err, looking.Err())
 	}
+	// Otherwise a wait outlasts the server's shutdown, which would then cut it off.
+	web.OnShutdown(ctx, s, func(context.Context) error { s.stop(); return nil }) //nolint:contextcheck // The hook outlives its request.
 	all, err := s.awaited(looking, who, q)
 	var last *waited
 	poll := time.NewTicker(interval)
@@ -122,6 +132,7 @@ func (s *Server[C]) wait(ctx context.Context, who C, q waiting) (any, error) {
 		case <-looking.Done():
 			err = looking.Err()
 		case <-poll.C:
+			err = looking.Err()
 		}
 	}
 	if !late(err) {
