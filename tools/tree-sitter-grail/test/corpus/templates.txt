@@ -183,3 +183,24 @@ Named options
             (option
               name: (identifier)
               value: (signed_number))))))))
+
+==================
+Loop with an index
+==================
+{% for i, row in data %}{% if i > 0 %}, {% end %}{{ row }}{% end %}
+---
+
+(template
+  (for_block
+    (identifier)
+    (identifier)
+    (identifier)
+    (if_block
+      (binary_expression
+        (identifier)
+        (number))
+      (text)
+      (end))
+    (output
+      (identifier))
+    (end)))

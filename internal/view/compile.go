@@ -134,8 +134,14 @@ func (s scope) loop(tag syntaxTag, pos int) (scope, string) {
 	}
 	inner := s.clone()
 	local := fmt.Sprintf("$local%d", pos)
-	inner.declare(tag.names[0], value{code: local, typ: v.typ.Elem()})
-	return inner, "{{range " + local + " := " + v.code + "}}"
+	names, row := local, len(tag.names)-1
+	if row > 0 {
+		index := local + "i"
+		inner.declare(tag.names[0], value{code: index, typ: reflect.TypeFor[int]()})
+		names = index + ", " + local
+	}
+	inner.declare(tag.names[row], value{code: local, typ: v.typ.Elem()})
+	return inner, "{{range " + names + " := " + v.code + "}}"
 }
 
 // A page and its partials share a single contextual escaping pass.
@@ -292,7 +298,7 @@ func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs tem
 	call, names := tag.expr.(*ast.CallExpr), tag.names
 	m, r := s.resolve(call, true)
 	in := m.Type.NumIn()
-	if in < 2 || !returnsHTML(m.Type) || !blockSignature(m.Type.In(in-1)) {
+	if !takesBlock(m) {
 		reject("invalid block signature for %s", m.Name)
 	}
 	sig := m.Type.In(in - 1)

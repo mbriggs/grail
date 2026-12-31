@@ -1,0 +1,1 @@
+{% for i, item in data.Items %}{% if i == item.Name %}x{% end %}{% end %}

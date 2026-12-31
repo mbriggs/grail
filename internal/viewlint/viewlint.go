@@ -161,7 +161,9 @@ func (v viewTypes) check(name string, names map[string]types.Type) {
 		}
 		if t.Open {
 			if t.Kind == "for" {
-				s.names[t.Names[0]] = element(s.typeOf(t.Expr))
+				row := len(t.Names) - 1
+				s.names[t.Names[0]] = types.Typ[types.Int] // The index, if there are two names.
+				s.names[t.Names[row]] = element(s.typeOf(t.Expr))
 			}
 			hidden = append(hidden, t.Names)
 		}

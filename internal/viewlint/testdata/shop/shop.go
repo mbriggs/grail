@@ -52,6 +52,7 @@ const (
 	Good       web.View[*Controller, Page]    = "items/good.html.grail"
 	BadText    web.View[*Controller, Page]    = "items/bad_text"
 	BadLoop    web.View[*Controller, *Page]   = "items/bad_loop.html.grail"
+	BadIndex   web.View[*Controller, Page]    = "items/bad_index.html.grail"
 	BadPartial web.View[*Controller, Page]    = "items/bad_partial.html.grail"
 	BadElse    web.View[*Controller, Page]    = "items/bad_else.html.grail"
 	BadTypes   web.View[*Controller, Page]    = "items/bad_types.html.grail"
@@ -84,7 +85,7 @@ func fields(web.FormTarget, Item, *http.Request) (web.Form[Item], input) {
 func (*Controller) Show(context.Context) (Page, error) { return Page{}, nil }
 
 var Views = map[string]web.ViewBinding{
-	"good": Good, "bad_text": BadText, "bad_loop": BadLoop, "bad_partial": BadPartial, "bad_else": BadElse,
+	"good": Good, "bad_text": BadText, "bad_loop": BadLoop, "bad_index": BadIndex, "bad_partial": BadPartial, "bad_else": BadElse,
 	"bad_types": BadTypes, "bad_order": BadOrder, "bad_time": BadTime, "bad_nil": BadNil, "bad_any": BadAny,
 	"bad_method": BadMethod, "bad_nested": BadNested, "bad_root": BadRoot, "bad_page": BadPage,
 	"bad_join": BadJoin, "bad_truth": BadTruth, "bad_not": BadNot,

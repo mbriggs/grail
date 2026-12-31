@@ -70,6 +70,10 @@ func TestLoopValidation(t *testing.T) {
 	for _, src := range []string{
 		`{% for data in data.Groups %}{% end %}`, `{% for view in data.Groups %}{% end %}`,
 		`{% for g in data.Show %}{% end %}`, `{% for g %}{% end %}`,
+		`{% for g, g in data.Groups %}{% end %}`, `{% for data, g in data.Groups %}{% end %}`,
+		`{% for i, g, x in data.Groups %}{% end %}`, `{% for , g in data.Groups %}{% end %}`,
+		`{% for i, g in data.Groups %}{% else %}{{ i }}{% end %}`, `{% for i, g in data.Groups %}{% end %}{{ i }}`,
+		`{% for i, g in data.Groups %}{% if i == "0" %}{% end %}{% end %}`,
 		start + start + `{% end %}{% end %}`, start + `{% end %}{{ g.Name }}`,
 		start + `{% else %}{{ g.Name }}{% end %}`, start + `{% else %}{% else %}{% end %}`,
 		start + `{% view.Wrap() do |g| %}{% end %}{% end %}`,
@@ -79,6 +83,21 @@ func TestLoopValidation(t *testing.T) {
 		if _, err := Compile("list", "π\n  "+src, reflect.TypeFor[catalog](), reflect.TypeFor[*helper]()); err == nil || !strings.Contains(err.Error(), "list:2:") {
 			t.Errorf("%s: %v", src, err)
 		}
+	}
+}
+
+// The index counts from zero in each loop, also inside a block and a nested loop.
+func TestLoopIndex(t *testing.T) {
+	const src = `{% for i, g in data.Groups %}{% if i > 0 %}, {% end %}<a id="{{ i }}">{{ g.Name }}</a>` +
+		`{% view.Guard(data.Show) do %}{% for n, item in g.Items %}{% if n != i %}{{ i }}{{ n }}{{ item.Name }}{% end %}{% end %}{% end %}{% end %}`
+	tpl, err := Compile("list", src, reflect.TypeFor[catalog](), reflect.TypeFor[*helper]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []item{{"x"}, {"y"}}
+	got, err := tpl.Render(catalog{Show: true, Groups: []group{{Name: "A", Items: items}, {Name: "<B>", Items: items}}}, &helper{})
+	if want := `<a id="0">A</a>01y, <a id="1">&lt;B&gt;</a>10x`; err != nil || string(got) != want {
+		t.Fatalf("got %s, %v, want %s", got, err, want)
 	}
 }
 

@@ -46,7 +46,7 @@ func (t syntaxTag) formatted() string {
 	case "if", "else if":
 		body += " " + value
 	case "for":
-		body += " " + t.names[0] + " in " + value
+		body += " " + strings.Join(t.names, ", ") + " in " + value
 	case "render":
 		body += " " + t.path
 		if t.expr != nil {

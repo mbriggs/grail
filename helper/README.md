@@ -59,14 +59,15 @@ missing value.
 
 Here `ArtistPath` takes a `domain.Artist`, and `data.Artist` is a pointer to one.
 
-Templates have no loop index. To put something between the items of a list, build the
-items in Go and join them. `SafeJoin` escapes text and keeps HTML from other helpers.
+To put something between the items of a list, name the index of the loop too. It counts
+from zero.
 
 ```grail
-Sources: {{ SafeJoin(data.SourceLinks(), ", ") }}
+Sources: {% for i, source in data.Sources %}{% if i > 0 %}, {% end %}{{ LinkTo(source.Name, source.URL) }}{% end %}
 ```
 
-`SourceLinks` calls `helper.Base{}.LinkTo` for each one and returns `[]template.HTML`.
+If you already have the items as text or HTML, `SafeJoin(data.Tags, ", ")` is shorter. It
+escapes text and keeps HTML from other helpers.
 
 ## Style your forms
 

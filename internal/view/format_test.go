@@ -12,7 +12,7 @@ func TestFormat(t *testing.T) {
 		{"mail.text.grail", `{%render "frame" do%}Hi{%end%}`, `{% render "frame" do %}Hi{% end %}`},
 		{"page.html.grail", `<main>
 {%if data.OK&&len(data.Items)>0%}
-{%for item in data.Items%}
+{%for i , item in data.Items%}
 <input value="{{item.Label("}}", "%}")}}" {%if item.Active%}checked{%end%}>
 {%else%}
 <br>
@@ -28,7 +28,7 @@ func TestFormat(t *testing.T) {
 {%end%}
 </main>`, `<main>
 	{% if data.OK && len(data.Items) > 0 %}
-		{% for item in data.Items %}
+		{% for i, item in data.Items %}
 			<input value="{{ item.Label("}}", "%}") }}" {% if item.Active %}checked{% end %}>
 		{% else %}
 			<br>

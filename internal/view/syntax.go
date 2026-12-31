@@ -115,7 +115,9 @@ func (t *syntaxTag) directive(body string) {
 			reject("expected for name in collection")
 		}
 		t.open = true
-		t.names = []string{name}
+		if t.names = strings.Split(name, ","); len(t.names) > 2 {
+			reject("a loop names a value, or an index and a value")
+		}
 		t.source = input
 	case "render":
 		t.path, t.partial, t.source, t.open = partialArgs(rest)

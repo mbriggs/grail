@@ -26,7 +26,7 @@ module.exports = grammar({
     else_if_tag: $ => seq("{%", "else", "if", $._condition, "%}"),
     else_tag: _ => seq("{%", "else", "%}"),
     for_block: $ => seq(
-      "{%", "for", field("binding", $.identifier), "in", $._value, "%}",
+      "{%", "for", optional(seq(field("index", $.identifier), ",")), field("binding", $.identifier), "in", $._value, "%}",
       repeat($._item), optional(seq($.else_tag, repeat($._item))), $.end,
     ),
     end: _ => seq("{%", "end", "%}"),

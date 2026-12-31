@@ -26,6 +26,9 @@ type operand func([]any) reflect.Value
 
 func (s scope) call(n *ast.CallExpr) value {
 	m, r := s.resolve(n, false)
+	if takesBlock(m) && len(n.Args) < m.Type.NumIn()-1 {
+		s.missingBlock(n)
+	}
 	if m.Type.NumOut() != 1 && !(m.Type.NumOut() == 2 && m.Type.Out(1) == errorType) {
 		reject("invalid result from %s", m.Name)
 	}
@@ -67,7 +70,13 @@ func (s scope) resolve(call *ast.CallExpr, block bool) (reflect.Method, value) {
 		reject("expected method call")
 	}
 	if id, ok := call.Fun.(*ast.Ident); ok {
-		return s.helper(id.Name, block)
+		if m, r, ok := s.helper(id.Name, block); ok {
+			return m, r
+		}
+		if m, _, ok := s.helper(id.Name, true); ok && takesBlock(m) {
+			s.missingBlock(call)
+		}
+		reject("unknown helper %s", id.Name)
 	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -79,6 +88,9 @@ func (s scope) resolve(call *ast.CallExpr, block bool) (reflect.Method, value) {
 	}
 	m, ok := findMethod(r.typ, sel.Sel.Name, block)
 	if !ok {
+		if b, found := findMethod(r.typ, sel.Sel.Name, true); found && takesBlock(b) {
+			s.missingBlock(call)
+		}
 		if slots := slotNames(r.typ); len(slots) > 0 {
 			reject("%v has no slot or method %s. Its slots are %s", r.typ, sel.Sel.Name, strings.Join(slots, ", "))
 		}
@@ -104,7 +116,7 @@ var baseHelpers = reflect.TypeFor[helpers.Base]()
 // Application helpers come from the receiver's Helpers method. A standalone
 // render uses its own receiver. Both can fall back to the stateless helpers, then
 // to a method the application added to the receiver.
-func (s scope) helper(name string, block bool) (reflect.Method, value) {
+func (s scope) helper(name string, block bool) (reflect.Method, value, bool) {
 	if !token.IsExported(name) {
 		reject("unknown function %s", name)
 	}
@@ -129,13 +141,22 @@ func (s scope) helper(name string, block bool) (reflect.Method, value) {
 			if isListed {
 				reject("%s is in Funcs, but %v already has a helper with that name", name, source.typ)
 			}
-			return m, source
+			return m, source, true
 		}
 	}
-	if !isListed {
-		reject("unknown helper %s", name)
+	return fn, owner, isListed
+}
+
+func takesBlock(m reflect.Method) bool {
+	in := m.Type.NumIn()
+	return in > 1 && returnsHTML(m.Type) && blockSignature(m.Type.In(in-1))
+}
+
+func (s scope) missingBlock(call *ast.CallExpr) {
+	if !s.plain { // A text template can't use the block either.
+		name := printGo(call.Fun)
+		reject("%s takes a block. Write {%% %s(...) do %%} and {%% end %%}", name, name)
 	}
-	return fn, owner
 }
 
 // listedFunc finds a plain function in the Funcs of an application's helper.

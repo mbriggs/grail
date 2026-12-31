@@ -218,3 +218,27 @@ func TestSlotFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type blocklessHelper struct{ slotHelper }
+
+func (blocklessHelper) Card(string, func() (template.HTML, error)) (template.HTML, error) {
+	return "", nil
+}
+func (blocklessHelper) StatusBlock() string { return "" }
+
+// A helper with only a block form says so when a view leaves the block out.
+func TestMissingBlock(t *testing.T) {
+	for src, want := range map[string]string{
+		`{{ Swallow() }}`:            "Swallow takes a block. Write {% Swallow(...) do %} and {% end %}",
+		`{{ view.Swallow() }}`:       "view.Swallow takes a block. Write {% view.Swallow(...) do %}",
+		`{{ Card("a") }}`:            "Card takes a block",
+		`{{ Status() }}`:             "unknown helper Status",
+		`{{ view.Status() }}`:        "unsupported method view.blocklessHelper.Status",
+		`{% Status() do %}{% end %}`: "invalid block signature for StatusBlock",
+	} {
+		_, err := Compile("page", src, reflect.TypeFor[struct{}](), reflect.TypeFor[blocklessHelper]())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", src, err, want)
+		}
+	}
+}
