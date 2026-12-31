@@ -351,7 +351,7 @@ func (d Dispatcher) sweep(ctx context.Context, db record.DB, s DispatcherStatus)
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			d.failure(ctx, "maintenance", errors.New("job: panic during dispatcher maintenance"))
+			d.failure(ctx, "maintenance", panicked("dispatcher maintenance", v))
 		}
 	}()
 	if s.ConcurrencyMaintenance {

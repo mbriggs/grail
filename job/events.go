@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"time"
@@ -290,6 +291,11 @@ func observeEnqueue(ctx context.Context, queue string, count int, kind EventKind
 	}
 }
 
+// panicked is a panic for an error report. Call it while recovering, for the stack.
+func panicked(during string, v any) error {
+	return fmt.Errorf("job: panic during %s: %w", during, &report.Panic{Value: v, Stack: debug.Stack()})
+}
+
 // runPoll covers the whole worker call, including any handler execution.
 // Preserve the worker's panic policy and keep panic values out of event data.
 func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
@@ -311,26 +317,27 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 			assert.Rethrow(v)
 			e.Err = errors.New("job: panic during poll")
 			o.emit(ctx, e)
-			if cause, ok := v.(error); ok {
-				e.Err = cause
-			}
-			pollFailed(ctx, line, e)
+			e.Err = panicked("poll", v) // The report has the value, and the event above doesn't.
 			sent = e.Err
+			if cause, ok := v.(error); ok {
+				sent = cause // The queue may have logged this one already.
+			}
+			pollFailed(ctx, line, e, sent)
 			//grail:panic propagate the original callback panic after reporting it
 			panic(v)
 		}
 		o.emit(ctx, e)
 		if err != nil && jobrun.Attempt(err) == nil {
-			pollFailed(ctx, line, e)
+			pollFailed(ctx, line, e, err)
 			sent = err
 		}
 	}()
 	return poll(inner)
 }
 
-// pollFailed names the queue whose claim failed, if the error came from one.
-func pollFailed(ctx context.Context, line *heldLine, e Event) {
-	if queue := line.queue(e.Err); queue != "" {
+// pollFailed names the queue whose claim failed, if the cause came from one.
+func pollFailed(ctx context.Context, line *heldLine, e Event, cause error) {
+	if queue := line.queue(cause); queue != "" {
 		e.Queue = queue
 		if report.Enabled(ctx) {
 			ctx = report.WithFields(ctx, report.Fields{"queue": queue})

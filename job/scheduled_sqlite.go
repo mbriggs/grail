@@ -59,7 +59,7 @@ func (p ScheduledProducer) sqliteEnqueue(ctx context.Context, commit sqliteCommi
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			id, err = committed, errors.New("job: panic during recurring enqueue")
+			id, err = committed, panicked("recurring enqueue", v)
 		}
 	}()
 	return commit(func(tx *sqlite.Tx) (int64, error) {

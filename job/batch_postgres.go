@@ -494,7 +494,7 @@ func finishWithProducers(ctx context.Context, tx record.Tx, id BatchID, register
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			err = errors.New("job: panic during batch callback enqueue")
+			err = panicked("batch callback enqueue", v)
 		}
 	}()
 	var result BatchResult

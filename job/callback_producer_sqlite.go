@@ -117,7 +117,7 @@ func sqliteEnqueuePair(ctx context.Context, tx *sqlite.Tx, b BatchResult, env []
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			err = errors.New("job: panic during batch callback enqueue")
+			err = panicked("batch callback enqueue", v)
 		}
 	}()
 	for _, c := range pair {

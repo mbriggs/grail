@@ -55,7 +55,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
-			id, err = committed, errors.New("job: panic during recurring enqueue")
+			id, err = committed, panicked("recurring enqueue", v)
 		}
 	}()
 	return promotionTransaction(ctx, db, func(tx record.Tx) (int64, error) {

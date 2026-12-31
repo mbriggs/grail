@@ -57,7 +57,7 @@ func TestWorkerReports(t *testing.T) {
 	}
 	got = nil
 	w.Queues[0] = func(context.Context) (bool, error) { panic(sentinel) }
-	if err := w.Run(ctx); err == nil || len(got) != 1 || !errtree.Exact(got[0].Err, sentinel) || got[0].Source != "application.solid_queue" {
+	if err := w.Run(ctx); err == nil || len(got) != 1 || errors.Is(got[0].Err, sentinel) || got[0].Message() != "job: panic during poll: offline" || !strings.Contains(string(got[0].Stack), "report_test.go") || got[0].Source != "application.solid_queue" {
 		t.Fatal(err, got)
 	}
 }
