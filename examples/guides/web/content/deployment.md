@@ -16,7 +16,7 @@ go build -trimpath -o ../shop-build/migrate ./cmd/migrate
 
 The same commands build both applications. SQLite binaries omit the PostgreSQL driver.
 
-Run `go version -m ../shop-build/server` to see what went into the binary. If you still see `pgx` in the SQLite build, check the application's imports. The [stock export](/guides/queries#low-stock) uses `record` for batch options. Importing the PostgreSQL package `record` just for those options would bring in its driver. Both engines can still appear in `go.mod`.
+Run `go version -m ../shop-build/server` to see what went into the binary. If you still see `pgx` in the SQLite build, check the application's imports. The [stock export](/guides/queries#low-stock) uses `record` for batch options. Importing the PostgreSQL adapter `record/pg` just for those options would bring in its driver. Both engines can still appear in `go.mod`.
 
 On SQLite set an absolute path before changing directories. In the PostgreSQL shop keep `DATABASE_URL` in the environment and skip this line.
 
@@ -66,6 +66,26 @@ Visit [the health endpoint](http://127.0.0.1:3000/up), then [sign in](http://127
 ## Put a proxy in front {#proxy}
 
 Only configure trusted proxies when a proxy actually controls access to the listener. Give `GRAIL_TRUSTED_PROXIES` a comma-separated list of its address prefixes. The immediate trusted peer must supply one lowercase `X-Forwarded-Proto` value and a valid `X-Forwarded-For` chain. Have the proxy replace untrusted forwarding headers, validate the public host and terminate HTTPS. A direct request to the application from a trusted address without the required metadata gets 400. The health endpoint remains available.
+
+## Check the production settings {#production}
+
+With `GRAIL_ENV=production` the server won't start until it knows its host names and its proxy. Go back to the shop directory and check a set of settings before you deploy them.
+
+```bash
+GRAIL_ENV=production GRAIL_ALLOWED_HOSTS=shop.example.org \
+  GRAIL_TRUSTED_PROXIES=10.0.0.0/8 GRAIL_ADDR=:3000 bin/grail check --deploy
+```
+
+Expect `Deployment settings passed.` Remove `GRAIL_ALLOWED_HOSTS` and run it again to see what the server would say.
+
+| Setting | What to give it |
+| --- | --- |
+| `GRAIL_ALLOWED_HOSTS` | The host names visitors use, separated by commas. |
+| `GRAIL_TRUSTED_PROXIES` | The addresses your proxy connects from. |
+| `GRAIL_ADDR` | `:3000` if the proxy runs on another machine or outside the container. Without it the server only listens on the machine itself. |
+| `SECRET_KEY_BASE` | At least 32 random bytes, if the shop has live pages or lets agents in. Use the same value on every server. |
+
+In production the server refuses requests that didn't arrive at the proxy over HTTPS, and tells browsers to use HTTPS for the next year.
 
 ## Roll out a revision {#rollout}
 

@@ -61,26 +61,30 @@ function checkTestEdit(app,path,[source,command],edit,expected) {
   }
 }
 
-async function checkAssets(page) {
+function checkAssets() {
   const [embed,load,mount,tag,inspect]=chapter("assets",5)
   const source=readFileSync("routes.go","utf8").replaceAll("\n\t","\n")
   for (const snippet of [embed,load,mount]) {
     assert.ok(source.includes(snippet.trim()),snippet)
   }
   assert.ok(readFileSync("views/layouts/site.html.grail","utf8").includes(tag.trim()))
-  await page.goto(origin+"/guides/assets")
+  return inspect
+}
+
+async function checkCachePolicy(page,products,inspect) {
+  await page.goto(products)
   const lines=[]
   const record=m=>{if (m.type()==="log") lines.push(m.text())}
   page.on("console",record)
   await page.evaluate("(async()=>{"+inspect+"})()")
   page.off("console",record)
   assert.equal(lines.length,2)
-  assert.match(lines[0],/\/assets\/site-[a-f0-9]{24}\.css public, max-age=31536000, immutable$/)
-  assert.equal(lines[1],origin+"/assets/site.css public, no-cache")
+  assert.match(lines[0],/\/assets\/app-[a-f0-9]{24}\.css public, max-age=31536000, immutable$/)
+  assert.equal(lines[1],new URL("/assets/app.css",products)+" public, no-cache")
 }
 
 async function tutorial(page) {
-  await checkAssets(page)
+  const inspect=checkAssets()
   await page.goto(origin)
   await page.getByRole("link",{name:"Build a blog",exact:true}).click()
   await page.waitForURL("**/guides/getting-started")
@@ -116,6 +120,7 @@ async function tutorial(page) {
     await firstDelivery(page,products,shop,edit)
     await raiseStock(page)
     await checkLayout(page,products)
+    await checkCachePolicy(page,products,inspect)
   })
   await checkRoutes(page,serve)
   const [validate,layout,scan,readScan,runScan,modelImport,translate,...choice]=chapter("forms",10)
@@ -219,7 +224,7 @@ async function tutorial(page) {
   writeFileSync(join(shop,"web/card_test.go"),card)
   run(shop,verifyCard)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
-  const [installJob,sale,saleTest,runSale]=chapter("restocks",4)
+  const [installJob,sale,saleTest,runSale,...reviewJob]=chapter("restocks",7)
   run(shop,installJob)
   const jobFiles=()=>readdirSync(join(shop,"db/migrate")).filter(name=>name.endsWith(".job.sql")).sort()
   const installed=jobFiles()
@@ -234,6 +239,7 @@ async function tutorial(page) {
   run(shop,runSale)
   await checkSessions(page,serve)
   assert.deepEqual(jobFiles(),installed)
+  checkReviewWorker(reviewJob)
   await checkDeployment(page)
   checkNestedRoutes()
   const password=await checkPasswordMail(page)
@@ -1009,16 +1015,7 @@ function checkChoice(generate,[up,down,compare,edit,remove],[fields,save,notify]
     ["type Input struct {","type Input struct {\nNotify bool"],
     ["db record.DB, id int64)","db record.DB, id int64, version int64)"],
     ["next := in.apply(*row)",compare+"next := in.apply(*row)"])
-  writeFileSync(join(app,"domain/product/notify.go"),`package product
-import (
- "context"
- "example.com/shop/domain"
- "github.com/mbriggs/grail/job"
- "github.com/mbriggs/grail/record"
-)
-type Notice struct { ProductID int64; Name string }
-const Notices job.Queue[Notice] = "stock.notice"
-`+notify)
+  writeFileSync(join(app,"domain/product/notify.go"),notify)
   change("web/controllers/products/products_controller.go",
     ['import (','import (\n"net/http"\n"github.com/mbriggs/grail/record"'],
     ["var productFields = ",fields+"\nvar productColumns = "],
@@ -1102,12 +1099,32 @@ async function checkSessions(page,serve) {
   })
 }
 
+function checkReviewWorker([review,register,check]) {
+  writeFileSync(join(shop,"domain/review.go"),review)
+  const path=join(shop,"cmd/worker/queues.go")
+  const original=readFileSync(path,"utf8")
+  const marker="\t// grail:jobs\n"
+  assert.ok(original.includes(marker))
+  let source=original.replace(marker,()=>register+marker)
+  if (!source.includes('"example.com/shop/domain"')) source=source.replace("import (",'import (\n"example.com/shop/domain"')
+  writeFileSync(path,source)
+  try {
+    assert.match(run(shop,check),/Worker configuration is valid/)
+  } finally {
+    writeFileSync(path,original)
+  }
+}
+
 async function checkDeployment(page) {
-  const [build,sqlite,worker,conflict,server]=chapter("deployment",5)
+  const [build,sqlite,worker,conflict,server,production]=chapter("deployment",6)
   for (const app of shops) {
     const env=shopEnv(app)
     const target=app===shop?"shop-build":"pgshop-build"
     run(app,build.replaceAll("../shop-build","../"+target),env)
+    assert.match(run(app,production,env),/Deployment settings passed\./)
+    const hostless=spawnSync("sh",["-ec",production.replace("GRAIL_ALLOWED_HOSTS=shop.example.org","")],{cwd:app,env,encoding:"utf8"})
+    assert.equal(hostless.status,1)
+    assert.match(hostless.stderr,/GRAIL_ALLOWED_HOSTS/)
     for (const name of ["server","worker","migrate"]) {
       const binary=join(workspace,target,name)
       const info=JSON.parse(execFileSync("go",["version","-m","-json",binary],{encoding:"utf8"}))

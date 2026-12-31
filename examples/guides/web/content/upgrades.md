@@ -9,8 +9,8 @@ Add `"associations": true` wherever you use generated associations or
 preloads. Run `bin/grail db:generate` and review the diff. Programmatic
 generators now call `recordgen.PostgreSQL.Generate` or
 `recordgen.SQLite.Generate` with `recordgen.Options`. Use
-`arel.Query(scope)` for select operations and the database adapter’s
-`RelationOf` for preload operations. See [Stocktake](/guides/stocktake).
+`arel.Query(scope)` for select operations. Call `Preload` on the
+collection itself. See [Stocktake](/guides/stocktake).
 
 Use `web.App.Handler` for the browser stack or `web.FormProtection{MaxBytes: limit}.Handler(mux)`
 for form processing alone. AVIF and HEIC workers need an ffprobe build

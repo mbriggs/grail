@@ -10,7 +10,7 @@ Each browser supplies a separate subscription. Save its endpoint, `keys.p256dh` 
 
 Suppose a seller's phone has subscription 1. A worker starts sending a notification. Before the provider replies, the seller subscribes again on the same phone. Give the replacement ID 2. If the provider then tells the worker that subscription 1 expired, deleting by user or device would also silence the new subscription.
 
-Choose the permitted push service domains for your audience. Call `Providers.Resolve` before accepting a subscription. A domain entry includes its subdomains. An empty list accepts nothing. The sender resolves again at delivery.
+Choose the permitted push service domains for your audience. Call `Providers.Check` before accepting a subscription. It compares the endpoint with your list without a DNS lookup. A domain entry includes its subdomains. An empty list accepts nothing. The sender looks up the address at each delivery.
 
 ## Practice a failed delivery {#test}
 
@@ -87,7 +87,7 @@ func TestPushExpiry(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := providers.Resolve(ctx, alert.Endpoint); err != nil {
+	if err := providers.Check(alert.Endpoint); err != nil {
 		t.Fatal(err)
 	}
 	subscriptions := map[int64]bool{1: true}
@@ -104,7 +104,7 @@ func TestPushExpiry(t *testing.T) {
 	subscriptions[2] = true
 	reply = webpush.ErrExpired
 	err = sendAlert(ctx, sender, providers, 1, alert, retire)
-	if err != nil || subscriptions[1] || !subscriptions[2] || lookups != 3 {
+	if err != nil || subscriptions[1] || !subscriptions[2] || lookups != 2 {
 		t.Fatalf("subscriptions %v after %d lookups, error %v", subscriptions, lookups, err)
 	}
 }
@@ -114,7 +114,7 @@ func TestPushExpiry(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestPushExpiry$'
 ```
 
-Expect three address lookups for subscription 1. Registration makes the first and each delivery attempt makes another. In production, leave the two test callbacks unset. Grail connects directly to the checked address over HTTPS and does not follow redirects.
+Expect two address lookups for subscription 1, one for each delivery attempt. Registration makes none. In production, leave the two test callbacks unset. Grail connects directly to the checked address over HTTPS and does not follow redirects.
 
 ## Decide what to retry {#outcomes}
 

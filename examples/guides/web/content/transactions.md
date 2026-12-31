@@ -108,7 +108,7 @@ Both adapters return the same [`record.ErrStale`](https://pkg.go.dev/github.com/
 
 ## Add version checks to an existing form {#add-version}
 
-Adding the column alone leaves the browser unaware of the revision. Carry it from the page the seller read to the write. These steps change the product scaffold from the [shop tutorial](/guides/shop#scaffold).
+Adding the column alone leaves the browser unaware of the revision. Carry it from the page the seller read to the write. These steps change the product scaffold from the [shop tutorial](/guides/shop#scaffold). Commit your shop first. The other guides use a product without a version, so go back to that commit before you continue with them.
 
 Create a migration with `bin/grail generate migration AddLockVersionToProducts`. Put the first statement above its divider and the second below. Then run `bin/grail db:migrate`.
 

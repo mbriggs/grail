@@ -99,7 +99,7 @@ The command adds an import map and your script to the layout, and allows scripts
 <turbo-frame id="product_panel" src="/products/1" data-turbo="false">Loading…</turbo-frame>
 ```
 
-Open the product list. The mug’s details appear below the table without its layout. Turbo fetched `/products/1`, found the frame with the same ID and moved its contents into the page.
+Open the product list. The mug’s details appear below the list without its layout. Turbo fetched `/products/1`, found the frame with the same ID and moved its contents into the page.
 
 `data-turbo="false"` lets the browser handle the panel’s links and forms, so they load a full page. Without it, Turbo would look for `product_panel` in each response and report missing content on the edit page. If you want to edit inside the panel, remove the attribute, wrap the edit page in the same frame, keep its form token inside and use the page’s `Render` method when returning validation errors.
 

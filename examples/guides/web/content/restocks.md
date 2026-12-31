@@ -167,14 +167,46 @@ A single enqueue can lead to multiple attempts. A worker can stop after a suppli
 If the shop has no worker yet, run `bin/grail generate worker` and
 `bin/grail db:prepare`. The [authentication generator](/guides/password-reset#configuration)
 also creates a worker, or adds password mail to the generated one.
-Keep the entry point in `cmd/worker/main.go` unchanged until then.
+Leave `cmd/worker/main.go` as generated until you have added sign-in.
 
-In `cmd/worker/queues.go`, add `domain.Restocks.Handle(send)` to
-`runtime.Handlers`. For your next job, `bin/grail generate job` writes the queue,
+The worker needs a function to call for each review. Save this one in
+`domain/review.go`. It only writes a log line, so you can run it before you
+have a warehouse to call.
+
+```go
+package domain
+
+import (
+	"context"
+	"log/slog"
+)
+
+// RequestReview can run again with the same job ID after a failure.
+func RequestReview(ctx context.Context, id int64, item Restock) error {
+	slog.InfoContext(ctx, "review stock", "job", id, "product", item.ProductID)
+	return nil
+}
+```
+
+In `cmd/worker/queues.go`, import `example.com/shop/domain` if it isn’t there
+yet and add this line above `// grail:jobs`.
+
+```go
+runtime.Handlers = append(runtime.Handlers, domain.Restocks.Handle(domain.RequestReview))
+```
+
+```bash
+go run ./cmd/worker check
+```
+
+Start both processes with `bin/grail server --worker ./cmd/worker`. No page
+in the shop calls `SellOne` yet. Once yours does, the sale that takes a product to
+four units writes `review stock` in the worker’s log.
+
+For your next job, `bin/grail generate job` writes the queue,
 its handler and two tests, and registers it there. To send email from
 a job, pass `mail.Send` to its handler. Set `MAIL_OUTBOX` to a private directory
-while you develop, or `SMTP_ADDRESS` to use a relay. Run
-`go run ./cmd/worker check` before starting the worker. After authentication,
+while you develop, or `SMTP_ADDRESS` and `MAIL_ONLY_TO` to use a relay. After authentication,
 the entry point adds password mail to your jobs when `RESET_KEY` is set.
 The worker rotates between queues. Keep network calls outside database
 transactions. For a local alert, [the inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory.go)

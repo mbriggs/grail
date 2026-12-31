@@ -1,10 +1,10 @@
 # Ship a stylesheet with the server
 
-Change one color in the Guides stylesheet. How does a browser that cached the old file for a year know to fetch the new one?
+Change one color in the shop’s stylesheet. How does a browser that cached the old file for a year know to fetch the new one?
 
 Your generated shop already links `web/assets/app.css` from its layout. Add public files beside it and refresh. `bin/grail server` rebuilds them into the app. The public mux in `web/routes.go` serves them without setting a form cookie.
 
-The HTML points to a different URL after the edit. Follow the stylesheet for this page from the Go binary to your browser to see how Grail builds that URL.
+The HTML points to a different URL after the edit. The Guides site works the same way. Follow its stylesheet from the Go binary to the browser to see how Grail builds that URL, then try it on your shop.
 
 ## Find the file {#source}
 
@@ -42,7 +42,7 @@ Open `views/layouts/site.html.grail` and find the stylesheet in the head.
 {{ StylesheetLinkTag("site.css") }}
 ```
 
-Grail inserts the SHA-256 digest of the file before the extension. Each URL has a different job.
+Grail inserts the first 24 digits of the file’s SHA-256 digest before the extension. Each URL has a different job.
 
 | URL | When to use it | What the browser can do |
 | --- | --- | --- |
@@ -51,11 +51,11 @@ Grail inserts the SHA-256 digest of the file before the extension. Each URL has 
 
 ## Verify the response {#inspect}
 
-Open this page’s browser console. Read the actual URL from the document and compare the two policies.
+Run `bin/grail server`, open the shop and then the browser console. Read the actual URL from the document and compare the two policies.
 
 ```javascript
 const sheet = document.querySelector('link[rel="stylesheet"]')
-for (const url of [sheet.href, "/assets/site.css"]) {
+for (const url of [sheet.href, "/assets/app.css"]) {
     const response = await fetch(url)
     console.log(response.url, response.headers.get("Cache-Control"))
 }
@@ -63,7 +63,9 @@ for (const url of [sheet.href, "/assets/site.css"]) {
 
 Look for `immutable` on the first response and `no-cache` on the second. The browser learns about a new stylesheet when it fetches fresh HTML. If you cache the whole page, [include the asset revision in its ETag](/guides/cards#sharing).
 
-To see a revision change, run the [Guides application](/examples) locally with `GRAIL_RELOAD_VIEWS=1 go run .` from `examples/guides`. Open `http://127.0.0.1:4000/guides/assets` and copy the stylesheet URL from the console exercise above. Change a color in `web/assets/site.css`, reload the local page and run the exercise again. The digest should change. Restore your edit afterward. A production binary needs a rebuild.
+To see a revision change, edit a color in `web/assets/app.css`, reload the page and run the exercise again. The digest should change. Restore your edit afterward. A production binary needs a rebuild.
+
+These headers come from the Go server. If another host serves your files, such as GitHub Pages for this site, set the cache policy there.
 
 ## Plan a deployment {#deploy}
 

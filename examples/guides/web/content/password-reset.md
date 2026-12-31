@@ -75,7 +75,7 @@ Open [sign-in](http://127.0.0.1:3000/session/new) and choose **Forgot password?*
 
 The link lasts 15 minutes. One address gets at most three emails in that time, whoever asks. The clock starts when the worker creates the link. A request waiting in the queue has no link yet.
 
-Follow the request into `domain.RequestReset`. It enqueues a job for the seller. The worker loads the user again and checks that the email address and password digest still match the request. If the seller has already changed their password, the worker skips the old request. Otherwise it creates the link and renders the text and HTML versions in `domain/password_mailer/`. Edit both versions when changing the message. Restart the worker after editing its embedded templates.
+Follow the request into `domain.RequestReset`. It enqueues a job for the seller. The worker loads the user again and checks that the email address and password digest still match the request. If the seller has already changed their password, the worker skips the old request. Otherwise it creates the link and renders the text and HTML versions in `domain/password_mailer/`. Edit both versions when changing the message. `bin/grail server` rebuilds the worker when you save a template.
 
 ## Use the link locally {#local-link}
 
@@ -93,4 +93,4 @@ Stop both processes with Ctrl+C. Remove the test email from the private director
 
 If the sign-in page has no reset link, check that you started the server in the shell with `RESET_KEY`. If the directory stays empty, check the account address, confirm the worker is running and compare the response’s `X-Request-ID` with the worker’s `request_id`. The server and worker must use the same database.
 
-For deployment, set `RESET_ORIGIN` to your actual HTTPS origin and supply a persistent key to both processes. Use one delivery destination. Unset `MAIL_OUTBOX` before configuring [SMTP delivery](https://pkg.go.dev/github.com/mbriggs/grail/mailer#OpenDelivery). The check command validates settings without contacting the relay. Verify delivery to a mailbox you control before enabling recovery for customers.
+For deployment, set `RESET_ORIGIN` to your actual HTTPS origin and supply a persistent key to both processes. Use one delivery destination. Unset `MAIL_OUTBOX` before configuring [SMTP delivery](https://pkg.go.dev/github.com/mbriggs/grail/mailer#OpenDelivery). Outside production, also set `MAIL_ONLY_TO` to the addresses that may get mail. The worker won’t start with a relay otherwise. The check command validates settings without contacting the relay. Verify delivery to a mailbox you control before enabling recovery for customers.

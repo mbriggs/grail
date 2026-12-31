@@ -138,7 +138,7 @@ go test -count=1 -v ./domain -run '^TestReviewOwnership$'
 go test -count=1 -v ./domain -run '^TestProductReviews$'
 ```
 
-`RelationOf` keeps the ordering and makes `Preload` available. The length checks tell you that the mug has two reviews and the plate has none. The pointer check tells you where Grail got the product for the first review. For this direct foreign key, Grail fills in the reverse link as it attaches reviews to products. You only have to request the reviews.
+`Preload` loads the reviews for every product with one more query, in the order `latest` asks for. The length checks tell you that the mug has two reviews and the plate has none. The pointer check tells you where Grail got the product for the first review. For this direct foreign key, Grail fills in the reverse link as it attaches reviews to products. You only have to request the reviews.
 
 Try replacing `r.ID.Desc()` with `r.ID.Asc()`. The mug now starts with “Great handle”, and the last assertion fails. Restore descending order before continuing.
 

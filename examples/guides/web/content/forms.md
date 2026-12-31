@@ -204,7 +204,7 @@ Try an invalid count after another user adds a category. The rejected page shoul
 
 ## Add a choice that isn’t a column {#command}
 
-A seller ticks **Notify subscribers** for one save. The choice belongs to that request, so the product has no column for it. The example assumes a scaffold with `lock_version:integer` and a [job queue](/guides/restocks#install).
+A seller ticks **Notify subscribers** for one save. The choice belongs to that request, so the product has no column for it. Before you start, [add version checks](/guides/transactions#add-version) to the product form and [install the job tables](/guides/restocks#install).
 
 Add an untagged `Notify bool` to `Input`. `web.RecordForm` binds the tagged fields and ignores this one. In the controller, import `net/http` and rename the generated `productFields` variable to `productColumns`. Then add a function that puts the checkbox after the columns.
 
@@ -230,9 +230,26 @@ if in.Notify {
 row, err := save(ctx, c.DB, id, version)
 ```
 
-`SaveAndNotify` goes beside `Save` in the domain. `Notices` is a queue you declare as in [the restock guide](/guides/restocks#sale). Both writes use `tx`, so neither survives without the other.
+Save `SaveAndNotify` in `domain/product/notify.go`, with the queue it writes to. Both writes use `tx`, so neither survives without the other.
 
 ```go
+package product
+
+import (
+	"context"
+
+	"example.com/shop/domain"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
+)
+
+type Notice struct {
+	ProductID int64
+	Name      string
+}
+
+const Notices job.Queue[Notice] = "stock.notice"
+
 func (in Input) SaveAndNotify(ctx context.Context, db record.DB, id, version int64) (domain.Product, error) {
 	return record.Transaction(ctx, db, func(tx record.Tx) (domain.Product, error) {
 		row, err := in.Save(ctx, tx, id, version)
@@ -243,6 +260,8 @@ func (in Input) SaveAndNotify(ctx context.Context, db record.DB, id, version int
 	})
 }
 ```
+
+The notices wait in the queue until you [give the worker a handler](/guides/restocks#worker) for them.
 
 Saving with nothing changed still succeeds, so it still sends a notice. Compare the version before and after if you want to skip that case.
 

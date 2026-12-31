@@ -42,7 +42,7 @@ Open `domain/records.gen.go` and search for `func (opsStockCheck) Find(`. Look a
 
 Save this test as `domain/stock_checks_test.go`. On PostgreSQL, [check the test role](/guides/records#postgresql) and use the same file.
 
-The clerk updates north, then asks for south first. `Key` groups the two values for each row. `RelationOf` exposes the full query API for the collection. With no explicit sort, `FindMany` returns the rows in the order you requested.
+The clerk updates north, then asks for south first. `Key` groups the two values for each row. With no explicit sort, `FindMany` returns the rows in the order you requested.
 
 ```go
 package domain

@@ -373,4 +373,4 @@ Inside a transaction, pass the transaction handle to every query that must see t
 
 ## Try PostgreSQL {#postgresql}
 
-Copy `domain/low.go` and both test files to the [PostgreSQL shop](/guides/records#postgresql) and run the same tests. The generated `testapp.Records(t)` selects the database adapter. The filter, ordering and batch code stay the same.
+Copy `domain/low.go`, `domain/low_test.go` and `domain/lookup_test.go` to the [PostgreSQL shop](/guides/records#postgresql) and run the same tests. To try the search page there, make the same controller and view changes and copy `web/product_search_test.go`. The generated `testapp.Records(t)` selects the database adapter. The filter, ordering and batch code stay the same.

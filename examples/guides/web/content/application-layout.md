@@ -16,7 +16,7 @@ Where you go next depends on what the seller wants to change.
 
 | Change | File in the shop |
 | --- | --- |
-| Restyle all pages | `web/assets/app.css`. Restart the server to embed the change. |
+| Restyle all pages | `web/assets/app.css` |
 | Rename the save button on the edit page | `web/views/products/edit.html.grail` |
 | Change how every form looks, including its errors | `Helpers` in `web/controllers/application_controller.go`. Give it a [renderer](https://github.com/mbriggs/grail/blob/main/helper/README.md#style-your-forms). |
 | Change a field label on both forms | `Input` in `domain/product/input.go` |

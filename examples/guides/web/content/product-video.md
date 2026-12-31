@@ -81,7 +81,7 @@ Check the result before adding URLs to a product.
 
 - If conversion returns [media.ErrMedia](https://pkg.go.dev/github.com/mbriggs/grail/storage/media#ErrMedia), keep the download link. Retrying the same unsupported file wastes worker time.
 - A warning means one output failed. Save the useful output and report the warning. Close any returned MP4 after copying it.
-- With no warning, a poster and a nil MP4 can mean the original already plays. An H.264 clip with 8-bit 4:2:0 pixels and compatible audio can take this path. Keep the original’s download policy. A media type alone never authorizes inline display.
+- A video with no warning has both a poster and an MP4. Browsers can already play an H.264 clip with 8-bit 4:2:0 pixels and AAC audio, so Grail copies it into a new MP4 without encoding it again. The copy leaves out metadata such as the location. Keep the original’s download policy. A media type alone never authorizes inline display.
 - For audio, read `Duration` in seconds. For a supported still image, look for a PNG in `Poster`. The installed codecs determine which formats the worker can read.
 
 Serve a generated playback copy with [storage.ServeMP4](https://pkg.go.dev/github.com/mbriggs/grail/storage#ServeMP4) after checking access. Use the same [single-range policy](/guides/portrait#ranges) when testing seeks.
