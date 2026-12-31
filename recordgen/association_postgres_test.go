@@ -123,8 +123,8 @@ func TestAssociations(t *testing.T) {
 		{Owner: "people", Via: "Registrations", Source: "Team", Writable: true},
 		{Owner: "teams", Via: "Registrations", Source: "Person", Writable: true},
 		{Owner: "people", Via: "Profile", Source: "Photos"},
-		{Owner: "people", Via: "Posts", Source: "Comments"},
-		{Owner: "people", Via: "Posts", Source: "Editor"},
+		{Owner: "people", Via: "PostsByPerson", Source: "Comments"},
+		{Owner: "people", Via: "PostsByPerson", Source: "Editor"},
 	}})
 	if err != nil {
 		t.Fatal(err)

@@ -245,7 +245,9 @@ func (target Target) Generate(pkg string, tables []schema.Table, opts Options) (
 		return nil, err
 	}
 	if opts.Associations || len(paths) > 0 {
-		g.associations = associations(tables)
+		if g.associations, err = associations(tables); err != nil {
+			return nil, err
+		}
 	}
 	if err := g.writeTables(tables, paths); err != nil {
 		return nil, err

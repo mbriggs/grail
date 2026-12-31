@@ -170,12 +170,12 @@ func TestLoad(t *testing.T) {
 	if _, err := Posts.Create(ctx, handle, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
 		t.Fatal(err)
 	}
-	q := record.RelationOf(People.Collection).Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
+	q := record.RelationOf(People.Collection).Preload(People.PostsByPerson.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
 	people, err := q.Order(People.ID.Asc()).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if db.n != 5 || len(people) != 3 || len(people[0].Posts) != 2 || people[0].Posts[0].ID != 12 || len(people[0].Posts[1].Comments) != 2 || len(people[1].Posts) != 2 || people[2].Posts == nil || len(people[2].Posts) != 0 {
+	if db.n != 5 || len(people) != 3 || len(people[0].PostsByPerson) != 2 || people[0].PostsByPerson[0].ID != 12 || len(people[0].PostsByPerson[1].Comments) != 2 || len(people[1].PostsByPerson) != 2 || people[2].PostsByPerson == nil || len(people[2].PostsByPerson) != 0 {
 		t.Fatalf("nested loads in %d queries: %+v", db.n, people)
 	}
 	if people[0].Profile == nil || people[1].Profile != nil || people[0].Manager != nil || people[1].Manager.ID != 1 {
@@ -193,11 +193,11 @@ func TestLoad(t *testing.T) {
 	if n, err := q.Count(ctx, db); err != nil || n != 3 || db.n != 1 {
 		t.Fatal("count", n, db.n, err)
 	}
-	p, err := record.RelationOf(People.Collection).Preload(People.Posts.Where(Posts.ID.Eq(12))).Order(People.ID.Asc()).First(ctx, db)
-	if err != nil || len(p.Posts) != 1 || p.Posts[0].ID != 12 {
+	p, err := record.RelationOf(People.Collection).Preload(People.PostsByPerson.Where(Posts.ID.Eq(12))).Order(People.ID.Asc()).First(ctx, db)
+	if err != nil || len(p.PostsByPerson) != 1 || p.PostsByPerson[0].ID != 12 {
 		t.Fatal("scoped first", err, p)
 	}
-	if n, err := People.Posts.For(p).Count(ctx, db); err != nil || n != 2 {
+	if n, err := People.PostsByPerson.For(p).Count(ctx, db); err != nil || n != 2 {
 		t.Fatal("association query", n, err)
 	}
 	db.n = 0
@@ -214,12 +214,12 @@ func TestLoad(t *testing.T) {
 		large[i].ID = int64(i + 100)
 	}
 	large[8199].ID = 1
-	if err := record.Preload(ctx, db, large, People.Posts); err != nil || db.n != 2 || len(large[8199].Posts) != 2 || len(large[7].Posts) != 0 {
+	if err := record.Preload(ctx, db, large, People.PostsByPerson); err != nil || db.n != 2 || len(large[8199].PostsByPerson) != 2 || len(large[7].PostsByPerson) != 0 {
 		t.Fatal("batch boundary", err, db.n)
 	}
 	db.n, db.binds = 0, 0
 	large[8191].ID = 1
-	if err := record.Preload(ctx, db, large[:8192], People.Posts.Where(Posts.ID.Ne(11))); err != nil || db.n != 2 || db.binds != 8194 || len(large[8191].Posts) != 1 || large[8191].Posts[0].ID != 12 || large[8191].Posts[0].Person != &large[8191] {
+	if err := record.Preload(ctx, db, large[:8192], People.PostsByPerson.Where(Posts.ID.Ne(11))); err != nil || db.n != 2 || db.binds != 8194 || len(large[8191].PostsByPerson) != 1 || large[8191].PostsByPerson[0].ID != 12 || large[8191].PostsByPerson[0].Person != &large[8191] {
 		t.Fatal("scoped preload", err, db.n, db.binds)
 	}
 	profile, err := record.RelationOf(Profiles.Collection).Preload(Profiles.PersonAssociation).First(ctx, db)
@@ -314,11 +314,11 @@ func TestThrough(t *testing.T) {
 	if err != nil || photos != 2 {
 		t.Fatal("has one intermediate", photos, err)
 	}
-	comments, err := People.CommentsThroughPosts.For(&a).Order(Comments.ID.Desc()).Limit(2).All(ctx, db)
+	comments, err := People.CommentsThroughPostsByPerson.For(&a).Order(Comments.ID.Desc()).Limit(2).All(ctx, db)
 	if err != nil || len(comments) != 2 || comments[0].ID != 23 || comments[1].ID != 22 {
 		t.Fatal("collection source", err, comments)
 	}
-	editors, err := People.EditorsThroughPosts.For(&a).Order(People.ID.Asc()).All(ctx, db)
+	editors, err := People.EditorsThroughPostsByPerson.For(&a).Order(People.ID.Asc()).All(ctx, db)
 	if err != nil || len(editors) != 2 || editors[0].ID != 2 || editors[1].ID != 3 {
 		t.Fatal("self join", err, editors)
 	}
@@ -465,18 +465,18 @@ func TestInverse(t *testing.T) {
 	defer tx.Rollback(ctx)
 	handle := pg.Wrap(tx)
 	db := &counted{DB: handle}
-	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
+	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.PostsByPerson.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if db.n != 5 || people[0].Posts[0].Person != &people[0] || people[1].PostsByEditor[0].Editor != &people[1] || people[1].PostsByEditor[0].Person != nil {
+	if db.n != 5 || people[0].PostsByPerson[0].Person != &people[0] || people[1].PostsByEditor[0].Editor != &people[1] || people[1].PostsByEditor[0].Person != nil {
 		t.Fatal("wrong owner or redundant inverse query", db.n)
 	}
 	if people[0].Profile.PersonAssociation != &people[0] {
 		t.Fatal("one-to-one inverse")
 	}
-	for i := range people[0].Posts {
-		post := &people[0].Posts[i]
+	for i := range people[0].PostsByPerson {
+		post := &people[0].PostsByPerson[i]
 		for j := range post.Comments {
 			if post.Comments[j].Post != post {
 				t.Fatal("nested inverse points to a copy")
@@ -487,100 +487,100 @@ func TestInverse(t *testing.T) {
 	if err != nil || profile[0].PersonAssociation.Profile != &profile[0] {
 		t.Fatal("reverse one-to-one", err)
 	}
-	scoped, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person.Where(People.ID.Eq(99)))).All(ctx, db)
-	if err != nil || scoped[0].Posts[0].Person != nil {
+	scoped, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.PostsByPerson.Preload(Posts.Person.Where(People.ID.Eq(99)))).All(ctx, db)
+	if err != nil || scoped[0].PostsByPerson[0].Person != nil {
 		t.Fatal("ignored explicit inverse scope", err)
 	}
-	owner, err := record.RelationOf(People.Collection).Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).First(ctx, db)
-	if err != nil || owner.Posts[0].Person != owner || owner.Profile == nil {
+	owner, err := record.RelationOf(People.Collection).Preload(People.PostsByPerson.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).First(ctx, db)
+	if err != nil || owner.PostsByPerson[0].Person != owner || owner.Profile == nil {
 		t.Fatal("single owner identity", err)
 	}
-	direct, err := People.Posts.For(owner).All(ctx, db)
+	direct, err := People.PostsByPerson.For(owner).All(ctx, db)
 	if err != nil || direct[0].Person != owner {
 		t.Fatal("direct owner identity", err)
 	}
 	authors, err := record.RelationOf(Posts.Collection).Preload(Posts.Person).Order(Posts.ID.Asc()).All(ctx, db)
-	if err != nil || authors[0].Person.Posts != nil {
+	if err != nil || authors[0].Person.PostsByPerson != nil {
 		t.Fatal("partial collection marked loaded", err)
 	}
 	db.n, db.binds = 0, 0
 	// A join can return the same owner twice. Rails attaches the inverse
 	// to the first owner, then every duplicate sees the same nested path.
 	owners := []Person{{ID: 1}, {ID: 1}}
-	if err := record.Preload(ctx, db, owners, People.Posts.Preload(Posts.Person.Preload(People.Profile))); err != nil {
+	if err := record.Preload(ctx, db, owners, People.PostsByPerson.Preload(Posts.Person.Preload(People.Profile))); err != nil {
 		t.Fatal(err)
 	}
 	if db.n != 2 || db.binds != 2 || owners[0].Profile == nil {
 		t.Fatal("duplicate owner transfers", db.n, db.binds)
 	}
 	for i := range owners {
-		if len(owners[i].Posts) != 2 {
+		if len(owners[i].PostsByPerson) != 2 {
 			t.Fatal("missing posts", i)
 		}
-		for _, post := range owners[i].Posts {
+		for _, post := range owners[i].PostsByPerson {
 			if post.Person != &owners[0] || post.Person.Profile.PersonAssociation != &owners[0] {
 				t.Fatal("duplicate owner inverse", i)
 			}
 		}
 	}
 	db.n, db.binds = 0, 0
-	again := Posts.Person.Preload(People.Posts.Preload(Posts.Comments))
-	if err := record.Preload(ctx, db, owners, People.Posts.Order(Posts.ID.Asc()).Preload(again)); err != nil {
+	again := Posts.Person.Preload(People.PostsByPerson.Preload(Posts.Comments))
+	if err := record.Preload(ctx, db, owners, People.PostsByPerson.Order(Posts.ID.Asc()).Preload(again)); err != nil {
 		t.Fatal(err)
 	}
 	if db.n != 2 || db.binds != 3 {
 		t.Errorf("expected only posts and comments, got %d queries and %d binds", db.n, db.binds)
 	}
 	for i := range owners {
-		if len(owners[i].Posts) != 2 {
+		if len(owners[i].PostsByPerson) != 2 {
 			t.Fatal("missing repeated posts", i)
 		}
-		for j := range owners[i].Posts {
-			post := &owners[i].Posts[j]
+		for j := range owners[i].PostsByPerson {
+			post := &owners[i].PostsByPerson[j]
 			if post.Person != &owners[0] || len(post.Comments) != 2-j || post.Comments[0].Post != post {
 				t.Fatal("lost repeated inverse path", i, j)
 			}
 		}
 	}
-	for _, outer := range []record.Association[Person, Post]{People.Posts.Where(Posts.ID.Eq(11)), People.Posts.Order(Posts.ID.Desc())} {
+	for _, outer := range []record.Association[Person, Post]{People.PostsByPerson.Where(Posts.ID.Eq(11)), People.PostsByPerson.Order(Posts.ID.Desc())} {
 		want, err := outer.For(&owners[0]).All(ctx, handle)
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}
-		for _, inner := range []record.Preloader[Person]{People.Posts, outer} {
+		for _, inner := range []record.Preloader[Person]{People.PostsByPerson, outer} {
 			db.n = 0
 			if err := record.Preload(ctx, db, owners, outer.Preload(Posts.Person.Preload(inner))); err != nil {
 				t.Fatal(err)
 			}
-			if db.n != 1 || len(owners[0].Posts) != len(want) || len(owners[1].Posts) != len(want) {
+			if db.n != 1 || len(owners[0].PostsByPerson) != len(want) || len(owners[1].PostsByPerson) != len(want) {
 				t.Errorf("retraced posts: %d queries, want %d posts per person", db.n, len(want))
 				continue
 			}
 			for i, row := range want {
-				post := &owners[0].Posts[i]
-				if post.ID != row.ID || post.Person != &owners[0] || post != &owners[1].Posts[i] {
+				post := &owners[0].PostsByPerson[i]
+				if post.ID != row.ID || post.Person != &owners[0] || post != &owners[1].PostsByPerson[i] {
 					t.Fatalf("lost inverse for post %d", row.ID)
 				}
 			}
 		}
-		for _, inner := range []record.Preloader[Person]{People.Posts.Where(Posts.ID.Eq(12)), People.Posts.None(), People.Posts.Order(Posts.ID.Asc())} {
+		for _, inner := range []record.Preloader[Person]{People.PostsByPerson.Where(Posts.ID.Eq(12)), People.PostsByPerson.None(), People.PostsByPerson.Order(Posts.ID.Asc())} {
 			db.n = 0
-			first := &owners[0].Posts[0]
+			first := &owners[0].PostsByPerson[0]
 			err := record.Preload(ctx, db, owners, outer.Preload(Posts.Person.Preload(inner)))
-			if err == nil || db.n != 1 || len(owners[0].Posts) == 0 || first != &owners[0].Posts[0] {
+			if err == nil || db.n != 1 || len(owners[0].PostsByPerson) == 0 || first != &owners[0].PostsByPerson[0] {
 				t.Errorf("conflicting scope: %v, %d queries", err, db.n)
 			}
 		}
 	}
 	db.n, db.binds = 0, 0
-	path := People.Posts
+	path := People.PostsByPerson
 	if err := record.Preload(ctx, db, owners, path.Preload(Posts.Comments), People.Profile, path.Preload(Posts.Editor), path); err != nil {
 		t.Fatal(err)
 	}
-	if db.n != 4 || len(owners[0].Posts) != 2 {
+	if db.n != 4 || len(owners[0].PostsByPerson) != 2 {
 		t.Fatal("shared post path", db.n)
 	}
-	for _, post := range owners[0].Posts {
+	for _, post := range owners[0].PostsByPerson {
 		if post.Editor == nil || len(post.Comments) == 0 || post.Person != &owners[0] {
 			t.Fatal("missing post branch", post.ID)
 		}
@@ -590,10 +590,10 @@ func TestInverse(t *testing.T) {
 	for i := range duplicates {
 		duplicates[i] = authors[0]
 	}
-	if err := record.Preload(ctx, db, duplicates, Posts.Person.Preload(People.Posts)); err != nil {
+	if err := record.Preload(ctx, db, duplicates, Posts.Person.Preload(People.PostsByPerson)); err != nil {
 		t.Fatal(err)
 	}
-	if db.n != 2 || db.binds != 2 || duplicates[0].Person != duplicates[99].Person || len(duplicates[0].Person.Posts) != 2 {
+	if db.n != 2 || db.binds != 2 || duplicates[0].Person != duplicates[99].Person || len(duplicates[0].Person.PostsByPerson) != 2 {
 		t.Fatal("duplicate scalar transfers", db.n, db.binds)
 	}
 	db.n, db.binds = 0, 0

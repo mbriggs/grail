@@ -230,6 +230,12 @@ for a non-null key. Pass the same transaction to both operations. Keep
 tables together when bidirectional traversal matters. For an uncountable table
 such as `fish`, the type is `Fish` and the relation is `FishTable`.
 
+An association takes its name from the table, or from the column if that says more, so
+`invoices.approver_id` gives `Invoice.Approver` and `User.Invoices`. If two keys of a table go
+to the same place, both names on that side say which key they follow, such as
+`User.InvoicesByApprover` and `User.InvoicesByUser`. When you add the second key and generate
+again, code that uses `User.Invoices` stops compiling. Choose the one it meant.
+
 For a list spanning domains, [batch the lookup](../docs/archive/record.md#connected-package-comparison)
 or use a [typed join](../docs/archive/record.md#collated-keys-across-packages).
 For a recurring dashboard, define a SQL view in a migration and list it

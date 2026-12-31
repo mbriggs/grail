@@ -1,6 +1,7 @@
 package recordgen
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,39 +31,78 @@ type through struct {
 	write  bool
 }
 
-// Resolve both directions together. A role like editor_id gets its own
-// reverse name when two foreign keys reference the same table.
-func associations(tables []schema.Table) map[tableID][]association {
+// roles names what each foreign key of a table points to, such as Editor for editor_id. Two
+// keys to the same table never share a name, since code that uses one would silently get
+// the other. several says which keys have such a sibling.
+func roles(child schema.Table, parents map[tableID]schema.Table) (names []string, several []bool, err error) {
+	target := func(fk schema.ForeignKey) tableID { return tableID{fk.ReferencedSchema, fk.ReferencedTable} }
+	for i, fk := range child.ForeignKeys {
+		parent, ok := parents[target(fk)]
+		if !ok { // Another package has it, so there is no association to name.
+			names, several = append(names, ""), append(several, false)
+			continue
+		}
+		name, sibling := singular(parent), false
+		shared := slices.Clone(fk.Columns) // The columns that every sibling has too, such as a tenant's.
+		for j, other := range child.ForeignKeys {
+			if i == j || target(other) != target(fk) {
+				continue
+			}
+			sibling = true
+			if len(other.Columns) == len(fk.Columns) {
+				shared = slices.DeleteFunc(shared, func(column string) bool { return !slices.Contains(other.Columns, column) })
+			}
+		}
+		own := slices.DeleteFunc(slices.Clone(fk.Columns), func(column string) bool { return slices.Contains(shared, column) })
+		if !sibling || len(own) == 0 {
+			own = fk.Columns
+		}
+		if len(fk.Columns) == 1 && strings.HasSuffix(own[0], "_id") || sibling {
+			role := ""
+			for _, column := range own {
+				role += GoName(strings.TrimSuffix(column, "_id"))
+			}
+			name = cmp.Or(role, name)
+		}
+		for j := range i {
+			if names[j] == name && target(child.ForeignKeys[j]) == target(fk) {
+				return nil, nil, fmt.Errorf("%s: the foreign keys on %s and %s would both be called %s. Rename a column, or drop a key that repeats the other",
+					child.Name, strings.Join(child.ForeignKeys[j].Columns, ", "), strings.Join(fk.Columns, ", "), name)
+			}
+		}
+		names, several = append(names, name), append(several, sibling)
+	}
+	return names, several, nil
+}
+
+// Resolve both directions together. When two foreign keys reference the same table, both
+// reverse names say which key they follow. Adding the second key then breaks the build of
+// code that used the plain name, instead of changing which rows it gets.
+func associations(tables []schema.Table) (map[tableID][]association, error) {
 	byID := map[tableID]schema.Table{}
 	for _, t := range tables {
 		byID[id(t)] = t
 	}
 	out := map[tableID][]association{}
 	for _, child := range tables {
+		names, several, err := roles(child, byID)
+		if err != nil {
+			return nil, err
+		}
 		for fkIndex, fk := range child.ForeignKeys {
 			parent, ok := byID[tableID{fk.ReferencedSchema, fk.ReferencedTable}]
 			if !ok {
 				continue
 			}
-			role := singular(parent)
-			if len(fk.Columns) == 1 && strings.HasSuffix(fk.Columns[0], "_id") {
-				if candidate := GoName(strings.TrimSuffix(fk.Columns[0], "_id")); candidate != "" {
-					role = candidate
-				}
-			}
+			role := names[fkIndex]
 			ref := association{name: role, target: parent, local: fk.Columns, remote: fk.ReferencedColumns, forward: true}
 			many := !associationKey(child, ref)
 			reverse := singular(child)
 			if many {
 				reverse = GoName(child.Name)
 			}
-			if role != singular(parent) {
-				for otherIndex, other := range child.ForeignKeys {
-					if otherIndex != fkIndex && other.ReferencedTable == parent.Name && other.ReferencedSchema == parent.Schema {
-						reverse += "By" + role
-						break
-					}
-				}
+			if several[fkIndex] {
+				reverse += "By" + role
 			}
 			childIndex := len(out[id(child)])
 			out[id(child)] = append(out[id(child)], ref)
@@ -72,7 +112,7 @@ func associations(tables []schema.Table) map[tableID][]association {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Through selects two direct associations. Owner is the database table name.
