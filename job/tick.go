@@ -57,15 +57,18 @@ type occurrence struct {
 	at               time.Time
 	key, queue, spec string
 	id               int64
-	manual           bool // Someone asked for it, outside the schedule.
+	within           int64 // Milliseconds in which a run may start late, or 0.
+	manual           bool  // Someone asked for it, outside the schedule.
 }
+
+const taskWithin = "coalesce((extract(epoch FROM start_within)*1000)::bigint,0) AS within"
 
 // A generic plan cannot estimate how many tasks precede the parameterized
 // cutoff. Supply the same current-time bound as the first page so sparse
 // schedules can use recurring_due. If the database clock moved backwards,
 // only the original cutoff applies. Exactly one branch runs per statement.
 const nextTaskPage = `WITH due AS NOT MATERIALIZED (
- SELECT id,next_at,task_key,queue,schedule FROM grail_jobs.recurring_tasks
+ SELECT id,next_at,task_key,queue,schedule,` + taskWithin + ` FROM grail_jobs.recurring_tasks
  WHERE next_at<=$1 AND ($2 OR NOT dynamic) AND id>$3 AND id<=$4
 )
 (SELECT * FROM due WHERE $1<=statement_timestamp() AND next_at<=statement_timestamp() ORDER BY id LIMIT $5)
@@ -104,7 +107,7 @@ func (s Scheduler) postgresTick(ctx context.Context, db record.DB) (_ int, read 
 		var args []any
 		first := after == 0
 		if first {
-			query, args = `SELECT id,next_at,task_key,queue,schedule,statement_timestamp(),
+			query, args = `SELECT id,next_at,task_key,queue,schedule,`+taskWithin+`,statement_timestamp(),
  (SELECT max(id) FROM grail_jobs.recurring_tasks) FROM grail_jobs.recurring_tasks
  WHERE next_at<=statement_timestamp() AND ($1 OR NOT dynamic) ORDER BY id LIMIT $2`, []any{s.Dynamic, s.pageSize()}
 		} else {
@@ -115,7 +118,7 @@ func (s Scheduler) postgresTick(ctx context.Context, db record.DB) (_ int, read 
 			//grail:ignore query-in-loop one bounded query per scheduler page
 			tasks, err = record.Collect(ctx, db, query, args, func(row record.Scanner) (occurrence, error) {
 				var t occurrence
-				dest := []any{&t.id, &t.at, &t.key, &t.queue, &t.spec}
+				dest := []any{&t.id, &t.at, &t.key, &t.queue, &t.spec, &t.within}
 				if first {
 					dest = append(dest, &cutoff, &end)
 				}
@@ -218,6 +221,9 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 	if err != nil {
 		return 0, err
 	}
+	if t, err = t.skipLate(ctx, db); err != nil {
+		return 0, err
+	}
 	if nested {
 		// The caller's transaction outlives this call, and so may the hooks' use of ctx.
 		return t.insertRun(ctx, db, producer, next)
@@ -227,6 +233,25 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 		return err
 	})
 	return id, err
+}
+
+// skipLate moves a task past the runs that an outage made too late, to one that can still
+// start. Without it the first run would be queued and dropped, and the last one never queued.
+func (t occurrence) skipLate(ctx context.Context, db record.DB) (occurrence, error) {
+	if t.cutoff.IsZero() {
+		return t, nil // Catching up queues them all.
+	}
+	fresh, err := jobrun.FreshRun(t.spec, t.at, t.cutoff, time.Duration(t.within)*time.Millisecond)
+	if err != nil || fresh.Equal(t.at) {
+		return t, err
+	}
+	err = limitCall(ctx, limitsFor(ctx).call, func(ctx context.Context) error {
+		_, updateErr := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET next_at=$5 WHERE id=(SELECT id FROM grail_jobs.recurring_tasks
+ WHERE id=$1 AND next_at=$2 AND schedule=$3 AND queue=$4 FOR UPDATE SKIP LOCKED)`, t.id, t.at, t.spec, t.queue, fresh)
+		return updateErr
+	})
+	t.at = fresh
+	return t, err
 }
 
 func (t occurrence) insertRun(ctx context.Context, db record.DB, producer ScheduledProducer, next time.Time) (int64, error) {

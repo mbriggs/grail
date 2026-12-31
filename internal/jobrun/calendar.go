@@ -668,6 +668,34 @@ func NextRun(spec string, after time.Time) (time.Time, error) {
 	return next.UTC(), nil
 }
 
+// FreshRun returns the latest run in the time before cutoff that a job may still start in,
+// or at if it isn't too late itself or there is no other. Each step halves the time
+// left to search, since a schedule only answers what comes next.
+func FreshRun(spec string, at, cutoff time.Time, within time.Duration) (time.Time, error) {
+	if within <= 0 || cutoff.Sub(at) <= within {
+		return at, nil
+	}
+	latest, late := at, cutoff
+	after := cutoff.Add(-within)
+	for range 64 { // Halving gets from the longest duration to a second long before that.
+		next, err := NextRun(spec, after)
+		if err != nil {
+			return at, err
+		}
+		next = next.Truncate(time.Millisecond) // SQLite stores no more.
+		if next.After(cutoff) {
+			late = after
+		} else {
+			latest = next
+		}
+		if latest.Equal(at) || late.Sub(latest) < time.Second {
+			return latest, nil
+		}
+		after = latest.Add(late.Sub(latest) / 2)
+	}
+	return latest, nil
+}
+
 // Schedule is a normalized recurring expression, independent of a database.
 type Schedule struct{ spec string }
 

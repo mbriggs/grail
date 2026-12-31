@@ -18,7 +18,9 @@ type sqliteOccurrence struct {
 	key, spec, queue string
 	cutoff           int64
 	id, at           int64
-	manual           bool // Someone asked for it, outside the schedule.
+	due              int64 // The stored time, which is earlier than at if that run is too late.
+	within           int64 // Milliseconds in which a run may start late, or 0.
+	manual           bool  // Someone asked for it, outside the schedule.
 }
 
 // Tick tries each due task once. Each occurrence commits independently.
@@ -112,9 +114,9 @@ type sqliteTaskPage struct {
 // the writer, even when the connection pool holds just one connection.
 func (s Scheduler) sqlitePage(ctx context.Context, db sqlite.DB, after, end, cutoff int64, size int) (_ sqliteTaskPage, failure error) {
 	var page sqliteTaskPage
-	const first = `SELECT id,next_at,task_key,schedule,queue,` + sqliteNow + `,(SELECT max(id) FROM grail_jobs_recurring_tasks)
+	const first = `SELECT id,next_at,task_key,schedule,queue,coalesce(start_within_ms,0),` + sqliteNow + `,(SELECT max(id) FROM grail_jobs_recurring_tasks)
  FROM grail_jobs_recurring_tasks WHERE next_at<=` + sqliteNow + ` AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
-	const more = `SELECT id,next_at,task_key,schedule,queue,?,? FROM grail_jobs_recurring_tasks
+	const more = `SELECT id,next_at,task_key,schedule,queue,coalesce(start_within_ms,0),?,? FROM grail_jobs_recurring_tasks
  WHERE next_at<=?1 AND id<=?2 AND id>? AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
 	var rows *sql.Rows
 	var err error
@@ -129,7 +131,7 @@ func (s Scheduler) sqlitePage(ctx context.Context, db sqlite.DB, after, end, cut
 	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		var o sqliteOccurrence
-		if err := rows.Scan(&o.id, &o.at, &o.key, &o.spec, &o.queue, &page.cutoff, &page.end); err != nil {
+		if err := rows.Scan(&o.id, &o.at, &o.key, &o.spec, &o.queue, &o.within, &page.cutoff, &page.end); err != nil {
 			return page, err
 		}
 		if o.id <= after || o.id > page.end {
@@ -169,6 +171,14 @@ func (o sqliteOccurrence) enqueue(ctx context.Context, db sqlite.DB, commit sqli
 	if err != nil {
 		return 0, err
 	}
+	o.due = o.at
+	if o.cutoff != 0 { // Catching up queues them all.
+		fresh, freshErr := jobrun.FreshRun(o.spec, time.UnixMilli(o.at), time.UnixMilli(o.cutoff), time.Duration(o.within)*time.Millisecond)
+		if freshErr != nil {
+			return 0, freshErr
+		}
+		o.at = fresh.UnixMilli()
+	}
 	if producer.sqlite != nil {
 		return producer.sqliteEnqueue(ctx, commit, o, next)
 	}
@@ -180,7 +190,7 @@ func (o sqliteOccurrence) enqueue(ctx context.Context, db sqlite.DB, commit sqli
 		// Recheck the observed schedule under the writer lock. Read payload
 		// and limits from the current row so a same-time edit takes effect.
 		changed, err := tx.ExecContext(ctx, `UPDATE grail_jobs_recurring_tasks SET next_at=?
- WHERE id=? AND next_at=? AND schedule=? AND queue=?`, next.UnixMilli(), o.id, o.at, o.spec, o.queue)
+ WHERE id=? AND next_at=? AND schedule=? AND queue=?`, next.UnixMilli(), o.id, o.due, o.spec, o.queue)
 		if err != nil {
 			return 0, err
 		}

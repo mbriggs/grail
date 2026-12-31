@@ -165,7 +165,9 @@ return pushes.EnqueueWith(ctx, tx, push, job.Options{StartWithin: time.Hour})
 
 The time counts from `At`, or from the enqueue without one. For a recurring task it counts
 from the time in the schedule, even if a hook delays the job, so a scheduler that was away doesn't start last night's
-report at noon. `RunNow` counts from now.
+report at noon. After an outage the scheduler queues the newest missed run that can still
+start, and not the first one. With `CatchUp` it queues them all, and the late ones expire.
+`RunNow` counts from now.
 
 - A worker checks it before every attempt, retries included. A late job doesn't run and is
   discarded: `OnStop` gets its data, with `job.ErrExpired` as the cause, and rules aren't asked.

@@ -67,7 +67,7 @@ func (p ScheduledProducer) sqliteEnqueue(ctx context.Context, commit sqliteCommi
 		var recorded bool
 		err := tx.QueryRowContext(ctx, `UPDATE grail_jobs_recurring_tasks SET next_at=?
  WHERE id=? AND next_at=? AND schedule=? AND queue=? AND task_key=?
- RETURNING payload,priority,EXISTS(SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, next.UnixMilli(), o.id, o.at, o.spec, o.queue, o.key, o.key, o.at).Scan(&task.payload, &task.priority, &recorded)
+ RETURNING payload,priority,EXISTS(SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, next.UnixMilli(), o.id, o.due, o.spec, o.queue, o.key, o.key, o.at).Scan(&task.payload, &task.priority, &recorded)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, nil
 		}

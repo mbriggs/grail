@@ -365,7 +365,7 @@ func TestSchedulerSparsePages(t *testing.T) {
 		check(t, queryErr)
 		ids, queryErr := pgx.CollectRows(rows, func(row pgx.CollectableRow) (int64, error) {
 			var id int64
-			scanErr := row.Scan(&id, nil, nil, nil, nil)
+			scanErr := row.Scan(&id, nil, nil, nil, nil, nil)
 			return id, scanErr
 		})
 		check(t, queryErr)
