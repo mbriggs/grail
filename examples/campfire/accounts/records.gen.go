@@ -164,6 +164,13 @@ func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Accoun
 		record.AppendChange(&fields, Accounts.RestrictRoomCreation, before.RestrictRoomCreation, row.RestrictRoomCreation, false)
 		record.AppendChange(&fields, Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
 		record.AppendChange(&fields, Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, row.VoiceNotesEnabled, false)
+		if !insert {
+			var moved record.Row[Account]
+			record.AppendChange(&moved, Accounts.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Account with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -313,6 +320,13 @@ func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar],
 		}
 		record.AppendChange(&fields, Avatars.Data, before.Data, row.Data, insert)
 		record.AppendChange(&fields, Avatars.Version, before.Version, row.Version, false)
+		if !insert {
+			var moved record.Row[Avatar]
+			record.AppendChange(&moved, Avatars.UserID, before.UserID, row.UserID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Avatar with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -455,6 +469,14 @@ func (opsBan) writePlan(row Ban, collect bool) ([]any, record.Row[Ban], error) {
 		}
 		if insert {
 			record.AppendChange(&fields, Bans.IPAddress, before.IPAddress, row.IPAddress, insert)
+		}
+		if !insert {
+			var moved record.Row[Ban]
+			record.AppendChange(&moved, Bans.UserID, before.UserID, row.UserID, false)
+			record.AppendChange(&moved, Bans.IPAddress, before.IPAddress, row.IPAddress, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Ban with an edited primary key: create a new row, or load the one you meant")
+			}
 		}
 	}
 	if insert {
@@ -599,6 +621,13 @@ func (opsBotCredential) writePlan(row BotCredential, collect bool) ([]any, recor
 		}
 		record.AppendChange(&fields, BotCredentials.Token, before.Token, row.Token, insert)
 		record.AppendChange(&fields, BotCredentials.WebhookURL, before.WebhookURL, row.WebhookURL, false)
+		if !insert {
+			var moved record.Row[BotCredential]
+			record.AppendChange(&moved, BotCredentials.UserID, before.UserID, row.UserID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save BotCredential with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -740,6 +769,13 @@ func (opsInvitation) writePlan(row Invitation, collect bool) ([]any, record.Row[
 			record.AppendChange(&fields, Invitations.AccountID, before.AccountID, row.AccountID, false)
 		}
 		record.AppendChange(&fields, Invitations.Code, before.Code, row.Code, insert)
+		if !insert {
+			var moved record.Row[Invitation]
+			record.AppendChange(&moved, Invitations.AccountID, before.AccountID, row.AccountID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Invitation with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -889,6 +925,13 @@ func (opsLogo) writePlan(row Logo, collect bool) ([]any, record.Row[Logo], error
 		record.AppendChange(&fields, Logos.Version, before.Version, row.Version, insert)
 		record.AppendChange(&fields, Logos.Large, before.Large, row.Large, insert)
 		record.AppendChange(&fields, Logos.Small, before.Small, row.Small, insert)
+		if !insert {
+			var moved record.Row[Logo]
+			record.AppendChange(&moved, Logos.AccountID, before.AccountID, row.AccountID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Logo with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1027,6 +1070,13 @@ func (opsMentionKey) writePlan(row MentionKey, collect bool) ([]any, record.Row[
 			record.AppendChange(&fields, MentionKeys.AccountID, before.AccountID, row.AccountID, false)
 		}
 		record.AppendChange(&fields, MentionKeys.Secret, before.Secret, row.Secret, insert)
+		if !insert {
+			var moved record.Row[MentionKey]
+			record.AppendChange(&moved, MentionKeys.AccountID, before.AccountID, row.AccountID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save MentionKey with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1213,6 +1263,13 @@ func (opsPushSubscription) writePlan(row PushSubscription, collect bool) ([]any,
 		record.AppendChange(&fields, PushSubscriptions.UserAgent, before.UserAgent, row.UserAgent, insert)
 		record.AppendChange(&fields, PushSubscriptions.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
 		record.AppendChange(&fields, PushSubscriptions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+		if !insert {
+			var moved record.Row[PushSubscription]
+			record.AppendChange(&moved, PushSubscriptions.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save PushSubscription with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1361,6 +1418,13 @@ func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search],
 		}
 		record.AppendChange(&fields, Searches.UserID, before.UserID, row.UserID, insert)
 		record.AppendChange(&fields, Searches.QueryColumn, before.Query, row.Query, insert)
+		if !insert {
+			var moved record.Row[Search]
+			record.AppendChange(&moved, Searches.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Search with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1539,6 +1603,13 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 		record.AppendChange(&fields, Sessions.IPAddress, before.IPAddress, row.IPAddress, false)
 		record.AppendChange(&fields, Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
 		record.AppendChange(&fields, Sessions.UserAgent, before.UserAgent, row.UserAgent, false)
+		if !insert {
+			var moved record.Row[Session]
+			record.AppendChange(&moved, Sessions.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Session with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1736,6 +1807,13 @@ func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error
 		record.AppendChange(&fields, Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
 		record.AppendChange(&fields, Users.Status, before.Status, row.Status, false)
 		record.AppendChange(&fields, Users.Bio, before.Bio, row.Bio, false)
+		if !insert {
+			var moved record.Row[User]
+			record.AppendChange(&moved, Users.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save User with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil

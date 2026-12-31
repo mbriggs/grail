@@ -214,7 +214,7 @@ even when a caller mutates a slice element in place.
 | Save a draft | Insert required values including zero. Leave unchanged server defaults to the engine. Use explicit Create assignments when presence matters, such as overriding a server default with NULL. |
 | Save a struct literal or partial scan | Reject before SQL under [D11](archive/DECISIONS.md#d11-save-requires-a-draft-or-a-full-record). No guess based on the primary key. |
 | Full read or returned write | Capture keys, managed version and writable values before preloads. Exclude associations and non-key computed columns. An ordinary copy shares the private revision. |
-| Edit a loaded row | Update only changed writable fields. Match the original key and managed version. Return a fresh observation including database-generated values. |
+| Edit a loaded row | Update only changed writable fields. Match the original key and managed version. An edited primary key is an error, since Save can't move a row. So is the same key in another form, such as `CHAR` without its padding, so don't copy a key from a request onto a loaded row. Return a fresh observation including database-generated values. |
 | No writable change | One SELECT checks the original key and any version. Preserve timestamps and version. A deleted or superseded versioned row gives ErrStale. |
 | Two writers | With a version, the first change invalidates both changed and unchanged stale proposals. Without a version, disjoint changes compose and overlapping fields take the last write. |
 | Rollback | Discard observations made inside the aborted transaction. Retry from a still-valid proposal or reload. Version numbers may be reused. |

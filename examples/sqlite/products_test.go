@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -32,7 +33,10 @@ func TestProductEditIdentity(t *testing.T) {
 	input.InventoryCount = 3
 	redirected := tea
 	redirected.ID = other.ID
-	saved, err := input.Update(ctx, db, redirected)
+	if _, updateErr := input.Update(ctx, db, redirected); updateErr == nil || !strings.Contains(updateErr.Error(), "edited primary key") {
+		t.Fatal("edited another product's row", updateErr)
+	}
+	saved, err := input.Update(ctx, db, tea)
 	if err != nil || saved.ID != tea.ID || saved.LockVersion != 1 || saved.InventoryCount != 3 {
 		t.Fatal("edit lost the original key", saved, err)
 	}

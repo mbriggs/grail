@@ -187,6 +187,13 @@ func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Produc
 		record.AppendChange(&fields, Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
 		record.AppendChange(&fields, Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 		record.AppendChange(&fields, Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		if !insert {
+			var moved record.Row[Product]
+			record.AppendChange(&moved, Products.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Product with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -360,6 +367,13 @@ func (opsSubscriber) writePlan(row Subscriber, collect bool) ([]any, record.Row[
 		record.AppendChange(&fields, Subscribers.Email, before.Email, row.Email, insert)
 		record.AppendChange(&fields, Subscribers.Token, before.Token, row.Token, false)
 		record.AppendChange(&fields, Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		if !insert {
+			var moved record.Row[Subscriber]
+			record.AppendChange(&moved, Subscribers.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Subscriber with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil

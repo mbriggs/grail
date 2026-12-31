@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -451,7 +452,11 @@ func testSave(t *testing.T, db indexDB) {
 			label, amount := initial.Label, int64(0)
 			for i, mask := range []int{first, second} {
 				proposal := []Preference{initial, other}[i]
-				proposal.ID = 1 // cannot redirect the update
+				moved := proposal
+				moved.ID = 1
+				if _, err := p.Save(ctx, db, moved); err == nil || !strings.Contains(err.Error(), "edited primary key") {
+					t.Fatal("saved an edited key", err)
+				}
 				if mask&1 != 0 {
 					label = []string{"first", "second"}[i]
 					proposal.Label = label
@@ -468,7 +473,7 @@ func testSave(t *testing.T, db indexDB) {
 				if err != nil || got.ID != id || got.Label != label || got.Amount == nil || *got.Amount != amount || got.revision == nil || p.Changes(got).Any() {
 					t.Fatalf("masks %d/%d writer %d: got %+v, %v; want %q/%d", first, second, i, got, err, label, amount)
 				}
-				if proposal.ID != 1 || *proposal.revision.Amount != 0 || proposal.revision.Label != "O'Connor" {
+				if proposal.ID != id || *proposal.revision.Amount != 0 || proposal.revision.Label != "O'Connor" {
 					t.Fatal("mutated proposal or revision")
 				}
 			}
@@ -494,9 +499,18 @@ func testLockedSave(t *testing.T, db indexDB) {
 		t.Fatal(err)
 	}
 	edited := initial
-	edited.Tenant, edited.Slot, edited.LockVersion = "a", 1, 17
+	edited.LockVersion = 17
 	likes := int64(4)
 	edited.Likes = &likes
+	for _, slot := range []int64{0, 1} { // either part of the key
+		moved := edited
+		if moved.Slot = slot; slot == 0 {
+			moved.Tenant = "a"
+		}
+		if _, moveErr := p.Save(ctx, db, moved); moveErr == nil || !strings.Contains(moveErr.Error(), "edited primary key") {
+			t.Fatal("saved an edited key", moveErr)
+		}
+	}
 	saved, err := p.Save(ctx, db, edited)
 	if err != nil || saved.Tenant != "save" || saved.Slot != 0 || saved.LockVersion != 1 || *saved.Likes != 4 {
 		t.Fatal(saved, err)
@@ -572,6 +586,7 @@ func testComputedRevision(t *testing.T, db indexDB) {
 	if d := p.Changes(edit); !d.Changed(p.Title) || len(d.Names()) != 1 {
 		t.Fatal(d.Names())
 	}
+	edit.ID = row.ID
 	after, err := p.Save(ctx, db, edit)
 	if err != nil || after.Folded != "mint" || after.revision.Folded != "" {
 		t.Fatal(after, err)

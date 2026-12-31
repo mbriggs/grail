@@ -56,6 +56,7 @@ func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error
 `, model)
 
 	g.writeChanges(t, policy)
+	g.refuseMovedKey(t, policy, model)
 	fmt.Fprintln(&g.body, "}; if insert{return nil,fields,nil}")
 	var args []string
 	for _, name := range t.PrimaryKey {
@@ -72,6 +73,30 @@ func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error
 		args = append(args, "before.LockVersion")
 	}
 	fmt.Fprintf(&g.body, "return []any{%s},fields,nil\n}\n", strings.Join(args, ","))
+}
+
+// An edited key can't move the row, and Save would otherwise report success for an edit
+// that it left out. The database computes a generated key, so like any computed column its
+// field is only for reading.
+func (g *generator) refuseMovedKey(t schema.Table, policy writePolicy, model string) {
+	var keys []schema.Column
+	for _, name := range t.PrimaryKey {
+		if c := policy.columns[name]; c.Generated == "" {
+			keys = append(keys, c)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	fmt.Fprintf(&g.body, "if !insert {\nvar moved record.Row[%s]\n", model)
+	for _, c := range keys {
+		method, required := "AppendChange", ",false"
+		if g.pointerField(c) {
+			method, required = "AppendNullableChange", ""
+		}
+		fmt.Fprintf(&g.body, "record.%s(&moved,%s,before.%s,row.%s%s%s)\n", method, g.comparisonField(RelationName(t.Name), c), GoName(c.Name), GoName(c.Name), required, g.comparisonOption(c))
+	}
+	fmt.Fprintf(&g.body, "if len(moved)>0 {return nil,nil,errors.New(%q)}\n}\n", "cannot save "+model+" with an edited primary key: create a new row, or load the one you meant")
 }
 
 func (g *generator) writeChanges(t schema.Table, policy writePolicy) {

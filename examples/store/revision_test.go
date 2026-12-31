@@ -41,7 +41,11 @@ func TestProductRevisionHistories(t *testing.T) {
 					proposal.InventoryCount = int32(i + 1)
 				}
 				// Public fields cannot redirect a save or bypass a stale version.
-				proposal.ID = -1
+				moved := proposal
+				moved.ID = -1
+				if _, moveErr := p.Save(ctx, db, moved); moveErr == nil || !strings.Contains(moveErr.Error(), "edited primary key") {
+					t.Fatal("saved an edited key", moveErr)
+				}
 				proposal.LockVersion = want.version
 				probe := &finderProbe{DB: db}
 				saved, saveErr := p.Save(ctx, probe, proposal)

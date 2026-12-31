@@ -158,6 +158,13 @@ func (opsBarcode) writePlan(row Barcode, collect bool) ([]any, record.Row[Barcod
 		}
 		record.AppendChange(&fields, Barcodes.PackID, before.PackID, row.PackID, insert)
 		record.AppendChange(&fields, Barcodes.Code, before.Code, row.Code, insert)
+		if !insert {
+			var moved record.Row[Barcode]
+			record.AppendChange(&moved, Barcodes.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Barcode with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -341,6 +348,13 @@ func (opsCategory) writePlan(row Category, collect bool) ([]any, record.Row[Cate
 		}
 		record.AppendNullableChange(&fields, Categories.ParentID, before.ParentID, row.ParentID)
 		record.AppendChange(&fields, Categories.Name, before.Name, row.Name, insert)
+		if !insert {
+			var moved record.Row[Category]
+			record.AppendChange(&moved, Categories.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Category with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -517,6 +531,13 @@ func (opsGalleryPhoto) writePlan(row GalleryPhoto, collect bool) ([]any, record.
 		record.AppendChange(&fields, GalleryPhotos.BlobKey, before.BlobKey, row.BlobKey, insert)
 		record.AppendChange(&fields, GalleryPhotos.Filename, before.Filename, row.Filename, insert)
 		record.AppendNullableChange(&fields, GalleryPhotos.Preview, before.Preview, row.Preview)
+		if !insert {
+			var moved record.Row[GalleryPhoto]
+			record.AppendChange(&moved, GalleryPhotos.AccessToken, before.AccessToken, row.AccessToken, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save GalleryPhoto with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -672,6 +693,13 @@ func (opsOriginalUpload) writePlan(row OriginalUpload, collect bool) ([]any, rec
 		}
 		record.AppendChange(&fields, OriginalUploads.ReservedAt, before.ReservedAt, row.ReservedAt, false)
 		record.AppendNullableChange(&fields, OriginalUploads.Preview, before.Preview, row.Preview)
+		if !insert {
+			var moved record.Row[OriginalUpload]
+			record.AppendChange(&moved, OriginalUploads.BlobKey, before.BlobKey, row.BlobKey, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save OriginalUpload with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -844,6 +872,13 @@ func (opsPack) writePlan(row Pack, collect bool) ([]any, record.Row[Pack], error
 		record.AppendChange(&fields, Packs.ProductID, before.ProductID, row.ProductID, insert)
 		record.AppendChange(&fields, Packs.Label, before.Label, row.Label, insert)
 		record.AppendChange(&fields, Packs.Units, before.Units, row.Units, insert)
+		if !insert {
+			var moved record.Row[Pack]
+			record.AppendChange(&moved, Packs.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Pack with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1023,6 +1058,13 @@ func (opsPlacement) writePlan(row Placement, collect bool) ([]any, record.Row[Pl
 		record.AppendChange(&fields, Placements.Region, before.Region, row.Region, insert)
 		record.AppendChange(&fields, Placements.WarehouseCode, before.WarehouseCode, row.WarehouseCode, insert)
 		record.AppendChange(&fields, Placements.Aisle, before.Aisle, row.Aisle, insert)
+		if !insert {
+			var moved record.Row[Placement]
+			record.AppendChange(&moved, Placements.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Placement with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1195,6 +1237,13 @@ func (opsProductPhoto) writePlan(row ProductPhoto, collect bool) ([]any, record.
 		record.AppendChange(&fields, ProductPhotos.AccessToken, before.AccessToken, row.AccessToken, insert)
 		record.AppendChange(&fields, ProductPhotos.Filename, before.Filename, row.Filename, false)
 		record.AppendChange(&fields, ProductPhotos.Caption, before.Caption, row.Caption, false)
+		if !insert {
+			var moved record.Row[ProductPhoto]
+			record.AppendChange(&moved, ProductPhotos.ProductID, before.ProductID, row.ProductID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save ProductPhoto with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1447,6 +1496,13 @@ func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Produc
 		record.AppendChange(&fields, Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 		record.AppendNullableChange(&fields, Products.CategoryID, before.CategoryID, row.CategoryID)
 		record.AppendChange(&fields, Products.Gallery, before.Gallery, row.Gallery, false)
+		if !insert {
+			var moved record.Row[Product]
+			record.AppendChange(&moved, Products.ID, before.ID, row.ID, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Product with an edited primary key: create a new row, or load the one you meant")
+			}
+		}
 	}
 	if insert {
 		return nil, fields, nil
@@ -1611,6 +1667,14 @@ func (opsWarehouse) writePlan(row Warehouse, collect bool) ([]any, record.Row[Wa
 		}
 		if insert {
 			record.AppendChange(&fields, Warehouses.Code, before.Code, row.Code, insert)
+		}
+		if !insert {
+			var moved record.Row[Warehouse]
+			record.AppendChange(&moved, Warehouses.Region, before.Region, row.Region, false)
+			record.AppendChange(&moved, Warehouses.Code, before.Code, row.Code, false)
+			if len(moved) > 0 {
+				return nil, nil, errors.New("cannot save Warehouse with an edited primary key: create a new row, or load the one you meant")
+			}
 		}
 	}
 	if insert {
