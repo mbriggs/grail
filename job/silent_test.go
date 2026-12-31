@@ -150,10 +150,7 @@ func TestRuntimeAndSilentDatabase(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	proxy.Heal()
-	receive(3, 4)
-	for _, q := range []Queue[int]{mails, imports} {
-		waitUntilSaved(t, db, q)
-	}
+	finishAfterSilence(t, db, done, 3, 4)
 	proxy.Freeze()
 	stop()
 	within(t, 20*time.Second, "stopping", func() {
@@ -162,6 +159,31 @@ func TestRuntimeAndSilentDatabase(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// finishAfterSilence waits until every job has run and is saved. While the database recovers,
+// a claim or a result can be stored without its worker hearing of it. Such a job waits a
+// minute for its claim to run out, and can run twice. End those claims early.
+func finishAfterSilence(t *testing.T, db record.DB, done <-chan int, want ...int) {
+	t.Helper()
+	ran := map[int]bool{}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		for len(done) > 0 {
+			ran[<-done] = true
+		}
+		missing := slices.DeleteFunc(slices.Clone(want), func(n int) bool { return ran[n] })
+		var left int
+		check(t, record.ScanRow(t.Context(), db, "SELECT count(*) FROM grail_jobs.pending", nil, &left))
+		if len(missing) == 0 && left == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("jobs %v never ran, %d aren't saved", missing, left)
+		}
+		_, err := db.Exec(t.Context(), `UPDATE grail_jobs.pending SET available_at=now()
+ WHERE claim_token IS NOT NULL AND claimed_at < now()-interval '3 seconds' AND available_at > now()`)
+		check(t, err)
+	}
 }
 
 // The limit covers the claim, not the job that shares its transaction.
