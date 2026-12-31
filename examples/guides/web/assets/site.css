@@ -13,7 +13,7 @@ input{caret-color:var(--warm)}
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);margin:0}
 a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:4px}
-a:hover{color:var(--warm)} pre:focus-visible,a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+a:hover{color:var(--warm)} pre:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
 button,input{font:inherit;color:inherit}button{cursor:pointer;display:flex;align-items:center;gap:.6em;padding:.4rem .65rem;border:1px solid var(--rule);background:none;border-radius:.55rem}
 button:hover{background:var(--tint)}svg{fill:none;stroke:currentColor;stroke-width:1.7}
 .skip{position:absolute;left:10px;top:-6rem;padding:10px;background:var(--bg)}.skip:focus{top:8px;z-index:5}
@@ -27,9 +27,9 @@ header{border-bottom:1px solid var(--rule)}
  :root:not([data-theme]) .on-light{display:none}
  :root:not([data-theme]) .on-dark{display:block}
 }
-.bar a,footer a,.chapters a,aside a,details a,.row,.packages a,dialog a,.button{text-decoration:none;color:inherit}
+.bar a,footer a,.chapters a,aside a,.contents a,.row,.packages a,dialog a,.button{text-decoration:none;color:inherit}
 .bar nav{flex-wrap:wrap;margin:0 auto 0 2.4rem;gap:2rem;font-size:.9375rem;font-weight:550}
-.bar nav a:hover,.chapters a:hover,aside a:hover,details a:hover,.packages a:hover{color:var(--accent);text-decoration:underline}
+.bar nav a:hover,.chapters a:hover,aside a:hover,.contents a:hover,.packages a:hover{color:var(--accent);text-decoration:underline}
 #search{font-size:.875rem;color:var(--muted);min-height:40px}kbd{font:.8125rem var(--mono);border:1px solid var(--rule);padding:1px 5px;border-radius:4px;margin-left:3rem}
 #theme{border:0;padding:.55rem}
 h1,h2,h3{font-family:var(--heading);font-weight:700;line-height:1.15;letter-spacing:-.014em;text-wrap:balance}
@@ -66,7 +66,7 @@ body:has(.hero) :is(.bar,footer){max-width:1100px}
 .reader{display:grid;grid-template-columns:17% minmax(0,660px) 17%;justify-content:space-between;gap:4%;padding:4rem 0;align-items:start}
 .chapters,aside{position:sticky;top:2.5rem;max-height:85vh;overflow:auto;color:var(--muted);font-size:.94rem}
 .label,.chapters .label{display:block;color:var(--warm);margin:0 0 .8rem}
-.chapters a,aside a,details a{display:block;padding:.46rem .8rem;line-height:1.45}
+.chapters a,aside a,.contents a{display:block;padding:.46rem .8rem;line-height:1.45}
 aside{margin-left:-.8rem}
 aside .label{padding-left:.8rem}
 .chapters .label{padding-left:0}
@@ -74,7 +74,7 @@ aside .label{padding-left:.8rem}
 .reader a[aria-current="location"]{position:relative;color:var(--ink)}
 .reader a[aria-current="location"]::before{content:"";position:absolute;inset:.5rem auto .5rem 0;border-left:3px solid var(--gold)}
 .chapters a:focus-visible,aside a:focus-visible{outline-offset:-3px}
-details{display:none}summary{cursor:pointer}
+.contents{display:none}
 article p{ text-wrap:pretty }
 article{font-size:1.125rem;line-height:1.6;overflow-wrap:anywhere}
 .post{max-width:660px;margin:0 auto;padding:4rem 0}
@@ -123,7 +123,7 @@ dialog small{margin-top:.18rem;font-size:.9rem;line-height:1.45;font-weight:400}
 dialog mark{background:none;color:var(--ink);font-weight:600;text-decoration:underline var(--gold) 2px;text-underline-offset:3px}
 @media(max-height:450px){dialog[open]{margin-top:3dvh;max-height:94dvh;padding:.7rem}dialog [role=status]{margin:.45rem .55rem}}
 @media(max-width:1050px){
- .reader{grid-template-columns:22% minmax(0,1fr);gap:6%}aside{display:none}details{display:block;color:var(--accent);font-size:1rem}
+ .reader{grid-template-columns:22% minmax(0,1fr);gap:6%}aside{display:none}.contents{display:block;margin:2rem 0;color:var(--accent);font-size:1rem}.contents a{padding:.3rem 0}
 }
 @media(max-width:960px){
  .bar nav{margin-left:0;gap:.5rem 1rem}

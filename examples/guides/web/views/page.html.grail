@@ -37,7 +37,7 @@
 			<p class="kicker">{{ LinkTo("Guides", "/guides") }} / {{ data.Section }}</p>
 			<h1>{{ data.Title }}</h1>
 			<p class="lede">{{ data.Summary }}</p>
-			<details><summary>On this page</summary>{% render "shared/contents", data %}</details>
+			<div class="contents"><div class="label">On this page</div>{% render "shared/contents", data %}</div>
 			{{ data.HTML }}
 			{% if view.Continue.URL != "" %}
 				<p class="path">Build the shop · {{ LinkTo(view.Continue.Title+" →", view.Continue.URL) }}</p>

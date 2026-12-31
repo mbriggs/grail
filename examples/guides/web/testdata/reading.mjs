@@ -100,7 +100,7 @@ async function checkSectionLinks(page, origin) {
   const check = async hash => {
     await sections.locator(`a[href="${hash}"][aria-current="location"]`).waitFor()
     assert.equal(await active.count(),1)
-    assert.equal(await page.locator('details nav [aria-current="location"]').getAttribute("href"),hash)
+    assert.equal(await page.locator('.contents nav [aria-current="location"]').getAttribute("href"),hash)
   }
   await page.goto(guide+"#batches")
   await check("#batches")
@@ -284,8 +284,7 @@ export async function readSite(browser, origin) {
   await page.keyboard.press("Escape")
   assert.ok(await search.evaluate(button=>document.activeElement===button))
   await page.setViewportSize({width:360,height:760})
-  await page.locator("summary").click()
-  await page.locator('details a[href="#low-stock"]').click()
+  await page.locator('.contents a[href="#low-stock"]').click()
   await page.waitForURL("**#low-stock")
   await page.goto(origin+"/guides/templates#frames")
   await page.evaluate(()=>document.fonts.ready)

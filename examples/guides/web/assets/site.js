@@ -81,7 +81,7 @@ document.fonts.ready.then(() => blocks.forEach(allowScrolling))
 // being read without changing focus, the address bar or browser history.
 const headings = [...document.querySelectorAll(".reader article h2[id]")]
 if (headings.length) {
-  const links = document.querySelectorAll("aside nav a, article details nav a")
+  const links = document.querySelectorAll("aside nav a, article .contents nav a")
   let marked
   function markSection() {
     let heading = headings.findLast(h => h.getBoundingClientRect().top <= 100)
