@@ -32,27 +32,81 @@ func securityFilters() {
 
 func (c *CachedController) Show(w http.ResponseWriter) {
 	c.RevalidatePublic()                                   // want "public-cache-on-auth"
-	web.PublicCache(w)                                     // want "public-cache-on-auth"
+	web.PublicCache{MaxAge: 60}.Bytes(nil)                 // want "public-cache-on-auth"
 	w.Header().Set("Cache-Control", "public, max-age=60")  // want "public-cache-on-auth"
 	w.Header().Add("cache-control", "max-age=60, PUBLIC")  // want "public-cache-on-auth"
 	w.Header().Set("Cache-Control", "private, max-age=60") // safe
 	w.Header().Set("Content-Type", "text/plain")           // safe
 	//grail:ignore public-cache-on-auth intentionally public
-	web.PublicCache(w)
+	web.PublicCache{MaxAge: 60}.Bytes(nil)
 }
 
 func (c *SkippedAllController) Show(w http.ResponseWriter) {
-	web.PublicCache(w)
+	web.PublicCache{MaxAge: 60}.Bytes(nil)
 	w.Header().Set("Cache-Control", "public, max-age=60")
 }
 
 func (c *SkippedOneController) Public(w http.ResponseWriter) {
 	c.RevalidatePublic()
-	web.PublicCache(w)
+	web.PublicCache{MaxAge: 60}.Bytes(nil)
 }
 
 func (c *SkippedOneController) Private(w http.ResponseWriter) {
-	web.PublicCache(w) // want "public-cache-on-auth"
+	web.PublicCache{MaxAge: 60}.Bytes(nil) // want "public-cache-on-auth"
+}
+
+type GuardedBase struct{ web.Controller }
+
+func (*GuardedBase) Filters() web.Filters[*GuardedBase] {
+	return web.Filters[*GuardedBase]{
+		{Name: "theme", Before: (*GuardedBase).loadTheme},
+		{Name: "members", Before: requireMember, Except: []string{"Open"}},
+	}
+}
+
+func (*GuardedBase) loadTheme()    {}
+func requireMember(c *GuardedBase) { c.RedirectToLogin() }
+
+type ThemelessController struct{ GuardedBase }
+type PublicController struct{ GuardedBase }
+type CatalogController struct{ PublicController }
+type PlainController struct{ GuardedBase }
+type GuessController struct{ GuardedBase }
+
+var fewer = []string{"Index"}
+
+func guardedFilters() {
+	_ = web.Filters[*ThemelessController]{{Skip: "theme"}}
+	_ = web.Filters[*PublicController]{{Skip: "members", Except: []string{"Edit"}}}
+	_ = web.Filters[*GuessController]{{Skip: "members", Only: fewer}}
+}
+
+func (*ThemelessController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*CatalogController) Show() { web.PublicCache{}.Serve(nil) }
+
+func (*CatalogController) Edit() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*PlainController) Open() { web.PublicCache{}.Serve(nil) }
+
+func (*PlainController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*ThemelessController) Open() { web.PublicCache{}.Serve(nil) }
+
+func (*PublicController) Show() { web.PublicCache{}.Serve(nil) }
+
+func (*PublicController) Edit() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
+}
+
+func (*GuessController) Show() {
+	web.PublicCache{}.Serve(nil) // want "public-cache-on-auth"
 }
 
 func outboundHTTP(url string, r *http.Request) {
@@ -88,8 +142,17 @@ func boundedBodyMaxBytes(w http.ResponseWriter, r *http.Request) {
 }
 
 func boundedBodyLimit(r *http.Request) {
-	_ = io.LimitReader(r.Body, 1<<20)
+	r.Body = io.NopCloser(io.LimitReader(r.Body, 1<<20))
 	_, _ = io.ReadAll(r.Body)
+}
+
+func unusedBodyLimits(w http.ResponseWriter, r, other *http.Request) {
+	_ = io.LimitReader(r.Body, 1<<20)
+	limited := http.MaxBytesReader(w, r.Body, 1<<20)
+	other.Body = http.MaxBytesReader(w, other.Body, 1<<20)
+	_, _ = io.ReadAll(limited)
+	_, _ = io.ReadAll(r.Body) // want "unbounded-request-body"
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 }
 
 func boundedBodyToken(r *http.Request) {

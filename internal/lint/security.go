@@ -10,8 +10,7 @@ import (
 
 func (c *checker) security() {
 	pkg := c.pkgPath()
-	skipped := c.skippedActions()
-	c.checkPublicCache(skipped)
+	c.checkPublicCache()
 	c.checkSecurityCalls(pkg)
 }
 
@@ -73,119 +72,6 @@ func frameworkSQLPackage(path string) bool {
 		return true
 	}
 	return false
-}
-
-func (c *checker) skippedActions() map[string]map[string]bool {
-	skipped := map[string]map[string]bool{}
-	for node := range ast.Preorder(c.file) {
-		list, ok := node.(*ast.CompositeLit)
-		if !ok {
-			continue
-		}
-		typ, ok := types.Unalias(c.info.TypeOf(list)).(*types.Named)
-		if !ok || !isNamedType(typ, "github.com/mbriggs/grail/web", "Filters") || typ.TypeArgs().Len() != 1 {
-			continue
-		}
-		key := typ.TypeArgs().At(0).String()
-		for _, item := range list.Elts {
-			c.recordSkipped(skipped, key, item)
-		}
-	}
-	return skipped
-}
-
-func (c *checker) recordSkipped(skipped map[string]map[string]bool, key string, item ast.Expr) {
-	lit, ok := item.(*ast.CompositeLit)
-	if !ok {
-		return
-	}
-	hasSkip, only := c.filterSkipFields(lit)
-	if !hasSkip {
-		return
-	}
-	if skipped[key] == nil {
-		skipped[key] = map[string]bool{}
-	}
-	if len(only) == 0 {
-		skipped[key][""] = true
-		return
-	}
-	for _, action := range only {
-		skipped[key][action] = true
-	}
-}
-
-func (c *checker) filterSkipFields(lit *ast.CompositeLit) (bool, []string) {
-	hasSkip := false
-	var only []string
-	for _, elem := range lit.Elts {
-		kv, ok := elem.(*ast.KeyValueExpr)
-		if !ok {
-			continue
-		}
-		id, ok := kv.Key.(*ast.Ident)
-		if !ok {
-			continue
-		}
-		switch id.Name {
-		case "Skip":
-			hasSkip = c.constString(kv.Value) != ""
-		case "Only":
-			only = c.stringSlice(kv.Value)
-		}
-	}
-	return hasSkip, only
-}
-
-func (c *checker) stringSlice(expr ast.Expr) []string {
-	list, ok := ast.Unparen(expr).(*ast.CompositeLit)
-	if !ok {
-		return nil
-	}
-	var out []string
-	for _, item := range list.Elts {
-		if s := c.constString(item); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-func (c *checker) checkPublicCache(skipped map[string]map[string]bool) {
-	for _, decl := range c.file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || fn.Body == nil || !fn.Name.IsExported() {
-			continue
-		}
-		recv := c.info.TypeOf(fn.Recv.List[0].Type)
-		if recv == nil || !inheritedFilters(recv) {
-			continue
-		}
-		if s := skipped[recv.String()]; s[""] || s[fn.Name.Name] {
-			continue
-		}
-		c.scanPublicCache(fn.Body)
-	}
-}
-
-func (c *checker) scanPublicCache(body *ast.BlockStmt) {
-	for node := range ast.Preorder(body) {
-		call, ok := node.(*ast.CallExpr)
-		if !ok {
-			continue
-		}
-		sel := selector(call.Fun)
-		if sel == nil || c.ignored(sel.Pos(), "public-cache-on-auth") {
-			continue
-		}
-		if (sel.Sel.Name == "PublicCache" || sel.Sel.Name == "RevalidatePublic") && owner(c.info, sel.Sel) == "github.com/mbriggs/grail/web" {
-			c.report(sel.Pos(), "[public-cache-on-auth] skip authentication filters before setting public caching")
-			continue
-		}
-		if c.setsPublicCacheHeader(sel, call.Args) {
-			c.report(sel.Pos(), "[public-cache-on-auth] skip authentication filters before setting Cache-Control: public")
-		}
-	}
 }
 
 func (c *checker) setsPublicCacheHeader(sel *ast.SelectorExpr, args []ast.Expr) bool {
@@ -311,7 +197,7 @@ func (c *checker) checkReadAllBody(call *ast.CallExpr, stack []ast.Node) {
 	if arg == nil || arg.Sel.Name != "Body" || !isHTTPRequest(c.info.TypeOf(arg.X)) {
 		return
 	}
-	if !c.hasBodyBound(stack) {
+	if !c.hasBodyBound(stack, call.Args[0], call.Pos()) {
 		c.report(sel.Pos(), "[unbounded-request-body] bound r.Body with http.MaxBytesReader before io.ReadAll")
 	}
 }
@@ -324,18 +210,28 @@ func isHTTPRequest(t types.Type) bool {
 	return ok && isNamedType(named, "net/http", "Request")
 }
 
-func (c *checker) hasBodyBound(stack []ast.Node) bool {
+// hasBodyBound finds a bound that the function puts on this body before it reads it. A
+// limited reader bounds nothing until it replaces the body.
+func (c *checker) hasBodyBound(stack []ast.Node, target ast.Expr, read token.Pos) bool {
 	body := enclosingFuncBody(stack)
 	if body == nil {
 		return false
 	}
 	for node := range ast.Preorder(body) {
-		call, ok := node.(*ast.CallExpr)
-		if !ok {
+		if node.Pos() >= read {
 			continue
 		}
-		if c.isBodyBoundCall(call) {
-			return true
+		switch x := node.(type) {
+		case *ast.CallExpr:
+			if c.readsForm(x) {
+				return true
+			}
+		case *ast.AssignStmt:
+			for i, left := range x.Lhs {
+				if len(x.Rhs) == len(x.Lhs) && c.sameHandle(left, target) && c.limitsReader(x.Rhs[i]) {
+					return true
+				}
+			}
 		}
 	}
 	return false
@@ -353,21 +249,25 @@ func enclosingFuncBody(stack []ast.Node) *ast.BlockStmt {
 	return nil
 }
 
-func (c *checker) isBodyBoundCall(call *ast.CallExpr) bool {
-	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
-		return id.Name == "Token" && owner(c.info, id) == "github.com/mbriggs/grail/web"
+// readsForm reports a call to web.Token, which reads the form within FormProtection's limit.
+func (c *checker) readsForm(call *ast.CallExpr) bool {
+	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if sel := selector(call.Fun); sel != nil {
+		id, ok = sel.Sel, true
 	}
-	sel := selector(call.Fun)
-	if sel == nil {
-		return false
-	}
-	switch owner(c.info, sel.Sel) {
-	case "net/http":
-		return sel.Sel.Name == "MaxBytesReader"
-	case "io":
-		return sel.Sel.Name == "LimitReader"
-	case "github.com/mbriggs/grail/web":
-		return sel.Sel.Name == "Token"
+	return ok && id.Name == "Token" && owner(c.info, id) == "github.com/mbriggs/grail/web"
+}
+
+func (c *checker) limitsReader(expr ast.Expr) bool {
+	for node := range ast.Preorder(expr) {
+		sel, ok := node.(*ast.SelectorExpr)
+		if !ok {
+			continue
+		}
+		switch owner(c.info, sel.Sel) + "." + sel.Sel.Name {
+		case "net/http.MaxBytesReader", "io.LimitReader":
+			return true
+		}
 	}
 	return false
 }

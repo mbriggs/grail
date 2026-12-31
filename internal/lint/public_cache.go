@@ -1,0 +1,239 @@
+package lint
+
+import (
+	"go/ast"
+	"go/types"
+	"slices"
+)
+
+const webPackage = "github.com/mbriggs/grail/web"
+
+// selected says which actions a filter covers. Unknown selectors could mean any of them.
+type selected struct {
+	only, except []string
+	hasOnly      bool
+	unknown      bool
+}
+
+func (s selected) has(action string) bool {
+	return !s.unknown && (!s.hasOnly || slices.Contains(s.only, action)) && !slices.Contains(s.except, action)
+}
+
+type declaredFilter struct {
+	before     ast.Expr
+	name, skip string
+	selected
+}
+
+// checkPublicCache reports an action that sets public caching while a sign-in filter still
+// runs before it. A shared cache would then hand one visitor's page to the next.
+func (c *checker) checkPublicCache() {
+	var declared map[string][]declaredFilter
+	for _, decl := range c.file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || fn.Body == nil || !fn.Name.IsExported() {
+			continue
+		}
+		recv := c.info.TypeOf(fn.Recv.List[0].Type)
+		if recv == nil || !inheritedFilters(recv) {
+			continue
+		}
+		if declared == nil {
+			declared = c.declaredFilters()
+		}
+		if !c.skipsSignIn(declared, recv, fn.Name.Name) {
+			c.scanPublicCache(fn.Body)
+		}
+	}
+}
+
+// sources are the package's files, or this one alone if the caller has no others.
+func (c *checker) sources() []*ast.File {
+	if len(c.pkg) > 0 {
+		return c.pkg
+	}
+	return []*ast.File{c.file}
+}
+
+// declaredFilters has the filters of each controller in this package, by its type.
+func (c *checker) declaredFilters() map[string][]declaredFilter {
+	declared := map[string][]declaredFilter{}
+	for _, file := range c.sources() {
+		for node := range ast.Preorder(file) {
+			list, ok := node.(*ast.CompositeLit)
+			if !ok {
+				continue
+			}
+			typ, ok := types.Unalias(c.info.TypeOf(list)).(*types.Named)
+			if !ok || !isNamedType(typ, webPackage, "Filters") || typ.TypeArgs().Len() != 1 {
+				continue
+			}
+			key := deref(typ.TypeArgs().At(0)).String()
+			for _, item := range list.Elts {
+				if lit, ok := item.(*ast.CompositeLit); ok {
+					declared[key] = append(declared[key], c.declaredFilter(lit))
+				}
+			}
+		}
+	}
+	return declared
+}
+
+func (c *checker) declaredFilter(lit *ast.CompositeLit) declaredFilter {
+	var f declaredFilter
+	for _, elem := range lit.Elts {
+		kv, ok := elem.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		id, ok := kv.Key.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		readable := true
+		switch id.Name {
+		case "Name":
+			f.name = c.constString(kv.Value)
+		case "Skip":
+			f.skip = c.constString(kv.Value)
+		case "Before":
+			f.before = kv.Value
+		case "Only":
+			f.hasOnly = true
+			f.only, readable = c.stringSlice(kv.Value)
+		case "Except":
+			f.except, readable = c.stringSlice(kv.Value)
+		}
+		f.unknown = f.unknown || !readable
+	}
+	return f
+}
+
+// stringSlice reports whether it could read every string.
+func (c *checker) stringSlice(expr ast.Expr) ([]string, bool) {
+	list, ok := ast.Unparen(expr).(*ast.CompositeLit)
+	if !ok {
+		return nil, false
+	}
+	var out []string
+	for _, item := range list.Elts {
+		s := c.constString(item)
+		if s == "" {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, true
+}
+
+// skipsSignIn reports whether an action goes without every sign-in filter that its
+// controller inherits. A controller can skip one for those that embed it. If none can be
+// found, such as when the parent is in another package, any skipped filter will do.
+func (c *checker) skipsSignIn(declared map[string][]declaredFilter, recv types.Type, action string) bool {
+	below := declared[deref(recv).String()]
+	skipped := func(name string) bool {
+		return slices.ContainsFunc(below, func(f declaredFilter) bool {
+			return f.skip != "" && (name == "" || f.skip == name) && f.has(action)
+		})
+	}
+	found := false
+	for _, parent := range parentControllers(recv) {
+		for _, f := range declared[parent.String()] {
+			if f.before == nil || !c.sendsToSignIn(f.before) {
+				continue
+			}
+			found = true
+			if applies := f.unknown || f.has(action); applies && (f.name == "" || !skipped(f.name)) {
+				return false
+			}
+		}
+		below = slices.Concat(below, declared[parent.String()])
+	}
+	return found || skipped("")
+}
+
+func parentControllers(typ types.Type) []types.Type {
+	row, ok := deref(typ).Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
+	var parents []types.Type
+	for i := range row.NumFields() {
+		field := row.Field(i)
+		if t := types.Unalias(deref(field.Type())); field.Embedded() && isController(t) && !baseController(t) {
+			parents = append(append(parents, t), parentControllers(t)...)
+		}
+	}
+	return parents
+}
+
+// sendsToSignIn recognizes a sign-in filter by what it does, since an application picks its name.
+func (c *checker) sendsToSignIn(before ast.Expr) bool {
+	var body ast.Node
+	switch x := ast.Unparen(before).(type) {
+	case *ast.FuncLit:
+		body = x.Body
+	case *ast.Ident:
+		body = c.functionBody(c.info.ObjectOf(x))
+	case *ast.SelectorExpr:
+		body = c.functionBody(c.info.ObjectOf(x.Sel))
+	}
+	if body == nil {
+		return false
+	}
+	for node := range ast.Preorder(body) {
+		if id, ok := node.(*ast.Ident); ok && id.Name == "RedirectToLogin" && owner(c.info, id) == webPackage {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *checker) functionBody(fn types.Object) ast.Node {
+	if fn == nil {
+		return nil
+	}
+	for _, file := range c.sources() {
+		for _, decl := range file.Decls {
+			if d, ok := decl.(*ast.FuncDecl); ok && d.Body != nil && c.info.Defs[d.Name] == fn {
+				return d.Body
+			}
+		}
+	}
+	return nil
+}
+
+func (c *checker) scanPublicCache(body *ast.BlockStmt) {
+	for node := range ast.Preorder(body) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		sel := selector(call.Fun)
+		if sel == nil || c.ignored(sel.Pos(), "public-cache-on-auth") {
+			continue
+		}
+		if c.cachesPublicly(sel) {
+			c.report(sel.Pos(), "[public-cache-on-auth] skip the sign-in filter for this action before setting public caching")
+			continue
+		}
+		if c.setsPublicCacheHeader(sel, call.Args) {
+			c.report(sel.Pos(), "[public-cache-on-auth] skip the sign-in filter for this action before setting Cache-Control: public")
+		}
+	}
+}
+
+func (c *checker) cachesPublicly(sel *ast.SelectorExpr) bool {
+	if owner(c.info, sel.Sel) != webPackage {
+		return false
+	}
+	if sel.Sel.Name == "RevalidatePublic" {
+		return true
+	}
+	method := c.info.Selections[sel]
+	if method == nil {
+		return false
+	}
+	typ, ok := types.Unalias(deref(method.Recv())).(*types.Named)
+	return ok && isNamedType(typ, webPackage, "PublicCache")
+}

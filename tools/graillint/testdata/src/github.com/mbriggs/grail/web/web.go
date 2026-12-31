@@ -6,6 +6,7 @@ func ChildRecordForm[T, I any](name string) {}
 type Controller struct{}
 
 func (*Controller) RevalidatePublic()      {}
+func (*Controller) RedirectToLogin()       {}
 func (*Controller) setRequest()            {}
 func (*Controller) ReturnTo(string) string { return "/" }
 func (*Controller) BackPath(string) string { return "/" }
@@ -17,7 +18,11 @@ type FormProtection struct {
 	MaxMultipartBytes int64
 }
 
-func PublicCache(any)                 {}
+type PublicCache struct{ MaxAge int }
+
+func (PublicCache) Bytes(data []byte) {}
+func (PublicCache) Serve(data []byte) {}
+
 func LocalPath(target string) bool    { return false }
 func Token(r any) string              { return "" }
 func Paths(segments ...string) string { return "/" }
@@ -28,6 +33,7 @@ type Methods[P any] struct {
 	Member, Collection, Custom Custom[P]
 }
 type Filter[P any] struct {
+	Before       func(P)
 	Name, Skip   string
 	Only, Except []string
 }
