@@ -242,6 +242,9 @@ func submissions(t testing.TB, doc, form *html.Node, page *url.URL) []pageForm {
 			}
 			return attribute(form, name)
 		}
+		if strings.EqualFold(setting("method"), "dialog") {
+			continue // It closes a dialog and sends nothing.
+		}
 		// An empty action means this page, including its query.
 		target, err := page.Parse(setting("action"))
 		if err != nil {

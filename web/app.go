@@ -69,7 +69,7 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	}
 	next = a.securityHeaders(reportErrors(next, getenv))
 	next = RequestIDs(deverror.Handler(next, getenv(deverror.Env)))
-	return appHandler{next, func() ([]deverror.Route, bool) { return a.known(mux) }}, nil
+	return appHandler{next, func() ([]deverror.Route, bool) { return a.known(mux) }, func(r *http.Request) bool { return a.answers(mux, r) }}, nil
 }
 
 // Snapshot the settings once so request logging follows the policy

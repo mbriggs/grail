@@ -122,7 +122,10 @@ customer.Press("/customers/7", "Stop email", nil, 303)
 ```
 
 Two buttons with the same label fail the test. If they belong to different rows, use
-`Submit` with the row's address.
+`Submit` with the row's address. If those forms share an address too, name the row in each
+button's `aria-label`, such as `Add product to Mugs`. Someone using a screen reader needs that to
+tell the buttons apart, and the test can then press the one it means. Leave the form's hidden fields
+out of the changes, so that a wrong one fails the test.
 
 `SubmitFrom` sends a form from a page the test already has. Use it when the page holds
 a challenge to answer, to correct a rejected form, or to send one form twice.
@@ -217,7 +220,16 @@ for _, route := range webtest.Routes(t, handler) {
 }
 ```
 
-Then request each one as somebody without the role, here a guest. `Send` returns the response whatever its
+`AssertFormRoutes` checks a page the other way round. Each form on it has to go to a route that
+the application answers. Add it to the tests that open your pages with records of every kind:
+
+```go
+staff.AssertFormRoutes(staff.Get("/orders/3", 200))
+```
+
+It sends nothing and follows no links.
+
+To check who may use each route, request it as somebody without the role, here a guest. `Send` returns the response whatever its
 status, with the session's cookies and origin.
 
 ```go

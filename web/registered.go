@@ -128,11 +128,46 @@ func (routes orderedRoutes) registered(a App) ([]deverror.Route, bool) {
 // appHandler lets webtest list an application's routes.
 type appHandler struct {
 	http.Handler
-	routes func() ([]deverror.Route, bool)
+	routes  func() ([]deverror.Route, bool)
+	answers func(*http.Request) bool
 }
 
 // RegisteredRoutes is for webtest.Routes. It returns false if a handler hides its routes.
 func (h appHandler) RegisteredRoutes() ([]deverror.Route, bool) { return h.routes() }
+
+// Answers is for webtest.Session.AssertFormRoutes. It reports whether a form's request
+// reaches a route, without running it.
+func (h appHandler) Answers(r *http.Request) bool { return h.answers(r) }
+
+// answers follows App.routes: a form's _method counts only once Public and API have passed.
+func (a App) answers(mux http.Handler, r *http.Request) bool {
+	var groups []RouteGroup
+	switch m := mux.(type) {
+	case *http.ServeMux:
+		groups = []RouteGroup{NewRoutes(m)}
+	case orderedRoutes:
+		groups = m.groups
+	}
+	takes := func(direct *http.ServeMux) bool {
+		if direct == nil {
+			return false
+		}
+		_, pattern := direct.Handler(r)
+		return pattern != ""
+	}
+	if takes(a.Public) {
+		return true
+	}
+	// A browser route for the POST itself keeps the form from the API.
+	if first, _ := matchRoute(groups, r, nil); first == nil && takes(a.API) {
+		return true
+	}
+	if r.Method == http.MethodPost && !applyFormMethod(r) {
+		return false
+	}
+	found, _ := matchRoute(groups, r, nil)
+	return found != nil
+}
 
 func (a App) known(mux http.Handler) ([]deverror.Route, bool) {
 	switch m := mux.(type) {
