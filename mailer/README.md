@@ -296,7 +296,7 @@ client for the next message.
 | nil | The relay accepted the message. Delivery to a mailbox can still fail later. |
 | `errors.Is(err, mailer.ErrDeliveryUnknown)` | The final reply was missing or unusable. A retry risks a duplicate. In [`job.Once`](../job/README.md#call-at-most-once) the job fails and doesn't send again. Reconcile against the provider using the stable message ID where possible. |
 | `errors.AsType[*textproto.Error](err)` succeeds | The relay refused submission. Inspect Code for temporary 4xx or permanent 5xx failure. Grail discards reply text because it can echo blind addresses. |
-| Other error | Validation, connection or protocol failure before submission finished. A failed connection keeps the network or certificate error. A refused greeting or sign-in has only its code in the text, so a wrong password never looks like a refused message. |
+| Other error | Validation, connection or protocol failure before submission finished. A failed connection keeps the network or certificate error. A refused greeting or sign-in has only its code in the text, so a wrong password never looks like a refused message. Each of these has its own type, which production logs show. |
 
 ## Automatic replies
 

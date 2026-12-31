@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http/httptest"
 	"net/mail"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/report"
 )
 
 func relayMessage() Message {
@@ -241,17 +243,17 @@ func TestRelayFailureCause(t *testing.T) {
 	for name, tt := range map[string]struct {
 		implicit, trusted bool
 		plain, secure     []string
-		want              string
+		want, logged      string
 	}{
-		"greeting":           {plain: []string{"554 private"}, want: "mailer: SMTP greeting failed with code 554"},
-		"not SMTP":           {plain: []string{"private"}, want: "mailer: SMTP greeting failed"},
-		"hello":              {plain: []string{"220 ready", "550 private", "550 private"}, want: "mailer: SMTP hello failed with code 550"},
-		"no STARTTLS":        {plain: []string{"220 ready", "250 localhost"}, want: "mailer: the relay doesn't offer STARTTLS"},
-		"refused STARTTLS":   {plain: []string{"220 ready", hello, "454 private"}, want: "mailer: SMTP STARTTLS failed with code 454"},
-		"certificate":        {plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250 localhost"}, want: "certificate"},
-		"implicit":           {implicit: true, secure: []string{"220 ready"}, want: "certificate"},
-		"password":           {trusted: true, plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250-localhost\r\n250 AUTH PLAIN", "535 private"}, want: "mailer: SMTP authentication failed with code 535"},
-		"password for later": {trusted: true, implicit: true, secure: []string{"220 ready", "250-localhost\r\n250 AUTH PLAIN", "454 private"}, want: "mailer: SMTP authentication failed with code 454"},
+		"greeting":           {plain: []string{"554 private"}, want: "mailer: SMTP greeting failed with code 554", logged: "mailer.smtpConnectionRefused"},
+		"not SMTP":           {plain: []string{"private"}, want: "mailer: SMTP greeting failed", logged: "mailer.smtpReplyInvalid"},
+		"hello":              {plain: []string{"220 ready", "550 private", "550 private"}, want: "mailer: SMTP hello failed with code 550", logged: "mailer.smtpConnectionRefused"},
+		"no STARTTLS":        {plain: []string{"220 ready", "250 localhost"}, want: "mailer: the relay doesn't offer STARTTLS", logged: "mailer.smtpWithoutSTARTTLS"},
+		"refused STARTTLS":   {plain: []string{"220 ready", hello, "454 private"}, want: "mailer: SMTP STARTTLS failed with code 454", logged: "mailer.smtpConnectionRefused"},
+		"certificate":        {plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250 localhost"}, want: "certificate", logged: "*tls.CertificateVerificationError"},
+		"implicit":           {implicit: true, secure: []string{"220 ready"}, want: "certificate", logged: "*tls.CertificateVerificationError"},
+		"password":           {trusted: true, plain: []string{"220 ready", hello, "220 go"}, secure: []string{"250-localhost\r\n250 AUTH PLAIN", "535 private"}, want: "mailer: SMTP authentication failed with code 535", logged: "mailer.smtpSignInRefused"},
+		"password for later": {trusted: true, implicit: true, secure: []string{"220 ready", "250-localhost\r\n250 AUTH PLAIN", "454 private"}, want: "mailer: SMTP authentication failed with code 454", logged: "mailer.smtpSignInRefused"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -271,6 +273,12 @@ func TestRelayFailureCause(t *testing.T) {
 			_, err := r.connect(near)
 			if err == nil || strings.Contains(err.Error(), "private") {
 				t.Fatal("missing cause or leaked text:", err)
+			}
+			var log strings.Builder
+			ctx := report.WithSubscriber(t.Context(), "log", report.Log(slog.New(slog.NewTextHandler(&log, nil))))
+			report.Send(ctx, notSent{err}, report.Options{})
+			if !strings.Contains(log.String(), tt.logged) {
+				t.Errorf("a production log doesn't say %s: %s", tt.logged, &log)
 			}
 			if tt.want == "certificate" {
 				if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {

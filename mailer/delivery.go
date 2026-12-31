@@ -180,7 +180,7 @@ func (r relay) connect(conn net.Conn) (*smtp.Client, error) {
 	}
 	if !r.implicit {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return nil, errors.New("mailer: the relay doesn't offer STARTTLS")
+			return nil, smtpWithoutSTARTTLS{}
 		}
 		if err := c.StartTLS(cfg); err != nil {
 			return nil, connectFailure("STARTTLS", err)
@@ -188,7 +188,7 @@ func (r relay) connect(conn net.Conn) (*smtp.Client, error) {
 	}
 	if r.user != "" {
 		if err := c.Auth(smtp.PlainAuth("", r.user, r.password, r.host)); err != nil {
-			return nil, connectFailure("authentication", err)
+			return nil, connectFailure(authentication, err)
 		}
 	}
 	return c, nil
@@ -199,10 +199,38 @@ func (r relay) connect(conn net.Conn) (*smtp.Client, error) {
 // message: a caller may drop that message, but a wrong password can be fixed.
 func connectFailure(step string, err error) error {
 	if reply, ok := errors.AsType[*textproto.Error](err); ok {
-		return fmt.Errorf("mailer: SMTP %s failed with code %d", step, reply.Code)
+		if step == authentication {
+			return smtpSignInRefused(reply.Code)
+		}
+		return smtpConnectionRefused{step, reply.Code}
 	}
 	if _, ok := errors.AsType[textproto.ProtocolError](err); ok { // It quotes the reply.
-		return fmt.Errorf("mailer: SMTP %s failed", step)
+		return smtpReplyInvalid(step)
 	}
 	return fmt.Errorf("mailer: SMTP %s failed: %w", step, err)
 }
+
+const authentication = "authentication"
+
+// A production log shows only the types of errors, so each cause has its own.
+type (
+	smtpSignInRefused     int
+	smtpConnectionRefused struct {
+		step string
+		code int
+	}
+	smtpReplyInvalid    string
+	smtpWithoutSTARTTLS struct{}
+)
+
+func (e smtpSignInRefused) Error() string {
+	return fmt.Sprintf("mailer: SMTP %s failed with code %d", authentication, int(e))
+}
+
+func (e smtpConnectionRefused) Error() string {
+	return fmt.Sprintf("mailer: SMTP %s failed with code %d", e.step, e.code)
+}
+
+func (e smtpReplyInvalid) Error() string { return "mailer: SMTP " + string(e) + " failed" }
+
+func (smtpWithoutSTARTTLS) Error() string { return "mailer: the relay doesn't offer STARTTLS" }
