@@ -18,7 +18,7 @@ Waiting two seconds after a write only helps if the replica catches up within tw
 
 ## Reproduce a stale read {#lag}
 
-In either shop, follow the [parcel scaffold](/guides/migrations#barcodes) through the passing `TestParcels` check. You can leave the server stopped. On PostgreSQL, check the [test role](/guides/records#postgresql) first.
+In either shop, follow the [parcel scaffold](/guides/migrations#barcodes) through the passing `TestParcels` check. You can leave the server stopped. On PostgreSQL, check the [test role](/guides/migrations#postgresql) first.
 
 Create `domain/replica_test.go`. Each call to `testapp.Records(t)` gives you a separate, empty database. Start both with the same parcel, then change only the writer. This holds the second copy one edit behind for the whole test. You can run it on a laptop without configuring replication or guessing how long to wait.
 

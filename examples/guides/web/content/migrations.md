@@ -1,4 +1,4 @@
-# Change the schema
+# Add shelves and parcels
 
 The shop has five enamel mugs and nowhere to record their shelf. Add a shelf to each product and check that the shop still has all five mugs.
 
@@ -223,7 +223,7 @@ round a value as it stores it.
 
 ## Start on PostgreSQL {#postgresql}
 
-Grail needs PostgreSQL 18 or newer. Use a local role that can create databases and install matching client tools. Choose unused development and test database names. Run these commands from the Grail checkout.
+Grail needs PostgreSQL 18 or newer. Use a local role that can create databases and install matching client tools. Choose unused development and test database names. Each test that calls `testapp.Records(t)` gets a private database on the same server, so the server must be one you only use for development. Run these commands from the Grail checkout.
 
 The PostgreSQL shop lives in `pgshop`. Both shops use the module name `example.com/shop` so you can copy tests between them. Keep the projects in separate directories and run commands inside the shop you want to use.
 

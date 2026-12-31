@@ -164,7 +164,7 @@ Keep the third review for [the ranking report](/guides/review-report). It counts
 
 ## Run on PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go` unchanged and run the same test command. Each call to `testapp.Records(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go` unchanged and run the same test command. Each call to `testapp.Records(t)` creates a private database, so both tests can use the same product name.
 
 ## Reach a second table through a join {#through}
 

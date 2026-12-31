@@ -200,7 +200,7 @@ The list comes from `editor` in the controller. It runs one query each time the 
 
 The editor also receives the saved Item, which is zero for a new record. The [inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/evolution_test.go) puts its name in the heading. A rejected rename then shows the old name above and the new one in the box.
 
-Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For a large catalog, replace the list with a [search page](/guides/queries#search-box).
+Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For a large catalog, replace the list with a [search page](/guides/find-records#pages).
 
 ## Add a choice that isn’t a column {#command}
 

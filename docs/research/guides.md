@@ -446,7 +446,7 @@ caught a signed-in reader and a request carrying the author’s form token.
 Rails’ generated `test/test_helper.rb` loads application test support
 once. Campfire shares setup there too. In Grail, replacing
 `testdb.SQLite(t, database.Migrations)` with `testapp.Database(t)` in
-[a domain test](../../examples/guides/web/content/records.md) removes
+[a domain test](../../examples/guides/web/content/save-records.md) removes
 driver registration and two imports. The same code works on PostgreSQL.
 Use the private database when another connection must see a commit.
 The cheaper `requestDB` still rolls back PostgreSQL request tests.
@@ -507,7 +507,7 @@ the changed columns. A live comparison with Rails `72fd525d9c` on both
 engines retained seven mugs when the first clerk saved only a new name.
 Rails’ object still held five until reload. Grail’s returned row held
 seven immediately. Rails marks the destroyed object. Grail leaves Go
-values alone, so the [exercise](../../examples/guides/web/content/records.md)
+values alone, so the [exercise](../../examples/guides/web/content/save-records.md)
 checks the deletion with a fresh lookup.
 
 The test rejected an untracked literal. Setting both fields and submitting
@@ -522,7 +522,7 @@ Rails’ querying guide distinguishes `first` from `take`. Campfire’s
 `Room.original` supplies its own creation order. Rails’ `FinderMethods#sole`
 calls `take(2)`. On SQLite and PostgreSQL, Rails and Grail agreed on
 zero, one and two jars. With two jars and a limit of one, Rails still
-reported ambiguity. Grail kept the requested page. The [label exercise](../../examples/guides/web/content/queries.md#one)
+reported ambiguity. Grail kept the requested page. The [label exercise](../../examples/guides/web/content/find-records.md#one)
 failed on that limit. Reversing the ID tie-breaker and changing the export
 batch size failed separately on both engines.
 

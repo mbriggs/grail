@@ -16,7 +16,7 @@ go build -trimpath -o ../shop-build/migrate ./cmd/migrate
 
 The same commands build both applications. SQLite binaries omit the PostgreSQL driver.
 
-Run `go version -m ../shop-build/server` to see what went into the binary. If you still see `pgx` in the SQLite build, check the application's imports. The [stock export](/guides/queries#low-stock) uses `record` for batch options. Importing the PostgreSQL adapter `record/pg` just for those options would bring in its driver. Both engines can still appear in `go.mod`.
+Run `go version -m ../shop-build/server` to see what went into the binary. If you still see `pgx` in the SQLite build, check the application's imports. Code that [walks through records](/guides/find-records#batches) only needs `record`. Importing the PostgreSQL adapter `record/pg` for its options would bring in its driver. Both engines can still appear in `go.mod`.
 
 On SQLite set an absolute path before changing directories. In the PostgreSQL shop keep `DATABASE_URL` in the environment and skip this line.
 

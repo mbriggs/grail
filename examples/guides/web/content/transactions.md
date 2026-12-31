@@ -92,7 +92,7 @@ This small batch demonstrates per-row validation. For a large import, validate t
 
 ## Try PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged and run the same command with [a role that can create databases](/guides/records#postgresql). The test helper wraps the PostgreSQL pool with `pg.Wrap`. Both versions pass a `record.Tx` to each callback.
+In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged and run the same command with a role that can create databases. The test helper wraps the PostgreSQL pool with `pg.Wrap`. Both versions pass a `record.Tx` to each callback.
 
 ## Handle an uncertain outcome {#rollback}
 
@@ -100,7 +100,7 @@ In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged
 
 ## Catch an edit from an old page {#stale}
 
-Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. [Reproduce the lost update](/guides/records#form) in a test. A transaction around each save cannot protect the time a seller spends reading the page.
+Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. That loses the first count, as [an open form does](/guides/save-records#conflicts). A transaction around each save cannot protect the time a seller spends reading the page.
 
 When generating a scaffold for shared editing, include `lock_version:integer` alongside the editable fields. [Try the same two-tab edit on a parcel](/guides/migrations#stale). The generated form carries the version the seller saw. If the row has changed, the shop returns 409, shows the unsaved values and links to the latest version. Let the seller decide which changes to keep. Retrying automatically with the new version can overwrite a colleague’s work.
 

@@ -41,7 +41,7 @@ bin/grail db:generate
 bin/grail db:generate --check
 ```
 
-Open `domain/records.gen.go` and find `RankProducts`. Grail generated a `RankProductsRow` with fields `Name`, `Reviews` and `Ranking`. Commit the SQL and generated file together. As with [other reads](/guides/queries#transaction), you can pass the database pool or an open transaction.
+Open `domain/records.gen.go` and find `RankProducts`. Grail generated a `RankProductsRow` with fields `Name`, `Reviews` and `Ranking`. Commit the SQL and generated file together. As with [other reads](/guides/save-records#transactions), you can pass the database pool or an open transaction.
 
 ## Read the result {#counts}
 
@@ -97,7 +97,7 @@ Change `dense_rank()` to `rank()` in the SQL file. Run `bin/grail db:generate --
 
 ## Filter before ranking {#relation}
 
-To rank only [low-stock products](/guides/queries#low-stock), add `WHERE p.inventory_count < 5` before `GROUP BY` in `RankProducts`. Regenerate the query and run the test. The mug drops out before ranking. Remove the filter and regenerate to restore the report for the whole catalog.
+To rank only products with fewer than five in stock, add `WHERE p.inventory_count < 5` before `GROUP BY` in `RankProducts`. Regenerate the query and run the test. The mug drops out before ranking. Remove the filter and regenerate to restore the report for the whole catalog.
 
 ## Choose products for a review request {#inputs}
 

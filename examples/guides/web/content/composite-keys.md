@@ -40,7 +40,7 @@ Open `domain/records.gen.go` and search for `func (opsStockCheck) Find(`. Look a
 
 ## Correct one count {#correct}
 
-Save this test as `domain/stock_checks_test.go`. On PostgreSQL, [check the test role](/guides/records#postgresql) and use the same file.
+Save this test as `domain/stock_checks_test.go`. On PostgreSQL, [check the test role](/guides/migrations#postgresql) and use the same file.
 
 The clerk updates north, then asks for south first. `Key` groups the two values for each row. With no explicit sort, `FindMany` returns the rows in the order you requested.
 

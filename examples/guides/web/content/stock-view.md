@@ -113,7 +113,7 @@ Try changing `input.InventoryCount = 0` to `input.InventoryCount = 1` and run th
 
 ## Try PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration and configuration steps. Copy `packing/stock_test.go` unchanged. The packing test uses a [private database](/guides/records#postgresql). Prepare the existing test database too so the scaffold’s request tests see the same schema.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration and configuration steps. Copy `packing/stock_test.go` unchanged. The packing test uses a private database. Prepare the existing test database too so the scaffold’s request tests see the same schema.
 
 ```bash
 DATABASE_URL="${GRAIL_APP_TEST_URL:?Set the test database URL}" bin/grail db:prepare

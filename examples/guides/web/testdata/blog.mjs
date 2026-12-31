@@ -1,9 +1,10 @@
 // Follows the blog tutorial from page two, one edit at a time, as a reader would.
 import assert from "node:assert/strict"
 import {execFileSync, spawnSync} from "node:child_process"
-import {appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from "node:fs"
+import {appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, cpSync} from "node:fs"
 import {dirname, join} from "node:path"
 import {setTimeout as delay} from "node:timers/promises"
+import {checkDatabase, checkQueries, checkRecords} from "./data.mjs"
 
 const posts="web/controllers/posts/posts_controller.go"
 const show="web/views/posts/show.html.grail"
@@ -286,4 +287,11 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
   addLiveComments(chapter("blog-live",11))
   await addSubscribers(chapter("blog-subscribers",23))
   await deploy(chapter("blog-deploy",20))
+
+  // The data guides start from the finished blog. Two of them make a table for tags.
+  const other=app+"-records"
+  cpSync(app,other,{recursive:true})
+  checkRecords(other,{chapter,run})
+  checkQueries(other,{chapter,run})
+  checkDatabase(app,{chapter,run})
 }

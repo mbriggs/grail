@@ -67,7 +67,7 @@ posts, err := recent.All(ctx, db) // []Post
 
 Where combines predicates with AND. The compiler checks the row type and value type of each comparison. Use Eq, Ne, IsNull or IsNotNull on a column. Ordered columns also support Lt, Lte, Gt and Gte. A column whose name collides with a relation method gets a Column suffix, e.g. `Posts.OrderColumn`.
 
-Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Take omits that implicit order. Sole returns ErrTooManyRows if the current page has a second row. See [Match a label to one product](../examples/guides/web/content/queries.md#one) for an example where Limit hides a duplicate.
+Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Take omits that implicit order. Sole returns ErrTooManyRows if the current page has a second row. So with `Limit(1)`, Sole can't notice a duplicate. See [Choose what comes back](../examples/guides/web/content/find-records.md#one).
 
 Last and Count respect the current page. Use `recent.Nth(ctx, db, 2)` to read the third row, or FirstN and LastN for several rows. Use `sql, args, err := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
@@ -381,8 +381,8 @@ literal defaults get a fresh pointer on every call. A plain struct literal
 uses Go zero values for omitted fields.
 
 For a keyed table, start with `New` or load a full record. Keep the row
-returned by `Save` for the next edit. The [shop exercise](../examples/guides/web/content/records.md)
-shows how to rename a product while a second clerk updates stock.
+returned by `Save` for the next edit. [Save records](../examples/guides/web/content/save-records.md#conflicts)
+shows what happens when two people edit the same row.
 
 ```go
 draft := inventory.Products.New()

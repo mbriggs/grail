@@ -38,8 +38,8 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"tutorial", "Tutorial", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
-	{"start", "Start a shop", []string{"shop", "application-layout"}},
-	{"data", "Work with data", []string{"migrations", "records", "queries", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
+	{"start", "Start a shop", []string{"shop", "application-layout", "migrations"}},
+	{"data", "Work with data", []string{"database", "save-records", "find-records", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
 	{"web", "Build pages", []string{"routing", "templates", "assets", "cards", "forms", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "nested-routes", "portrait", "portrait-mirror", "portrait-cleanup", "packing-links"}},
 	{"services", "Connect services", []string{"restocks", "batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier"}},
@@ -263,7 +263,7 @@ var packageGuides = map[string]string{
 	"mailer":                "inbound",
 	"mailer/deliveries":     "inbound#duplicate",
 	"mailer/preview":        "password-reset#preview",
-	"migrate":               "migrations",
+	"migrate":               "database",
 	"migrate/pg":            "migrations#postgresql",
 	"model":                 "forms",
 	"helper":                "templates",
@@ -273,7 +273,7 @@ var packageGuides = map[string]string{
 	"oauth/oauthtest":       "authentication#other-apps",
 	"params":                "partial-updates",
 	"publichttp":            "supplier",
-	"record":                "records",
+	"record":                "save-records",
 	"record/pg":             "transactions#postgresql",
 	"record/sqlite":         "restocks#sale",
 	"recordgen":             "stock-view",

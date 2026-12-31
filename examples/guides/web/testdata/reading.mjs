@@ -94,7 +94,7 @@ async function checkCode(page, path, response) {
 }
 
 async function checkSectionLinks(page, origin) {
-  const guide = origin+"/guides/queries"
+  const guide = origin+"/guides/find-records"
   const sections = page.locator("aside nav")
   const active = sections.locator('a[aria-current="location"]')
   const check = async hash => {
@@ -105,17 +105,17 @@ async function checkSectionLinks(page, origin) {
   await page.goto(guide+"#batches")
   await check("#batches")
   const entries = await page.evaluate(()=>history.length)
-  const link = sections.locator('[href="#index"]')
+  const link = sections.locator('[href="#build"]')
   await link.focus()
-  await page.locator("article h2#test").evaluate(h=>h.scrollIntoView())
-  await check("#test")
+  await page.locator("article h2#other-tables").evaluate(h=>h.scrollIntoView())
+  await check("#other-tables")
   assert.equal(page.url(),guide+"#batches")
   assert.equal(await page.evaluate(()=>history.length),entries)
   assert.ok(await link.evaluate(a=>a===document.activeElement))
   await page.keyboard.press("Enter")
-  await check("#index")
-  await sections.locator('[href="#transaction"]').click()
-  await check("#transaction")
+  await check("#build")
+  await sections.locator('[href="#next"]').click()
+  await check("#next")
   await page.evaluate(()=>scrollTo(0,0))
   await active.waitFor({state:"detached"})
   await page.setViewportSize({width:1280,height:350})
@@ -249,15 +249,15 @@ export async function readSite(browser, origin) {
     ["web request","routing#member"], ["web.Controller","routing#member"],
     ["webtest.Session","testing#guest"], ["webtest.AssertRedirect","testing#guest"],
     ["request test","testing#guest"], ["request tests","testing#guest"],
-    ["save a record","records"], ["IsPersisted","records#draft"],
-    ["lost update","records#overwrite"],
+    ["save records","save-records"], ["PageOf","find-records#pages"],
+    ["go to lunch","save-records#conflicts"],
     ["composite primary key","composite-keys#key"], ["FindMany","composite-keys#correct"],
     ["replication lag","replicas#freshness"],
     ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
-    ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],
+    ["rollback","reviews#rollback"], ["SQL","find-records#sql"], ["CSRF","testing#handler"],
     ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
-    ["webtest.AssertValue","testing#limits"], ["testapp.Database","records#draft"],
+    ["webtest.AssertValue","testing#limits"], ["testapp.Database","testing#isolation"],
     ["pgtest.Tx","testing#isolation"],
   ]) {
     await box.fill(term)

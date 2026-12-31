@@ -211,7 +211,7 @@ async function tutorial(page) {
       await checkRates(page,origin)
     },app,env)
   }
-  checkProducts()
+  checkStockChecks()
   checkReviews()
   checkStockView()
   const [batch,runBatch,...locking]=chapter("transactions",7)
@@ -341,64 +341,6 @@ async function tutorial(page) {
   checkStocktake()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
-}
-
-function checkProducts() {
-  const [initial,command,edit,update,form]=chapter("records",5)
-  const path="domain/records_test.go"
-  const save="updated, err := p.Save(ctx, db, edit)"
-  const stale=/got "Enamel mug" with 5 in stock/
-  for (const app of shops) {
-    checkTestEdit(app,path,[initial,command],s=>s.replace("draft := p.New()","draft := domain.Product{}"),/cannot save untracked Product/)
-    const source=initial.replace("if _, err := p.Destroy",edit+"\nif _, err := p.Destroy")
-    const write=body=>source.replace(save,body)
-    checkTestEdit(app,path,[source,command],()=>write(update),stale)
-    const rename=write(update.replace(/.*p\.InventoryCount\.Set\(edit\.InventoryCount\).*/, ""))
-    checkTestEdit(app,path,[rename,command],()=>write(form).replace('import (','import (\n"example.com/shop/domain/product"'),stale)
-    writeFileSync(join(app,path),source)
-    run(app,command,shopEnv(app))
-  }
-  checkQueries()
-  checkStockChecks()
-}
-
-function checkQueries() {
-  const [index,lookup,runLookup,low,lowTest,runLow,search,searchView,searchTest,runSearch]=chapter("queries",10)
-  for (const app of shops) {
-    const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
-    assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
-    checkTestEdit(app,"domain/lookup_test.go",[lookup,runLookup],
-      s=>s.replace("jars.Sole(ctx, db); !errors.Is(err, record.","jars.Limit(1).Sole(ctx, db); !errors.Is(err, record."),
-      /ambiguous label: <nil>/)
-    writeFileSync(join(app,"domain/low.go"),low)
-    const test=[lowTest,runLow]
-    checkTestEdit(app,"domain/low_test.go",test,
-      s=>s.replace("Products.ID.Asc()","Products.ID.Desc()"),/got Bowl, want Mug/)
-    checkTestEdit(app,"domain/low_test.go",test,
-      s=>s.replace("WalkLowStock(ctx, db, 2,","WalkLowStock(ctx, db, 3,"),/in batches \[3\]/)
-    checkSearch(app,search,searchView,searchTest,runSearch)
-  }
-}
-
-// Later chapters start from the plain index, so put it back.
-function checkSearch(app,index,view,test,command) {
-  const controller=join(app,"web/controllers/products/products_controller.go")
-  const template=join(app,"web/views/products/index.html.grail")
-  const [before,page]=[controller,template].map(file=>readFileSync(file,"utf8"))
-  const edited=before.replace(/func \(c \*ProductsController\) Index[^]*?\n}\n/,()=>index)
-    .replace("import (",'import (\n"net/url"\n"strconv"\n"strings"\n"github.com/mbriggs/grail/arel"\n"github.com/mbriggs/grail/record"')
-  assert.ok(edited.includes("ContainsFold"),"Index was not replaced")
-  try {
-    writeFileSync(controller,edited)
-    writeFileSync(template,view)
-    checkTestEdit(app,"web/product_search_test.go",[test,command],
-      s=>s.replace('q=plate&stock=low"','q=Plate_&stock=low"'),/Fatal|FAIL/)
-    run(app,"go test -count=1 -v ./web -run '^TestProducts$'",shopEnv(app))
-  } finally {
-    writeFileSync(controller,before)
-    writeFileSync(template,page)
-    rmSync(join(app,"web/product_search_test.go"),{force:true})
-  }
 }
 
 function checkProductController(app) {

@@ -92,7 +92,7 @@ A worker with its own PostgreSQL connection can’t see uncommitted
 rows. For a [test that runs a worker](/guides/recovery), import
 `example.com/shop/internal/testapp` and use `db := testapp.Records(t)`.
 Pass that same `record.DB` to the worker, request handler and
-[generated records](/guides/records#draft). For tests that need a native pool,
+[generated records](/guides/save-records#names). For tests that need a native pool,
 use `testapp.Database(t)`. Each call to either test helper creates a private
 database and removes it at cleanup.
 
