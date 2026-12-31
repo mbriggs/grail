@@ -340,6 +340,91 @@ func TestSilenceDuringBatchCallback(t *testing.T) {
 	}
 }
 
+// One batch whose hook never answers must not keep the others waiting.
+func TestStuckBatchCallbackLetsOthersFinish(t *testing.T) {
+	t.Parallel()
+	t.Run("error", func(t *testing.T) { t.Parallel(); stuckBatchCallback(t, false) })
+	t.Run("panic", func(t *testing.T) { t.Parallel(); stuckBatchCallback(t, true) })
+}
+
+func stuckBatchCallback(t *testing.T, panics bool) {
+	t.Helper()
+	const stuck, done Queue[BatchResult] = "stuck", "done"
+	raw := pgtest.Postgres(t, Migrations())
+	db := pg.Wrap(raw)
+	var ids []BatchID
+	for _, q := range []Queue[BatchResult]{stuck, done} {
+		id, err := StartBatch(t.Context(), db, BatchOptions{OnFinish: BatchCallback{Queue: q, RequireProducer: true}}, nil)
+		check(t, err)
+		ids = append(ids, id)
+	}
+	hooks := 0
+	poll, err := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: stuck, AroundEnqueue: func(ctx context.Context, _ record.Tx, _ *Entry[BatchResult], _ Next) error {
+		hooks++
+		<-ctx.Done()
+		if panics {
+			panic("gave up")
+		}
+		return ctx.Err()
+	}}), ForCallbacks(Producer[BatchResult]{Queue: done}))
+	check(t, err)
+	ctx := shortLimits(t, 5*time.Second, 300*time.Millisecond)
+	worked, err := poll(ctx)
+	if worked || !errors.Is(err, context.DeadlineExceeded) {
+		t.Error(worked, err)
+	}
+	worked, err = poll(ctx)
+	if !worked || err != nil || hooks != 1 {
+		t.Errorf("the next batch: worked %v, %v, %d hooks", worked, err, hooks)
+	}
+	var code string
+	check(t, raw.QueryRow(t.Context(), "SELECT callback_error FROM grail_jobs.batches WHERE id=$1 AND finished_at IS NULL", ids[0]).Scan(&code))
+	stats, err := done.Stats(t.Context(), db)
+	check(t, err)
+	if code != "57014" || stats.Ready != 1 {
+		t.Errorf("code %s, %+v", code, stats)
+	}
+	// A worker that is stopping doesn't blame the batch.
+	_, err = raw.Exec(t.Context(), "UPDATE grail_jobs.batches SET callback_attempt=NULL,callback_error=NULL WHERE id=$1", ids[0])
+	check(t, err)
+	stopping, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := poll(stopping); err == nil {
+		t.Error("the hook answered")
+	}
+	var untouched bool
+	check(t, raw.QueryRow(t.Context(), "SELECT callback_attempt IS NULL FROM grail_jobs.batches WHERE id=$1", ids[0]).Scan(&untouched))
+	if !untouched {
+		t.Error("a stopping worker used up an attempt")
+	}
+}
+
+// A database that is slow before any hook runs says nothing against the batch.
+func TestSlowDatabaseUsesNoCallbackAttempt(t *testing.T) {
+	t.Parallel()
+	const done Queue[BatchResult] = "done"
+	raw := pgtest.Postgres(t, Migrations())
+	db := pg.Wrap(raw)
+	_, err := raw.Exec(t.Context(), `CREATE FUNCTION slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(5); RETURN new; END $$;
+ CREATE TRIGGER slow BEFORE UPDATE OF finished_at ON grail_jobs.batches FOR EACH ROW EXECUTE FUNCTION slow()`)
+	check(t, err)
+	_, err = StartBatch(t.Context(), db, BatchOptions{OnFinish: BatchCallback{Queue: done, RequireProducer: true}}, nil)
+	check(t, err)
+	poll, err := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: done, AroundEnqueue: func(context.Context, record.Tx, *Entry[BatchResult], Next) error {
+		t.Error("ran the hook")
+		return nil
+	}}))
+	check(t, err)
+	if _, pollErr := poll(shortLimits(t, 5*time.Second, 300*time.Millisecond)); !errors.Is(pollErr, context.DeadlineExceeded) {
+		t.Error(pollErr)
+	}
+	var untouched bool
+	check(t, raw.QueryRow(t.Context(), "SELECT callback_attempt IS NULL AND callback_error IS NULL FROM grail_jobs.batches").Scan(&untouched))
+	if !untouched {
+		t.Error("counted an attempt")
+	}
+}
+
 // In a caller's transaction, commit callbacks run after the poll has returned.
 func TestStopContextInCallersTransaction(t *testing.T) {
 	t.Parallel()

@@ -385,8 +385,20 @@ func insertCallback(ctx context.Context, tx record.Tx, spec callbackSpec, result
 	return err
 }
 
-const producerPage = `SELECT id` + drainedBatches + ` AND ` + jobrun.AwaitingProducer + `
+const producerPage = `SELECT id,callback_attempt` + drainedBatches + ` AND ` + jobrun.AwaitingProducer + `
  AND (callback_attempt IS NULL OR callback_attempt<=now()-interval '1 minute')` + callbackOrder + ` LIMIT 1 FOR UPDATE SKIP LOCKED`
+
+// A hook that never answers takes its transaction with it, and with that the record of the
+// attempt. The batch would stay the oldest one and keep every other waiting. Another worker
+// may have finished it or tried again since, so change nothing then.
+func postponeCallback(ctx context.Context, db record.DB, id BatchID, last *time.Time) error {
+	const canceled = "57014" // As PostgreSQL calls it.
+	return limitCall(ctx, limitsFor(ctx).call, func(ctx context.Context) error {
+		_, err := db.Exec(ctx, `UPDATE grail_jobs.batches SET callback_error=$2,callback_attempt=clock_timestamp()
+ WHERE id=$1 AND finished_at IS NULL AND callback_attempt IS NOT DISTINCT FROM $3`, id, canceled, last)
+		return err
+	})
+}
 
 // BatchCallbacks polls one drained batch requiring application producers.
 // Register every required queue on each worker running this poller.
@@ -409,13 +421,15 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 	return func(ctx context.Context) (bool, error) {
 		var id BatchID
 		var event *Event
+		var last *time.Time // The attempt before this one.
+		hooked := false     // A producer was still running when its time ran out.
 		o := observer(ctx)
 		var failure error
 		_, nested := db.(record.Tx)
 		_, err := limitClaim(ctx, db, func(claiming context.Context, limit *claimLimit) (struct{}, error) {
 			return struct{}{}, observePromotions(claiming, db, func(tx record.Tx) error {
 				limit.begun = true
-				err := record.ScanRow(claiming, tx, producerPage, nil, &id)
+				err := record.ScanRow(claiming, tx, producerPage, nil, &id, &last)
 				if errors.Is(err, sql.ErrNoRows) {
 					return nil
 				}
@@ -435,7 +449,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 				finishing := limit.within(claimed(ctx))
 				limit.start(limitsFor(ctx).app)
 				failure, err = workSavepoint(finishing, tx, false, func(work record.Tx) error {
-					return finishWithProducers(finishing, work, id, registered)
+					return finishWithProducers(finishing, work, id, registered, &hooked)
 				})
 				if err != nil {
 					return err
@@ -463,6 +477,10 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 			})
 		})
 		if err != nil {
+			//nolint:errorlint // Only the limit itself. A stopping worker or a conflict says nothing about the hooks.
+			if _, silent := err.(*timeoutError); silent && hooked && !nested && ctx.Err() == nil {
+				err = errors.Join(err, postponeCallback(ctx, db, id, last))
+			}
 			return false, err
 		}
 		if event != nil {
@@ -472,7 +490,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 	}, nil
 }
 
-func finishWithProducers(ctx context.Context, tx record.Tx, id BatchID, registered map[string]CallbackProducer) (err error) {
+func finishWithProducers(ctx context.Context, tx record.Tx, id BatchID, registered map[string]CallbackProducer, hooked *bool) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
@@ -500,7 +518,10 @@ func finishWithProducers(ctx context.Context, tx record.Tx, id BatchID, register
 			if !ok {
 				return fmt.Errorf("job: missing batch callback producer for %q", spec.Queue)
 			}
-			err = tx.Transaction(ctx, func(work record.Tx) error { return p.run(ctx, work, *spec, result) })
+			err = tx.Transaction(ctx, func(work record.Tx) error {
+				defer func() { *hooked = ctx.Err() != nil }() // A hook can also panic by then.
+				return p.run(ctx, work, *spec, result)
+			})
 			if hookSkipped(err) {
 				continue
 			}
