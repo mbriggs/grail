@@ -16,6 +16,9 @@ import (
 // ServeDownload sends an authorized original as a binary attachment.
 // Mount on GET, set any cache policy first and use a stable reader for
 // this request. A read failure after headers aborts the transfer.
+//
+// The server's WriteTimeout limits how long the client can stop reading, not the whole
+// transfer, which can take up to an hour.
 func ServeDownload(w http.ResponseWriter, r *http.Request, name string, src io.ReadSeeker) {
 	name = Filename(name)
 	if name == "" || name == "." || name == ".." {
@@ -76,11 +79,65 @@ func serve(w http.ResponseWriter, r *http.Request, media string, src io.ReadSeek
 		return
 	}
 	body := &transfer{src: src}
-	http.ServeContent(w, r, "", time.Time{}, body)
+	http.ServeContent(patient(w, r), r, "", time.Time{}, body)
 	if body.failed {
 		//grail:panic net/http requires ErrAbortHandler to terminate a partial response
 		panic(http.ErrAbortHandler)
 	}
+}
+
+// longestDownload is as long as one response can keep its connection.
+const longestDownload = time.Hour
+
+// patientWriter gives a client on a slow connection more time for as long as it keeps
+// reading. The server's WriteTimeout would otherwise cut the whole file off, however
+// steadily it arrives. A client that stops reading still loses its connection.
+type patientWriter struct {
+	http.ResponseWriter
+	conn    *http.ResponseController
+	idle    time.Duration
+	last    time.Time // No download goes on past it.
+	renewed time.Time
+}
+
+// patient leaves a server without a WriteTimeout alone.
+func patient(w http.ResponseWriter, r *http.Request) http.ResponseWriter {
+	server, ok := r.Context().Value(http.ServerContextKey).(*http.Server)
+	if !ok || server.WriteTimeout <= 0 {
+		return w
+	}
+	idle := server.WriteTimeout
+	return &patientWriter{ResponseWriter: w, conn: http.NewResponseController(w), idle: idle, last: time.Now().Add(max(idle, longestDownload))}
+}
+
+func (w *patientWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Write splits a large buffer, since the deadline can't move while a piece is being sent.
+func (w *patientWriter) Write(p []byte) (int, error) {
+	const piece = 32 << 10
+	var sent int
+	for len(p) > piece {
+		n, err := w.write(p[:piece])
+		sent += n
+		if err != nil {
+			return sent, err
+		}
+		p = p[piece:]
+	}
+	n, err := w.write(p)
+	return sent + n, err
+}
+
+func (w *patientWriter) write(p []byte) (int, error) {
+	if now := time.Now(); now.Sub(w.renewed) > w.idle/10 {
+		end := now.Add(w.idle)
+		if end.After(w.last) {
+			end = w.last
+		}
+		_ = w.conn.SetWriteDeadline(end) // Without support for it the server's own limit stays.
+		w.renewed = now
+	}
+	return w.ResponseWriter.Write(p)
 }
 
 // ServeContent includes range seek errors in responses and discards copy

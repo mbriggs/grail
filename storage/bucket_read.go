@@ -115,7 +115,7 @@ func (b Bucket) ServeDownload(w http.ResponseWriter, r *http.Request, key, filen
 	}
 	w.WriteHeader(plan.status)
 	if r.Method == http.MethodGet && len(data) > 0 {
-		_, err = w.Write(data)
+		_, err = patient(w, r).Write(data)
 	}
 	return err
 }

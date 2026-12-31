@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -140,5 +141,81 @@ puts JSON.generate(ARGV.map { |span| Probe.new.run(span) })`
 	out, err := testcases.Ruby(t.Context(), append(args, spans...)...).CombinedOutput()
 	if err != nil || !bytes.Equal(bytes.TrimSpace(out), data) {
 		t.Fatalf("Rails %s (%v), Grail %s", out, err, data)
+	}
+}
+
+// A steady download can take longer than the server's WriteTimeout. A stalled one can't.
+func TestSlowDownload(t *testing.T) {
+	t.Parallel()
+	t.Run("HTTP/1.1", func(t *testing.T) { t.Parallel(); slowDownload(t, false, fromMemory) })
+	t.Run("HTTP/2", func(t *testing.T) { t.Parallel(); slowDownload(t, true, fromMemory) })
+	t.Run("bucket", func(t *testing.T) {
+		t.Parallel()
+		b := testBucket(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", `"one"`)
+			http.ServeContent(w, r, "film", time.Time{}, strings.NewReader(film))
+		})
+		b.Limit = int64(len(film))
+		slowDownload(t, false, func(w http.ResponseWriter, r *http.Request) {
+			_ = b.ServeDownload(w, r, bucketKey, "film") // The client that stops reading causes an error.
+		})
+	})
+}
+
+var film = strings.Repeat("x", 24<<20) // More than the connection's own buffers hold.
+
+func fromMemory(w http.ResponseWriter, r *http.Request) {
+	storage.ServeDownload(w, r, "film", strings.NewReader(film))
+}
+
+func slowDownload(t *testing.T, http2 bool, serve http.HandlerFunc) {
+	const timeout = 400 * time.Millisecond
+	finished := make(chan struct{}, 2)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() { finished <- struct{}{} }()
+		if (r.ProtoMajor == 2) != http2 {
+			t.Error("served over", r.Proto)
+		}
+		serve(w, r)
+	}))
+	server.Config.WriteTimeout = timeout
+	if http2 {
+		server.EnableHTTP2 = true
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
+	defer server.Close()
+	get := func() io.ReadCloser {
+		req, err := http.NewRequestWithContext(t.Context(), "GET", server.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Body
+	}
+	steady := get()
+	defer testcases.Close(t, steady)
+	started, total := time.Now(), 0
+	for buf := make([]byte, 1<<20); ; time.Sleep(timeout / 8) {
+		n, err := io.ReadFull(steady, buf)
+		total += n
+		if err != nil {
+			break
+		}
+	}
+	if total != len(film) || time.Since(started) < 2*timeout {
+		t.Errorf("got %d of %d bytes in %v", total, len(film), time.Since(started))
+	}
+	<-finished
+	stalled := get()
+	defer testcases.Close(t, stalled)
+	select {
+	case <-finished:
+	case <-time.After(20 * timeout):
+		t.Error("a client that stopped reading kept its connection")
 	}
 }
