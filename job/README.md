@@ -109,7 +109,8 @@ The claim commits before that, so a job whose worker died waits up to a minute u
 claim runs out. On PostgreSQL the job's row stays locked while the handler runs, and nobody
 else takes the job however long that is. Deferred constraints are checked when the handler
 returns, so your rules and `OnStop` hear of a violation. In a poll within your own
-transaction they still wait for your commit.
+transaction they still wait for your commit. So does everybody who enqueues with the
+concurrency key of a job that the poll let through, so keep that transaction short.
 A configured `Runner` offers the same two methods for custom retry rules.
 For a single attempt, register `restocks.Handle(sendNotice).Poll(db)`,
 check the error, then call the returned poller with the context.
