@@ -329,6 +329,28 @@ func blockSignature(t reflect.Type) bool {
 	return t.Kind() == reflect.Func && !t.IsVariadic() && returnsHTML(t)
 }
 
+// null is a NULL on a page: nothing in text, and null in a script.
+type null struct{}
+
+func (null) String() string               { return "" }
+func (null) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
+
+// shown replaces a nil pointer, which the template engine would print as <nil>. It
+// leaves any other value alone, so that its own String method and type still count.
+func shown(v any) any {
+	for p := reflect.ValueOf(v); ; p = p.Elem() {
+		if !p.IsValid() {
+			return null{}
+		}
+		if p.Kind() != reflect.Pointer && p.Kind() != reflect.Interface {
+			return v
+		}
+		if p.IsNil() {
+			return null{}
+		}
+	}
+}
+
 func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) error {
 	switch tag.kind {
 	case "output":
@@ -338,6 +360,10 @@ func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) 
 				reject("a slot holds HTML, which a text template cannot use")
 			}
 			v.code = "(" + v.code + ").Body"
+		}
+		if v.typ != nil && (v.typ.Kind() == reflect.Pointer || v.typ.Kind() == reflect.Interface) {
+			s.funcs["shown"] = shown
+			v.code = "shown (" + v.code + ")"
 		}
 		out.writeString("{{" + v.code + "}}")
 	case "render":
