@@ -126,6 +126,14 @@ func (e entry) read(limit int64, preview bool) ([]byte, error) {
 	return b, nil
 }
 
+// checkSize refuses a file that decode would only refuse after other rooms are saved.
+func (a archive) checkSize(name string) error {
+	if a[name].size > maxFileSize {
+		return fmt.Errorf("%s: %w", name, ErrTooLarge)
+	}
+	return nil
+}
+
 func (a archive) decode(name string, dest any) error {
 	b, err := a[name].read(maxFileSize, false)
 	if err != nil {

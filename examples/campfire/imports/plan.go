@@ -69,6 +69,11 @@ func (a archive) slack() (Plan, error) {
 			}
 			r.Kind = list
 			r.Files = days[cmp.Or(r.Name, r.ID)]
+			for _, file := range r.Files {
+				if err := a.checkSize(file); err != nil {
+					return Plan{}, err
+				}
+			}
 			p.Rooms = append(p.Rooms, r)
 		}
 	}
@@ -86,6 +91,9 @@ func (a archive) discord() (Plan, error) {
 		c, ok := channelHeader(head)
 		if !ok {
 			continue
+		}
+		if err := a.checkSize(name); err != nil {
+			return Plan{}, err
 		}
 		r := Room{ID: c.ID, Name: cmp.Or(c.Name, "Discord"), Kind: c.Type, Files: []string{name}}
 		switch c.Type {

@@ -148,13 +148,13 @@ func (*ImportsController) Reason(failure string) helpers.Translations {
 		}
 	case "too_large":
 		return helpers.Translations{
-			English:    "One of the files in this export is too large to read",
-			Spanish:    "Uno de los archivos de esta exportación es demasiado grande para leerlo",
-			French:     "L'un des fichiers de cet export est trop volumineux pour être lu",
-			Hindi:      "इस एक्सपोर्ट की एक फ़ाइल पढ़ने के लिए बहुत बड़ी है",
-			German:     "Eine der Dateien in diesem Export ist zu groß zum Lesen",
-			Portuguese: "Um dos arquivos desta exportação é grande demais para ser lido",
-			Japanese:   "このエクスポート内のファイルの一つが大きすぎて読み込めません",
+			English:    "One of the files in this export is too large to read (over 16 MB)",
+			Spanish:    "Uno de los archivos de esta exportación es demasiado grande para leerlo (más de 16 MB)",
+			French:     "L'un des fichiers de cet export est trop volumineux pour être lu (plus de 16 Mo)",
+			Hindi:      "इस एक्सपोर्ट की एक फ़ाइल पढ़ने के लिए बहुत बड़ी है (16 MB से ज़्यादा)",
+			German:     "Eine der Dateien in diesem Export ist zu groß zum Lesen (über 16 MB)",
+			Portuguese: "Um dos arquivos desta exportação é grande demais para ser lido (mais de 16 MB)",
+			Japanese:   "このエクスポート内のファイルの一つが大きすぎて読み込めません（16 MB超）",
 		}
 	default:
 		return helpers.Translations{

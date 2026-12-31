@@ -142,3 +142,20 @@ func TestArchiveBounds(t *testing.T) {
 		t.Fatalf("failed close returned %q, %v", data, err)
 	}
 }
+
+// Refused later, it left the rooms before it imported and the rest unreachable.
+func TestOversizedChannelRefusedAtOnce(t *testing.T) {
+	small := `{"channel":{"id":"1"},"messages":[]}`
+	large := `{"channel":{"id":"2"},"messages":[` + strings.Repeat(" ", maxFileSize) + `]}`
+	for name, files := range map[string][]string{
+		"discord": {"a.json", small, "b.json", large},
+		"slack":   {"users.json", "[]", "channels.json", `[{"id":"C1","name":"general"}]`, "general/2024-03-01.json", "[" + strings.Repeat(" ", maxFileSize) + "]"},
+	} {
+		if _, err := inspect(bundle(t, files...)); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := inspect(bundle(t, "a.json", small, "photo.json", strings.Repeat(" ", maxFileSize+1))); err != nil {
+		t.Error("refused for a file that isn't a channel:", err)
+	}
+}
