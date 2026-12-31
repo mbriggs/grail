@@ -232,3 +232,23 @@ func TestPushDuringValidation(t *testing.T) {
 		t.Fatal("registration survived logout", count, err)
 	}
 }
+
+// Two people can use one browser. Only the one who registered it last gets messages there.
+func TestPushChangesHands(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
+	if _, err := db.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(2,'https://web.push.apple.com/shared','old','old','',1,1),(2,'https://web.push.apple.com/own','old','old','',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	s := PushSubscription{Endpoint: "https://web.push.apple.com/shared", P256dhKey: "public", AuthKey: "auth"}
+	if err := s.Register(ctx, records, token, publicAnswer); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := PushSubscriptions.Order(PushSubscriptions.ID.Asc()).All(ctx, records)
+	if err != nil || len(rows) != 2 || rows[0].UserID != 2 || rows[0].Endpoint != "https://web.push.apple.com/own" || rows[1].UserID != 1 {
+		t.Fatal(rows, err)
+	}
+}

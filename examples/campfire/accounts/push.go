@@ -36,6 +36,11 @@ func (s PushSubscription) Register(ctx context.Context, db record.DB, token stri
 		if err != nil {
 			return err
 		}
+		// Whoever used this browser before would otherwise still get messages here.
+		others := PushSubscriptions.Where(PushSubscriptions.Endpoint.Eq(s.Endpoint), PushSubscriptions.UserID.Ne(user))
+		if _, err := others.DeleteAll(ctx, tx); err != nil {
+			return err
+		}
 		now := time.Now().UnixMicro()
 		return upsertPushDevice(ctx, tx, user, s.Endpoint, s.P256dhKey, s.AuthKey, s.UserAgent, now)
 	})

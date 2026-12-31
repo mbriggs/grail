@@ -872,8 +872,11 @@ Open **People** in the room menu to find a member. Select their name
 to see their profile and start or reopen a direct conversation. The
 pencil beside your own name opens your settings. Administrators can
 ban another member from their profile. A ban ends their sessions and
-blocks writes from public addresses recorded on those sessions. This
-also affects other people sharing a public address. Configure trusted
+blocks writes from public addresses recorded on those sessions. For an
+IPv6 address that is its whole /64 network. This also affects other
+people sharing a public address, but not the network that the
+administrator bans from. If a ban does cover an administrator, they can
+still lift it while signed in. Configure trusted
 proxies before deploying behind a reverse proxy. Sessions that predate
 address tracking have no recorded address. Bans preserve device
 subscriptions for a later unban. Deactivation removes them. Only

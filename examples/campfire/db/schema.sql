@@ -407,6 +407,8 @@ CREATE INDEX grail_jobs_effects_job ON grail_jobs_effects(job_id) WHERE finished
 ;
 CREATE INDEX grail_jobs_lost_turns ON grail_jobs_pending(key_digest) WHERE lost_turn=1
 ;
+CREATE INDEX push_subscriptions_endpoint ON push_subscriptions(endpoint)
+;
 CREATE VIEW room_presences AS
 SELECT v.room_id, v.user_id, v.present_until, s.expires_at
 FROM visits v JOIN sessions s ON s.id = v.session_id AND s.user_id = v.user_id
@@ -708,3 +710,4 @@ INSERT INTO schema_migrations(version) VALUES (20261228104639);
 INSERT INTO schema_migrations(version) VALUES (20261228120813);
 INSERT INTO schema_migrations(version) VALUES (20261229145113);
 INSERT INTO schema_migrations(version) VALUES (20261229203640);
+INSERT INTO schema_migrations(version) VALUES (20261231180000);

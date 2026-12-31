@@ -31,12 +31,25 @@ func publicAddress(address string) string {
 	return ""
 }
 
+// banned is what a ban on an address covers: the address, or for IPv6 its /64 network, since
+// one person usually has all of that. It is empty for an address that isn't public.
+func banned(address string) string {
+	ip, err := netip.ParseAddr(publicAddress(address))
+	switch {
+	case err != nil:
+		return ""
+	case ip.Is4():
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, 64).Masked().String()
+}
+
 func AddressBlocked(ctx context.Context, db record.DB) (bool, error) {
 	d, _ := ctx.Value(deviceKey{}).(device)
 	if d.address == "" {
 		return false, nil
 	}
-	return Bans.Where(Bans.IPAddress.Eq(d.address)).Exists(ctx, db)
+	return Bans.Where(Bans.IPAddress.Eq(banned(d.address))).Exists(ctx, db)
 }
 
 type Removal struct{ User, Through int64 }
@@ -81,14 +94,18 @@ func SetBan(ctx context.Context, store events.Store, actor, user int64, ban bool
 }
 
 // Recheck stored addresses as well as incoming requests. Revoke all sessions
-// even if none has a public address. Push subscriptions survive an unban.
+// even if none has a public address. Push subscriptions survive an unban. The administrator
+// can share a network with the person, and a ban there would stop their own writes.
 func banSessions(ctx context.Context, tx record.Tx, user int64) error {
 	addresses, err := revokeUserSessions(ctx, tx, user)
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
+	own, _ := ctx.Value(deviceKey{}).(device)
 	for i, address := range addresses {
-		addresses[i] = publicAddress(address)
+		if addresses[i] = banned(address); addresses[i] == banned(own.address) {
+			addresses[i] = ""
+		}
 	}
 	return banAddresses(ctx, tx, user, addresses)
 }

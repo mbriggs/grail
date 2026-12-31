@@ -85,7 +85,8 @@ const SessionCookie web.SessionCookie = "session_token"
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 	return web.Filters[*ApplicationController]{
 		{Before: (*ApplicationController).preparePage},
-		{Before: (*ApplicationController).checkAddress},
+		{Before: (*ApplicationController).noteDevice},
+		{Name: "address", Before: (*ApplicationController).checkAddress},
 		{Name: "session", Before: (*ApplicationController).requireAuthentication},
 		{Before: (*ApplicationController).checkBrowser},
 	}
@@ -112,10 +113,14 @@ func (c *ApplicationController) preparePage(context.Context) (web.Response, erro
 	return nil, nil
 }
 
+func (c *ApplicationController) noteDevice(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	c.Request = r.WithContext(accounts.WithDevice(ctx, web.RemoteIP(r), r.UserAgent()))
+	return nil, nil
+}
+
 func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	ctx = accounts.WithDevice(ctx, web.RemoteIP(r), r.UserAgent())
-	c.Request = r.WithContext(ctx)
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return nil, nil
 	}

@@ -103,10 +103,12 @@ func TestModeration(t *testing.T) {
 	count("sessions", 1)
 	count("push_subscriptions", 1)
 	count("bans", 2)
-	count("bans WHERE user_id=2 AND ip_address IN ('203.0.113.1','2001:db8::1')", 2)
+	count("bans WHERE user_id=2 AND ip_address IN ('203.0.113.1','2001:db8::/64')", 2)
 	victim.Get("/rooms/1", 302)
 	login("203.0.113.1:20", 429)
 	login("[2001:db8::1]:30", 429)
+	login("[2001:db8::beef:1]:30", 429)
+	login("[2001:db8:0:1::1]:30", 401)
 	login("203.0.113.99:20", 401)
 	login("10.0.0.1:20", 401)
 	moderate("DELETE")
@@ -396,6 +398,49 @@ func TestAccountSelfRemoval(t *testing.T) {
 	}
 	if !strings.Contains(html, ">Administrators</h2>") || strings.Contains(html, ">Members</h2>") {
 		t.Fatal("expected only the administrators heading after the last member was promoted")
+	}
+}
+
+// An administrator can share a network with someone they ban.
+func TestAdministratorNetwork(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET role='member' WHERE id=2;
+ UPDATE sessions SET ip_address='2001:db8::7' WHERE user_id=2;
+ INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,'phone',9999999999,'203.0.113.7')`); err != nil {
+		t.Fatal(err)
+	}
+	app, err := web.Routes(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := signedIn(t, app, token)
+	send := func(address, method string, status int) {
+		t.Helper()
+		fields := url.Values{"authenticity_token": {admin.GetToken("/users/2")}}
+		if method == "DELETE" {
+			fields.Set("_method", method)
+		}
+		req := webtest.Form(t, "POST", "/users/2/ban", fields)
+		req.RemoteAddr = address
+		admin.Do(req, status)
+	}
+	send("[2001:db8::1]:20", "POST", 302)
+	bans, err := accounts.Bans.All(ctx, records)
+	if err != nil || len(bans) != 1 || bans[0].IPAddress != "203.0.113.7" {
+		t.Fatal("banned the administrator's network, or not the other one", bans, err)
+	}
+	// Later the administrator turns up on the banned network, and can only lift the ban.
+	send("203.0.113.7:20", "POST", 429)
+	member := webtest.New(t, app, "http://campfire.example")
+	req := webtest.Form(t, "POST", "/users/2/ban", url.Values{"authenticity_token": {member.GetToken("/session/new")}, "_method": {"DELETE"}})
+	req.RemoteAddr = "203.0.113.7:20"
+	webtest.AssertRedirect(t, member.Do(req, 303), "/session/new")
+	send("203.0.113.7:20", "DELETE", 302)
+	if n, err := accounts.Bans.Count(ctx, records); err != nil || n != 0 {
+		t.Fatal("the ban is still there", n, err)
 	}
 }
 

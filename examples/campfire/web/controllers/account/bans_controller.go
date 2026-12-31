@@ -11,6 +11,8 @@ type BansController struct{ BaseController }
 
 func (*BansController) Filters() web.Filters[*BansController] {
 	return web.Filters[*BansController]{
+		// An administrator whose own network got banned has to be able to lift the ban.
+		{Skip: "address", Only: []string{"Destroy"}},
 		{Before: (*BansController).requireAdmin},
 	}
 }
