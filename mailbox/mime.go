@@ -56,7 +56,7 @@ func (m MIME) Walk(msg *mail.Message, visit func(Part) error) error {
 	}
 	src := &io.LimitedReader{R: msg.Body, N: m.MaxBodyBytes + 1}
 	b := mimeBody{remaining: m.MaxBytes, maxParts: m.MaxParts}
-	if err := b.read(msg.Header, src, false, visit); err != nil {
+	if err := b.read(msg.Header, src, container{}, visit); err != nil {
 		return err
 	}
 	// Charge the multipart epilogue even if the MIME reader stopped at the boundary.
@@ -92,6 +92,13 @@ type Part struct {
 	Data            []byte
 }
 
+// container is the multipart that a part is in.
+type container struct {
+	related bool
+	digest  bool   // Its parts are messages unless they say otherwise.
+	file    string // The name of the attachment that it belongs to, so its text isn't the body.
+}
+
 type mimeBody struct {
 	ids                        map[string]bool
 	parts, remaining, maxParts int
@@ -99,22 +106,24 @@ type mimeBody struct {
 
 // Count containers as well as leaves to bound nesting. Keep filenames
 // and HTML as untrusted data. Neither is a path or trusted markup.
-func (b *mimeBody) read(h mail.Header, src io.Reader, related bool, save func(Part) error) error {
+func (b *mimeBody) read(h mail.Header, src io.Reader, in container, save func(Part) error) error {
 	b.parts++
 	if b.parts > b.maxParts || len(h["Content-Type"]) > 1 || len(h["Content-Transfer-Encoding"]) > 1 || len(h["Content-Disposition"]) > 1 {
 		return ErrBounce
 	}
 	kind, params, err := mime.ParseMediaType(h.Get("Content-Type"))
 	if len(h["Content-Type"]) == 0 {
-		kind = "text/plain"
+		if kind = "text/plain"; in.digest {
+			kind = "message/rfc822"
+		}
 	} else if err != nil || !strings.Contains(kind, "/") {
 		return ErrBounce
 	}
 	if strings.HasPrefix(kind, "multipart/") {
-		return b.multipart(h, src, kind, params["boundary"], save)
+		return b.multipart(h, src, kind, params, in, save)
 	}
 	p := Part{Kind: kind}
-	if err = b.disposition(h, params["name"], related, &p); err != nil {
+	if err = b.disposition(h, params["name"], in, &p); err != nil {
 		return err
 	}
 	src, err = transferReader(src, h.Get("Content-Transfer-Encoding"))
@@ -139,17 +148,25 @@ func (b *mimeBody) read(h mail.Header, src io.Reader, related bool, save func(Pa
 	return save(p)
 }
 
-func (b *mimeBody) multipart(h mail.Header, src io.Reader, kind, boundary string, save func(Part) error) error {
+func (b *mimeBody) multipart(h mail.Header, src io.Reader, kind string, params map[string]string, in container, save func(Part) error) error {
 	// RFC 2046 has readers treat a kind they don't know, such as signed or report, as mixed.
 	switch strings.ToLower(h.Get("Content-Transfer-Encoding")) {
 	case "", "7bit", "8bit":
 	default:
 		return ErrBounce
 	}
-	if boundary == "" {
+	if params["boundary"] == "" {
 		return ErrBounce
 	}
-	return b.children(multipart.NewReader(src, boundary), kind == "multipart/related", save)
+	mode, name, err := dispositionOf(h)
+	if err != nil {
+		return err
+	}
+	in.related, in.digest = kind == "multipart/related", kind == "multipart/digest"
+	if mode != "" && mode != "inline" { // An unknown one counts as attachment.
+		in.file = cmp.Or(name, params["name"], in.file, unnamed)
+	}
+	return b.children(multipart.NewReader(src, params["boundary"]), in, save)
 }
 
 func transferReader(src io.Reader, encoding string) (io.Reader, error) {
@@ -209,31 +226,38 @@ func partBytes(src io.Reader, charset string, remaining int) ([]byte, error) {
 // unnamed is what a file without a name gets, since only body text has none.
 const unnamed = "attachment"
 
+func dispositionOf(h mail.Header) (mode, name string, err error) {
+	if len(h["Content-Disposition"]) == 0 {
+		return "", "", nil
+	}
+	mode, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
+	if err != nil {
+		return "", "", ErrBounce
+	}
+	return mode, params["filename"], nil
+}
+
 // disposition decides whether a leaf is body text or a file. Mail programs often leave out
 // a picture's disposition, its name or both.
-func (b *mimeBody) disposition(h mail.Header, typeName string, related bool, p *Part) error {
+func (b *mimeBody) disposition(h mail.Header, typeName string, in container, p *Part) error {
 	text := p.Kind == "text/plain" || p.Kind == "text/html"
-	mode, name := "", ""
-	if len(h["Content-Disposition"]) > 0 {
-		var params map[string]string
-		var err error
-		if mode, params, err = mime.ParseMediaType(h.Get("Content-Disposition")); err != nil {
-			return ErrBounce
-		}
-		name = params["filename"]
+	mode, name, err := dispositionOf(h)
+	if err != nil {
+		return err
 	}
-	if text && name == "" && (mode == "" || mode == "inline") {
+	name = cmp.Or(name, typeName)
+	if text && in.file == "" && name == "" && (mode == "" || mode == "inline") {
 		return nil
 	}
-	p.Name = cmp.Or(name, typeName, unnamed)
+	p.Name = cmp.Or(name, in.file, unnamed)
 	// PostgreSQL text rejects NUL and malformed UTF-8. Retry cannot help.
 	if !utf8.ValidString(p.Name) || strings.ContainsRune(p.Name, 0) {
 		return ErrBounce
 	}
-	if mode == "attachment" {
+	if mode == "attachment" || in.file != "" { // The IDs in an attached message are its own.
 		return nil
 	}
-	if related && mode == "inline" {
+	if in.related && mode == "inline" {
 		return b.inlineID(h, p)
 	}
 	// Nothing says that the text refers to this file, so a bad ID only loses the reference.
@@ -260,7 +284,7 @@ func (b *mimeBody) inlineID(h mail.Header, p *Part) error {
 	return nil
 }
 
-func (b *mimeBody) children(reader *multipart.Reader, related bool, save func(Part) error) error {
+func (b *mimeBody) children(reader *multipart.Reader, in container, save func(Part) error) error {
 	for i := 0; ; i++ {
 		part, err := reader.NextRawPart()
 		// A missing delimiter can wrap EOF. Only a final boundary is success.
@@ -270,7 +294,7 @@ func (b *mimeBody) children(reader *multipart.Reader, related bool, save func(Pa
 		if err != nil {
 			return ErrBounce
 		}
-		if err := b.read(mail.Header(part.Header), part, related, save); err != nil {
+		if err := b.read(mail.Header(part.Header), part, in, save); err != nil {
 			return err
 		}
 	}

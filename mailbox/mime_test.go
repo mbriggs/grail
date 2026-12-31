@@ -336,12 +336,48 @@ func TestTicketFromMailPrograms(t *testing.T) {
 		{"file without a name", message("multipart/mixed", "Content-Type: application/pdf\r\nContent-Disposition: attachment"), Part{Kind: "application/pdf", Name: "attachment", Data: data}},
 		{"signed message", message("multipart/signed; micalg=sha-256", "Content-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Disposition: attachment; filename=smime.p7s"), Part{Kind: "application/pkcs7-signature", Name: "smime.p7s", Data: data}},
 		{"text file", message("multipart/mixed", "Content-Type: text/plain\r\nContent-Disposition: attachment"), Part{Kind: "text/plain", Name: "attachment", Data: data}},
+		{"text named by its type", message("multipart/mixed", "Content-Type: text/plain; name=report.txt"), Part{Kind: "text/plain", Name: "report.txt", Data: data}},
+		{"digest", []byte("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nhi\r\n--b\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\n\r\nSubject: old\r\n\r\nText\r\n--d--\r\n--b--\r\n"),
+			Part{Kind: "message/rfc822", Name: "attachment", Data: []byte("Subject: old\r\n\r\nText")}},
 	} {
 		got, err := readTicket(tc.raw)
 		want := []Part{{Kind: "text/plain", Data: []byte("hi")}, tc.file}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, %v", tc.name, got, err)
 		}
+	}
+}
+
+// The text of an attached message isn't what the sender wrote now.
+func TestTicketWithAttachedMessage(t *testing.T) {
+	for _, mode := range []string{"attachment", "x-conversation"} {
+		ticketWithAttachedMessage(t, mode)
+	}
+}
+
+func ticketWithAttachedMessage(t *testing.T, mode string) {
+	t.Helper()
+	got, err := readTicket([]byte("Content-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: text/plain\r\n\r\nSee below\r\n" +
+		"--a\r\nContent-Type: multipart/alternative; boundary=b\r\nContent-Disposition: " + mode + "; filename=conversation\r\n\r\n" +
+		"--b\r\nContent-Type: text/plain\r\n\r\nPay me\r\n--b\r\nContent-Type: text/html; name=old.html\r\n\r\n<p>Pay me</p>\r\n--b--\r\n" +
+		"--a\r\nContent-Type: text/plain\r\n\r\nBye\r\n--a--\r\n"))
+	want := []Part{{Kind: "text/plain", Data: []byte("See below")}, {Kind: "text/plain", Name: "conversation", Data: []byte("Pay me")},
+		{Kind: "text/html", Name: "old.html", Data: []byte("<p>Pay me</p>")}, {Kind: "text/plain", Data: []byte("Bye")}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+// An attached message has content IDs of its own, which can repeat those of this one.
+func TestTicketWithAttachedPictures(t *testing.T) {
+	picture := func(boundary string) string {
+		return "--" + boundary + "\r\nContent-Type: image/png; name=a.png\r\nContent-Disposition: inline\r\nContent-ID: <a@b>\r\n\r\nx\r\n--" + boundary + "--\r\n"
+	}
+	got, err := readTicket([]byte("Content-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: multipart/related; boundary=b\r\nContent-Disposition: attachment\r\n\r\n" +
+		picture("b") + "--a\r\nContent-Type: multipart/related; boundary=c\r\n\r\n" + picture("c") + "--a--\r\n"))
+	want := []Part{{Kind: "image/png", Name: "a.png", Data: []byte("x")}, {Kind: "image/png", Name: "a.png", CID: "a@b", Data: []byte("x")}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
 	}
 }
 

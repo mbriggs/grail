@@ -231,8 +231,11 @@ Treat HTML, filenames
 and declared types as untrusted. Attachments retain
 their original bytes after transfer decoding, including text files.
 
-The shop shows inline parts by their content ID. Under `multipart/related` the ID
-must be valid. In other messages a bad one is left out. It uses
+The parts of an attached multipart, such as a forwarded conversation, are all
+attachments. Text in one takes the attachment's name if it has none.
+
+The shop shows inline parts by their content ID. Under `multipart/related` a part
+marked `inline` must have a valid ID. In other parts a bad one is left out. It uses
 the same content ID syntax as [outbound mail](../mailer/README.md#inline-images)
 and rejects duplicate inline IDs. Resolve a `cid:` reference with the ticket
 and the authenticated agent in the same query. Assign agents separately
