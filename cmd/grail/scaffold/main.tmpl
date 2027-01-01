@@ -27,7 +27,10 @@ func run()(result error){
  pool,err:=boot.Database(ctx)
  if err!=nil{return err}
  defer func(){result=errors.Join(result,<%if .SQLite%>pool.Close()<%else%>pg.ClosePool(pool,5*time.Second)<%end%>)}()
- handler,err:=appweb.Routes(boot.Wrap(pool))
+<%if .SQLite%> // With one connection, a slow report would hold up every other page.
+ pool.SetMaxOpenConns(4)
+ pool.SetMaxIdleConns(4)
+<%end%> handler,err:=appweb.Routes(boot.Wrap(pool))
  if err!=nil{return err}
  return web.Serve(ctx,&http.Server{Addr:os.Getenv("GRAIL_ADDR"),Handler:handler,ReadHeaderTimeout:5*time.Second})
 }

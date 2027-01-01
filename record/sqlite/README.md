@@ -44,6 +44,12 @@ five-second busy timeout and immediate transactions. The pool allows one
 connection by default. Pass the current transaction to nested operations
 so they don't wait for their own connection. To allow concurrent readers,
 raise `SetMaxOpenConns` and `SetMaxIdleConns` on the native pool together.
+A generated web server sets both to four in `main.go`. An app from before
+2027 needs those two lines too, or one slow report holds up every page.
+
+`record.Transaction` takes SQLite's only write lock at once, even if it just
+reads. Put a report that needs several queries in `sqlite.Snapshot`, so that
+others can write meanwhile.
 
 A time in your own SQL is stored and compared as UTC text, like one that Grail
 writes. SQLite has no date type, so compare a `DATE` column with text, such as

@@ -254,7 +254,7 @@ Measure first. Run your own build against a copy of the real data, and have a lo
 
 | Setting | When to change it |
 | --- | --- |
-| Connections on SQLite | A generated application uses one, so slow reads wait for each other. Call `SetMaxOpenConns(4)` and `SetMaxIdleConns(4)` on the pool in `internal/boot/database.go`. Writes still go one at a time. |
+| Connections on SQLite | A generated web server opens four, in `main.go`. Raise `SetMaxOpenConns` and `SetMaxIdleConns` together if more slow reads than that run at once. Writes still go one at a time. |
 | Connections on PostgreSQL | The default is four, or one for each processor if there are more. Set it with `pool_max_conns=20` in `DATABASE_URL`. All programs together have to stay below the database’s `max_connections`. |
 | `statement_timeout=15000` in the web server’s `DATABASE_URL` | Ends a query after 15 seconds, so that one can’t hold up the rest. Leave it out for the worker, `migrate` and `grail`. PgBouncer refuses it unless you list it in `ignore_startup_parameters`. |
 | `runtime.Worker.Concurrency` in `cmd/worker/queues.go` | Jobs wait while the machine has nothing to do. [Count the connections](/guides/deployment#connections) they need first. |
