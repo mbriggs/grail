@@ -21,6 +21,7 @@ named helper there when another feature needs the same test environment.
 
 | Edit | What should stay local | Evidence |
 | --- | --- | --- |
+| Tell a coding agent about the application | `grail new` writes an `AGENTS.md` with the layout, the commands and how to add a field. It belongs to the application, and no later command changes it. Copy it from a new application to an older one | [TestAgentsFile](../cmd/grail/agents_test.go) runs its commands |
 | Say that a value is taken | `grail lint` finds a form field saved to a column with a unique index when nothing checks `IsUniqueConflict`. A scaffold with `sku:string:uniq` checks it already | [TestLintUniqueMessage](../cmd/grail/unique_lint_test.go) |
 | Find an action without a route | `grail lint` reports an exported action that its controller never binds | [TestLintUnusedAction](../cmd/grail/unused_action_test.go) |
 | Add scalar columns | Keep routing, controllers and request tests unchanged | [TestScaffoldColumnEdits](../cmd/grail/controller_size_test.go) compares generator output for both engines |

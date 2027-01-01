@@ -1,0 +1,58 @@
+# Work on this application
+
+It's built with [Grail](https://github.com/mbriggs/grail), a web framework for Go, on <%if .SQLite%>SQLite<%else%>PostgreSQL<%end%>. Edit every file freely, including this one, except for `db/schema.sql` and files that end in `.gen.go`. Grail writes those from the database.
+
+## Find your way
+
+- `db/migrate` has the SQL migrations.
+- `domain` has the records and all queries. `domain/product/input.go` would say what a form for products accepts, checks and saves. Nothing in `domain` imports `web`, and nothing in `web` contains SQL.
+- `web/controllers` has one folder for each resource, and `web/views` its pages. `web/resources.go` registers the routes.
+- Tests sit beside the code. `web/products_test.go` would request the pages of products.
+
+## Commands
+
+<%if not .SQLite%>Set `DATABASE_URL` to this application's own database. Tests need `GRAIL_APP_TEST_URL`, a second database whose user may create databases. Without it, tests that need a database are skipped, and `go test` still says `ok`. After every new migration, run this before the tests:
+
+```sh
+DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
+```
+
+<%end%>```sh
+bin/grail db:prepare    # create the database and run every migration
+bin/grail server        # http://127.0.0.1:3000, rebuilds after each change
+bin/grail routes        # list the routes
+bin/grail fmt -w web    # format the templates
+bin/grail lint .        # find mistakes that the compiler doesn't
+go vet ./...
+go test ./...
+```
+
+Run the last four before you call a change finished. `bin/grail help` lists every command.
+
+## Add a resource or a field
+
+Generate a resource with its table, form, pages and test. Then make the files your own.
+
+```sh
+bin/grail generate scaffold Product name:string price:integer
+bin/grail db:migrate
+```
+
+To add a field later, go in this order. The code doesn't compile against a column that the records don't have yet.
+
+1. Write the migration with `bin/grail generate migration AddStockToProducts stock:integer`. Read it, and add `NOT NULL` or a default if the column needs one.
+2. Run `bin/grail db:migrate`. It also rewrites `domain/records.gen.go`.
+3. In `domain/product/input.go`, add the field to `Input` with a tag such as `form:"stock" label:"Stock"`, check it in `Validate` and copy it in `apply`.
+4. Show it in the templates under `web/views/products`. Forms that use `f.Rows()` show it already.
+
+After you change `domain/queries.sql`, run `bin/grail db:generate`.
+
+Don't edit a migration that has run anywhere else. Write another one.
+
+## Look things up
+
+Read the documentation of the version in `go.mod`, not what you remember. `go doc github.com/mbriggs/grail/record` explains a package, and this prints the folder with its source and READMEs:
+
+```sh
+go list -m -f '{{.Dir}}' github.com/mbriggs/grail
+```

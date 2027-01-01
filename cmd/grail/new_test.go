@@ -48,7 +48,7 @@ func TestCompactSkeleton(t *testing.T) {
 		})
 	}
 	// Each destination must be writable before the staging tree can be published.
-	for _, path := range []string{"grail.json", "web", "web/resources.go", "internal/testapp/database.go", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore", ".golangci.yml"} {
+	for _, path := range []string{"grail.json", "web", "web/resources.go", "internal/testapp/database.go", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore", ".golangci.yml", "AGENTS.md"} {
 		t.Run("blocked/"+path, func(t *testing.T) {
 			root := sourceRoot(t, t.TempDir())
 			if path == "web" {

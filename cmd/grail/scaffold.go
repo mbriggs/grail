@@ -72,7 +72,7 @@ func (r resource) render(name string) ([]byte, error) {
 	if err := templates.ExecuteTemplate(&b, name+".tmpl", r); err != nil {
 		return nil, err
 	}
-	if strings.HasSuffix(name, ".css") {
+	if strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".md") {
 		return b.Bytes(), nil
 	}
 	if strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".text") {

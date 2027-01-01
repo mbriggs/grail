@@ -195,6 +195,7 @@ func writeSkeleton(stage *os.Root, r resource) error {
 		"web/views/layouts/application.html.grail": "layout.html",
 		"web/resources.go":                         "resources",
 		"web/routes_test.go":                       "routes_test",
+		"AGENTS.md":                                "agents.md",
 	}
 	for file, name := range files {
 		data, err := r.render(name)
