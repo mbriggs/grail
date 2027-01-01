@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/deverror"
@@ -38,6 +41,83 @@ func Routes(t testing.TB, handler http.Handler) []string {
 	return patterns
 }
 
+// AssertRoutes checks that every link and form on a page goes to a route of the application,
+// so that a changed address or a missing action fails the test of the page that leads there. It
+// opens nothing. It shows that there's a route and not that its record exists, and a folder of
+// files answers for any name in it. A link to another site, a mail address or a place on the same
+// page isn't checked. One that runs a script fails, as the browser's security rules refuse it too.
+// See AssertFormRoutes for what else holds for both.
+func (s *Session) AssertRoutes(page *httptest.ResponseRecorder) {
+	s.t.Helper()
+	s.AssertFormRoutes(page)
+	app, _ := s.handler.(interface{ Answers(*http.Request) bool })
+	at := s.address(page)
+	var missing []string
+	for n := range document(s.t, page).Descendants() {
+		if n.DataAtom != atom.A && n.DataAtom != atom.Area || !hasAttribute(n, "href") || inTemplate(n) {
+			continue
+		}
+		to := strings.TrimSpace(attribute(n, "href"))
+		if strings.HasPrefix(to, "#") {
+			continue // The browser stays on the page, even one that only a POST shows.
+		}
+		target, err := at.Parse(to)
+		if err == nil && !runs(target) && !s.ours(target) {
+			continue
+		}
+		if err == nil && !runs(target) {
+			target.Path = cmp.Or(target.Path, "/")
+			method, r := turboMethod(n), &http.Request{Method: http.MethodGet, URL: target, Host: s.origin.Host}
+			if method != http.MethodGet { // Turbo sends a form with the method in a field.
+				r.Method, r.PostForm = http.MethodPost, url.Values{"_method": {method}}
+			}
+			if app.Answers(r) {
+				continue
+			}
+			to = method + " " + target.EscapedPath()
+		}
+		missing = append(missing, to)
+	}
+	s.reportMissing("link", at, missing)
+}
+
+// runs reports an address that holds a script or a page of its own instead of leading anywhere.
+func runs(u *url.URL) bool {
+	return u.Scheme == "javascript" || u.Scheme == "vbscript" || u.Scheme == "data"
+}
+
+// ours reports whether an address is on this site, however it's written.
+func (s *Session) ours(u *url.URL) bool {
+	host := func(u *url.URL) string {
+		port := map[string]string{"http": ":80", "https": ":443"}[u.Scheme]
+		return strings.TrimSuffix(strings.ToLower(u.Host), port)
+	}
+	return u.Scheme == s.origin.Scheme && host(u) == host(s.origin)
+}
+
+// turboMethod is the method that a link asks Turbo for, unless Turbo is off there.
+func turboMethod(link *html.Node) string {
+	for n := link; n != nil; n = n.Parent {
+		if hasAttribute(n, "data-turbo") {
+			if attribute(n, "data-turbo") == "false" {
+				return http.MethodGet
+			}
+			break
+		}
+	}
+	return strings.ToUpper(cmp.Or(attribute(link, "data-turbo-method"), http.MethodGet))
+}
+
+// reportMissing runs outside the loops over a page, whose iterators would hide the line of the test.
+func (s *Session) reportMissing(kind string, page *url.URL, missing []string) {
+	s.t.Helper()
+	for i, to := range missing {
+		if !slices.Contains(missing[:i], to) {
+			s.t.Errorf("a %s on %s goes to %s, which isn't a route", kind, page.RequestURI(), to)
+		}
+	}
+}
+
 // AssertFormRoutes checks that every form on a page goes to a route of the application, by
 // its method and address. A button's own address counts too. It sends nothing, so it doesn't
 // show that the visitor may use the route or that the form has the right fields. A form for
@@ -51,7 +131,7 @@ func (s *Session) AssertFormRoutes(page *httptest.ResponseRecorder) {
 		s.t.Fatal("webtest: check the forms of a page that this session opened")
 	}
 	doc, at := document(s.t, page), s.address(page)
-	reported := map[string]bool{}
+	var missing []string
 	for n := range doc.Descendants() {
 		if n.DataAtom != atom.Form || inTemplate(n) {
 			continue
@@ -62,23 +142,26 @@ func (s *Session) AssertFormRoutes(page *httptest.ResponseRecorder) {
 			if form.button == nil && !hasAttribute(n, "action") && hasButton(doc, n) {
 				continue
 			}
-			if form.target.Scheme != s.origin.Scheme || form.target.Host != s.origin.Host {
+			if runs(form.target) {
+				missing = append(missing, form.target.String())
+				continue
+			}
+			if !s.ours(form.target) {
 				continue
 			}
 			target := *form.target
 			target.Path = cmp.Or(target.Path, "/")
-			r := &http.Request{Method: http.MethodGet, URL: &target, Host: target.Host}
+			r := &http.Request{Method: http.MethodGet, URL: &target, Host: s.origin.Host}
 			if form.post {
 				values, _ := form.values(s.t, nil)
 				r.Method, r.PostForm = http.MethodPost, values
 			}
-			to := form.method + " " + target.EscapedPath()
-			if !reported[to] && !app.Answers(r) {
-				reported[to] = true
-				s.t.Errorf("a form on %s goes to %s, which isn't a route", at.RequestURI(), to)
+			if !app.Answers(r) {
+				missing = append(missing, form.method+" "+target.EscapedPath())
 			}
 		}
 	}
+	s.reportMissing("form", at, missing)
 }
 
 // hasButton also counts a disabled button and one that closes a dialog.

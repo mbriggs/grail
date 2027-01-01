@@ -220,14 +220,16 @@ for _, route := range webtest.Routes(t, handler) {
 }
 ```
 
-`AssertFormRoutes` checks a page the other way round. Each form on it has to go to a route that
+`AssertRoutes` checks a page the other way round. Each link and form on it has to go to a route that
 the application answers. Add it to the tests that open your pages with records of every kind:
 
 ```go
-staff.AssertFormRoutes(staff.Get("/orders/3", 200))
+staff.AssertRoutes(staff.Get("/orders/3", 200))
 ```
 
-It sends nothing and follows no links.
+It opens nothing. So it finds a mistyped address or an action that you removed, but not a link to a
+record that's gone or a file that was never there. Links to other sites aren't checked. `AssertFormRoutes` leaves out the
+links.
 
 To check who may use each route, request it as somebody without the role, here a guest. `Send` returns the response whatever its
 status, with the session's cookies and origin.

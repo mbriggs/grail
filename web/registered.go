@@ -135,8 +135,8 @@ type appHandler struct {
 // RegisteredRoutes is for webtest.Routes. It returns false if a handler hides its routes.
 func (h appHandler) RegisteredRoutes() ([]deverror.Route, bool) { return h.routes() }
 
-// Answers is for webtest.Session.AssertFormRoutes. It reports whether a form's request
-// reaches a route, without running it.
+// Answers is for webtest.Session.AssertRoutes. It reports whether the request of a form or
+// link reaches a route, without running it.
 func (h appHandler) Answers(r *http.Request) bool { return h.answers(r) }
 
 // answers follows App.routes: a form's _method counts only once Public and API have passed.
@@ -154,6 +154,9 @@ func (a App) answers(mux http.Handler, r *http.Request) bool {
 		}
 		_, pattern := direct.Handler(r)
 		return pattern != ""
+	}
+	if get := r.Method == http.MethodGet; get && a.Health && (r.URL.Path == "/up" || r.URL.Path == "/up.json") || get && a.Ready != nil && r.URL.Path == "/ready" {
+		return true
 	}
 	if takes(a.Public) {
 		return true

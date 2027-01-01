@@ -138,7 +138,7 @@ func TestSamples(t *testing.T) {
 	client := guest
 	_ = client
 	client.Get("/posts/zero", 404)
-	guest.AssertFormRoutes(guest.Get(paths[0], 200))
+	guest.AssertRoutes(guest.Get(paths[0], 200))
 
 	c := domain.Comments
 	first, _ := strings.CutPrefix(paths[0], "/posts/")

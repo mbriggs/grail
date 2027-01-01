@@ -151,7 +151,7 @@ For other kinds of requests, [webtest](https://pkg.go.dev/github.com/mbriggs/gra
 | --- | --- |
 | An upload | `webtest.Multipart` |
 | JSON, or a header of your own | `httptest.NewRequest` with `reader.Do` |
-| That every form and button on a page leads somewhere | `reader.AssertFormRoutes` |
+| That every link, form and button on a page leads somewhere | `reader.AssertRoutes` |
 
 ## Test a job {#jobs}
 

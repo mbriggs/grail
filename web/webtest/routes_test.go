@@ -114,6 +114,80 @@ func TestAssertFormRoutes(t *testing.T) {
 	}
 }
 
+func TestAssertRoutes(t *testing.T) {
+	t.Parallel()
+	for link, want := range map[string]string{
+		"":                                                     "",
+		`<a href="/orders">List</a>`:                           "",
+		`<a href="?page=2">Next</a>`:                           "",
+		`<a href="">Here</a>`:                                  "",
+		`<a href="#lines">Lines</a>`:                           "",
+		`<a href="/files/a.pdf">File</a>`:                      "",
+		`<a href="/up">Up</a>`:                                 "",
+		`<a href="/ready">Ready</a>`:                           "",
+		`<a name="x">Anchor</a>`:                               "",
+		`<a href="mailto:a@b.example">`:                        "",
+		`<a href="https://other.example">`:                     "",
+		`<a href="//other.example/x">`:                         "",
+		`<template><a href="/x"></a></template>`:               "",
+		`<a href="/orders/3" data-turbo-method="delete">`:      "",
+		`<a href="/orders/3" data-turbo-method="patch">`:       "link PATCH /orders/3",
+		`<a href="/order">One</a><a href="/order?a=b">Two</a>`: "link GET /order",
+		`<a href="/api/orders/3" data-turbo-method="delete">`:  "link DELETE /api/orders/3",
+		`<div data-turbo="false"><a href="/api/orders/3" data-turbo-method="delete"></div>`: "link GET /api/orders/3",
+		`<div data-turbo="false"><a href="/orders/3" data-turbo-method="patch"></div>`:      "",
+		`<a href="https://SHOP.example:443/missing">`:                                       "link GET /missing",
+		`<a href="data:text/html,x">`:                                                       "link data:text/html,x",
+		`<form action="javascript:alert(1)"><button>Go</button></form>`:                     "form javascript:alert(1)",
+		`<form><button formaction="javascript:alert(1)">Go</button></form>`:                 "form javascript:alert(1)",
+		// A relative address starts at /orders/, and /orders/{id} takes any name.
+		`<a href="lines">Lines</a>`:                   "",
+		`<a href="https://shop.example">Home</a>`:     "link GET /",
+		`<map><area href="/nowhere"></map>`:           "link GET /nowhere",
+		`<a href=" javascript:alert(1)">Go</a>`:       "link javascript:alert(1)",
+		`<a href="https://[">Broken</a>`:              "link https://[",
+		`<form method="post" action="/order"></form>`: "form POST /order",
+	} {
+		answer := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, link) })
+		mux, public := http.NewServeMux(), http.NewServeMux()
+		web.NewRoutes(mux).Resources("orders", "id", web.Actions{Index: answer, Show: answer, Destroy: answer})
+		public.Handle("/files/", answer)
+		api := http.NewServeMux()
+		api.Handle("DELETE /api/orders/{id}", answer)
+		handler, err := web.App{Public: public, API: api, Health: true, Ready: func(context.Context) error { return nil }, Env: func(string) string { return "" }}.Handler(mux)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := &quietTest{TB: t}
+		s := webtest.New(got, handler, "https://shop.example")
+		s.AssertRoutes(s.Get("/orders/1?tab=lines", 200))
+		if kind, to, ok := strings.Cut(want, " "); ok {
+			want = "a " + kind + " on /orders/1?tab=lines goes to " + to + ", which isn't a route"
+		}
+		if strings.Join(got.errors, "\n") != want {
+			t.Errorf("%s: got %q, want %q", link, got.errors, want)
+		}
+	}
+}
+
+// A rejected form is the answer to a POST, and its address may have no page.
+func TestAssertRoutesAfterPost(t *testing.T) {
+	t.Parallel()
+	answer := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `<a href="#errors">Errors</a>`) })
+	public := http.NewServeMux()
+	public.Handle("POST /imports", answer)
+	handler, err := web.App{Public: public, Env: func(string) string { return "" }}.Handler(http.NewServeMux())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := &quietTest{TB: t}
+	s := webtest.New(got, handler, "https://shop.example")
+	s.AssertRoutes(s.Post("/imports", nil, 200))
+	if len(got.errors) > 0 {
+		t.Error(got.errors)
+	}
+}
+
 type quietTest struct {
 	testing.TB
 	errors []string

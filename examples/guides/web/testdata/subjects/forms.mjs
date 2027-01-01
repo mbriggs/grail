@@ -160,7 +160,7 @@ func TestFormGuide(t *testing.T) {
 	webtest.AssertControlValue(t, page, "post[category_id]", id)
 	webtest.AssertChecked(t, page, "post[notify]", true)
 	path := ada.SubmitFrom(page, "/posts", url.Values{"post[body]": {"Done."}}, 303).Header().Get("Location")
-	ada.AssertFormRoutes(ada.Get(path, 200))
+	ada.AssertRoutes(ada.Get(path, 200))
 
 	page = ada.Get("/samples/edit", 200)
 	webtest.AssertText(t, page, "Mug")
