@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ view.Heading }}</title>
+<title>{% if view.PageTitle() != "" %}{{ view.PageTitle() }} · {% end %}{{ view.Heading }}</title>
 {{ StylesheetLinkTag("app.css") }}
 <main>
 <h1>{{ LinkTo(view.Heading, view.Paths) }}</h1>

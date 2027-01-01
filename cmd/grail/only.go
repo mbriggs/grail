@@ -104,15 +104,51 @@ func (f resourceField) Value(row string) string {
 	return value
 }
 
-// DeleteButton deletes the record in row.
+// Names tells one record from another in a sentence, by its first column if that is
+// text that can't be missing, and by its ID otherwise.
+func (r resource) Names(words, row string) string {
+	f := r.Heading()
+	if f.Type != "string" || f.Nullable || f.Association != "" {
+		return `"` + words + ` #" + ` + row + ".ID"
+	}
+	return `"` + words + ` " + ` + row + "." + f.Name
+}
+
+// PageTitle names a record's own page. Its text stands alone, without the kind of record.
+func (r resource) PageTitle() string {
+	name := r.Names(r.ModelLabel(), "data")
+	if text, ok := strings.CutPrefix(name, `"`+r.ModelLabel()+` " + `); ok {
+		return text
+	}
+	return name
+}
+
+// named tells apart the buttons and links that say the same thing in every row.
+func (r resource) named(verb, row string) string {
+	return ", aria: {label: " + r.Names(verb+" "+r.ModelWords(), row) + "}"
+}
+
+// EditLink opens the record in one row of a list.
+func (r resource) EditLink(row string) string {
+	return `{{ LinkTo("Edit ` + r.ModelWords() + `", view.Paths.Edit(` + row + ".ID)" + r.named("Edit", row) + ") }}"
+}
+
+// DeleteButton deletes the record in one row of a list.
 func (r resource) DeleteButton(row string) string {
+	return r.deleteButton(row, r.named("Delete", row))
+}
+
+// DeleteShown deletes the only record on its page.
+func (r resource) DeleteShown() string { return r.deleteButton("data", "") }
+
+func (r resource) deleteButton(row, options string) string {
 	path, label := "view.Paths.Show("+row+".ID)", `"Delete `+r.ModelWords()+`"`
 	if r.LockType == "" {
-		return "{{ ButtonTo(" + label + ", " + path + `, method: "delete") }}`
+		return "{{ ButtonTo(" + label + ", " + path + `, method: "delete"` + options + ") }}"
 	}
 	return "{% FormTag(" + path + `, method: "delete") do |f| %}
   {{ HiddenFieldTag("version", ` + row + `.LockVersion) }}
-  {{ f.Submit(` + label + `) }}
+  {{ f.Submit(` + label + options + `) }}
 {% end %}`
 }
 

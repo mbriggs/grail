@@ -499,6 +499,8 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	if split {
 		check(os.WriteFile(filepath.Join(appDir, "internal/stock/stock.go"), []byte("package inventory\nfunc (p Product) Owned() bool {return p.PersonID!=nil}\n"), 0600))
 		check(os.WriteFile(filepath.Join(appDir, "ownership_test.go"), []byte(ownershipTest), 0600))
+		check(app.run(ctx, []string{"g", "controller", "inventory", "--from", "products", "--only", "index,edit,update,destroy", "name"}))
+		check(os.WriteFile(filepath.Join(appDir, "web/names_test.go"), []byte(namesTest), 0600))
 	}
 	env["GRAIL_APP_TEST_URL"] = u.String()
 	subTest := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
@@ -513,6 +515,46 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 		t.Fatal("lost model changes")
 	}
 }
+
+// Tabs, history and a screen reader's list of buttons show only these names.
+const namesTest = `package web_test
+
+import (
+ "net/http/httptest"
+ "net/url"
+ "strings"
+ "testing"
+
+ "example.com/shop/web"
+ "github.com/mbriggs/grail/web/webtest"
+)
+
+func TestPageNames(t *testing.T) {
+ handler,err:=web.Routes(requestDB(t))
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,"http://shop.example")
+ page:=client.Get("/products/new",200)
+ values:=url.Values{"authenticity_token":{webtest.Token(t,page)},"product[name]":{"Tea & <Milk>"},"product[inventory_count]":{"many"}}
+ contains(t,page,"<title>New product · Products</title>")
+ contains(t,client.Post("/products",values,422),"<title>New product · Products</title>")
+ values.Set("product[inventory_count]","3")
+ path:=client.Post("/products",values,303).Header().Get("Location")
+ contains(t,client.Get(path,200),"<title>Tea &amp; &lt;Milk&gt; · Products</title>")
+ contains(t,client.Get(path+"/edit",200),"<title>Edit product · Products</title>")
+ contains(t,client.Get("/products",200),"<title>Products</title>")
+ // A date comes first here, so the ID names the person.
+ person:=client.Post("/people",url.Values{"authenticity_token":{webtest.Token(t,page)},"person[delivery_on]":{"2025-03-01"},"person[email]":{"a@example.org"},"person[count]":{"1"}},303).Header().Get("Location")
+ contains(t,client.Get(person,200),"<title>Person #"+strings.TrimPrefix(person,"/people/")+" · People</title>")
+ rows:=client.Get("/inventory",200)
+ contains(t,rows,"aria-label=\"Edit product Tea &amp; &lt;Milk&gt;\"")
+ contains(t,rows,"aria-label=\"Delete product Tea &amp; &lt;Milk&gt;\"")
+}
+
+func contains(t *testing.T,w *httptest.ResponseRecorder,want string) {
+ t.Helper()
+ if body:=w.Body.String(); !strings.Contains(body,want) { t.Errorf("missing %s in %s",want,body) }
+}
+`
 
 const ownershipTest = `package main
 

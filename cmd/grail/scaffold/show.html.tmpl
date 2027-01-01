@@ -1,5 +1,6 @@
-<dl>
+<%if .PageTitles%>{{ view.Title(<%.PageTitle%>) }}
+<%end%><dl>
 <%range .Fields%>  <dt><%.Label%></dt><dd><%.Value "data"%></dd>
 <%end%></dl><%if .Has "edit"%>
 {{ LinkTo("Edit <%.ModelWords%>", view.Paths.Edit(data.ID)) }}<%end%><%if .Has "destroy"%>
-<%.DeleteButton "data"%><%end%>
+<%.DeleteShown%><%end%>

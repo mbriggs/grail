@@ -9,7 +9,7 @@
 {% for row in data %}<tr>
 <%range .Fields%><td><%.Value "row"%></td>
 <%end%><%if .OpensRecord%><td>
-<%if .Has "edit"%>{{ LinkTo("Edit <%.ModelWords%>", view.Paths.Edit(row.ID)) }}
+<%if .Has "edit"%><%.EditLink "row"%>
 <%end%><%if .Has "destroy"%><%.DeleteButton "row"%>
 <%end%></td>
 <%end%></tr>

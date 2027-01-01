@@ -1,4 +1,5 @@
-<h2>New <%.ModelWords%></h2>
+<%if .PageTitles%>{{ view.Title("New <%.ModelWords%>") }}
+<%end%><h2>New <%.ModelWords%></h2>
 {% FormWith(data) do |f| %}
   {{ f.Rows() }}
   {{ f.Submit("Save <%.ModelWords%>") }}

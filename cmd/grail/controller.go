@@ -450,6 +450,7 @@ func (r resource) WidenParent() string {
 func (c cli) checkBase(r *resource) error {
 	src, err := readSource(c.path("."), applicationController)
 	if errors.Is(err, fs.ErrNotExist) {
+		r.PageTitles = true
 		return nil // The scaffold writes it.
 	}
 	if err != nil {
@@ -459,7 +460,7 @@ func (c cli) checkBase(r *resource) error {
 	if err != nil {
 		return err
 	}
-	r.OwnPaths, r.NoHeading, r.BaseNames = true, true, map[string]bool{}
+	r.OwnPaths, r.NoHeading, r.PageTitles, r.BaseNames = true, true, false, map[string]bool{}
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
@@ -490,8 +491,13 @@ func (r *resource) readBase(typ *ast.TypeSpec) {
 		return
 	}
 	for _, field := range record.Fields.List {
-		if sel, ok := field.Type.(*ast.SelectorExpr); ok && len(field.Names) == 0 && sel.Sel.Name == "Paths" {
-			r.OwnPaths = false
+		if sel, ok := field.Type.(*ast.SelectorExpr); ok && len(field.Names) == 0 {
+			switch sel.Sel.Name {
+			case "Paths":
+				r.OwnPaths = false
+			case "ViewContent":
+				r.PageTitles = true
+			}
 		}
 		for _, name := range field.Names {
 			r.BaseNames[name.Name] = true

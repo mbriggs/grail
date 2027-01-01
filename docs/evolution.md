@@ -22,6 +22,7 @@ named helper there when another feature needs the same test environment.
 | Edit | What should stay local | Evidence |
 | --- | --- | --- |
 | Add scalar columns | Keep routing, controllers and request tests unchanged | [TestScaffoldColumnEdits](../cmd/grail/controller_size_test.go) compares generator output for both engines |
+| Name pages and row buttons | Each page names itself with `view.Title`. Buttons and links repeated in a list add the record’s name, if its first column is required text. Older applications keep their titles until they embed `web.ViewContent`. No extra queries | [TestPageNames](../cmd/grail/scaffold_test.go) checks New, a rejected New, Show, Edit and a list, and [the pages guide](../examples/guides/web/content/pages.md#layout) changes the title |
 | Put the count first on New | Change one template. Keep submitted values and field errors | [customizeProductFields](../cmd/grail/new_test.go) and [the form guide](../examples/guides/web/content/product-forms.md#layout) |
 | Show a low-stock warning and render a product card | Change Show and its template. Keep the lookup for Edit and rejected updates | [enrichProductShow and addStockCard](../cmd/grail/new_test.go) |
 | Add member and nested routes, then generate more resources and authentication | Preserve the application’s routing and controller edits | [TestNewApp](../cmd/grail/new_test.go) |

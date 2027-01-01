@@ -55,6 +55,7 @@ type resource struct {
 	BaseNames                   map[string]bool    // What the application controller declares.
 	Narrow                      bool               // Its ID is an int32.
 	OwnPaths, NoHeading         bool               // What the application controller lacks.
+	PageTitles                  bool               // The application controller embeds web.ViewContent.
 	OwnRoutes                   bool               // The application doesn't use the scaffold's shared files.
 	Model, Controller, Relation string
 	Fields                      []resourceField
@@ -319,6 +320,11 @@ func (c cli) publishResource(r resource, plans map[string]string, pages map[stri
 	if r.SilentLayout, err = silentLayout(root); err != nil {
 		return err
 	}
+	var base resource
+	if err = c.checkBase(&base); err != nil {
+		return err
+	}
+	r.PageTitles = base.PageTitles
 	files, err := r.renderResourceFiles(root, plans)
 	if err != nil {
 		return err

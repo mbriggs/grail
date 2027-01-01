@@ -128,13 +128,13 @@ What’s between `do` and `end` still belongs to your page, so `data` in there i
 
 `web/views/layouts/application.html.grail` holds what all pages share. `{{ data }}` marks where the page goes. This is the place for navigation, the stylesheet and the footer. `view.Heading` comes from the controller, and `view.Notice` is the message you gave to `RedirectWithNotice`.
 
-Now every browser tab says **Posts**. To let a page choose, add `web.ViewContent` to the struct `ApplicationController`, and change the title in the layout.
+A browser tab shows the name of the page and then the heading, such as **Two herons · Posts**. To show only the name of the page, change the title in the layout.
 
 ```grail
 <title>{{ TextOr(view.PageTitle(), view.Heading) }}</title>
 ```
 
-At the top of `web/views/posts/show.html.grail`, say what it is.
+The name comes from the page itself. The generator wrote this at the top of `web/views/posts/show.html.grail`. A page that doesn’t name itself shows the heading.
 
 ```grail
 {{ view.Title(data.Title) }}
