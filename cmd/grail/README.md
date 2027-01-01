@@ -98,16 +98,18 @@ operations and pass transactions.
 | `view-comparison` | A view can't compare a `*string` with `""`, or two values of different types, and an application with such a view doesn't start. Compare the values in Go, and give the view a `bool` or a method. The message names the line in the view. Lint follows `data` through fields, methods, loops and partials, but not into layouts, mail or what a form builder yields. Load every view in a test to catch the rest. |
 | `unknown-field` | A name in `model.Field[Input, V]("name")` has to be the tag of a field of `Input`, whose type is of the same kind as `V`. Otherwise its message belongs to no field, and the form shows none. Lint checks structs with `form` or `db` tags, but no type parameter, as in a helper for several inputs. For a file that has no field, use `*multipart.FileHeader` as `V`. |
 | `controller-layout` | Creating `web/controllers/` enables this check across the application, including packages outside `web/`. Nested Go modules opt in separately. Put every Grail controller there or in a subpackage, one per file. Keep `AvatarsController` and its methods together in `avatars_controller.go`. Small input and view types can stay alongside it. |
+| `unused-action` | No route uses an exported method that looks like an action, so its page is a 404. Name it where the controller binds its actions. If it isn't an action, make it unexported. Lint looks only at controllers that bind their actions in the same package. |
 | `channel-layout` | Under `web/`, put handlers named `…Channel` returning `(actioncable.Channel, error)` under `web/channels/`. For example, put `roomMessagesChannel` in `room_messages_channel.go`. Nested directories are allowed. |
 | `domain-dependency` | Keep presentation imports and HTTP request or response parameters out of domain packages. Lint recognizes `domain`, packages named `models` and record output directories in `grail.json`. Commands that only generate named SQL can import the web layer. |
 | `partial-name` | Under `web/views`, prefix partial filenames with an underscore. For `{% render "avatar" %}`, use `_avatar.html.grail`. An ordinary page may coexist with the partial. |
 
 For an intentional per-item query, put a comment directly above the call
+| `unique-message` | A form field is saved to a column with a unique index, and nothing in the package checks for the conflict, so a visitor who repeats a value gets a 500. After the save, check `IsUniqueConflict` and return an error for the field, as a scaffold with `sku:string:uniq` does. Save inside `record.Transaction`, which keeps a larger PostgreSQL transaction usable. Matching the index by name, as with `pg.Constraint`, counts too. Lint skips an index over several columns, some rows or an expression. |
 with a reason, such as `//grail:ignore query-in-loop Check each reservation immediately before deletion.`
-Use `//grail:ignore unloaded-view` or `//grail:ignore unknown-field` above a declaration in the same way.
+Use `//grail:ignore unloaded-view`, `//grail:ignore unknown-field` or `//grail:ignore unused-action` above a declaration in the same way, and `//grail:ignore unique-message` above the assignment.
 
 Lint loads Go packages in the current build configuration, including unsaved
-changes supplied with `--stdin-filename`. The first eight diagnostics need
+changes supplied with `--stdin-filename`. The first ten diagnostics need
 resolved Go types. They can miss calls through wrappers or aliases. Outside
 a module or when types are unavailable, lint still checks syntax, SQL and
 domain dependencies. Go test files get syntax checks only.

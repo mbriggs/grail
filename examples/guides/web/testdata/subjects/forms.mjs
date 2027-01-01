@@ -24,7 +24,7 @@ export function check(app,{chapter,run}) {
   edit(controller,code("web.FormPages(").split("\n")[1]+"\n",code("web.FormPagesWith("))
   edit(controller,code("web.FormPages(").split("\n")[0]+"\n",code("func postFields("))
   edit(controller,method(read(controller),"PostsController","save"),code(") save(ctx"))
-  const wiring=code("Create: func(c *PostsController")
+  const wiring=code("Create: (*PostsController).Create")
   write(controller,read(controller).replace(/^\t\t(New|Edit|Create|Update): .*\n/gm,"").replace("\t\tIndex:   index.Run,\n",()=>"\t\tIndex:   index.Run,\n"+wiring))
   edit(controller,"import (\n",'import (\n"net/http"\n')
   const page=code("{{ f.Row(\"body\", rows: 20) }}").replace("\t{{ f.Submit",'\t{{ f.Row("category_id") }}\n\t{{ f.Row("notify") }}\n\t{% f.Row("title", id: "again") do %}{{ f.TextField("title", id: "again", autocomplete: "off") }}{% end %}\n\t{{ f.Submit').replace(/\t\{% f\.Row\("title", id.*\n/,"")

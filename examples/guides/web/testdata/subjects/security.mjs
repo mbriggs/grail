@@ -12,6 +12,7 @@ export function check(app,{chapter,run}) {
   edit("web/routes.go",'Scripts: []string{"/assets/"},',code("stats.example.org").trim())
   assert.ok(read("web/controllers/sessions_controller.go").includes("c.ReturnTo("),"sign-in checks where it returns")
   write(posts,read(posts)+`
+//grail:ignore unused-action It shows the lines of the guide, and no page needs it.
 func (c *PostsController) Back(context.Context) (web.Response, error) {
 	${code("c.ReturnTo")}}
 `)

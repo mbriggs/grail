@@ -21,6 +21,8 @@ named helper there when another feature needs the same test environment.
 
 | Edit | What should stay local | Evidence |
 | --- | --- | --- |
+| Say that a value is taken | `grail lint` finds a form field saved to a column with a unique index when nothing checks `IsUniqueConflict`. A scaffold with `sku:string:uniq` checks it already | [TestLintUniqueMessage](../cmd/grail/unique_lint_test.go) |
+| Find an action without a route | `grail lint` reports an exported action that its controller never binds | [TestLintUnusedAction](../cmd/grail/unused_action_test.go) |
 | Add scalar columns | Keep routing, controllers and request tests unchanged | [TestScaffoldColumnEdits](../cmd/grail/controller_size_test.go) compares generator output for both engines |
 | Name pages and row buttons | Each page names itself with `view.Title`. Buttons and links repeated in a list add the record’s name, if its first column is required text. Older applications keep their titles until they embed `web.ViewContent`. No extra queries | [TestPageNames](../cmd/grail/scaffold_test.go) checks New, a rejected New, Show, Edit and a list, and [the pages guide](../examples/guides/web/content/pages.md#layout) changes the title |
 | Put the count first on New | Change one template. Keep submitted values and field errors | [customizeProductFields](../cmd/grail/new_test.go) and [the form guide](../examples/guides/web/content/product-forms.md#layout) |

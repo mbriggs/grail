@@ -73,11 +73,11 @@ var postForms = web.FormPages("posts", (*PostsController).find, postFields)
 ```go
 New:    postForms.New.Run,
 Edit:   postForms.Edit.Run,
-Create: func(c *PostsController, ctx context.Context) (web.Response, error) { return c.save(ctx, 0) },
+Create: (*PostsController).Create,
 Update: web.WithID((*PostsController).save),
 ```
 
-Create and Update share one method. An `id` of 0 means a new record.
+`Create` only calls `c.save(ctx, 0)`, so both writes share one method. An `id` of 0 means a new record.
 
 ```go
 func (c *PostsController) save(ctx context.Context, id int64) (web.Response, error) {
