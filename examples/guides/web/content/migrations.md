@@ -38,7 +38,7 @@ The migration should now say `up`. In development, `db:migrate` also refreshes t
 
 The check compares the generated code with what Grail would generate now. It leaves the files untouched. Commit the migration, snapshot and generated records together.
 
-Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone.
+Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/product-forms#binding) alone.
 
 ## Let a seller assign a shelf {#edit}
 
@@ -141,7 +141,7 @@ these values.
 | Scanned at (UTC) | December 18, 2026 at 14:30 | A `datetime` records the instant of the scan. |
 
 The parcel page shows `2026-12-18T14:30:00Z`. The final `Z` means UTC.
-Choose **Edit parcel**. The [time field](/guides/forms#time) still shows
+Choose **Edit parcel**. The [time field](/guides/product-forms#time) still shows
 14:30, even if your computer uses a different time zone.
 
 Open the new parcel form again. Use the same values with a weight of

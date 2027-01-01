@@ -46,13 +46,13 @@ async function checkAccessibility(page, path, theme) {
 
 // Check transitions between languages as well as the visible token colors.
 const samples = {
-  "/guides/forms": {go:{keyword:"func",type:"Input",title:"Validate",property:"InventoryCount",number:"0"}},
+  "/guides/product-forms": {go:{keyword:"func",type:"Input",title:"Validate",property:"InventoryCount",number:"0"}},
   "/guides/shop": {
     bash:{built_in:"bin/grail",type:":integer"},
     grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
   },
   "/guides/assets": {grail:{meta:"}}",title:"StylesheetLinkTag",string:'"site.css"'}},
-  "/guides/templates": {html:{name:"turbo-frame"},javascript:{keyword:"await"}},
+  "/guides/stock-channel": {html:{name:"script"},javascript:{keyword:"import"}},
   "/guides/review-report": {sql:{
     keyword:"SELECT",built_in:"count",meta:"-- params:",title:"ReviewCandidates",
     type:"ReviewRange",variable:":min_reviews",
@@ -119,7 +119,7 @@ async function checkSectionLinks(page, origin) {
   await page.evaluate(()=>scrollTo(0,0))
   await active.waitFor({state:"detached"})
   await page.setViewportSize({width:1280,height:350})
-  await page.goto(origin+"/guides/forms#optional-file")
+  await page.goto(origin+"/guides/product-forms#optional-file")
   await check("#optional-file")
   assert.ok(await active.evaluate(a=>{
     const name=document.createRange()
@@ -286,9 +286,9 @@ export async function readSite(browser, origin) {
   await page.setViewportSize({width:360,height:760})
   await page.locator('.contents a[href="#low-stock"]').click()
   await page.waitForURL("**#low-stock")
-  await page.goto(origin+"/guides/templates#frames")
+  await page.goto(origin+"/guides/routing#member")
   await page.evaluate(()=>document.fonts.ready)
-  const file = page.locator("#frames ~ p code").filter({hasText:"products_controller.go"})
+  const file = page.locator("#member ~ p code").filter({hasText:"products_controller.go"})
   assert.equal(await file.textContent(),"web/controllers/products/products_controller.go","Keep the path copyable")
   const lines = await file.evaluate(el=>{
     const range = document.createRange()
@@ -326,7 +326,7 @@ export async function readSite(browser, origin) {
   await page.goto(origin+"/guides")
   const path=page.getByRole("navigation",{name:"Build the shop"})
   const steps=await path.getByRole("link").evaluateAll(links=>links.map(link=>link.pathname))
-  assert.deepEqual(steps,["shop","forms","authentication","password-reset","portrait","restocks","deployment"].map(slug=>"/guides/"+slug))
+  assert.deepEqual(steps,["shop","product-forms","authentication","password-reset","portrait","restocks","deployment"].map(slug=>"/guides/"+slug))
   for (const step of steps) assert.ok(examples.has(step),step)
   const jump=page.getByRole("navigation",{name:"Guide topics"}).getByRole("link",{name:"Run the shop"})
   await jump.focus()

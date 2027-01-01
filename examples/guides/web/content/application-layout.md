@@ -35,7 +35,7 @@ If the first build fails, leave the terminal open. Fix the Go or SQL
 error and save the file. Grail tries again. Refresh the page to see the result.
 
 If the build succeeds but the product list returns 503, look for a
-[template error](/guides/templates#reload). Correct the field or markup
+[template error](/guides/pages#mistakes). Correct the field or markup
 and refresh the page.
 
 When a later build fails, the page shows the compiler error until you
@@ -47,7 +47,7 @@ These updates run when `GRAIL_ENV` is unset or set to `development`. To keep one
 
 A seller enters a count of minus one. Should the shop accept it? Answer that question in `Input.Validate` in `domain/product/input.go`. The controller can use the result to mark the field on the form. A command that imports a delivery can use the same rule without knowing anything about HTTP.
 
-The controller's job is to decide how to respond. A failed edit returns the submitted values and an explanation. A successful edit redirects to the product. The [form guide](/guides/forms) walks through both outcomes.
+The controller's job is to decide how to respond. A failed edit returns the submitted values and an explanation. A successful edit redirects to the product. The [form guide](/guides/product-forms) walks through both outcomes.
 
 If every writer must obey the rule, including someone running SQL directly, add a database constraint too. A low-stock warning belongs in a template because it only changes what readers see.
 

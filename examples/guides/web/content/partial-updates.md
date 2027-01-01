@@ -4,7 +4,7 @@ A handheld scanner reports the number of mugs on a shelf. The scanner selects a 
 
 ## Choose the input {#shape}
 
-Use a flat object with one permitted field, `inventory_count`. The URL supplies the product ID. Look up the product within the seller's authorized catalog. For a browser using session cookies, keep the same request forgery protection as on the [edit form](/guides/forms).
+Use a flat object with one permitted field, `inventory_count`. The URL supplies the product ID. Look up the product within the seller's authorized catalog. For a browser using session cookies, keep the same request forgery protection as on the [edit form](/guides/product-forms).
 
 Suppose the shop has five mugs. A scanner that reports zero has counted an empty shelf. A scanner that omits the count has told you nothing about the shelf. Decoding both messages straight into a new Go struct would leave the same zero value in the count field.
 
@@ -71,6 +71,6 @@ Try changing the first count from `0` to `-1`. The value fits the integer field,
 
 At the HTTP boundary, limit the body with [http.MaxBytesReader](https://pkg.go.dev/net/http#MaxBytesReader) before reading it. Return 413 if the request exceeds the limit. Decode with `params.JSONObject` before calling the domain operation so a duplicate field cannot silently replace an earlier value.
 
-In the domain operation, load the current row inside the [write transaction](/guides/transactions). On PostgreSQL, lock the row before applying the edit. The SQLite shop already uses immediate transactions. Run the [stock validation rule](/guides/forms#owner) on the proposed count. A negative integer can pass type conversion and still fail that rule.
+In the domain operation, load the current row inside the [write transaction](/guides/transactions). On PostgreSQL, lock the row before applying the edit. The SQLite shop already uses immediate transactions. Run the [stock validation rule](/guides/product-forms#owner) on the proposed count. A negative integer can pass type conversion and still fail that rule.
 
 Return 400 for malformed input and 422 for a field the seller can correct. Return the saved count only after commit. If a delayed scanner reading could overwrite a more recent sale, require a revision with the request and reject stale readings before saving.

@@ -72,7 +72,7 @@ Run `go mod tidy` after adding the WebSocket dependency. Leave the default same-
 
 ## Listen from the account page {#listen}
 
-Add the [Action Cable](https://guides.rubyonrails.org/action_cable_overview.html) client. If you installed it for the [product panel](/guides/templates#frames), the command says so and changes nothing.
+Add the [Action Cable](https://guides.rubyonrails.org/action_cable_overview.html) client. If the shop already has it, the command says so and changes nothing.
 
 ```bash
 bin/grail generate javascript

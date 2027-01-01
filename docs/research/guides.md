@@ -378,7 +378,7 @@ assignment in the blog failed the test. A text match cannot establish
 visual placement or visibility, which the browser checks separately.
 
 ONCE’s custom emoji test uses `assert_field` to check a draft. A fresh
-reader testing a [parcel scan](../../examples/guides/web/content/forms.md)
+reader testing a [parcel scan](../../examples/guides/web/content/product-forms.md)
 had to search the response for a value and initially required an explicit
 `type="text"`. The server can omit that attribute. `webtest.AssertValue`
 replaced the import and three-line check with one named field assertion.

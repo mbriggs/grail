@@ -124,7 +124,7 @@ async function tutorial(page) {
     await checkCachePolicy(page,products,inspect)
   })
   await checkRoutes(page,serve)
-  const [validate,layout,scan,readScan,runScan,modelImport,translate,...choice]=chapter("forms",10)
+  const [validate,layout,scan,readScan,runScan,modelImport,translate,...choice]=chapter("product-forms",10)
   await checkValidation(page,serve,validate,layout,modelImport,translate)
   run(shop,verify)
   const [migration,apply,field,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",9)
@@ -220,11 +220,9 @@ async function tutorial(page) {
     writeFileSync(join(app,"domain/import_test.go"),batch)
     run(app,runBatch,shopEnv(app))
   }
-  const [name,partial]=await checkFrames(page,serve)
   const [card,verifyCard]=chapter("cards",2)
   writeFileSync(join(shop,"web/card_test.go"),card)
   run(shop,verifyCard)
-  assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
   const [installJob,sale,saleTest,runSale,...reviewJob]=chapter("restocks",7)
   run(shop,installJob)
   const jobFiles=()=>readdirSync(join(shop,"db/migrate")).filter(name=>name.endsWith(".job.sql")).sort()
@@ -286,7 +284,6 @@ async function tutorial(page) {
   run(shop,runReview)
   writeFileSync(calendar,review+"\n"+week)
   run(shop,runWeek)
-  assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
   const [quotes,testSQLite,quotePage,testPage,postgresTest,testPG]=chapter("cache",6)
   writeFileSync(join(shop,"domain/quotes_test.go"),quotes)
   run(shop,testSQLite)
@@ -664,67 +661,6 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
       await done
     }
   }
-}
-
-async function checkFrames(page,serve) {
-  const [name,partial,binding,wrapper,request,install,panel]=chapter("templates",7)
-  const controller=join(shop,"web/controllers/products/products_controller.go")
-  const before=readFileSync(controller,"utf8")
-  assert.ok(before.includes("c.LoadViews(index, show, productForms.New, productForms.Edit)"),"Check the shop page bindings")
-  const after=before.replace(/show := web.Page\("products\/show".*/,binding.trim())
-  assert.notEqual(before,after)
-  writeFileSync(controller,after)
-  const view=join(shop,"web/views/products/show.html.grail")
-  const body=readFileSync(view,"utf8")
-  const good=wrapper.replace("<!-- Existing product markup -->",()=>body)
-  const typo=good.replace("data.Name","data.Nmae")
-  assert.notEqual(typo,good)
-  writeFileSync(view,typo)
-  await withServer("exec "+serve,async (address,nextBuild)=>{
-    const unavailable=await page.goto(address+"/products")
-    assert.equal(unavailable.status(),503)
-    assert.equal(unavailable.headers()["cache-control"],"no-store")
-    assert.match(await page.locator("body").innerText(),/unknown field Nmae on domain\.Product/)
-    assert.equal((await page.request.get(address+"/parcels")).status(),200)
-    writeFileSync(view,good)
-    assert.equal((await page.reload()).status(),200)
-    await page.getByText("Enamel mug").click()
-    await page.locator("main h1").waitFor()
-    writeFileSync(view,typo)
-    assert.equal((await page.reload()).status(),503)
-    assert.match(await page.locator("body").innerText(),/unknown field Nmae on domain\.Product/)
-    const repaired=good.replace("<dt>Name</dt>","<dt>Product name</dt>")
-    writeFileSync(view,repaired)
-    await page.reload()
-    await page.getByText("Product name",{exact:true}).waitFor()
-    writeFileSync(view,good)
-    await page.reload()
-    await page.getByText("Name",{exact:true}).waitFor()
-    for (const target of ["product_panel","another_panel"]) {
-      const message=page.waitForEvent("console",m=>m.type()==="log" && m.text().includes("turbo-frame"))
-      const script=request.replace("product_panel",target)
-      await page.evaluate("(async()=>{"+script+"})()")
-      const [vary,html]=await Promise.all((await message).args().map(a=>a.jsonValue()))
-      assert.match(vary,/\bTurbo-Frame\b/i)
-      assert.match(html,/<turbo-frame id="product_panel" data-turbo="false">/)
-      assert.ok(html.includes("Enamel mug"))
-      assert.equal(html.includes("<main>"),target==="another_panel")
-    }
-    run(shop,install)
-    const index=join(shop,"web/views/products/index.html.grail")
-    const list=readFileSync(index,"utf8")
-    writeFileSync(index,list+"\n"+panel)
-    const loaded=page.locator("turbo-frame#product_panel")
-    await nextBuild()
-    await page.goto(address+"/products")
-    await loaded.getByText("Enamel mug").waitFor()
-    assert.equal(await loaded.locator("h1").count(),0,"Turbo should leave the layout out of the panel")
-    // The panel's link has to leave the frame.
-    await Promise.all([page.waitForURL(/\/products\/1\/edit$/),loaded.getByRole("link",{name:/edit/i}).click()])
-    await page.getByLabel(/Inventory count/i).waitFor()
-    writeFileSync(index,list)
-  },shop,process.env,{firstError:/view reload: template rejected.*products\/show\.html\.grail.*Nmae/})
-  return [name,partial]
 }
 
 function checkNestedRoutes() {
@@ -1400,6 +1336,7 @@ async function checkStockChannel(page,serve,password) {
     mkdirSync(join(shop,dir))
     writeFileSync(join(shop,dir,file),code)
   }
+  run(shop,install)
   assert.match(run(shop,install),/already installed/)
   writeFileSync(join(shop,"web/assets/stock.js"),listener)
   const routes=join(shop,"web/routes.go")

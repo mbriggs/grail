@@ -2,7 +2,7 @@
 
 Start with the [routing guide](../examples/guides/web/content/routing.md),
 [forms](../examples/guides/web/content/forms.md) and
-[templates](../examples/guides/web/content/templates.md). Use
+[pages](../examples/guides/web/content/pages.md). Use
 [webtest](webtest/) to exercise the same handlers from Go.
 
 ## Listen for requests
@@ -164,7 +164,7 @@ return web.BindActions(c, web.Methods[*ProductsController]{
 Keep `WithVersion` on versioned handlers. Existing `FormPages` calls still
 work. If you spell out `ResourceForms[P, T]`, add the page type as its third
 argument, usually `Form[T]`. For a custom layout, `f.Row("name")` writes one
-field by its form tag, including its submitted value and error. See the [shop exercise](../examples/guides/web/content/forms.md#layout).
+field by its form tag, including its submitted value and error. See the [shop exercise](../examples/guides/web/content/product-forms.md#layout).
 
 When a form needs choices or localized copy, use
 `web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor)`.

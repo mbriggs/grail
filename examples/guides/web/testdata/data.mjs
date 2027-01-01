@@ -1,4 +1,4 @@
-// Runs the code of the three data guides in the finished blog.
+// Runs the code of the subject guides in the finished blog.
 import assert from "node:assert/strict"
 import {execFileSync} from "node:child_process"
 import {mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs"
@@ -208,4 +208,208 @@ export function checkDatabase(app,{chapter,run}) {
   // These two need PostgreSQL. Only check their form here.
   assert.ok(test.includes("GRAIL_APP_TEST_URL"))
   assert.equal(concurrent.match(/tern: disable-tx/g).length,2)
+}
+
+export function checkForms(app,{chapter,run}) {
+  const {at,sh,read,write,edit,migration}=tools(app,run)
+  const [input,page,save,addSummary,summary,applySummary,longest,shortest,addCategory,category,applyCategory,
+    choices,saveAll,notify,message,send,rows,search,remove,test]=chapter("forms",20)
+  const domain="domain/post/input.go", controller="web/controllers/posts/posts_controller.go"
+  const views=["new","edit"].map(name=>"web/views/posts/"+name+".html.grail")
+
+  // The page starts by showing what the scaffold wrote.
+  assert.ok(read(domain).includes(input),"the blog's input")
+  const plain=text=>text.replace(/^\t+/gm,"")
+  assert.ok(plain(read(controller)).includes(plain(save)),"the blog's save")
+  for (const view of views) assert.ok(read(view).includes(page),view)
+
+  sh(addSummary)
+  sh(addCategory)
+  edit(migration("create_categories"),'"name" TEXT,','"name" TEXT NOT NULL,')
+  edit(migration("add_category_to_posts"),'"category_id" INTEGER NOT NULL','"category_id" INTEGER')
+  sh("bin/grail db:migrate")
+  const body='\tBody   string `form:"body" label:"Body" control:"textarea"`\n'
+  edit(domain,body,body+summary+category+"\tNotify bool\n")
+  edit(domain,"\trow.Body = in.Body\n","\trow.Body = in.Body\n"+applySummary+applyCategory)
+  const last='\terrs.Require(domain.Posts.Body, in.Body, "Body is required.")\n'
+  edit(domain,last,last+longest+shortest)
+  write(domain,read(domain).replace(/func \(in Input\) Save\([^]*?^}\n/m,()=>saveAll))
+  edit(controller,"var postForms = web.FormPages(\"posts\", (*PostsController).find, postFields)\n",choices)
+  edit(controller,'var postFields = web.RecordForm[domain.Post, post.Input]("post")\n',notify)
+  edit(controller,"import (\n",'import (\n"net/http"\n')
+  for (const view of views) edit(view,page,rows)
+  edit(views[1],'{{ f.Row("category_id") }}\n','{{ f.Row("category_id") }}\n\t{{ f.Row("notify") }}\n')
+  edit("web/views/posts/show.html.grail",'{{ ButtonTo("Delete post", view.Paths.Show(data.ID), method: "delete") }}',remove.trim())
+  sh("gofmt -w domain web && bin/grail lint")
+  write("web/post_form_test.go",test)
+  write("web/post_choices_test.go",`package web_test
+
+import (
+	"net/url"
+	"strconv"
+	"testing"
+
+	"example.com/blog/domain"
+	"example.com/blog/web"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestPostChoices(t *testing.T) {
+	db := requestDB(t)
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	birds, err := domain.Categories.Create(t.Context(), db, domain.Categories.Name.Set("Birds"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := signedIn(t, db, webtest.New(t, handler, "https://blog.example"), "ada@example.org")
+	token := ada.GetToken("/posts/new")
+	values := func(category string) url.Values {
+		return url.Values{"authenticity_token": {token}, "post[title]": {"Herons"}, "post[summary]": {""}, "post[body]": {"Two."}, "post[category_id]": {category}}
+	}
+	webtest.AssertText(t, ada.Post("/posts", values("99"), 422), "Choose a category from the list.")
+	path := ada.Post("/posts", values(strconv.FormatInt(birds.ID, 10)), 303).Header().Get("Location")
+	webtest.AssertControlValue(t, ada.Get(path+"/edit", 200), "post[category_id]", strconv.FormatInt(birds.ID, 10))
+	short := ada.Submit(path+"/edit", path, url.Values{"post[summary]": {"Too short"}, "post[notify]": {"1"}}, 422)
+	webtest.AssertText(t, short, "Use at least 20 characters, or leave it empty.")
+	webtest.AssertChecked(t, short, "post[notify]", true)
+	forged := values("99")
+	forged.Set("_method", "patch")
+	webtest.AssertText(t, ada.Post(path, forged, 422), "Choose a category from the list.")
+}
+`)
+  sh("go test -count=1 ./web -run '^(TestPostForm|TestPostChoices)$'")
+
+  // A form without a table, with its rejected and its accepted answer.
+  mkdirSync(at("web/contact"))
+  write("web/contact/contact_test.go",`package contact
+
+import (
+	"context"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"example.com/blog/web/controllers"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/web"
+)
+
+${message}
+type controller struct{ controllers.ApplicationController }
+
+func (c controller) create(ctx context.Context, send func(context.Context, Message) error) (bool, error) {
+	${send}	return sent, err
+}
+
+func TestContact(t *testing.T) {
+	for text, want := range map[string]bool{"": false, "Hello": true} {
+		r := httptest.NewRequest("POST", "/contact", strings.NewReader("message[email]=a@example.org&message[text]="+text))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		var c controller
+		c.Request, c.Paths = r, "/contact"
+		sent, err := c.create(t.Context(), func(context.Context, Message) error { calls++; return nil })
+		if err != nil || sent != want || calls == 1 != want {
+			t.Fatal(text, sent, calls, err)
+		}
+	}
+}
+`)
+  sh("gofmt -w web/contact && go test -count=1 ./web/contact")
+  assert.ok(search.includes('method: "get"'))
+}
+
+export async function checkPages(app,{chapter,run,browser,withServer}) {
+  const {sh,read,write,edit}=tools(app,run)
+  const [index,data,list,helper,byline,useByline,box,useBox,title,setTitle,frame,form,generate,counter,counted]=chapter("pages",15)
+  const controller="web/controllers/posts/posts_controller.go", base="web/controllers/application_controller.go"
+  const view=name=>"web/views/posts/"+name+".html.grail"
+  assert.ok(read(controller).includes(index.trim()) && read(controller).includes(data),"the blog's pages")
+
+  write(view("index"),read(view("index")).replace(/<ul>[^]*<\/ul>\n/,()=>list))
+  assert.ok(read(view("index")).includes(list))
+  write(base,read(base)+"\n"+helper)
+  edit(base,"import (\n",'import (\n"fmt"\n"strings"\n')
+  edit(base,"\tweb.Controller\n","\tweb.Controller\n\tweb.ViewContent\n")
+  edit("web/views/layouts/application.html.grail","\t<title>{{ view.Heading }}</title>\n",title)
+  write("web/views/posts/_byline.html.grail",byline)
+  mkdirSync(join(app,"web/views/shared"))
+  write("web/views/shared/_box.html.grail",box)
+  const show=read(view("show"))
+  const page=setTitle+frame+useByline+useBox+show.slice(show.indexOf("<section>"))
+  write(view("show"),page)
+  write(view("edit"),form.replace("{{ f.Rows() }}",()=>counted))
+  sh(generate)
+  write("web/assets/controllers/counter_controller.js",counter)
+  sh("gofmt -w web && bin/grail lint")
+
+  await withServer("exec bin/grail server",async (address,nextBuild)=>{
+    const context=await browser.newContext()
+    const tab=await context.newPage()
+    tab.setDefaultTimeout(10000)
+    await tab.goto(address+"/session/new")
+    await tab.getByLabel("Email address").fill("ada@example.org")
+    await tab.getByLabel("Password").fill("a long password")
+    await tab.getByRole("button",{name:"Sign in"}).click()
+    await tab.getByLabel("Email address").waitFor({state:"detached"})
+    await tab.goto(address+"/posts/new")
+    await tab.getByLabel("Title").fill("<Herons>")
+    await tab.getByLabel("Body").fill("Two")
+    await tab.getByRole("button",{name:"Save post"}).click()
+    await tab.getByText("1 min read, draft").waitFor()
+    await tab.getByRole("heading",{name:"About this blog"}).waitFor()
+    assert.equal(await tab.title(),"<Herons>")
+    const path=new URL(tab.url()).pathname
+
+    // Editing in place leaves the address and a half-written comment alone.
+    const comment=tab.getByRole("textbox").last(), save=tab.getByRole("button",{name:"Save post"})
+    await comment.fill("half a comment")
+    await tab.getByText("Edit post").click()
+    await tab.getByText("3 characters").waitFor()
+    await tab.getByLabel("Body").first().fill("Two herons")
+    await tab.getByText("10 characters").waitFor()
+    await tab.getByLabel("Title").fill("")
+    await save.click()
+    await tab.getByText("Title is required.").waitFor()
+    await tab.getByLabel("Title").fill("Egrets")
+    await save.click()
+    await tab.getByRole("heading",{name:"Egrets"}).waitFor()
+    assert.equal(await comment.inputValue(),"half a comment")
+    assert.equal(new URL(tab.url()).pathname,path)
+    await tab.getByRole("button",{name:"Publish"}).click()
+    await tab.getByRole("button",{name:"Publish"}).waitFor({state:"detached"})
+    await tab.goto(address+"/posts")
+    await tab.getByText(/Egrets\s[^]* ago/).waitFor()
+
+    // A misspelled field stops the page until it's corrected, without a restart.
+    write(view("show"),page.replace("data.Title }}</h2>","data.Titel }}</h2>"))
+    const broken=await tab.goto(address+path)
+    assert.equal(broken.status(),503)
+    assert.equal(broken.headers()["cache-control"],"no-store")
+    assert.match(await tab.locator("body").innerText(),/unknown field Titel/)
+    write(view("show"),page)
+    assert.equal((await tab.reload()).status(),200)
+
+    // Only a request for this frame goes without the layout.
+    const shown='var show = web.Page("posts/show", web.WithID((*PostsController).Show))'
+    edit(controller,shown,shown+'.InFrame(func(PostPage) string { return "post" })')
+    await nextBuild()
+    for (const id of ["post","another"]) {
+      const response=await context.request.get(address+path,{headers:{"Turbo-Frame":id}})
+      assert.match(response.headers().vary,/\bTurbo-Frame\b/i)
+      const html=await response.text()
+      assert.ok(html.includes('<turbo-frame id="post"'))
+      assert.equal(html.includes("<main>"),id==="another")
+    }
+    await tab.goto(address+path)
+    await tab.getByRole("button",{name:"Delete post"}).click()
+    await tab.waitForURL(address+"/posts")
+    await context.close()
+  },app,process.env,{detached:true})
 }

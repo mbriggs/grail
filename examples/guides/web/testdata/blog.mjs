@@ -4,7 +4,7 @@ import {execFileSync, spawnSync} from "node:child_process"
 import {appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, cpSync} from "node:fs"
 import {dirname, join} from "node:path"
 import {setTimeout as delay} from "node:timers/promises"
-import {checkDatabase, checkQueries, checkRecords} from "./data.mjs"
+import {checkDatabase, checkForms, checkPages, checkQueries, checkRecords} from "./data.mjs"
 
 const posts="web/controllers/posts/posts_controller.go"
 const show="web/views/posts/show.html.grail"
@@ -288,9 +288,14 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
   await addSubscribers(chapter("blog-subscribers",23))
   await deploy(chapter("blog-deploy",20))
 
-  // The data guides start from the finished blog. Two of them make a table for tags.
-  const other=app+"-records"
-  cpSync(app,other,{recursive:true})
+  // The subject guides start from the finished blog. Several change the same files, so they get copies.
+  const copy=name=>{
+    cpSync(app,app+name,{recursive:true})
+    return app+name
+  }
+  checkForms(copy("-forms"),{chapter,run})
+  await checkPages(copy("-pages"),{chapter,run,browser,withServer})
+  const other=copy("-records")
   checkRecords(other,{chapter,run})
   checkQueries(other,{chapter,run})
   checkDatabase(app,{chapter,run})

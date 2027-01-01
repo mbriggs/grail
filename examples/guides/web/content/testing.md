@@ -4,7 +4,7 @@ The warehouse has room for 500 mugs. Teach the shop to reject 501 and show that 
 
 ## Follow the form and its CSRF token {#handler}
 
-Start with the [shop](/guides/shop) and its [stock validation](/guides/forms). Run the generated request test from the shop directory. On PostgreSQL, [set up the test database](/guides/migrations#postgresql) first.
+Start with the [shop](/guides/shop) and its [stock validation](/guides/product-forms). Run the generated request test from the shop directory. On PostgreSQL, [set up the test database](/guides/migrations#postgresql) first.
 
 ```bash
 go test -count=1 -v ./web -run '^TestProducts$'

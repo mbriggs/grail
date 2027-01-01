@@ -51,7 +51,7 @@ var questionFields = web.RecordForm[domain.Question, question.Input]("question")
 var show = web.Page("products/show", web.WithID((*ProductsController).Show))
 ```
 
-If you gave this page [a frame](/guides/templates#frames) or [a layout](/guides/templates#layouts), move that along with it. `InFrame` now receives a `ProductPage`. Change the type in its function, and put the markup below inside that frame.
+If you gave this page [a frame](/guides/pages#frames) or [a layout](/guides/pages#layout), move that along with it. `InFrame` now receives a `ProductPage`. Change the type in its function, and put the markup below inside that frame.
 
 ## Take the question {#save}
 
