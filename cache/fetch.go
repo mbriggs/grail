@@ -139,10 +139,12 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 	return nil, false, ErrLeaseWait
 }
 
+const releaseTime = 2 * time.Second
+
 // A failed renewal or loader still owns the committed claim unless
 // another writer replaced its token. Release even on cancellation.
 func releaseLease(ctx context.Context, p refreshStore, key, token string, cause error) error {
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
 	defer cancel()
 	return errors.Join(cause, p.release(cleanup, key, token))
 }

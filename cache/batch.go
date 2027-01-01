@@ -36,10 +36,20 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 	slices.Sort(sorted)
 	claims := map[string]string{}
 	defer func() {
+		// One deadline for all of them. What it leaves expires with its lease.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
+		defer cancel()
 		for k, token := range claims {
-			if cleanup := releaseLease(ctx, v.store, k, token, nil); cleanup != nil {
+			failure := cleanup.Err()
+			if failure == nil {
+				failure = v.store.release(cleanup, k, token)
+			}
+			if failure != nil {
 				result = nil
-				err = errors.Join(err, cleanup)
+				err = errors.Join(err, failure)
+			}
+			if cleanup.Err() != nil && failure != nil {
+				return
 			}
 		}
 	}()

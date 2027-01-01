@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -116,4 +117,38 @@ func TestLeaseCleanupFailure(t *testing.T) {
 	if !errors.Is(err, renewal) || !errors.Is(err, cleanup) {
 		t.Fatal(err)
 	}
+}
+
+type stalledRelease struct {
+	Backend
+	releases int
+}
+
+func (s *stalledRelease) claim(context.Context, string, string, FetchOptions, []byte) (bool, error) {
+	return true, nil
+}
+
+func (s *stalledRelease) release(ctx context.Context, _, _ string) error {
+	s.releases++
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A database that stops answering holds a request for two seconds, whatever it claimed.
+func TestBatchCleanupTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &stalledRelease{}
+		keys := make([]string, 200)
+		for i := range keys {
+			keys[i] = fmt.Sprint("key ", i)
+		}
+		broken := errors.New("the loader failed")
+		start := time.Now()
+		_, err := Typed(s, Text[string]{}).FetchBatch(t.Context(), keys, FetchOptions{Force: true}, func(context.Context, []string) (map[string]string, error) {
+			return nil, broken
+		})
+		if took := time.Since(start); took != 2*time.Second || !errors.Is(err, broken) || !errors.Is(err, context.DeadlineExceeded) || s.releases != 1 {
+			t.Fatal(took, s.releases, err)
+		}
+	})
 }
