@@ -1,0 +1,79 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+)
+
+// The files of the lexxy 1.0.4 gem, unchanged. The license file also covers the
+// libraries inside the script.
+//
+//go:embed lexxy
+var lexxyFiles embed.FS
+
+// The script is large and most pages have no editor, so nothing loads it yet.
+const lexxyNotes = `Lexxy is in web/assets. On a page with an editor, add
+  {{ StylesheetLinkTag("lexxy-editor.css") }}
+  {{ StylesheetLinkTag("lexxy-content.css") }}
+and load the script where you need it, such as in a Stimulus controller:
+  await import("/assets/lexxy.min.js")
+A page that only shows the text needs lexxy-content.css and class="lexxy-content".`
+
+// lexxy installs the rich text editor as application files.
+func (c cli) lexxy(args []string) (result error) {
+	if len(args) != 0 {
+		return errors.New("usage: grail generate lexxy")
+	}
+	root, err := os.OpenRoot(c.path("."))
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &result)
+	if _, err = root.Stat(importmapSource); err != nil {
+		return errors.New("run grail generate javascript first")
+	}
+	files, err := lexxyPlan(root)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		fmt.Println("Lexxy is already installed.")
+		return nil
+	}
+	if err := writeScaffold(root, "", files, scaffoldUpdate{}); err != nil {
+		return err
+	}
+	fmt.Println(lexxyNotes)
+	return nil
+}
+
+// An installed editor belongs to the application, as the Turbo bundle does.
+func lexxyPlan(root *os.Root) (map[string][]byte, error) {
+	sources, err := fs.Glob(lexxyFiles, "lexxy/*")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, source := range sources {
+		want, err := lexxyFiles.ReadFile(source)
+		if err != nil {
+			return nil, err
+		}
+		target := path.Join("web/assets", path.Base(source))
+		got, err := root.ReadFile(target)
+		switch {
+		case os.IsNotExist(err):
+			files[target] = want
+		case err != nil:
+			return nil, err
+		case !bytes.Equal(got, want):
+			return nil, fmt.Errorf("%s differs from this version of Grail. To replace Lexxy, delete its files from web/assets and run this command again", target)
+		}
+	}
+	return files, nil
+}

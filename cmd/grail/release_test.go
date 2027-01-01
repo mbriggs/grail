@@ -60,7 +60,7 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 	}
 	// Include new source files and embedded assets before they are staged.
 	list := exec.CommandContext(t.Context(), "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-		"--", "go.mod", "go.sum", "*.go", "*.sql", "*.tmpl", "web/browsertest/*.mjs", "cmd/grail/javascript/*", "cmd/grail/browser/*", "tools/checks/*.txt", ":!examples")
+		"--", "go.mod", "go.sum", "*.go", "*.sql", "*.tmpl", "web/browsertest/*.mjs", "cmd/grail/javascript/*", "cmd/grail/lexxy/*", "cmd/grail/browser/*", "tools/checks/*.txt", ":!examples")
 	list.Dir = "../.."
 	paths, err := list.Output()
 	must(err)

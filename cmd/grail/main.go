@@ -31,6 +31,7 @@ grail generate authentication [--sqlite]
 grail generate worker [--sqlite]
 grail generate job [--sqlite] PACKAGE NAME [ARGUMENT:TYPE ...] [--every SCHEDULE]
 grail generate javascript
+grail generate lexxy
 grail generate browser [--sqlite]
 grail generate stimulus NAME
 grail generate live [--sqlite]
@@ -223,6 +224,8 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 			return c.controller(dir, args[1:])
 		case "javascript":
 			return c.javascript(args[1:])
+		case "lexxy":
+			return c.lexxy(args[1:])
 		case "stimulus":
 			return c.stimulus(args[1:])
 		}

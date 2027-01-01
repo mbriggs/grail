@@ -557,6 +557,33 @@ Upgrading Grail doesn't change the bundle in your app. To take a newer one,
 delete it and its license file and run the command again. It keeps
 your `application.js`.
 
+### Add a rich text editor
+
+[Lexxy](https://github.com/basecamp/lexxy) 1.0.4 writes formatted text. Generate the JavaScript above first, then run
+
+```sh
+bin/grail generate lexxy
+```
+
+It copies the script, three stylesheets and their licenses to `web/assets`. The
+script is 675 KB and most pages have no editor, so nothing loads it yet. The
+command prints the two stylesheet links for a page that has one. Load the script
+there too, for example in a Stimulus controller:
+
+```js
+async connect() {
+  await import("/assets/lexxy.min.js")
+}
+```
+
+The import map turns that address into the fingerprinted one. A `<lexxy-editor>`
+that is already on the page starts when the script arrives. What the browser
+sends is still a visitor's input, so clean it with
+[`richtext`](../../richtext/README.md) before you show it.
+
+Lexxy drops classes, `span`, `div` and the `target` of a link, and it saves an
+image as an attachment. Don't open HTML that needs those in it.
+
 ### Live updates
 
 `bin/grail generate live` runs the command above, then adds the message table,
