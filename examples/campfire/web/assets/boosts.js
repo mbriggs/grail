@@ -84,6 +84,11 @@ customElements.define("message-boost", class extends HTMLElement {
       content.setAttribute("aria-expanded", String(!form.hidden))
       if (!form.hidden) form.querySelector("button").focus()
     }
+    form.onkeydown = event => {
+      if (event.key !== "Escape") return
+      content.click()
+      content.focus()
+    }
   }
 })
 

@@ -22,6 +22,7 @@
 <button id="later" hidden>Later messages</button>
 {{ LinkTo("Jump to latest", view.RoomPath(data.ID), id: "latest", hidden: true) }}
 <div id="outbox" data-sounds="{{ view.SoundNames() }}" aria-live="polite"></div>
+<div id="announcements" class="for-screen-reader" aria-live="polite"></div>
 <div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
 <template id="pending-message">
 	<div class="message" data-pending-message>

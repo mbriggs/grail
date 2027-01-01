@@ -60,8 +60,7 @@ func TestVerifiedSignup(t *testing.T) {
 	admin.Post("/account?account[verify_email_addresses]=0", rename, 302)
 	for _, invalid := range []string{" ", "a\rb", "a\tb", strings.Repeat("é", 101)} {
 		rename.Set("account[name]", invalid)
-		admin.Post("/account", rename, 302)
-		if !strings.Contains(admin.Get("/account/edit", 200).Body.String(), accounts.ErrAccountName.Error()) {
+		if !strings.Contains(admin.Post("/account", rename, 422).Body.String(), accounts.ErrAccountName.Error()) {
 			t.Fatal("missing validation error")
 		}
 	}

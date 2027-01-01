@@ -101,7 +101,7 @@ func applicationWithAssets(db record.DB, lookup accounts.LookupIP, static *web.A
 	if err != nil {
 		return nil, err
 	}
-	return &Application{serve, sockets}, nil
+	return &Application{keepDrafts(serve), sockets}, nil
 }
 
 func appVersion(version, revision string) string {

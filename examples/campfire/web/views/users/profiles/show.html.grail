@@ -1,6 +1,7 @@
 {% view.Append("head") do %}
 	{{ StylesheetLinkTag("separators.css") }}
 	{{ JavascriptIncludeTag("frames.js") }}
+	{{ JavascriptIncludeTag("drafts.js") }}
 	{{ JavascriptIncludeTag("avatar-preview.js") }}
 	{{ JavascriptIncludeTag("logout.js") }}
 {% end %}
@@ -15,9 +16,10 @@
 	{% end %}
 {% end %}
 <section class="panel flex flex-column gap" style="view-transition-name: avatar-{{ view.UserID }}">
+	<h1 class="for-screen-reader">Your profile</h1>
 	{% render "shared/install", view.Platform() %}
 	{% render "avatar", data %}
-	{% PanelForm(view.ProfilePath(), method: "patch", scope: "user") do |f| %}
+	{% PanelForm(view.ProfilePath(), method: "patch", scope: "user", data: {keep_draft: true}) do |f| %}
 		<div class="flex flex-column gap">
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.NameHelp() %}

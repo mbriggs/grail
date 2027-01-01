@@ -3,4 +3,4 @@
 	<nav id="nav">{{ view.Section("nav") }}</nav>
 {% end %}
 <main id="main-content" tabindex="-1">{{ data }}</main>
-{% render "shared/logo" %}
+<footer>{% render "shared/logo" %}</footer>

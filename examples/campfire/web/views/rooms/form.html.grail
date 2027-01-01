@@ -19,12 +19,15 @@
 		<meta name="turbo-cache-control" content="no-cache">
 		{{ StylesheetLinkTag("separators.css") }}
 		{{ StylesheetLinkTag("room-access.css") }}
+		{{ JavascriptIncludeTag("frames.js") }}
+		{{ JavascriptIncludeTag("drafts.js") }}
 	{% end %}
 	{% render "shared/back", data.Back %}
 	<section class="panel txt-align-center" style="view-transition-name: {% if data.ID == 0 %}new-room{% else %}edit-room-{{ data.ID }}{% end %}">
 		{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
 		{% if data.Editable %}
-			{% PanelForm(data.Action, method: data.Method(), scope: "room") do |f| %}
+			<h1 class="for-screen-reader">{{ view.Heading }}</h1>
+			{% PanelForm(data.Action, method: data.Method(), scope: "room", data: {keep_draft: true}) do |f| %}
 				{% if data.Direct %}
 					<h2>Direct conversation</h2>
 				{% else %}
@@ -35,7 +38,6 @@
 							<span class="for-screen-reader">Room name</span>
 						</label>
 					</div>
-					{{ JavascriptIncludeTag("frames.js") }}
 				{% end %}
 				<hr class="margin-block borderless">
 				{% render "rooms/people", data %}

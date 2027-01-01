@@ -10,7 +10,7 @@ try {
   // Once's catching_up_test.rb misses 45 posts, more than one page.
   // Hold the module until after the initial HTML but before subscribing.
   await post(page, "Anchor")
-  await other.getByText("Anchor").waitFor()
+  await other.getByText("Anchor",{exact:true}).waitFor()
   let resume
   const held = new Promise(resolve => { resume = resolve })
   let pause
@@ -68,7 +68,7 @@ try {
   assert.equal(await other.getByText("Held until the gap closes").count(), 0)
   assert.equal(await other.getByText(/while held/).count(), 0)
   await other.getByText("Later messages").scrollIntoViewIfNeeded()
-  await other.getByText("Held until the gap closes").waitFor()
+  await other.getByText("Held until the gap closes",{exact:true}).waitFor()
   const caughtUp = [...actual, "Edited while held", "Held until the gap closes"]
   assert.deepEqual(await other.locator("article [dir=auto]").allTextContents(), caughtUp)
   await other.reload()
@@ -82,7 +82,7 @@ try {
   await other.getByText("Jump to latest").click()
   await other.waitForURL("**/rooms/1")
   await other.waitForSelector("[data-connected]",{state:"attached"})
-  await other.getByText("Held until the gap closes").waitFor()
+  await other.getByText("Held until the gap closes",{exact:true}).waitFor()
   assert.equal(await composer.textContent(), "Draft before jump")
   assert.ok(await original.evaluate(node => node.isConnected))
   await composer.press("ControlOrMeta+a")
@@ -121,9 +121,9 @@ try {
   await draft.filter({hasText:"Before draft"}).waitFor()
   await replace(draft, "Local draft")
   await draft.press("Escape")
-  await own.getByText("Before draft").waitFor()
+  await own.getByText("Before draft",{exact:true}).waitFor()
   await post(page, "Someone else's newer post")
-  await other.getByText("Someone else's newer post").waitFor()
+  await other.getByText("Someone else's newer post",{exact:true}).waitFor()
   await composer.pressSequentially("Unsent")
   await composer.press("ArrowUp")
   assert.equal(await composer.textContent(), "Unsent")
@@ -155,7 +155,7 @@ try {
   await interrupt(async () => {
     for (let i=0;i<85;i++) await post(page, "Catch up " + i)
   })
-  await other.getByText("Catch up 84").waitFor()
+  await other.getByText("Catch up 84",{exact:true}).waitFor()
   const recovered = other.locator("article [dir=auto]").filter({hasText:/^Catch up /})
   assert.deepEqual(await recovered.allTextContents(), Array.from({length:85},(_,i)=>"Catch up "+i))
   assert.equal(await draft.textContent(), "Local draft")
@@ -165,7 +165,7 @@ try {
   // around it should retain the editor without pretending to be current.
   const anchor = await draft.evaluate(field => field.closest("article").dataset.messageId)
   await post(other, "Second editable post")
-  await other.getByText("Second editable post").waitFor()
+  await other.getByText("Second editable post",{exact:true}).waitFor()
   await composer.press("ArrowUp")
   await draft.nth(1).filter({hasText:"Second editable post"}).waitFor()
   await replace(draft.nth(1), "Second draft")
@@ -174,7 +174,7 @@ try {
   })
   assert.deepEqual(await draft.evaluateAll(fields => fields.map(field => field.textContent)), ["Local draft", "Second draft"])
   await draft.nth(1).press("Escape")
-  await other.getByText("Second editable post").waitFor()
+  await other.getByText("Second editable post",{exact:true}).waitFor()
   await page.goto(new URL("/rooms/1/@" + anchor, page.url()).href)
   await page.waitForSelector("[data-connected]", {state:"attached"})
   assert.equal(await draft.textContent(), "Local draft")
@@ -186,7 +186,7 @@ try {
   await messageAction(moderated, "Edit message")
   page.once("dialog", dialog => dialog.accept())
   await page.getByRole("button", {name:"Delete message"}).click()
-  await other.getByText("Local draft").waitFor({state:"detached"})
+  await other.getByText("Local draft",{exact:true}).waitFor({state:"detached"})
   await page.locator("article .message__body-content--editing").waitFor({state:"detached"})
   const reading = other.getByText("Catch up 15", {exact:true})
   await reading.evaluate(node => node.scrollIntoView({block:"center"}))
@@ -228,7 +228,7 @@ try {
   // Opening the deleted permalink afresh has no reading position to restore.
   await page.goto(url+"/rooms/1/@"+firstVisible)
   await page.waitForSelector("[data-connected]", {state:"attached"})
-  await page.getByText("Overflow 219").waitFor()
+  await page.getByText("Overflow 219",{exact:true}).waitFor()
   assert.equal(await page.locator("article.search-highlight").count(),0)
 
   // One full page in an empty room must replace even a stale article

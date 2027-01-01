@@ -90,6 +90,7 @@ try {
   await invite.getByRole("status").filter({hasText:"✓"}).waitFor()
   assert.ok(await invite.getByLabel("Verify email addresses on signup").isChecked())
   await stale.getByRole("button",{name:"Save name"}).click()
+  await stale.getByRole("status").filter({hasText:"✓"}).waitFor()
   assert.ok(await stale.getByLabel("Verify email addresses on signup").isChecked())
   assert.equal(await stale.getByLabel("Account name").inputValue(),"Team & Co")
   await stale.close()

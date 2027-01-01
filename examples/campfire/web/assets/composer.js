@@ -191,15 +191,19 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
   }
 
   function failed(id, item, submitted, reason) {
+    pending.get(id).reason = reason
+    markFailed(id, item)
     if (reason) item.querySelector(".lexxy-content").textContent += reason
     else {
       item.dataset.unconfirmed = ""
       status.textContent = deliveryWarning
     }
-    markFailed(id, item)
     const [restore, close] = item.querySelectorAll("button")
     close.hidden = false
-    close.onclick = () => dismiss(id)
+    close.onclick = () => {
+      dismiss(id)
+      editor.focus()
+    }
     item.querySelector("progress")?.remove()
     if (submitted === null) return
     restore.hidden = false
@@ -217,8 +221,8 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
   function saveOutbox() {
     try {
       const entries = []
-      for (const [id, {submitted, text}] of pending) {
-        if (submitted !== null) entries.push([id, submitted, text])
+      for (const [id, {submitted, text, reason}] of pending) {
+        if (submitted !== null) entries.push([id, submitted, text, reason])
       }
       if (entries.length) sessionStorage.setItem(key, JSON.stringify(entries))
     } catch { /* Storage can be disabled. */ }
@@ -232,11 +236,19 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
     const saved = sessionStorage.getItem(key)
     if (saved) {
       sessionStorage.removeItem(key)
-      for (const [id, submitted, text] of JSON.parse(saved)) {
-        if (!delivered.has(id)) failed(id, show(id, submitted, text), submitted)
+      for (const [id, submitted, text, reason] of JSON.parse(saved)) {
+        if (!delivered.has(id)) failed(id, show(id, submitted, text), submitted, reason)
       }
     }
   } catch { /* Ignore unavailable storage or a damaged outbox. */ }
+
+  // No signal here. Leaving the page is one reason for handing over a draft.
+  timeline.addEventListener("orphaned-draft", event => {
+    event.preventDefault()
+    const {value, text, reason} = event.detail
+    const id = crypto.randomUUID?.() ?? String(Math.random())
+    failed(id, show(id, value, text), value, reason)
+  })
 
   const {takeFiles, add} = attachments(form, timeline, signal)
   const stopRecording = voiceNotes(form, add, signal)

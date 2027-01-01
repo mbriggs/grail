@@ -1,6 +1,9 @@
 function closeMenus(outside) {
   for (const menu of document.querySelectorAll("details[open]")) {
-    if (!outside || !menu.contains(outside)) menu.open = false
+    if (outside && menu.contains(outside)) continue
+    // Closing hides what had the focus.
+    if (!outside && menu.contains(document.activeElement)) menu.querySelector("summary").focus()
+    menu.open = false
   }
 }
 document.addEventListener("keydown", event => {

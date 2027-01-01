@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"mime/multipart"
+	"net/http"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -63,12 +64,17 @@ func (c *AccountsController) Edit(ctx context.Context) (web.Response, error) {
 	if c.WantsFrame("settings") && details.Admin {
 		return web.Render(c, accountSettings, data, 200), nil
 	}
+	return c.page(ctx, data, page, 200)
+}
+
+func (c *AccountsController) page(ctx context.Context, data accountPage, page int32, status int) (web.Response, error) {
+	var err error
 	data.Back, err = c.BackToRoom(ctx)
 	if err != nil {
 		return nil, err
 	}
 	data.People, err = c.Viewer.People(ctx, c.DB, page, true)
-	return web.Render(c, accountEdit, data, 200), err
+	return web.Render(c, accountEdit, data, status), err
 }
 
 type setting = model.Field[accounts.Settings, bool]
@@ -128,7 +134,14 @@ func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
 	if message, ok := web.ValidationMessage(err, accounts.ErrAccountName); ok {
-		return c.RedirectAlert(paths.EditAccount, message)
+		details, detailsErr := c.Viewer.AccountSettings(ctx, c.DB)
+		if detailsErr != nil {
+			return nil, detailsErr
+		}
+		if edit.Name != nil {
+			details.Name = *edit.Name
+		}
+		return c.page(ctx, accountPage{AccountDetails: details, Feedback: controllers.Feedback{Alert: message}}, 1, http.StatusUnprocessableEntity)
 	}
 	return c.saved(err)
 }

@@ -165,8 +165,9 @@ type EmojiSuggestion struct {
 	Emoji
 }
 
+// Image is decorative, since the menu writes the shortcode beside it.
 func (e EmojiSuggestion) Image() template.HTML {
-	return emojiImageTag(strconv.FormatInt(e.ID, 10), e.Shortcode())
+	return emojiImageTag(strconv.FormatInt(e.ID, 10), "")
 }
 
 func (e EmojiSuggestion) Attachment() template.HTML {

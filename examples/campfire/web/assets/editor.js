@@ -41,6 +41,10 @@ export function editorFor(field) {
   editor.setAttribute("aria-label", field.labels[0].textContent)
   editor.setAttribute("rows", "1")
   editor.setAttribute("remote-images", "false")
+  // Lexxy leaves the lists for people and emoji without a name.
+  new MutationObserver(() => {
+    for (const menu of editor.querySelectorAll(":scope > [role=listbox]:not([aria-label])")) menu.setAttribute("aria-label", "Suggestions")
+  }).observe(editor, {childList:true})
   editor.append(field.form.querySelector("template[data-prompts]").content.cloneNode(true))
   editor.setAttribute("permitted-attachment-types", "application/vnd.campfire.mention application/vnd.campfire.custom-emoji application/vnd.campfire.file " + previewType)
   if (field.value) editor.setAttribute("value", field.value)

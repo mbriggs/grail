@@ -1,6 +1,7 @@
 {% view.Append("head") do %}
 	{{ StylesheetLinkTag("separators.css") }}
 	{{ JavascriptIncludeTag("avatar-preview.js") }}
+	{{ JavascriptIncludeTag("drafts.js") }}
 {% end %}
 {% render "shared/back", data.Back %}
 {% view.Append("nav") do %}
@@ -15,8 +16,9 @@
 {% end %}
 <section style="view-transition-name: account-settings" class="panel txt-align-center flex flex-column gap">
 	{% if data.Admin %}
+		<h1 class="for-screen-reader">{{ view.Heading }}</h1>
 		{% render "shared/photo", view.LogoControl() %}
-		{% PanelForm(view.AccountPath(), method: "patch", scope: "account") do |f| %}
+		{% PanelForm(view.AccountPath(), method: "patch", scope: "account", data: {keep_draft: true}) do |f| %}
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.AccountNameHelp() %}
 				{{ f.TextField("name", value: data.Name, class: "txt-large", placeholder: "Name this account", autocomplete: "off", autofocus: true, required: true, aria: {label: "Account name"}) }}

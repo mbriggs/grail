@@ -155,15 +155,14 @@ try {
   await editor.goto(profile)
   assert.equal(await editor.getByLabel("Name",{exact:true}).getAttribute("data-1p-ignore"),"true")
   const bio = editor.getByLabel("Bio",{exact:true})
-  const original = await bio.inputValue()
-  await bio.fill("Discard this edit")
+  await bio.fill("Keep this edit")
   const current = editor.getByLabel("Current password")
   const replacement = editor.getByLabel("New password")
   await current.fill("incorrect challenge")
   await replacement.fill("unsaved replacement")
   await editor.getByRole("button",{name:"Save profile"}).click()
   await editor.getByRole("alert").filter({hasText:"That isn't your current password."}).waitFor()
-  assert.equal(await bio.inputValue(),original)
+  assert.equal(await bio.inputValue(),"Keep this edit")
   for (const field of [current,replacement]) {
     assert.equal(await field.getAttribute("type"),"password")
     assert.equal(await field.getAttribute("value"),null)
@@ -178,7 +177,8 @@ try {
   const stale = editor.waitForResponse(r => r.request().method()==="POST" && r.url()===profile)
   await editor.getByRole("button",{name:"Save profile"}).click()
   assert.equal((await stale).status(),403)
-  await editor.getByText("Reload the form and try again.").waitFor()
+  await editor.getByRole("alert").filter({hasText:"This was not saved."}).waitFor()
+  assert.equal(await bio.inputValue(),"Stale edit")
 
   // Only the browser remembers the destination while the link travels by mail.
   const destination = profile + "?tab=one%20two&filter=all"
@@ -193,7 +193,7 @@ try {
   await recovery.getByRole("button",{name:"Save and sign in"}).click()
   await recovery.waitForURL(destination)
   assert.equal(await hasDestination(recovery),false)
-  assert.equal(await recovery.getByLabel("Bio",{exact:true}).inputValue(),original)
+  assert.equal(await recovery.getByLabel("Bio",{exact:true}).inputValue(),"")
   assert.deepEqual(errors,[])
 } finally {
   await browser.close()

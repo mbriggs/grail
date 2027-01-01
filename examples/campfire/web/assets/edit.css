@@ -35,6 +35,21 @@ lexxy-editor, .lexxy-content, .lexxy-prompt-menu {
 }
 .message__body p { margin: 0 }
 .message__body textarea { box-sizing: border-box; max-width: 100% }
+.lexxy-prompt-menu {
+  --lexxy-color-ink-lightest: var(--color-border);
+  --lexxy-color-selected: var(--color-selected);
+}
+/* The same colors as code in a message, which follow the color scheme. */
+lexxy-editor, .lexxy-content {
+  --lexxy-color-code-token-att: var(--keyword);
+  --lexxy-color-code-token-comment: var(--comment);
+  --lexxy-color-code-token-function: var(--entity);
+  --lexxy-color-code-token-operator: var(--keyword);
+  --lexxy-color-code-token-property: var(--constant);
+  --lexxy-color-code-token-punctuation: var(--color-text);
+  --lexxy-color-code-token-selector: var(--entity-tag);
+  --lexxy-color-code-token-variable: var(--variable);
+}
 lexxy-toolbar {
   --lexxy-toolbar-button-size: 1.7em;
   column-gap: min(1.3em, 3cqi);

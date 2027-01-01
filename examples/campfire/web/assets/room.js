@@ -3,6 +3,7 @@ import "./edit-keys.js"
 import {remember, rememberPart, editing, draftSelector, mergeHistory} from "./message_snapshots.js"
 import {group} from "./message.js"
 import {consumer} from "./connection.js"
+import {announcer} from "./announcements.js"
 
 const parser = new DOMParser()
 
@@ -46,6 +47,25 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const pageSize = Number(timeline.dataset.pageSize)
   const windowSize = 300
   const frameUpdates = new WeakMap()
+  const announce = announcer(document.getElementById("announcements"), signal)
+
+  // The message that someone is working in by keyboard. Saving, reacting and deleting remove
+  // the control that had the focus, and so can a change that arrives from elsewhere.
+  let working
+  document.addEventListener("focusin", event => {
+    const article = event.target.closest("article")
+    working = article?.parentElement === timeline ? article : null
+  }, {signal})
+  document.addEventListener("pointerdown", () => { working = null }, {signal})
+
+  // Put a focus that was lost on the first of these messages that is still there.
+  function refocus(...articles) {
+    if (!working || document.activeElement !== document.body) return
+    if (working.isConnected && working.querySelector(draftSelector)) return
+    const next = articles.find(article => article?.isConnected)
+    const target = next?.querySelector(".message__options-btn") ?? document.getElementById("composer")
+    target?.focus({preventScroll:true})
+  }
 
   // Cable delivers boosts in commit order. Skip the redirect and list
   // read while subscribed. Other pages and offline rooms use the HTML.
@@ -60,6 +80,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     if (!detail.success || !target.matches(".boost-form")) return
     const input = target.querySelector("input[role=combobox]")
     if (input.value === detail.formSubmission.body.get(input.name)) target.remove()
+    refocus(working)
   }, {signal})
   // A redirect started offline can arrive after the room catches up.
   timeline.addEventListener("turbo:before-frame-render", event => {
@@ -68,6 +89,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     if (update) update.response = event.detail.newFrame.querySelector("message-content")?.outerHTML
     if (timeline.dataset.connected && event.target.hasAttribute("data-boosts")) {
       event.detail.render = () => {}
+      return
+    }
+    const render = event.detail.render
+    event.detail.render = (frame, next) => {
+      render(frame, next)
+      refocus(working)
     }
   }, {signal})
 
@@ -76,7 +103,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     for (const change of changes) {
       if (!change.removedNodes.length) continue
       const next = change.nextSibling
-      group(next?.nodeType === Node.ELEMENT_NODE ? next : next?.nextElementSibling)
+      const following = next?.nodeType === Node.ELEMENT_NODE ? next : next?.nextElementSibling
+      group(following)
+      const previous = change.previousSibling
+      if ([...change.removedNodes].includes(working)) {
+        refocus(document.getElementById(working.id), following, previous?.nodeType === Node.ELEMENT_NODE ? previous : previous?.previousElementSibling)
+      }
     }
   })
   removals.observe(timeline, {childList:true})
@@ -127,7 +159,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         if (target !== timeline) return
         // An older window has a gap. Read arrivals in database order when
         // paging forward, including any edits and deletes made in the meantime.
-        if (!later.hidden) return
+        const other = node.dataset.creator !== timeline.dataset.viewer
+        if (!later.hidden) {
+          if (other) announce.elsewhere()
+          return
+        }
+        if (other) announce.arrived(node)
         const nearEnd = timeline.getBoundingClientRect().bottom <= innerHeight + 100
         timeline.append(remember(node))
         node.querySelector("message-sound")?.play()
@@ -139,15 +176,21 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         if (node?.id === target.id && target !== timeline) keepScroll(target, () => {
           rememberPart(node)
           target.replaceWith(node)
+          announce.clear()
+          refocus(working)
         })
         break
       case "remove":
-        if (target !== timeline) keepScroll(target, () => {
+        if (target === timeline) return
+        if (target.matches("article")) keepDraft(target)
+        keepScroll(target, () => {
           const next = target.nextElementSibling
           target.remove()
+          announce.clear()
           // Regroup before measuring. Revealing the next author's name
           // changes the height before the removal observer runs.
           group(next)
+          if (working !== target) refocus(working)
         })
     }
   }
@@ -230,12 +273,17 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     const drafts = editors()
     const reading = drafts.find(article => article.contains(document.activeElement)) || drafts[0] || reader
     const top = reading?.getBoundingClientRect().top
+    for (const draft of drafts) {
+      if (!history.some(article => article.id === draft.id)) keepDraft(draft)
+    }
     mergeHistory(timeline, history, drafts)
     history.forEach(group)
+    refocus(working)
     const anchor = drafts.length ? timeline.dataset.anchor : reader?.dataset.messageId || timeline.dataset.anchor
     const at = history.findIndex(article => article.dataset.messageId === anchor)
     earlier.hidden = (at < 0 ? history.length : at) < pageSize
     later.hidden = latest.hidden = at < 0 || history.length - at <= pageSize
+    if (later.hidden) announce.caughtUp()
     const restored = reading && document.getElementById(reading.id)
     if (restored) {
       window.scrollBy(0, restored.getBoundingClientRect().top - top)
@@ -267,7 +315,10 @@ function messages(timeline, subscribe, signal, refreshRooms) {
         later.hidden = latest.hidden = batch.length < pageSize
         // Paging to the live tail retires the original permalink. On
         // reconnect, catch up from the tail even with a draft open.
-        if (later.hidden) timeline.dataset.anchor = "0"
+        if (later.hidden) {
+          timeline.dataset.anchor = "0"
+          announce.caughtUp()
+        }
         timeline.append(...batch)
       }
       trim(direction)
@@ -312,6 +363,64 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     editor.querySelector("[role=alert]").textContent = response.status === 422
       ? "Enter a message." : `Could not ${operation}. ${reason}`
   })
+  timeline.addEventListener("turbo:fetch-request-error", event => {
+    const error = event.target.closest("turbo-frame.message__body")?.querySelector(editing + " [role=alert]")
+    if (error) error.textContent = "Could not confirm that this was saved. Check your connection, then try again."
+  }, {signal})
+  // Once a message is gone, so is its editor. Hand what was typed there to the outbox, which
+  // history and reloads leave alone.
+  const typed = new WeakSet(), saving = new WeakSet(), deleting = new WeakSet()
+  for (const type of ["beforeinput", "input", "paste", "drop"]) {
+    timeline.addEventListener(type, ({target}) => {
+      if (target.closest(editing)) typed.add(target.closest("article"))
+    }, {signal, capture:true})
+  }
+  for (const type of ["turbo:submit-start", "turbo:submit-end"]) {
+    timeline.addEventListener(type, ({target, detail}) => {
+      const article = target.closest("article")
+      // Boosts have forms of their own in the message.
+      if (!target.closest(editing)) return
+      if (target.elements._method?.value === "DELETE") {
+        if (type === "turbo:submit-start") deleting.add(article)
+        else if (!detail.success) deleting.delete(article)
+      } else if (type === "turbo:submit-start") saving.add(article)
+      else {
+        saving.delete(article)
+        if (detail.success) typed.delete(article)
+      }
+    }, {signal})
+  }
+  signal.addEventListener("abort", () => {
+    for (const article of editors()) keepDraft(article, "This edit wasn’t saved.")
+  })
+  function keepDraft(article, why = "This edit wasn’t saved, because its message is gone.") {
+    const field = article.querySelector(editing)?.querySelector("lexxy-editor, textarea")
+    if (!field || !typed.has(article) || deleting.has(article)) return
+    const text = field.querySelector("[contenteditable=true]")?.innerText ?? field.value
+    typed.delete(article)
+    const reason = ` (${saving.has(article) ? "This edit may not have been saved." : why})`
+    if (!timeline.dispatchEvent(new CustomEvent("orphaned-draft", {cancelable:true, detail:{value:field.value, text, reason}}))) return
+    // The plain composer can't take it back, so leave the text there to copy. After a
+    // reload the full composer finds it where it keeps its own.
+    const id = crypto.randomUUID?.() ?? String(Math.random())
+    const store = change => {
+      try {
+        const key = `outbox-${timeline.dataset.viewer}-${timeline.dataset.room}`
+        sessionStorage.setItem(key, JSON.stringify(change(JSON.parse(sessionStorage.getItem(key) ?? "[]"))))
+      } catch { /* Storage can be disabled. */ }
+    }
+    store(kept => [...kept, [id, field.value, text, reason]])
+    const item = document.getElementById("pending-message").content.firstElementChild.cloneNode(true)
+    item.classList.add("message--failed")
+    item.querySelector(".lexxy-content").textContent = text + reason
+    const close = [...item.querySelectorAll("button")].at(-1)
+    close.hidden = false
+    close.onclick = () => {
+      item.remove()
+      store(kept => kept.filter(entry => entry[0] !== id))
+    }
+    document.getElementById("outbox").append(item)
+  }
   timeline.addEventListener("turbo:frame-load", event => {
     const frame = event.target
     const update = frameUpdates.get(frame)
@@ -428,10 +537,12 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   const composer = document.getElementById("composer")?.closest("form")
   const offline = document.getElementById("offline")
   let offlineTimer
+  let writing // What had the focus in the composer when it stopped taking input.
   signal.addEventListener("abort", () => clearTimeout(offlineTimer))
   function scheduleOffline() {
     clearTimeout(offlineTimer)
     offlineTimer = setTimeout(() => {
+      if (composer.contains(document.activeElement)) writing = document.activeElement
       composer.inert = true
       offline.hidden = false
     }, 5000)
@@ -461,6 +572,9 @@ function messages(timeline, subscribe, signal, refreshRooms) {
       subscribed = true
       clearTimeout(offlineTimer)
       composer.inert = false
+      // Someone who has moved on since then keeps their place.
+      if (document.activeElement === document.body) writing?.focus({preventScroll:true})
+      writing = null
       offline.hidden = true
       return synchronize()
     },
@@ -548,7 +662,14 @@ function sidebar(rooms, timeline, subscribe, signal) {
     if (current !== revision) return
     outages = 0
     // Keep the scroll container and the picker mounted across broadcasts.
+    // A room is a link, and someone to ping is a button.
+    const place = node => node.getAttribute("href") ?? node.value
+    const focused = rooms.contains(document.activeElement) ? place(document.activeElement) : null
     for (const section of list) rooms.closest("aside").querySelector("#" + section.id).replaceWith(section)
+    if (focused && document.activeElement === document.body) {
+      const same = [...rooms.querySelectorAll("a, button")].find(node => place(node) === focused)
+      ;(same ?? document.getElementById("new-ping")).focus({preventScroll:true})
+    }
     const unread = rooms.querySelectorAll(".unread").length
     menu.setAttribute("aria-label", unread ? "Room menu, unread messages" : "Room menu")
     updateBadge(unread).catch(error => console.warn("Updating room badge", error))

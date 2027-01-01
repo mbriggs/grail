@@ -46,13 +46,18 @@ func (c *ProfilesController) Show(ctx context.Context) (web.Response, error) {
 	if c.WantsFrame("profile-avatar") {
 		return web.Render(c, avatarFrame, data, 200), nil
 	}
-	c.Heading = profile.Name
+	return c.page(ctx, data, 200)
+}
+
+func (c *ProfilesController) page(ctx context.Context, data profilePage, status int) (web.Response, error) {
+	c.Heading = data.Name
+	var err error
 	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
 	data.Transfer, err = c.TransferLink(ctx, c.UserID)
-	return web.Render(c, ProfileView, data, 200), err
+	return web.Render(c, ProfileView, data, status), err
 }
 
 func (p profilePage) AvatarControl() helpers.PhotoControl {
@@ -89,7 +94,7 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 			return nil, allowAttemptErr
 		}
 		if !ok {
-			return c.RedirectAlert(paths.ProfilePath, "Too many attempts. Try again in a few minutes.")
+			return c.redisplay(ctx, edit, "Too many attempts. Try again in a few minutes.", http.StatusTooManyRequests)
 		}
 	}
 	if response, readAvatarErr := c.ReadAvatar(ctx, input.Photo, &edit.Avatar, paths.ProfilePath); response != nil || readAvatarErr != nil {
@@ -97,7 +102,7 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	}
 	token, err := accounts.UpdateProfile(ctx, c.Store, c.UserID, controllers.SessionCookie.Token(c.Request), edit)
 	if err != nil {
-		return c.rejected(edit, err)
+		return c.rejected(ctx, edit, err)
 	}
 	notice := "✓"
 	if edit.Avatar != nil {
@@ -111,20 +116,39 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	return c.RedirectNotice(paths.ProfilePath, notice)
 }
 
-func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
+func (c *ProfilesController) rejected(ctx context.Context, edit accounts.ProfileEdit, err error) (web.Response, error) {
 	switch controllers.AccountStatus(err) {
 	case http.StatusUnauthorized:
 		return c.Redirect(c.SignInPath(), 302), nil
 	case http.StatusConflict:
-		return c.RedirectAlert(paths.ProfilePath, "That email address is already in use.")
+		return c.redisplay(ctx, edit, "That email address is already in use.", http.StatusConflict)
 	}
 	if message, ok := web.ValidationMessage(err, accounts.ErrChallenge, accounts.ErrProfile, accounts.ErrPassword); ok {
 		if edit.Challenge == "" && errors.Is(err, accounts.ErrChallenge) {
 			message = "Enter your current password to change your email address or password."
 		}
-		return c.RedirectAlert(paths.ProfilePath, message)
+		return c.redisplay(ctx, edit, message, http.StatusUnprocessableEntity)
 	}
 	return nil, err
+}
+
+// redisplay shows a rejected form as it was sent, apart from the passwords.
+func (c *ProfilesController) redisplay(ctx context.Context, edit accounts.ProfileEdit, message string, status int) (web.Response, error) {
+	saved, err := c.Viewer.Profile(ctx, c.DB)
+	if err != nil {
+		return nil, err
+	}
+	data := profilePage{Profile: saved, Feedback: controllers.Feedback{Alert: message}}
+	// Another device may have changed the address, which the form would then change back.
+	if edit.Email != nil && *edit.Email != saved.Email {
+		data.Alert += " Your saved email address is " + saved.Email + "."
+	}
+	for field, sent := range map[*string]*string{&data.Name: edit.Name, &data.Email: edit.Email, &data.Bio: edit.Bio} {
+		if sent != nil {
+			*field = *sent
+		}
+	}
+	return c.page(ctx, data, status)
 }
 
 type schemeOption struct {

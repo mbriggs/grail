@@ -191,7 +191,7 @@ main > form > button:not([hidden]) { display: grid; place-items: center; flex: n
   /* Keep preview controls under the pointer as the form takes focus. */
   main #pending-files { left: calc(.25rem - var(--search-space)) }
 }
-main > form:focus-within { outline: 3px solid #97beff; border-color: transparent }
+main > form:focus-within { outline: 3px solid var(--color-link); border-color: transparent }
 main > form > label { position: absolute; width: 1px; height: 1px; overflow: hidden }
 main > form > button {
   width: 2.15rem;
@@ -203,16 +203,17 @@ main > form > button {
   text-decoration: underline;
 }
 main > form > button:is([type=submit], [aria-pressed=true]) {
-  background: black;
-  color: white;
+  background: var(--color-text);
+  color: var(--color-text-reversed);
   text-decoration: none;
 }
+main > form > button:is([type=submit], [aria-pressed=true]) img { filter: var(--colorize-white) }
 main > form > button:disabled { opacity: .5 }
 main > form > [role=status]:not(:empty) {
   position: absolute;
   bottom: calc(100% + .5rem);
   padding: .5rem;
-  color: #a21b1b;
+  color: var(--color-negative);
   background: var(--color-bg);
 }
 #composer {
@@ -237,11 +238,11 @@ main > form > [role=status]:not(:empty) {
 form.formatting #composer { display: flex; flex-direction: column }
 #composer .lexxy-editor__content { order: -1 }
 form:not(.formatting) #composer lexxy-toolbar { display: none }
-#latest:not([hidden]) { right: var(--room-right); bottom: calc(4rem + var(--room-bottom)); background: black }
+#latest:not([hidden]) { right: var(--room-right); bottom: calc(4rem + var(--room-bottom)); color: var(--color-text-reversed); background: var(--color-text) }
 
 [data-replies] message-actions:not(:has(a[download])) .reply { display: inline }
 #outbox .message { margin-left: auto; opacity: .65 }
-#outbox .message--failed { opacity: 1; border: 1px solid #a21b1b }
+#outbox .message--failed { opacity: 1; border: 1px solid var(--color-negative) }
 #outbox .lexxy-content { white-space: pre-wrap }
 #offline {
   position: fixed;

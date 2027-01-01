@@ -147,11 +147,11 @@ func TestProfileCredentials(t *testing.T) {
 	}
 	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {client.GetToken(path)}}, 302)
 	expectInitials(t, client, photo)
-	update := func(fields url.Values, status int) {
+	update := func(fields url.Values, status int) string {
 		t.Helper()
 		fields.Set("authenticity_token", client.GetToken(path))
 		fields.Set("_method", "PATCH")
-		client.Post(path, fields, status)
+		return html.UnescapeString(client.Post(path, fields, status).Body.String())
 	}
 	update(url.Values{"user[role]": {"bot"}}, 400)
 	update(url.Values{"user[bio]": {"Hello <world>"}, "user[role]": {"bot"}}, 302)
@@ -177,13 +177,15 @@ func TestProfileCredentials(t *testing.T) {
 	if !strings.Contains(page, "Hello &lt;world&gt;") || !strings.Contains(page, "It may take up to 30 minutes") || strings.Contains(client.Get(path, 200).Body.String(), "It may take up to 30 minutes") {
 		t.Fatal("expected unchanged bio and one avatar notice")
 	}
-	update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}}, 302)
-	if !strings.Contains(client.Get(path, 200).Body.String(), "Enter your current password") {
-		t.Fatal("missing password challenge")
+	rejected := update(url.Values{"user[email_address]": {"wrong@example.org"}, "user[name]": {"Bad"}, "user[bio]": {"Long draft"}}, 422)
+	for _, want := range []string{"Enter your current password to change", "Your saved email address is ada@example.org.", `value="wrong@example.org"`, `value="Bad"`, "Long draft</textarea>"} {
+		if !strings.Contains(rejected, want) {
+			t.Errorf("the rejected form lacks %q", want)
+		}
 	}
-	update(url.Values{"user[name]": {"Bad"}, "user[password]": {"wrong"}, "user[password_challenge]": {"wrong"}}, 302)
-	if !strings.Contains(html.UnescapeString(client.Get(path, 200).Body.String()), "That isn't your current password.") {
-		t.Fatal("missing incorrect password alert")
+	rejected = update(url.Values{"user[name]": {"Bad"}, "user[password]": {"wrong-secret"}, "user[password_challenge]": {"wrong-secret"}}, 422)
+	if !strings.Contains(rejected, "That isn't your current password.") || strings.Contains(rejected, "wrong-secret") {
+		t.Fatal("missing incorrect password alert, or a password in the page")
 	}
 	u, err := accounts.Users.Find(ctx, records, 1)
 	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
@@ -237,7 +239,7 @@ func TestProfileCredentials(t *testing.T) {
 	if !errors.Is(conn.Check(ctx), actioncable.ErrUnauthorized) {
 		t.Fatal("stale connection")
 	}
-	update(url.Values{"user[email_address]": {""}}, 302)
+	update(url.Values{"user[email_address]": {""}}, 422)
 	if u, err := accounts.Users.Find(ctx, records, 1); err != nil || u.Email() != "new@example.org" {
 		t.Fatal("address cleared without a password", err)
 	}
@@ -271,8 +273,7 @@ func TestProfileEmailConflict(t *testing.T) {
 		"user[name]": {"Changed"}, "user[email_address]": {" PAT@example.org "},
 		"user[password]": {"new secret"}, "user[password_challenge]": {"secret123456"},
 	}
-	webtest.AssertRedirect(t, client.Post(path, form, 302), path)
-	if !strings.Contains(client.Get(path, 200).Body.String(), "That email address is already in use.") {
+	if body := client.Post(path, form, 409).Body.String(); !strings.Contains(body, "That email address is already in use.") || !strings.Contains(body, `value="Changed"`) {
 		t.Fatal("missing address conflict notice")
 	}
 	// A different constraint failure must reach the error handler even if
@@ -307,30 +308,33 @@ func TestProfileChallengeLimit(t *testing.T) {
 	fields := func() url.Values {
 		return url.Values{"_method": {"PATCH"}, "authenticity_token": {client.GetToken(path)}}
 	}
-	submit := func(name, password, challenge, want string) {
+	submit := func(name, password, challenge string, status int, want string) {
 		t.Helper()
 		data := fields()
 		data.Set("user[name]", name)
 		data.Set("user[email_address]", "ada@example.org")
 		data.Set("user[password]", password)
 		data.Set("user[password_challenge]", challenge)
-		client.Post(path, data, 302)
-		if !strings.Contains(client.Get(path, 200).Body.String(), want) {
+		page := client.Post(path, data, status)
+		if status == 302 {
+			page = client.Get(path, 200)
+		}
+		if !strings.Contains(page.Body.String(), want) || !strings.Contains(page.Body.String(), `value="`+name+`"`) {
 			t.Fatalf("missing %q after submitting %q", want, name)
 		}
 	}
-	submit("Ada", "", "", "✓")
+	submit("Ada", "", "", 302, "✓")
 	for range 10 {
-		submit("Ada", "", " ", "✓")
+		submit("Ada", "", " ", 302, "✓")
 	}
 	const blocked = "Too many attempts. Try again in a few minutes."
-	submit("Blocked", "new password", " ", blocked)
-	submit("Blocked", "new password", "secret123456", blocked)
-	submit("Blocked", "new password", "", "Enter your current password")
+	submit("Blocked", "new password", " ", 429, blocked)
+	submit("Blocked", "new password", "secret123456", 429, blocked)
+	submit("Blocked", "new password", "", 422, "Enter your current password")
 	if u, err := accounts.Users.Find(t.Context(), records, 1); err != nil || u.Name != "Ada" {
 		t.Fatal("refused edit changed the user", err)
 	}
-	submit("Allowed", "", "", "✓")
+	submit("Allowed", "", "", 302, "✓")
 	if u, err := accounts.Users.Find(t.Context(), records, 1); err != nil || u.Name != "Allowed" {
 		t.Fatal("ordinary edit throttled", err)
 	}

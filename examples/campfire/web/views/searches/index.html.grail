@@ -8,6 +8,7 @@
 {% render "messages/viewer" %}
 {% render "shared/skip", "search-results" %}
 <header class="search-tools">
+	<h1 class="for-screen-reader">{{ view.Heading }}</h1>
 	{% if data.Query != "" %}
 		<h2><span>“{{ data.Query }}”</span> {{ len(data.Posts) }}</h2>
 	{% end %}

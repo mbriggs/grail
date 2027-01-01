@@ -21,23 +21,28 @@ try {
   await email(first).fill("ada+new@example.org")
   await first.getByLabel("Current password").fill("secret123456")
   await save(first)
+  await first.getByRole("status").filter({hasText:"✓"}).waitFor()
   assert.equal(await email(first).inputValue(), "ada+new@example.org")
   assert.equal(await first.getByLabel("Current password").inputValue(), "")
 
   // The second device still has the old email in its form. A bio
-  // edit would also change the address back, so neither edit may stick.
+  // edit would also change the address back, so neither edit may be saved.
   const bio = other.getByLabel("Bio", {exact:true})
-  const original = await bio.inputValue()
   assert.equal(await email(other).inputValue(), "ada@example.org")
   await bio.fill("Stale draft")
   await save(other)
   await other.getByRole("alert").filter({hasText:"Enter your current password"}).waitFor()
   assert.ok((await other.getByRole("alert").boundingBox()).height > 10, "feedback is clipped")
-  assert.equal(await email(other).inputValue(), "ada+new@example.org")
-  assert.equal(await bio.inputValue(), original)
+  await other.getByRole("alert").filter({hasText:"Your saved email address is ada+new@example.org."}).waitFor()
+  assert.equal(await bio.inputValue(), "Stale draft")
+  assert.equal(await email(other).inputValue(), "ada@example.org")
+  await first.reload()
+  assert.notEqual(await first.getByLabel("Bio", {exact:true}).inputValue(), "Stale draft")
 
+  await email(other).fill("ada+new@example.org")
   await bio.fill("Fresh draft")
   await save(other)
+  await other.getByRole("status").filter({hasText:"✓"}).waitFor()
   await first.reload()
   assert.equal(await first.getByLabel("Bio", {exact:true}).inputValue(), "Fresh draft")
   assert.equal(await email(first).inputValue(), "ada+new@example.org")

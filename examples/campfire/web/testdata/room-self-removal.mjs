@@ -23,7 +23,7 @@ try {
     const action = page.url().replace(/\/edit$/, "")
     const reply = page.waitForResponse(r => r.url() === action && r.request().method() === "POST")
     await page.getByRole("button", {name:"Save room"}).click()
-    assert.equal((await reply).headers().location, "/")
+    assert.equal((await reply).headers()["x-location"], "/")
     await page.waitForURL("**/rooms/1")
     const alert = page.getByText("Room not found or inaccessible")
     await alert.waitFor()
