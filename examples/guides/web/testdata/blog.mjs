@@ -4,7 +4,7 @@ import {execFileSync, spawnSync} from "node:child_process"
 import {appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, cpSync} from "node:fs"
 import {dirname, join} from "node:path"
 import {setTimeout as delay} from "node:timers/promises"
-import {checkDatabase, checkForms, checkPages, checkQueries, checkRecords} from "./data.mjs"
+import {checkDatabase, checkQueries, checkRecords} from "./data.mjs"
 
 const posts="web/controllers/posts/posts_controller.go"
 const show="web/views/posts/show.html.grail"
@@ -295,12 +295,10 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
     cpSync(app,app+name,{recursive:true})
     return app+name
   }
-  checkForms(copy("-forms"),{chapter,run})
-  await checkPages(copy("-pages"),{chapter,run,browser,withServer})
   const other=copy("-records")
   checkRecords(other,{chapter,run})
   checkQueries(other,{chapter,run})
-  for (const guide of ["sign-in", "accounts", "jobs", "email", "files", "caching", "testing", "commands", "security", "production"]) {
+  for (const guide of ["routes", "controllers", "pages", "forms", "updates", "assets", "relations", "validation", "errors", "api", "agents", "sign-in", "accounts", "jobs", "email", "files", "caching", "testing", "commands", "security", "production"]) {
     const {check}=await import("./subjects/"+guide+".mjs")
     await check(copy("-"+guide),{chapter,run,browser,withServer})
   }

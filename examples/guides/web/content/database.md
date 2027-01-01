@@ -110,7 +110,7 @@ CREATE UNIQUE INDEX "index_tags_on_name" ON "tags" ("name");
 - `CHECK` refuses a row for which the condition is false.
 - `UNIQUE` refuses a second tag with the same name. `:uniq` after the type writes this index for you.
 
-Two people can pick the same name at the same moment, and both forms find it free. Only the index stops the second one. The [forms guide](/guides/forms) shows how to turn that refusal into a message next to the field.
+Two people can pick the same name at the same moment, and both forms find it free. Only the index stops the second one. The [validation guide](/guides/validation#database) shows how to turn that refusal into a message next to the field.
 
 For a rule about two columns together, name both. This allows a position once for each color.
 
@@ -137,7 +137,7 @@ grail generate migration CreateJoinTablePostsTags posts tags
 grail db:migrate
 ```
 
-Each row holds one `post_id` and one `tag_id`. Together they’re the primary key, so a post can’t have the same tag twice. As generated, the database won’t delete a post that has tags. If it should, add `ON DELETE CASCADE` to `post_id` before you migrate. To read the tags of a post, [go through the third table](/guides/reviews#through).
+Each row holds one `post_id` and one `tag_id`. Together they’re the primary key, so a post can’t have the same tag twice. As generated, the database won’t delete a post that has tags. If it should, add `ON DELETE CASCADE` to `post_id` before you migrate. To read the tags of a post, [go through the third table](/guides/relations#through).
 
 ## Change the data too {#data}
 

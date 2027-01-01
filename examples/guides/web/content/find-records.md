@@ -107,7 +107,7 @@ posts, err := domain.PublishedPosts().Order(p.ID.Desc()).Limit(20).Preload(p.Use
 
 That’s two queries for the page instead of 21. Each post now has its author in `post.User`. It’s `nil` for a post without one.
 
-Put `Preload` last, after the filters and the limit. It works the other way too: `Preload(p.Comments)` fills `post.Comments`. Reading either one never asks the database. If you forget `Preload`, they’re empty, so test a page with data in it. [Associations](/guides/reviews) shows how to filter and sort what you load.
+Put `Preload` last, after the filters and the limit. It works the other way too: `Preload(p.Comments)` fills `post.Comments`. Reading either one never asks the database. If you forget `Preload`, they’re empty, so test a page with data in it. [Relations](/guides/relations#scope) shows how to filter and sort what you load.
 
 ## Filter by another table {#other-tables}
 

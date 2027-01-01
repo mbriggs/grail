@@ -1,30 +1,30 @@
-# Build a page
+# Pages
 
-A page is a template and the value you give it. The template can only use what that value has, and Grail checks this when the application starts. A misspelled field never waits for a visitor to find it.
-
-The examples use the [finished blog](/guides/blog-subscribers).
+Write templates, format what they show, and share parts between them.
 
 ## Give a page its data {#data}
 
-Open `web/controllers/posts/posts_controller.go`. One line connects a template to a method.
+An action returns a value, and `web.Page` connects it to a template.
 
 ```go
 index := web.Page("posts/index", (*PostsController).Index)
+c.LoadViews(index)
 ```
 
-`"posts/index"` is the file `web/views/posts/index.html.grail`. `Index` returns a list of posts, and the template calls that list `data`. When a page needs more than one thing, return a struct of your own, as the blog does with `PostPage`.
+`LoadViews` takes every page of the controller and checks its template. Bind the page’s `Run` [as the action](/guides/controllers#basics).
+
+The file is `web/views/posts/index.html.grail`. Inside it, `data` is what `Index` returned, and `view` is [the controller](/guides/controllers). When a page needs several things, return a struct of your own.
 
 ```go
 type PostPage struct {
 	domain.Post
 	Comments []domain.Comment
-	Form     web.Form[domain.Comment]
 }
 ```
 
-Load everything here, before the template runs. Then you can see in one place what a page asks of the database. When you show records that belong to each other, [load them together](/guides/find-records#preload).
+Load everything in the action, and keep queries out of helpers. Then you see in one place what a page asks of the database.
 
-## Write the template {#template}
+## Write a template {#template}
 
 A template is HTML with two additions. `{{ }}` prints a value, and `{% %}` decides or repeats.
 
@@ -33,11 +33,7 @@ A template is HTML with two additions. `{{ }}` prints a value, and `{% %}` decid
 	{% for post in data %}
 		<li>
 			{{ LinkTo(post.Title, view.Paths.Show(post.ID)) }}
-			{% if post.PublishedAt == nil %}
-				(draft)
-			{% else %}
-				{{ TimeAgoInWords(post.PublishedAt) }} ago
-			{% end %}
+			{% if post.PublishedAt == nil %}(draft){% end %}
 		</li>
 	{% else %}
 		<li>No posts yet.</li>
@@ -45,69 +41,100 @@ A template is HTML with two additions. `{{ }}` prints a value, and `{% %}` decid
 </ul>
 ```
 
-- `for` takes a list. Its `else` is for an empty one. Write `for i, post in data` when you need the position, which counts from zero.
-- `if` takes a condition as in Go, also with `&&`, `||`, `!` and `len(data)`. There’s `else if` too.
-- A NULL from the database is nil in Go, and prints nothing. Compare it with `nil` before you use it for anything else. Zero prints as 0.
-- Two times or two pointers can’t be compared, because equal ones can differ in Go. Do that in Go.
-
-Anything harder belongs in Go, even a sum, because there you can test it. Add a method to the type, and call it as `{{ data.Summary() }}`.
-
-`{{ }}` escapes what it prints. A title such as `<script>` shows up as those eight characters and never runs. To keep the line breaks of a text, use `{{ SimpleFormat(data.Body) }}`. For HTML that somebody else wrote, use `{{ Sanitize(data.Body) }}`, which keeps harmless tags and drops the rest.
-
-## Fix a mistake {#mistakes}
-
-Change `post.Title` to `post.Titel` and reload the page. The browser shows the file, the line and the name. Correct it and reload again. While you develop, `grail server` picks up every change by itself, also in Go.
-
-All templates of a controller load together. So a mistake in one shows on all its pages, and `go test ./web` finds it before you commit, whether or not a test opens that page. `grail lint` looks for other things, such as a comparison that can never be true. `grail fmt -w .` tidies the templates.
-
-## Use a helper {#helpers}
-
-Helpers write the HTML that’s easy to get wrong.
-
-| Need | Helper |
+| Write | To |
 | --- | --- |
-| A link | `LinkTo("Edit", view.Paths.Edit(data.ID), class: "quiet")` |
-| A button that changes something | `ButtonTo("Delete", view.Paths.Show(data.ID), method: "delete")` |
-| A picture from `web/assets` | `ImageTag("heron.jpg", alt: "A grey heron")` |
-| “1 comment”, “2 comments” | `Pluralize(3, "comment")` |
-| Words for a missing value | `TextOr(data.Summary, "No summary")` |
-| A form | [`FormWith`](/guides/forms) |
+| `{% for post in data %}` | Repeat. `{% else %}` is for an empty list |
+| `{% for i, post in data %}` | Repeat with the position, which counts from 0 |
+| `{% if a && !b %}`, `{% else if c %}` | Choose, with `&&`, `\|\|`, `!`, `==`, `!=`, `<` and `>` |
+| `len(data)` | Count a list |
+| `"Edit " + data.Title` | Join text |
 
-Named options come last. Any HTML attribute works, with an underscore for a dash inside `data:` and `aria:`, as in `data: {turbo_confirm: "Sure?"}`. The [full list](https://github.com/mbriggs/grail/blob/main/helper/README.md) has many more helpers.
+A NULL from the database is `nil`, and prints nothing. Check it with `!= nil` before you pass it to a helper as its first value. Two times or two pointers can’t be compared in a template, because equal ones can differ in Go.
 
-Build an address with `view.Paths` or `PathWith`, not by joining text. They encode what needs encoding.
+Anything harder belongs in Go, where you can test it. Add a method to the type and call it, as in `{{ data.Summary() }}`.
 
-Your own helper is a method on `ApplicationHelper`, in `web/controllers/application_controller.go`.
+## Print text safely {#escape}
+
+`{{ }}` escapes what it prints. A title such as `<script>` appears as those characters and never runs.
+
+| The text is | Print it with |
+| --- | --- |
+| Plain | `{{ data.Title }}` |
+| Plain, with line breaks to keep | `{{ SimpleFormat(data.Body) }}` |
+| HTML that somebody else wrote | `{{ Sanitize(data.Body) }}`, which keeps basic formatting and removes images, classes and anything unknown |
+| HTML that should lose its tags | `{{ StripTags(data.Body) }}` |
+
+In Go, a value of type `template.HTML` is printed as it is. Only use that type for HTML you built yourself.
+
+## Write links, buttons and attributes {#links}
+
+```grail
+{{ LinkTo("Edit", view.Paths.Edit(data.ID), class: ["button", {quiet: data.PublishedAt == nil}]) }}
+{{ ButtonTo("Delete", view.Paths.Show(data.ID), method: "delete", data: {turbo_confirm: "Delete this post?"}) }}
+```
+
+Options have names and come last. Most helpers take any HTML attribute. Names inside `data:` and `aria:` use an underscore for a dash. A class can be a list, and a name in braces is added only if its value is true. Rare attributes go in `attrs:`.
+
+`LinkTo` can hold more than words.
+
+```grail
+{% LinkTo(view.Paths.Show(data.ID)) do %}
+	<strong>{{ data.Title }}</strong>
+{% end %}
+```
+
+Build addresses with [path helpers](/guides/routes#paths) or `PathWith`. They encode what needs it.
+
+## Format numbers, dates and words {#format}
+
+| Write | Result |
+| --- | --- |
+| `NumberToCurrency(1234.5)` | $1,234.50 |
+| `NumberToCurrency(20, unit: "€", precision: 0)` | €20 |
+| `NumberWithDelimiter(1234567)` | 1,234,567 |
+| `NumberToPercentage(12.5, precision: 1)` | 12.5% |
+| `NumberToHumanSize(1536)` | 1.5 KB |
+| `Pluralize(2, "comment")` | 2 comments |
+| `Truncate(data.Title, length: 40)` | At most 40 characters |
+| `ToSentence(data.Names)` | Ada, Ben, and Cy |
+| `TextOr(data.Nickname, "No nickname")` | Words for a missing value |
+| `TimeAgoInWords(data.CreatedAt)` | 5 minutes |
+| `TimeTag(data.CreatedAt)` | The date in a `<time>` element |
+
+The names and results follow Rails. The [helper reference](https://github.com/mbriggs/grail/blob/main/helper/README.md) lists them all, with their options.
+
+## Add your own helper {#helpers}
+
+A helper is a method on `ApplicationHelper`, in `web/controllers/application_controller.go`.
 
 ```go
 // ReadingTime guesses how long a text takes, at 200 words a minute.
 func (ApplicationHelper) ReadingTime(text string) string {
-	minutes := max(1, len(strings.Fields(text))/200)
-	return fmt.Sprintf("%d min read", minutes)
+	return fmt.Sprintf("%d min read", max(1, len(strings.Fields(text))/200))
 }
 ```
 
-Import `fmt` and `strings`, and every template can write `{{ ReadingTime(data.Body) }}`. Give it the wrong type, and the page says so.
+Every template can now call `{{ ReadingTime(data.Body) }}`. Give `ApplicationHelper` no fields, because live updates use it without a request. A call with the wrong type stops the application at startup, like any other mistake.
 
-What depends on the visitor, such as who may edit a post, goes on the controller. The blog has `Owns` there, and the template asks `{% if view.Owns(data.Post) %}`. Hiding a button isn’t protection, though. The action has to check too, as in [the blog’s authors](/guides/blog-authors#check).
+Something that depends on the visitor belongs on the controller, which knows who they are. Templates call it through `view`, as in `{% if view.Owns(data.Post) %}`. Hiding a button protects nothing by itself, so [check in the action too](/guides/sign-in#own).
 
-## Share a part {#partials}
+## Share a part between pages {#partials}
 
-When two pages need the same HTML, put it in a file of its own. Its name starts with an underscore. Save this as `web/views/posts/_byline.html.grail`.
+A partial is a template whose file name starts with an underscore. This is `web/views/posts/_byline.html.grail`.
 
 ```grail
-<p>{{ ReadingTime(data.Body) }}{% if data.PublishedAt == nil %}, draft{% end %}</p>
+<p>{{ TimeTag(data.CreatedAt) }}{% if data.PublishedAt == nil %}, draft{% end %}</p>
 ```
 
-Then use it, without the underscore, and say what it gets.
+Write its path from `web/views`, without the underscore, and pass it a value.
 
 ```grail
 {% render "posts/byline", data.Post %}
 ```
 
-Inside, that value is called `data`, and variables from a loop outside aren’t there. `view` is still the controller. If a partial calls `view.Owns`, only the pages of that controller can use it.
+Inside the partial, `data` is that value. It can’t see variables of the page around it. `view` is still the controller, so a partial that calls `view.Owns` only works on controllers that have `Owns`.
 
-A partial can also go around something. `{% yield %}` marks the place. Save this as `web/views/shared/_box.html.grail`.
+A partial can go around other content, which appears at `{% yield %}`. This is `web/views/shared/_box.html.grail`.
 
 ```grail
 <section class="box">
@@ -122,114 +149,52 @@ A partial can also go around something. `{% yield %}` marks the place. Save this
 {% end %}
 ```
 
-What’s between `do` and `end` still belongs to your page, so `data` in there is the page’s own. Some helpers take such a block too, and hand you something to work with. In `{% FormWith(data) do |f| %}`, that’s the form.
+Between `do` and `end`, `data` is the page’s own.
 
-## Change what surrounds every page {#layout}
+If a part needs options, or has several places to fill, write [a component](https://github.com/mbriggs/grail/blob/main/helper/README.md#write-a-component) in Go.
 
-`web/views/layouts/application.html.grail` holds what all pages share. `{{ data }}` marks where the page goes. This is the place for navigation, the stylesheet and the footer. `view.Heading` comes from the controller, and `view.Notice` is the message you gave to `RedirectWithNotice`.
+## Change what surrounds pages {#layout}
 
-A browser tab shows the name of the page and then the heading, such as **Two herons · Posts**. To show only the name of the page, change the title in the layout.
+The layout holds what all pages share, such as the head, the navigation and the footer. It’s `web/views/layouts/application.html.grail`, and the page goes where it says `{{ data }}`.
 
-```grail
-<title>{{ TextOr(view.PageTitle(), view.Heading) }}</title>
-```
+Grail picks the layout by name. It looks for one named after the controller, then after the controllers it embeds, and then takes `application`.
 
-The name comes from the page itself. The generator wrote this at the top of `web/views/posts/show.html.grail`. A page that doesn’t name itself shows the heading.
+| To use | Do this |
+| --- | --- |
+| One layout for a controller | Add `layouts/posts.html.grail` for `PostsController` |
+| Another layout for one page | `web.Page(…).WithLayout("layouts/print")` |
+| No layout | `web.Page(…).WithoutLayout()` |
+
+Keep `StylesheetLinkTag`, `ImportmapTags` and `CSRFMetaTags` when you copy a layout. Scripts and some buttons need them.
+
+A page can hand things up to its layout. `view.Title` names the page, and the layout prints it with `view.PageTitle()`.
 
 ```grail
 {{ view.Title(data.Title) }}
 ```
 
-A section with its own look gets its own layout. If there’s a `web/views/layouts/posts.html.grail`, the posts controller uses it. For one page, choose where you register it, with `.WithLayout("layouts/print")` or `.WithoutLayout()` after `web.Page(…)`. Keep the lines for the stylesheet, the scripts and `CSRFMetaTags()` when you copy a layout, or parts of the page stop working.
-
-Styles go in `web/assets/app.css`, and pictures beside it. [Assets](/guides/assets) explains how a browser can keep them for a year and still see your next change.
-
-## Change one part without a reload {#frames}
-
-Clicking **Edit post** loads a new page. It could open the form right where the post is. Turbo does that without any JavaScript of yours. The blog has it since it got [live comments](/guides/blog-live). Otherwise run `grail generate javascript`.
-
-In `web/views/posts/show.html.grail`, put a frame around the post and its buttons, and leave the comments outside.
+For larger parts, a page fills a section with `Append`, and the layout prints it with `view.Section`.
 
 ```grail
-{% TurboFrameTag("post") do %}
-	<article>
-		<h2>{{ data.Title }}</h2>
-		<p style="white-space: pre-wrap">{{ data.Body }}</p>
-	</article>
-	{% if view.Owns(data.Post) %}
-		{% if data.PublishedAt == nil %}{{ ButtonTo("Publish", view.Paths.Nested(data.ID, "publish")) }}{% end %}
-		{{ LinkTo("Edit post", view.Paths.Edit(data.ID)) }}
-		{{ ButtonTo("Delete post", view.Paths.Show(data.ID), method: "delete", form: {data: {turbo: false}}) }}
-	{% end %}
+{% view.Append("sidebar") do %}
+	<p>Written in May.</p>
 {% end %}
 ```
 
-Wrap the form in `web/views/posts/edit.html.grail` in a frame with the same name.
-
 ```grail
-{% TurboFrameTag("post") do %}
-	{% FormWith(data) do |f| %}
-		{{ f.Rows() }}
-		{{ f.Submit("Save post") }}
-	{% end %}
+{% if view.Section("sidebar") != "" %}
+	<aside>{{ view.Section("sidebar") }}</aside>
 {% end %}
 ```
 
-Now a link or form inside the frame only replaces the frame. Turbo loads the edit page as before, takes the part called `post` and leaves the rest of the page alone, including a comment somebody is typing. Saving redirects to the post, which has that frame too. With a mistake in it, the form comes back in place.
+## Find mistakes {#mistakes}
 
-The delete button leads to the list, which has no such frame. `turbo: false` makes it an ordinary button. Forget that, and the frame says “Content missing”.
+While you develop, `grail server` checks each template as you save it. A mistake shows in the browser with its file, line and name, and disappears when you’ve fixed it.
 
-“Post saved.” is in the layout, outside the frame, so it doesn’t show after an edit in place. The changed post says enough. If you need the message, put it in the frame.
+A controller’s templates load together, so a test of one page finds a mistake in the others too. A page that you forget to pass to `LoadViews` isn’t checked, and answers 500. `grail lint` finds things that are allowed but wrong, such as an `onclick`, which the browser would refuse to run. `grail fmt -w .` tidies templates.
 
-The server still builds whole pages, and Turbo throws most of each away. If that gets slow, `InFrame` leaves out the layout when a frame asks. Shared caches keep both versions apart. Add it to the page, as in `web.Page(…).InFrame(func(PostPage) string { return "post" })`.
+## Keep finished HTML {#cache}
 
-A frame can also bring in a part of another page. `{{ TurboFrameTag("post", src: view.Paths.Show(1)) }}` loads that post and shows only its frame. That one does need JavaScript.
+If a part is slow to build and the same for everybody, [keep it](/guides/caching#fragments) between requests. First check whether the time goes into [the queries](/guides/find-records#sql), because it usually does.
 
-Without JavaScript, everything else here still works, as whole pages. That’s why it’s a good first choice. When one click has to change several places, answer with [Turbo Streams](https://github.com/mbriggs/grail/blob/main/web/README.md#change-part-of-a-page). To change pages that other people have open, [send live updates](/guides/blog-live).
-
-## Add a little JavaScript {#javascript}
-
-Some things only a script can do, such as counting letters while you type. Generate a Stimulus controller.
-
-```bash
-grail generate stimulus counter
-```
-
-Replace `web/assets/controllers/counter_controller.js`.
-
-```js
-import { Controller } from "@hotwired/stimulus"
-
-export default class extends Controller {
-  static targets = ["text", "count"]
-
-  connect() {
-    this.update()
-  }
-
-  update() {
-    this.countTarget.textContent = `${this.textTarget.value.length} characters`
-  }
-}
-```
-
-HTML says where it applies. In the edit form, replace `{{ f.Rows() }}`.
-
-```grail
-{{ f.Errors() }}
-{{ f.Row("title") }}
-<div data-controller="counter">
-	{{ f.Row("body", data: {counter_target: "text", action: "input->counter#update"}) }}
-	<p data-counter-target="count"></p>
-</div>
-```
-
-`connect` runs whenever this HTML appears, also when a frame brings it. A plain script that runs once on load would miss that.
-
-How did the browser find your file? `ImportmapTags()` in the layout loads `web/assets/application.js`, which loads every file in `controllers`. There’s no bundling. To use a library, save its module in `web/assets` and give it a name in `web/importmap.go`. Then import it by that name. `application.js` also has the line that keeps Turbo to frames, `Turbo.session.drive = false`. Other links load whole pages until you remove it.
-
-Scripts must be files in `web/assets`. The browser refuses code written in the page itself, in a `<script>` or an `onclick`, because that’s how an attacker’s text would run.
-
-## Where to go next {#next}
-
-Next, [build a form](/guides/forms). [Testing](/guides/testing) shows how to check a page, with a request or in a real browser. To see which address leads to which method, read [routing](/guides/routing). When a page gets slow, first look at [its queries](/guides/find-records#sql), then keep [finished parts](/guides/cards).
+Next, [take input with a form](/guides/forms), or [change part of a page](/guides/updates) without loading it again.

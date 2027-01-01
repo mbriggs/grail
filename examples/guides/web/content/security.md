@@ -22,7 +22,7 @@ func (*PostsController) Formatted(post domain.Post) (template.HTML, error) {
 
 In `show.html.grail`, `{{ view.Formatted(data.Post) }}` then shows bold text in bold, and leaves out scripts. `Parse` returns an error for tags nested more than a hundred deep, and then the page fails. Call it in `Validate` too, so that the author hears about it and your readers don’t.
 
-There’s a second line of defence. Grail tells the browser to run only the scripts in `web/assets`, so one that gets through doesn’t run. Code inside a page, such as `onclick="…"` or a pasted snippet, doesn’t run either. Put it in a [Stimulus controller](/guides/pages#javascript). If you need a script from another company, name its folder in `web/routes.go`.
+There’s a second line of defence. Grail tells the browser to run only the scripts in `web/assets`, so one that gets through doesn’t run. Code inside a page, such as `onclick="…"` or a pasted snippet, doesn’t run either. Put it in a [Stimulus controller](/guides/assets#policy). If you need a script from another company, name its folder in `web/routes.go`.
 
 ```go
 Scripts: []string{"/assets/", "https://stats.example.org/js/"},

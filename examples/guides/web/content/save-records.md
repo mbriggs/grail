@@ -126,7 +126,7 @@ in := post.Input{UserID: userID, Title: "", Body: "Two today."}
 _, err := in.Save(ctx, db, 0) // Title is required.
 ```
 
-A rule that must hold for every write, including those from jobs and scripts, belongs [in the database](/guides/database#constraints) too. The [forms guide](/guides/forms) has more about rules and messages.
+A rule that must hold for every write, including those from jobs and scripts, belongs [in the database](/guides/database#constraints) too. The [validation guide](/guides/validation) has more about rules and messages.
 
 If you know Rails, you may look for callbacks such as `after_save`. There are none. Write a function that does both things and call it, as the blog’s `Publish` does. You can then see in one place what publishing a post does. A transaction does have [AfterCommit](/guides/transactions#boundary), for small things in memory.
 

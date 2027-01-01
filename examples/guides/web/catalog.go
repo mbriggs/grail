@@ -38,14 +38,14 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"tutorial", "Build a blog", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
-	{"data", "Work with data", []string{"database", "save-records", "find-records"}},
-	{"web", "Build pages", []string{"pages", "forms"}},
+	{"data", "Work with data", []string{"database", "relations", "validation", "save-records", "find-records"}},
+	{"web", "Build pages", []string{"routes", "controllers", "pages", "forms", "updates", "assets"}},
 	{"accounts", "Manage accounts", []string{"sign-in", "accounts"}},
-	{"services", "Add jobs, email and files", []string{"jobs", "email", "files", "caching"}},
-	{"operations", "Test and run it", []string{"testing", "commands", "security", "production"}},
+	{"services", "Add jobs, email and APIs", []string{"jobs", "email", "files", "caching", "api", "agents"}},
+	{"operations", "Test and run it", []string{"testing", "errors", "commands", "security", "production"}},
 	{"shop", "Shop basics", []string{"shop", "product-forms", "authentication", "password-reset", "portrait", "restocks", "deployment"}},
 	{"shop-data", "Shop data", []string{"migrations", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
-	{"shop-pages", "Shop pages", []string{"application-layout", "routing", "nested-routes", "assets", "cards", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
+	{"shop-pages", "Shop pages", []string{"application-layout", "routing", "nested-routes", "cards", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
 	{"shop-services", "Shop services", []string{"batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier", "portrait-mirror", "portrait-cleanup", "packing-links"}},
 	{"shop-operations", "Shop operations", []string{"product-testing", "reporting", "recovery", "backup", "postgres-restore", "upgrades"}},
 }
@@ -295,7 +295,7 @@ var packageGuides = map[string]string{
 	"testdb":                "product-testing#isolation",
 	"testdb/pg":             "product-testing#isolation",
 	"turbo":                 "stock-channel#html",
-	"web":                   "routing",
+	"web":                   "routes",
 	"web/browser":           "routing",
 	"web/browsertest":       "testing#browser",
 	"web/webtest":           "testing",

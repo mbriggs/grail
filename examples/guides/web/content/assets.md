@@ -1,74 +1,136 @@
-# Ship a stylesheet with the server
+# Assets and JavaScript
 
-Change one color in the shop’s stylesheet. How does a browser that cached the old file for a year know to fetch the new one?
+Serve styles, pictures and scripts from your program, without Node or a build step.
 
-Your generated shop already links `web/assets/app.css` from its layout. Add public files beside it and refresh. `bin/grail server` rebuilds them into the app. The public mux in `web/routes.go` serves them without setting a form cookie.
+## Add a file {#files}
 
-The HTML points to a different URL after the edit. The Guides site works the same way. Follow its stylesheet from the Go binary to the browser to see how Grail builds that URL, then try it on your shop.
-
-## Find the file {#source}
-
-Start in `examples/guides/web` in the Grail checkout. Open `assets/site.css` and `routes.go`. The site embeds the same public assets, templates and Markdown that it reads from disk in development.
-
-```go
-//go:embed all:views assets content
-var source embed.FS
-```
-
-The site passes the selected filesystem to `build`. Load the public files once when building the handler.
-
-```go
-assets, err := web.LoadAssets(files, "assets")
-if err != nil {
-	return nil, err
-}
-```
-
-Grail loads the regular files in `assets` and its subdirectories. It skips names that start with a dot. Keep private uploads and configuration elsewhere. A route ending in `{name}` serves only the files directly inside `assets`. The shop uses `{name...}`, which also serves files in folders such as `assets/controllers`. The handler registers the snapshot from the rendered site on the public mux.
-
-```go
-mux.Handle("GET /assets/{name}", site.assets)
-```
-
-Open the shop in a fresh browser and inspect the first GET. [App.Handler](https://pkg.go.dev/github.com/mbriggs/grail/web#App.Handler) sets a cookie for form protection before anyone signs in. A stylesheet needs no cookie. In a shop with both kinds of routes, register `/assets/` on the outer mux and send the browser routes through `App.Handler`. The Guides site only serves public pages and files.
-
-## Link the stylesheet {#layout}
-
-The site gives the snapshot to the layout’s template helpers. `StylesheetLinkTag` looks up the file there and writes the link. An unknown filename returns an error when the template renders.
-
-Open `views/layouts/site.html.grail` and find the stylesheet in the head.
+Put it in `web/assets` and use it by name.
 
 ```grail
-{{ StylesheetLinkTag("site.css") }}
+{{ StylesheetLinkTag("app.css") }}
+{{ ImageTag("heron.jpg", alt: "A grey heron", width: 640, height: 427) }}
+{{ FaviconLinkTag("icon.png") }}
+{{ VideoTag("lake.mp4", controls: true) }}
+<a href="{{ AssetPath("price-list.pdf") }}">Price list</a>
 ```
 
-Grail inserts the first 24 digits of the file’s SHA-256 digest before the extension. Each URL has a different job.
+A name that doesn’t exist is an error, not a broken picture. So is a picture without `alt`. If it’s only decoration, write `decorative: true`. While you develop, changes show up when you reload. In production the files are part of the program, so there’s nothing else to copy.
 
-| URL | When to use it | What the browser can do |
-| --- | --- | --- |
-| `/assets/site-….css` with the digest | Link from a template you render | Reuse the file for a year without checking for changes. |
-| `/assets/site.css` | Refer to a stable name from another static file | Keep a copy and check with the server before reusing it. |
+Everything in `web/assets` is public, except files whose names start with a dot. Never serve visitors’ uploads from here, because the browser may run scripts from this address. [Files](/guides/files) shows where they go.
 
-## Verify the response {#inspect}
+## Let browsers keep files {#caching}
 
-Run `bin/grail server`, open the shop and then the browser console. Read the actual URL from the document and compare the two policies.
+The helpers add a fingerprint to each name, such as `/assets/app-3f9c….css`. It’s worked out from the content. So browsers may keep the file for a year, and a change gets a new name that they haven’t seen.
 
-```javascript
-const sheet = document.querySelector('link[rel="stylesheet"]')
-for (const url of [sheet.href, "/assets/app.css"]) {
-    const response = await fetch(url)
-    console.log(response.url, response.headers.get("Cache-Control"))
+The plain name, `/assets/app.css`, works too. Browsers then ask each time whether the file has changed. Use a helper wherever you can, and the plain name where you can’t, such as `url("/assets/lake.jpg")` in a CSS file.
+
+A new version only knows its own fingerprints. Somebody with an old page open gets a 404 if that page then asks for a file that has changed, such as a script it loads late. Reloading the page helps. If that’s not good enough, keep the old files on a static host for a while.
+
+## Style your pages {#css}
+
+`web/assets/app.css` is the stylesheet of a new application, and the layout links to it. Plain CSS has variables, nesting and layers today, so many applications need nothing more. To use a tool such as Tailwind, run it yourself and let it write into `web/assets`. Grail doesn’t run it for you.
+
+A bigger application can have several stylesheets. Link the shared one in the layout, and others from a [section](/guides/pages#layout) that only some pages fill.
+
+## Add scripts {#scripts}
+
+A new application sends no JavaScript. This command adds Turbo and Stimulus, and connects them to your layout.
+
+```bash
+grail generate javascript
+```
+
+`ImportmapTags()` in the layout loads `web/assets/application.js`, where your own scripts begin. They’re ordinary modules, and the browser loads them as they are. An import map gives each one a short name.
+
+```go
+var pins = web.Pins{
+	// …
+	"confetti": "vendor/confetti.js",
 }
 ```
 
-Look for `immutable` on the first response and `no-cache` on the second. The browser learns about a new stylesheet when it fetches fresh HTML. If you cache the whole page, [include the asset revision in its ETag](/guides/cards#sharing).
+The names are in `web/importmap.go`. Keep the ones that the command wrote. A file name that ends in a slash covers a folder. Scripts can now write `import confetti from "confetti"`.
 
-To see a revision change, edit a color in `web/assets/app.css`, reload the page and run the exercise again. The digest should change. Restore your edit afterward. A production binary needs a rebuild.
+Every page preloads all pinned files. For something large that few pages need, don’t pin it. Import it by address when it’s needed, and it still gets its fingerprint.
 
-These headers come from the Go server. If another host serves your files, such as GitHub Pages for this site, set the cache policy there.
+```js
+const { default: confetti } = await import("/assets/vendor/confetti.js")
+```
 
-## Plan a deployment {#deploy}
+## Use a library {#libraries}
 
-Grail leaves imports inside JavaScript and CSS as you wrote them. On this site, `site.js` imports `./syntax.js` by its logical path. The browser checks for changes to that file separately. An [import map](https://pkg.go.dev/github.com/mbriggs/grail/web#Importmap) gives imported modules fingerprinted URLs too, and `bin/grail generate javascript` sets one up. Use [Assets.Version](https://pkg.go.dev/github.com/mbriggs/grail/web#Assets.Version) when a page needs a revision covering the entire snapshot.
+Download the library’s browser module and save it in `web/assets/vendor`. Look for a file that ends in `.min.js` or `.mjs` and contains `export`. Then pin it. Your application doesn’t depend on someone else’s server, and nothing changes until you change it.
 
-A newly built server only knows its own files, and an older Grail only knows its own longer fingerprints. During a rolling deployment, an older page can request a fingerprint that the new server no longer has. Keep previous fingerprinted assets available through your static host for the lifetime of those pages or coordinate the rollout so readers can finish loading the old version.
+Packages made for a bundler import others by name. Each of those needs a pin too. If there are many, bundle them into one file first and save that.
+
+## Add behavior with Stimulus {#stimulus}
+
+Stimulus connects a small script to HTML. This one counts letters. It’s in `web/assets/controllers/counter_controller.js`, where `grail generate stimulus counter` puts an empty one.
+
+```js
+import { Controller } from "@hotwired/stimulus"
+
+export default class extends Controller {
+  static targets = ["text", "count"]
+  static values = { limit: Number }
+
+  connect() {
+    this.update()
+  }
+
+  update() {
+    const left = this.limitValue - [...this.textTarget.value].length
+    this.countTarget.textContent = `${left} characters left`
+  }
+}
+```
+
+The HTML says where it applies, and with which settings.
+
+```grail
+<div data-controller="counter" data-counter-limit-value="200">
+	{{ f.Row("body", data: {counter_target: "text", action: "input->counter#update"}) }}
+	<p data-counter-target="count"></p>
+</div>
+```
+
+`connect` runs each time this HTML appears, also when [Turbo brings it in later](/guides/updates). `disconnect` runs when it goes away. Stop timers and remove listeners there. A file named `line_item_controller.js` is `line-item` in HTML.
+
+Write the page so that it works without the script, and let the script make it nicer. The form above still sends, and the server still has to check the limit.
+
+## Choose how far Turbo goes {#turbo}
+
+Turbo can also take over every link and form, and swap the page without a full load. Grail turns that off at first, in `application.js`.
+
+```js
+Turbo.session.drive = false
+```
+
+Remove the line and pages change faster, but scripts that run once on load no longer run for each page. Stimulus controllers do. In your own scripts, write `import { Turbo } from "application"`. Importing Turbo directly turns this mode back on. With the line, Turbo only works in [frames and streams](/guides/updates).
+
+## Call your server from a script {#fetch}
+
+A request that changes something needs the page’s form token. `{{ CSRFMetaTags() }}` in the head of the layout supplies it. `grail generate live` adds that line, and otherwise you add it yourself.
+
+```js
+await fetch("/posts/7/star", {
+  method: "POST",
+  headers: { "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content },
+})
+```
+
+To send and receive JSON, use [`web.ReadJSON` and `web.RenderJSON`](/guides/controllers#answer).
+
+## Know what the browser refuses {#policy}
+
+Grail sends a policy with each page. The browser then only runs scripts from `/assets/`, and none at all before you’ve run `grail generate javascript`. Code in an `onclick` or in a `<script>` on the page doesn’t run, because that’s how an attacker’s text would get in. The browser’s console names what it refused.
+
+To load a script from another site, such as a payment form, add its address to `Scripts` in `web/routes.go`. Name a folder on that site and end it with a slash, since it covers everything below. Grail doesn’t accept a whole site.
+
+```go
+Scripts: &web.ScriptPolicy{Scripts: []string{"/assets/", "https://js.stripe.com/v3/"}, Importmap: app.Importmap},
+```
+
+Only add sites you’d trust with everything on the page, because that’s what their script can read.
+
+Next, see what [Turbo](/guides/updates) can do before you write a script.

@@ -62,30 +62,7 @@ function checkTestEdit(app,path,[source,command],edit,expected) {
   }
 }
 
-function checkAssets() {
-  const [embed,load,mount,tag,inspect]=chapter("assets",5)
-  const source=readFileSync("routes.go","utf8").replaceAll("\n\t","\n")
-  for (const snippet of [embed,load,mount]) {
-    assert.ok(source.includes(snippet.trim()),snippet)
-  }
-  assert.ok(readFileSync("views/layouts/site.html.grail","utf8").includes(tag.trim()))
-  return inspect
-}
-
-async function checkCachePolicy(page,products,inspect) {
-  await page.goto(products)
-  const lines=[]
-  const record=m=>{if (m.type()==="log") lines.push(m.text())}
-  page.on("console",record)
-  await page.evaluate("(async()=>{"+inspect+"})()")
-  page.off("console",record)
-  assert.equal(lines.length,2)
-  assert.match(lines[0],/\/assets\/app-[a-f0-9]{24}\.css public, max-age=31536000, immutable$/)
-  assert.equal(lines[1],new URL("/assets/app.css",products)+" public, no-cache")
-}
-
 async function tutorial(page) {
-  const inspect=checkAssets()
   await page.goto(origin)
   await page.getByRole("link",{name:"Build a blog",exact:true}).click()
   await page.waitForURL("**/guides/getting-started")
@@ -121,7 +98,6 @@ async function tutorial(page) {
     await firstDelivery(page,products,shop,edit)
     await raiseStock(page)
     await checkLayout(page,products)
-    await checkCachePolicy(page,products,inspect)
   })
   await checkRoutes(page,serve)
   const [validate,layout,scan,readScan,runScan,modelImport,translate,...choice]=chapter("product-forms",10)

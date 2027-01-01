@@ -51,7 +51,7 @@ const samples = {
     bash:{built_in:"bin/grail",type:":integer"},
     grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
   },
-  "/guides/assets": {grail:{meta:"}}",title:"StylesheetLinkTag",string:'"site.css"'}},
+  "/guides/assets": {grail:{meta:"}}",title:"StylesheetLinkTag",string:'"app.css"'}},
   "/guides/stock-channel": {html:{name:"script"},javascript:{keyword:"import"}},
   "/guides/review-report": {sql:{
     keyword:"SELECT",built_in:"count",meta:"-- params:",title:"ReviewCandidates",
@@ -209,7 +209,7 @@ export async function readSite(browser, origin) {
   const webtest=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web\/webtest /})})
   assert.equal(await webtest.locator(":scope > a").getAttribute("href"),"/guides/testing")
   const web=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web /})})
-  assert.equal(await web.locator(":scope > a").getAttribute("href"),"/guides/routing")
+  assert.equal(await web.locator(":scope > a").getAttribute("href"),"/guides/routes")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
   assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
   await arel.getByRole("link",{name:"Rank products by review count"}).click()
@@ -253,8 +253,8 @@ export async function readSite(browser, origin) {
     ["go to lunch","save-records#conflicts"],
     ["composite primary key","composite-keys#key"], ["FindMany","composite-keys#correct"],
     ["replication lag","replicas#freshness"],
-    ["background jobs","jobs"], ["login","authentication#install"], ["routes","routing#map"],
-    ["password reset","password-reset"], ["cache","caching"], ["json","partial-updates"],
+    ["background jobs","jobs"], ["login","authentication#install"], ["routes","routes"],
+    ["password reset","password-reset"], ["cache","caching"], ["json","api#answer"],
     ["rollback","restocks#rollback"], ["SQL","find-records#sql"], ["CSRF","product-testing#handler"],
     ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
     ["webtest.AssertValue","testing#pages"], ["testapp.Database","caching#measure"],
