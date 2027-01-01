@@ -447,17 +447,7 @@ func TestFilterReports(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(ctx, "GET", "/orders/secret?key=private", nil)
-			panics := mode == "panic" || mode == "nested"
-			func() {
-				defer func() {
-					v := recover()
-					got, _ := v.(error)
-					if (panics && !errtree.Exact(got, failure)) || (!panics && v != nil) {
-						t.Errorf("unexpected panic %v", v)
-					}
-				}()
-				RequestIDs(ReportErrors(mux)).ServeHTTP(w, r)
-			}()
+			RequestIDs(ReportErrors(mux)).ServeHTTP(w, r)
 			if mode == "cancel" {
 				if len(events) != 0 || w.Body.Len() != 0 {
 					t.Fatal("client cancellation was reported")
@@ -485,7 +475,7 @@ func TestFilterReports(t *testing.T) {
 			if e.Fields["route"] != "GET /orders/{id}" {
 				t.Fatalf("route %q", e.Fields["route"])
 			}
-			if !panics && w.Code != 500 {
+			if w.Code != 500 {
 				t.Fatal(w.Code)
 			}
 		})

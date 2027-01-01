@@ -16,7 +16,7 @@ A missing record is a 404, and a request that can’t be read is a 400. Anything
 
 In production, the visitor never sees the text of an error.
 
-A panic is in the log too, but its visitor gets no answer at all, only a closed connection. Your proxy may show a page of its own. So return an error for anything you expect could go wrong.
+A panic in an action or its page is a 500 and an entry in the log too. Still, return an error for anything you expect could go wrong, because a `Rescue` never sees a panic. If part of a `web.Stream` has gone out already, or the panic is in a handler that isn’t a controller, the connection closes instead.
 
 Add words when you pass an error on, with `%w` so that Grail still recognizes it. Say what you were doing.
 

@@ -57,16 +57,9 @@ func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 			if raised == nil {
 				return
 			}
-			v, stack := raised, []byte(nil)
-			if p, again := raised.(*report.Panic); again && p != nil { // It began on another goroutine.
-				v, stack = p.Value, p.Stack
-			}
-			err, ok := v.(error)
+			v, stack, err := panicked(raised)
 			if errtree.Exact(err, http.ErrAbortHandler) {
 				panic(raised)
-			}
-			if !ok {
-				err = fmt.Errorf("web: panic of type %T", v)
 			}
 			if matched := slot.Load(); matched != nil {
 				r = matched
@@ -77,6 +70,34 @@ func reportErrors(next http.Handler, getenv func(string) string) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+func panicked(raised any) (v any, stack []byte, err error) {
+	v = raised
+	if p, again := raised.(*report.Panic); again && p != nil { // It began on another goroutine.
+		v, stack = p.Value, p.Stack
+	}
+	err, ok := v.(error)
+	if !ok {
+		err = fmt.Errorf("web: panic of type %T", v)
+	}
+	return v, stack, err
+}
+
+// The development page and webtest both show a panic better if it reaches them.
+func answersPanics(r *http.Request) bool {
+	return !deverror.Wanted(r.Context()) && !failurehook.Installed(r.Context())
+}
+
+// panicPage reports a panic and answers with the error page. It doesn't raise the panic
+// again, since net/http would then drop the page on HTTP/2. Nothing may have been sent yet.
+func panicPage(w http.ResponseWriter, r, current *http.Request, raised any) {
+	_, stack, err := panicked(raised)
+	if errtree.Exact(err, http.ErrAbortHandler) {
+		panic(raised)
+	}
+	reportFrom(r, current, err, stack)
+	writeFailure(w, r)
 }
 
 func attachCause(w http.ResponseWriter, r *http.Request, title string, err error) {

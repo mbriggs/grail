@@ -116,6 +116,10 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error, unsent 
 	}
 	reportRequest(r, current, err)
 	attachCause(w, r, "Application error", err)
+	writeFailure(w, r)
+}
+
+func writeFailure(w http.ResponseWriter, r *http.Request) {
 	if !writeErrorPage(w, r, http.StatusInternalServerError) {
 		http.Error(w, "Could not complete the request. Please try again.", http.StatusInternalServerError)
 	}

@@ -117,13 +117,21 @@ func handler[C any, P controllerPointer[C]](base C, action func(P, context.Conte
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := base
 		controller := P(&c)
-		returned := false
+		returned, started := false, false
 		defer func() {
-			if !returned {
-				rememberPanicContext(r, controller.currentRequest())
+			if returned {
+				return
+			}
+			current := controller.currentRequest()
+			rememberPanicContext(r, current)
+			if started || !answersPanics(r) {
+				return
+			}
+			if raised := recover(); raised != nil {
+				panicPage(w, r, current, raised)
 			}
 		}()
-		err := dispatch(w, r, controller, action)
+		err := dispatch(w, r, controller, action, &started)
 		returned = true
 		if err != nil {
 			//nolint:errorlint // Dispatch returns a failed delivery as it is. Any other error came before it.
@@ -133,7 +141,7 @@ func handler[C any, P controllerPointer[C]](base C, action func(P, context.Conte
 	}
 }
 
-func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P, action func(P, context.Context) (Response, error)) error {
+func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P, action func(P, context.Context) (Response, error), started *bool) error {
 	ctx := r.Context()
 	if err := ctx.Err(); err != nil {
 		return err
@@ -144,6 +152,7 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 		return nil
 	}
 	out := newBuffer(w)
+	out.started = started
 	out.head = r.Method == http.MethodHead
 	defer controller.base().releaseUploads()
 	if ready, rejected := controller.setRequest(r, query, out); !ready {
@@ -275,6 +284,9 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 	if err := b.pack(); err != nil {
 		return err
 	}
+	if b.started != nil {
+		*b.started = true
+	}
 	headers := w.Header()
 	clear(headers)
 	maps.Copy(headers, b.frozen)
@@ -329,6 +341,7 @@ type buffer struct {
 	conn       http.ResponseWriter // For deadlines and size limits. Actions never see it.
 	err        error
 	stream     func(http.ResponseWriter)
+	started    *bool // Set once the client may get something, for a later panic.
 	header     http.Header
 	frozen     http.Header
 	body       bytes.Buffer

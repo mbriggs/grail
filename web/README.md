@@ -856,6 +856,12 @@ Set `App.NotFound` and `App.InternalServerError` to trusted static HTML
 that works without the database or view set. An empty field keeps the plain
 text fallback. Matched handlers retain control of their own 404 responses.
 
+A panic in a controller's action, filter or page gets the `InternalServerError` page too. It's
+reported once and goes no further, so middleware of yours that recovers doesn't see it. Use a
+[subscriber](../report/README.md) instead. A panic still closes the connection if a `Stream` has
+begun, in a plain handler, or if it's `http.ErrAbortHandler`. In development and in `webtest` it
+always comes through, with its stack.
+
 Set `app.API` to an independently authenticated mux. Pass a browser
 `*http.ServeMux` or `root.Handler(fallback)` to `app.Handler`. Public routes
 match first, followed by browser groups in order and then API routes. A form
