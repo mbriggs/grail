@@ -1,0 +1,1 @@
+<span data-price="{{ data.Price }}">{{ data.Price }}</span>

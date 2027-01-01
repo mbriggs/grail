@@ -124,6 +124,10 @@ func TestParts(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "profile is empty") {
 					t.Error(err)
 				}
+			} else if p.name == "load" { // The pretend generator makes no shop.
+				if err == nil || !strings.Contains(err.Error(), "shop-sqlite: no such file") {
+					t.Error(err)
+				}
 			} else if err != nil {
 				t.Errorf("%s: %v\n%s", p.name, err, &out)
 			}

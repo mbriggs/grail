@@ -54,6 +54,10 @@ var slow = []wave{
 		{name: "fuzz", run: fuzz},
 		{name: "postgres", run: durable, needs: "psql docker|podman"},
 	}},
+	// This one measures, so nothing else may run.
+	{limit: 1, parts: []part{
+		{name: "load", run: load, needs: database + " docker|podman", database: true},
+	}},
 }
 
 // references are the checkouts and tools that live tests compare Grail with.

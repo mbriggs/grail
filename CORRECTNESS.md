@@ -206,6 +206,11 @@ gives. Two runs wait for each other, also from different checkouts. The time of 
 - **postgres** runs the database packages on [a server set up like production's](tools/verify/postgres/serve.sh), with
   TLS, passwords, durable writes and PgBouncer. It uses new schedules each day and prints their seed.
 - **fuzz** gives each target a minute. If you change a parser, fuzz its package before you commit.
+- **load** runs a generated shop on Linux, first on SQLite and then on PostgreSQL. The web server, the worker and the
+  database share two processors and 1 GB, with durable writes. For six minutes, 200 people with open pages send 100
+  requests a second: lists, records, edits, new products with a job, sign-ins and slow reports. It fails on any error
+  or lost update, or above [the limits](tools/verify/load/results.go) for time and memory. Those are for an app
+  like this on a small server. They don't say how much Grail can take.
 
 Rails, `solid_queue`, `solid_cache` and `solid_cable` belong next to this checkout, or set `GRAIL_RAILS_ROOT`,
 `GRAIL_SOLID_QUEUE_ROOT` and so on. Install the [locked gems](tools/reference/Gemfile.lock) with

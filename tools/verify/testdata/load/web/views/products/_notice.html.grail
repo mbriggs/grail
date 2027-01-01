@@ -1,0 +1,1 @@
+<li id="notice_{{ data.ID }}" data-listed="{{ data.Name }}" data-started="{{ data.Started }}">{{ data.Name }} is listed.</li>
