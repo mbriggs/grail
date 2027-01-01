@@ -29,8 +29,13 @@ type Originals struct {
 	Bucket    string
 }
 
-// Bound staging memory separately from the image decoder budget.
-var downloads = semaphore.NewWeighted(4)
+// Bound memory separately from the image decoder budget. Someone on a slow line keeps a
+// place in sending for a while, so staging and checks of uploads have places of their own.
+var (
+	staging   = semaphore.NewWeighted(4)
+	sending   = semaphore.NewWeighted(32) // At 5 MiB each.
+	verifying = semaphore.NewWeighted(4)
+)
 
 func (o Originals) attachment(r *http.Request) (inventory.OriginalPhotoRow, error) {
 	link, err := o.Links.Verify(r.PathValue("token"))
@@ -55,11 +60,15 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if acquireErr := downloads.Acquire(ctx, 1); acquireErr != nil {
+	if acquireErr := sending.Acquire(ctx, 1); acquireErr != nil {
 		return acquireErr
 	}
-	defer downloads.Release(1)
+	defer sending.Release(1)
 	return web.Send(ctx, w, func(out http.ResponseWriter) error {
+		if acquireErr := staging.Acquire(ctx, 1); acquireErr != nil {
+			return acquireErr
+		}
+		defer staging.Release(1)
 		if downloadErr := o.objects().ServeDownload(out, r, photo.BlobKey, photo.Filename); downloadErr != nil {
 			return photoStorageError(downloadErr)
 		}

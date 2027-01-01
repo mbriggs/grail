@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -286,5 +287,44 @@ end`
 	removed.Store(true)
 	if w := originalRequest(t.Context(), h, "GET", link, "bytes=19-21"); w.Code != 404 {
 		t.Fatal(w.Code)
+	}
+}
+
+type slowReader struct {
+	*httptest.ResponseRecorder
+	reading, resume chan struct{}
+}
+
+func (s slowReader) Write(data []byte) (int, error) {
+	select {
+	case s.reading <- struct{}{}:
+	case <-s.resume:
+	}
+	<-s.resume
+	return s.ResponseRecorder.Write(data)
+}
+
+// People on slow lines can't keep everyone else from their downloads.
+func TestSlowReaders(t *testing.T) {
+	_, h, link, _ := privatePhoto(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "4")
+		testcases.WriteString(t, w, "data")
+	})
+	reading, resume := make(chan struct{}), make(chan struct{})
+	var running sync.WaitGroup
+	defer running.Wait()
+	defer close(resume)
+	for range 8 {
+		running.Go(func() {
+			h.ServeHTTP(slowReader{httptest.NewRecorder(), reading, resume}, httptest.NewRequestWithContext(t.Context(), "GET", link, nil))
+		})
+		select {
+		case <-reading:
+		case <-time.After(10 * time.Second):
+			t.Fatal("a download waits for the slow ones")
+		}
+	}
+	if w := originalRequest(t.Context(), h, "GET", link, ""); w.Code != 200 || w.Body.String() != "data" {
+		t.Fatal(w.Code, w.Body)
 	}
 }

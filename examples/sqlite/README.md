@@ -1074,6 +1074,8 @@ before checking the link and attachment again. A detach or replacement
 before that check withholds the download. A later revocation cannot
 recall bytes already released. Four transfers can stage concurrently
 per process with a 15-second deadline for fetching and checking access.
+Another 28 can be on their way to slow readers. With checks of uploads, that
+can take 180 MiB of memory.
 Set the HTTP server's write timeout separately.
 
 Use the [remote publication flow](#publish-an-original-to-a-private-bucket)

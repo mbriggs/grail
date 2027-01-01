@@ -92,10 +92,10 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 // Verify the original independently of the browser's PUT result. No
 // database connection or decoder slot is held during the download.
 func (o Originals) preview(ctx context.Context, edit photoEdit) ([]byte, error) {
-	if err := downloads.Acquire(ctx, 1); err != nil {
+	if err := verifying.Acquire(ctx, 1); err != nil {
 		return nil, err
 	}
-	defer downloads.Release(1)
+	defer verifying.Release(1)
 	data, err := o.objects().ReadUpload(ctx, edit.Key, *edit.Remote)
 	if err != nil {
 		return nil, photoStorageError(err)
