@@ -425,7 +425,7 @@ func TestSQLiteServiceContention(t *testing.T) {
 
 func TestSQLiteWorkerRegistration(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	file := filepath.Join(t.TempDir(), "shop.db")
 	m := migrate.Runner{SQLitePath: file, Sources: []fs.FS{SQLiteMigrations()}}

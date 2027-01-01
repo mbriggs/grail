@@ -126,7 +126,7 @@ func TestSignInGuesses(t *testing.T){
  }
  owner,guesser:=webtest.New(t,handler,"https://shop.example"),webtest.New(t,handler,"https://shop.example")
  known:=webtest.Cookie(t,attempt(owner,"ada@example.org","secret phrase",303),"__Host-known_browser")
- if known.MaxAge<=0||!known.HttpOnly||!known.Secure||strings.Contains(known.Value,"ada"){t.Fatal(known)}
+ if known.MaxAge<=0||!known.HttpOnly||!known.Secure||strings.Contains(known.Value,"example"){t.Fatal(known)}
  // An empty password counts as a guess, and saves the test the slow digest.
  for range 9{attempt(guesser," ADA@example.org","",401)}
  attempt(guesser,"ada@example.org","secret phrase",429)
