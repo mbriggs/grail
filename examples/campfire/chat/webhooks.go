@@ -18,19 +18,26 @@ import (
 
 const hooks job.Queue[int64] = "bots.webhook"
 
+type webhookDelivery struct{ ID, BotID int64 }
+
 func (m Message) enqueueWebhooks(ctx context.Context, tx record.Tx, direct bool, refs []string) error {
-	var jobs []int64
+	var deliveries []webhookDelivery
 	var err error
 	if direct {
-		jobs, err = directWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID)
+		deliveries, err = directWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID)
 	} else {
 		// IN deduplicates repeated mentions and permits a full membership key lookup.
-		jobs, err = mentionedWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID, refs)
+		deliveries, err = mentionedWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID, refs)
 	}
 	if err != nil {
 		return err
 	}
-	return hooks.EnqueueAll(ctx, tx, jobs)
+	jobs := make([]job.Entry[int64], len(deliveries))
+	for i, d := range deliveries {
+		// One at a time for each bot, so a slow one can't hold up the others.
+		jobs[i] = job.Entry[int64]{Value: d.ID, Options: job.Options{Concurrency: job.Concurrency{Key: "bot-" + strconv.FormatInt(d.BotID, 10)}}}
+	}
+	return hooks.EnqueueBatch(ctx, tx, jobs)
 }
 
 type webhookPayload struct {

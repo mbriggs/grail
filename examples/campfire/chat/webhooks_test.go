@@ -612,3 +612,67 @@ func TestBusyWebhook(t *testing.T) {
 		})
 	}
 }
+
+// A bot that never answers gets one message at a time, and the others don't wait for it.
+func TestHangingWebhook(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	hang := make(chan struct{})
+	var asked atomic.Int32
+	started := make(chan struct{}, 2)
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked.Add(1)
+		started <- struct{}{}
+		<-hang
+	}))
+	defer slow.Close()
+	answered := make(chan struct{}, 1)
+	quick := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		answered <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer quick.Close()
+	db, room, _ := webhookRoom(t, slow.URL)
+	records := sqlite.Wrap(db)
+	if err := accounts.CreateBot(ctx, records, 1, accounts.BotEdit{Name: new("Clamps"), WebhookURL: quick.URL}); err != nil {
+		t.Fatal(err)
+	}
+	clamps, err := (UserSearch{RoomID: 1, Query: "Clamps"}).Suggestions(ctx, records, 1)
+	if err != nil || len(clamps.Users) != 1 {
+		t.Fatal("missing bot", err)
+	}
+	post := func(room int64, body string) {
+		if _, failure := (Draft{Body: body}).Publish(ctx, events.Store{DB: records}, room, 1, hookRender); failure != nil {
+			t.Fatal(failure)
+		}
+	}
+	post(room, "first")
+	post(room, "second")
+	post(1, `<action-text-attachment sgid="`+clamps.Users[0].Token+`"></action-text-attachment>`)
+	poll, err := Webhooks(records, 1024, hookRender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	working, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		done <- job.Worker{Queues: []job.Poll{poll}, Concurrency: 2, Interval: time.Millisecond}.Run(working)
+	}()
+	defer func() {
+		close(hang)
+		stop()
+		if failure := <-done; failure != nil {
+			t.Error(failure)
+		}
+	}()
+	for _, arrived := range []chan struct{}{started, answered} {
+		select {
+		case <-arrived:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a bot waits for the other one")
+		}
+	}
+	if n := asked.Load(); n != 1 {
+		t.Fatalf("the slow bot got %d messages at once", n)
+	}
+}

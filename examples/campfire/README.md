@@ -31,7 +31,10 @@ Set `JOB_CONCURRENCY` to choose how many default jobs the worker can
 run at once. By default it uses half of Go’s available parallelism
 (`GOMAXPROCS`), rounded up. Start with `JOB_CONCURRENCY=1` on a small
 host. SQLite still serializes writes. Transcoding, webhooks and imports
-each have a separate slot so a long video cannot hold up notifications.
+are separate so a long video cannot hold up notifications. Webhooks reach four
+bots at once, and each bot gets one message at a time. Messages queued by a
+version from before 2027 don't have that limit, so a bot can get several of them
+at once right after the upgrade.
 Run `go run ./cmd/worker check` to validate the configuration.
 
 In a Linux container, use an init process such as Docker's `--init`.

@@ -98,7 +98,7 @@ func runQueues(ctx context.Context, db record.DB, concurrency int, check bool) (
 	processes := []job.Process{
 		worker.Process("default"),
 		serial("transcoding", media),
-		serial("webhooks", hooks),
+		job.Worker{Queues: []job.Poll{hooks}, Concurrency: 4}.Process("webhooks"),
 		serial("imports", imports),
 	}
 	if check {

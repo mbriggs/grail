@@ -53,7 +53,7 @@ func TestWorkerReport(t *testing.T) {
 			for _, p := range processes {
 				counts[p.Name] = p.Concurrency
 			}
-			want := map[string]int{"default": 3, "transcoding": 1, "webhooks": 1, "imports": 1}
+			want := map[string]int{"default": 3, "transcoding": 1, "webhooks": 4, "imports": 1}
 			if err != nil || len(processes) != len(want) || !maps.Equal(counts, want) {
 				t.Errorf("worker concurrency %v, want %v (err %v)", counts, want, err)
 			}

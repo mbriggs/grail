@@ -235,21 +235,21 @@ AND EXISTS (SELECT 1 FROM room_presences v
 
 -- name: directWebhooks :many
 -- params: message int64, room int64, creator int64
--- result: id int64
+-- into: webhookDelivery
 INSERT INTO webhook_deliveries(message_id,room_id,bot_id)
 SELECT :message,a.room_id,b.user_id FROM memberships a JOIN bot_credentials b ON b.user_id=a.user_id
 JOIN users u ON u.id=b.user_id
 WHERE a.room_id=:room AND b.webhook_url<>'' AND b.user_id<>:creator AND u.status='active' AND u.role='bot'
-RETURNING id;
+RETURNING id,bot_id;
 
 -- name: mentionedWebhooks :many
 -- params: message int64, room int64, creator int64, refs []string
--- result: id int64
+-- into: webhookDelivery
 INSERT INTO webhook_deliveries(message_id,room_id,bot_id)
 SELECT :message,a.room_id,b.user_id FROM memberships a JOIN bot_credentials b ON b.user_id=a.user_id
 JOIN users u ON u.id=b.user_id
 WHERE a.room_id=:room AND b.webhook_url<>'' AND b.user_id<>:creator AND u.status='active' AND u.role='bot'
-AND a.user_id IN (SELECT value FROM json_each(:refs)) RETURNING id;
+AND a.user_id IN (SELECT value FROM json_each(:refs)) RETURNING id,bot_id;
 
 -- name: webhookMessage :one
 -- params: delivery int64
