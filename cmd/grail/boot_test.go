@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -18,6 +19,40 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
+
+// stopWhileStarting asks a program to stop while it waits for a database that never answers.
+// That's no failure, or a deploy that changes its mind would report one.
+func stopWhileStarting(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	silent, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := silent.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	cmd.Env = append(cmd.Env, "DATABASE_URL=postgres://shop@"+silent.Addr().String()+"/shop?sslmode=disable")
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := silent.Accept() // The program is starting now.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Error(err)
+	}
+	if err = cmd.Wait(); err != nil {
+		t.Errorf("stopped while starting: %v\n%s", err, out.String())
+	}
+	if err = conn.Close(); err != nil {
+		t.Error(err)
+	}
+}
 
 func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	t.Helper()
@@ -57,6 +92,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		}
 		for _, key := range []string{"private-credential", strings.Repeat("ab", 31)} {
 			bootFailure(t, command(name, "RESET_KEY="+key, "GRAIL_ADDR=bad"), "RESET_KEY")
+		}
+	}
+	if backend == "postgres" {
+		for _, name := range []string{"shop", "worker"} {
+			stopWhileStarting(t, command(name))
 		}
 	}
 	// Neither may guess where it runs, or serve another environment's database.

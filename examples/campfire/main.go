@@ -36,6 +36,9 @@ func run() (result error) {
 		return err
 	}
 	db, err := boot.Database(ctx)
+	if err != nil && ctx.Err() != nil {
+		return nil // Asked to stop before it had started.
+	}
 	if err != nil {
 		return err
 	}
