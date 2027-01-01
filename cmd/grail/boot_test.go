@@ -21,8 +21,7 @@ import (
 )
 
 // stopWhileStarting asks a program to stop while it waits for a database that never answers.
-// That's no failure, or a deploy that changes its mind would report one.
-func stopWhileStarting(t *testing.T, cmd *exec.Cmd) {
+func stopWhileStarting(t *testing.T, cmd *exec.Cmd) (string, error) {
 	t.Helper()
 	silent, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -46,12 +45,11 @@ func stopWhileStarting(t *testing.T, cmd *exec.Cmd) {
 	if err = cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Error(err)
 	}
-	if err = cmd.Wait(); err != nil {
-		t.Errorf("stopped while starting: %v\n%s", err, out.String())
-	}
+	stopped := cmd.Wait()
 	if err = conn.Close(); err != nil {
 		t.Error(err)
 	}
+	return out.String(), stopped
 }
 
 func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
@@ -96,7 +94,15 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 	}
 	if backend == "postgres" {
 		for _, name := range []string{"shop", "worker"} {
-			stopWhileStarting(t, command(name))
+			if out, err := stopWhileStarting(t, command(name)); err != nil {
+				t.Errorf("%s stopped while starting: %v\n%s", name, err, out)
+			}
+		}
+		// A deploy goes ahead when the check exits without an error.
+		check := command("worker")
+		check.Args = append(check.Args, "check")
+		if out, err := stopWhileStarting(t, check); err == nil {
+			t.Errorf("a check that never finished passed\n%s", out)
 		}
 	}
 	// Neither may guess where it runs, or serve another environment's database.

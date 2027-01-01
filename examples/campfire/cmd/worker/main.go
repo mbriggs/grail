@@ -44,7 +44,7 @@ func run(args []string) (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	db, err := boot.Database(ctx)
-	if err != nil && ctx.Err() != nil {
+	if err != nil && ctx.Err() != nil && !check {
 		return nil // Asked to stop before it had started.
 	}
 	if err != nil {
