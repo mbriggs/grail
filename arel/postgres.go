@@ -72,7 +72,8 @@ func (r Range[T, V, B]) Upper() Expr[T, B] {
 	return expression[T, B](ast.RangeBoundNode("upper", string(r.Column)))
 }
 
-// Search uses PostgreSQL web search syntax with an explicit text configuration.
+// Search uses PostgreSQL web search syntax with an explicit text configuration. An index on
+// to_tsvector('english', title) serves it, if config is the same. Config is a lowercase name, such as english or public.recipes.
 func (t Text[T]) Search(config, query string) Predicate[T] {
 	return ast.Wrap[Predicate[T]](ast.TextSearchPred(string(t.Column), config, query))
 }

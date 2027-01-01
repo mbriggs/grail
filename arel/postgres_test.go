@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -349,4 +350,31 @@ func TestOperatorResults(t *testing.T) {
 	ids(t, db, q.Where(score.MulExpr(id).Div(2).Eq(7), score.DivExpr(id).SubExpr(id).Eq(1)), 2)
 	ids(t, db, q.Where(score.Expr().GteExpr(id), score.Expr().LteExpr(group)), 1, 2)
 	ids(t, db, q.Where(sqlcore.ColumnEqualKey[item]("id", arel.Arg("pg_catalog", "int4", int32(3)))), 3)
+}
+
+func TestSearchUsesIndex(t *testing.T) {
+	db, _, q := fixture(t)
+	_, err := db.Exec(t.Context(), "CREATE INDEX search ON items USING gin (to_tsvector('english', title)); SET enable_seqscan = off; SET plan_cache_mode = force_generic_plan")
+	must(t, err)
+	sql, args, err := q.Where(title.Search("english", "sky")).Build()
+	must(t, err)
+	rows, err := db.Query(t.Context(), "EXPLAIN "+sql, args...)
+	must(t, err)
+	plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	must(t, err)
+	if !strings.Contains(strings.Join(plan, "\n"), "Bitmap Index Scan on search") {
+		t.Fatal(sql, plan)
+	}
+}
+
+// The name goes into the statement, so other spellings of it would each be a new one to prepare.
+func TestSearchRefusesOddNames(t *testing.T) {
+	for _, config := range []string{"", " english", "English", "english'", `english\`, "a.b.c", "english\n"} {
+		if sql, _, err := arel.From[item]("", "items").Where(title.Search(config, "sky")).Build(); err == nil {
+			t.Errorf("%q: %s", config, sql)
+		}
+	}
+	if _, _, err := arel.From[item]("", "items").Where(title.Search("public.recipes_2", "sky")).Build(); err != nil {
+		t.Fatal(err)
+	}
 }
