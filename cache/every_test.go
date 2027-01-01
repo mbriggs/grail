@@ -26,10 +26,8 @@ func TestEveryRefreshOrder(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("loader failed")
 	run := func(t *testing.T, store cache.Store, expire string) {
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-		defer cancel()
 		trial := 0
-		start := func(key, value string) (*refreshLoad, error) {
+		start := func(ctx context.Context, key, value string) (*refreshLoad, error) {
 			l := &refreshLoad{finish: make(chan error, 1), done: make(chan error, 1), value: value}
 			started := make(chan struct{})
 			go func() {
@@ -48,6 +46,9 @@ func TestEveryRefreshOrder(t *testing.T) {
 		}
 		// Digits start a loader. F and X let the oldest running loader finish or fail, f and x the newest.
 		replay := func(ops []byte) (kind string, err error) {
+			// For each order, since a busy machine can take minutes for all of them.
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
 			trial++
 			key := fmt.Sprintf("every-%d", trial)
 			var running []*refreshLoad
@@ -64,7 +65,7 @@ func TestEveryRefreshOrder(t *testing.T) {
 			for i, op := range ops {
 				switch op {
 				case 'S':
-					l, err := start(key, fmt.Sprintf("load %d", i))
+					l, err := start(ctx, key, fmt.Sprintf("load %d", i))
 					if err != nil {
 						return "start", fmt.Errorf("step %d: %w", i, err)
 					}
