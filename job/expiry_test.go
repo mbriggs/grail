@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -199,7 +200,9 @@ func TestStartWithinOfTask(t *testing.T) {
 			t.Parallel()
 			bothEngines(t, func(t *testing.T, db record.DB) {
 				ctx := t.Context()
-				task, err := Recurring("report", "@daily", q, 1, Options{StartWithin: time.Hour})
+				// At no time of day may it also come due within the two hours before now.
+				daily := fmt.Sprintf("0 %d * * *", time.Now().UTC().Add(12*time.Hour).Hour())
+				task, err := Recurring("report", daily, q, 1, Options{StartWithin: time.Hour})
 				check(t, err)
 				s := s
 				s.Static = []Task{task}
