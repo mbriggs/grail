@@ -39,9 +39,6 @@
 			<p class="lede">{{ data.Summary }}</p>
 			<div class="contents"><div class="label">On this page</div>{% render "shared/contents", data %}</div>
 			{{ data.HTML }}
-			{% if view.Continue.URL != "" %}
-				<p class="path">Build the shop · {{ LinkTo(view.Continue.Title+" →", view.Continue.URL) }}</p>
-			{% end %}
 			<nav class="pager" aria-label="More guides">
 				{% if view.Prev.URL != "" %}{{ LinkTo("← "+view.Prev.Title, view.Prev.URL) }}{% end %}
 				{% if view.Next.URL != "" %}{{ LinkTo(view.Next.Title + " →", view.Next.URL, rel: "next") }}{% end %}
@@ -61,16 +58,8 @@
 		<h1>{{ data.Title }}</h1>
 		<p class="lede">{{ data.Summary }}</p>
 		{% if data.URL == "/guides" %}
-			<p>New to Grail? {{ LinkTo("Build a blog", "/guides/getting-started") }} in seven pages, from the first post to your own server. The shop below goes further into single subjects.</p>
-			<nav aria-label="Build the shop" class="path">
-				<strong>Build the shop</strong>
-				<ol>
-					{% for step in view.Shop() %}
-						<li>{{ LinkTo(step.Title, step.URL) }}</li>
-					{% end %}
-				</ol>
-			</nav>
 			{% render "shared/chapters" %}
+			{% render "shared/shop" %}
 		{% else if data.URL == "/api" %}
 			<p>For the exact version your app uses, run <code>go doc github.com/mbriggs/grail/web</code> in the app directory. Append a name such as <code>.Controller</code> to inspect one type. Pre-release changes may take time to appear on pkg.go.dev.</p>
 			{% render "shared/api" %}

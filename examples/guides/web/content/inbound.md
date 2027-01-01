@@ -70,7 +70,7 @@ Returning `mailbox.ErrBounce` rejects the notice silently. Returning a database 
 
 ## Replay the relay request {#duplicate}
 
-Save this in `web/receiving_test.go`. The test starts your shop on a local HTTPS server. The server and worker share the [temporary SQLite file](/guides/testing#isolation) that `testapp.Records` creates. The test submits the notice twice and then an invoice with the same Message-ID. Predict how many messages the router will see and how many alerts the worker will send.
+Save this in `web/receiving_test.go`. The test starts your shop on a local HTTPS server. The server and worker share the [temporary SQLite file](/guides/product-testing#isolation) that `testapp.Records` creates. The test submits the notice twice and then an invoice with the same Message-ID. Predict how many messages the router will see and how many alerts the worker will send.
 
 ```go
 package web_test

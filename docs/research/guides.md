@@ -420,7 +420,7 @@ form added 45 (40,784 B) and seven (32,320 B) respectively. The SQL
 and request counts stayed the same. The changes affect test binaries only.
 
 A fresh PostgreSQL reader found that Go printed PASS after skipping
-the requested test. The [rate exercise](../../examples/guides/web/content/testing.md)
+the requested test. The [rate exercise](../../examples/guides/web/content/product-testing.md)
 now distinguishes the named result and gives each clerk a separate
 form token. The reader reproduced the skip, ran the test and changed
 one UUID digit. The second quote succeeded, failing the 422 assertion.

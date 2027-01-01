@@ -37,19 +37,26 @@ var chapters = []struct {
 	id, title string
 	topics    []string
 }{
-	{"tutorial", "Tutorial", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
-	{"start", "Start a shop", []string{"shop", "application-layout", "migrations"}},
-	{"data", "Work with data", []string{"database", "save-records", "find-records", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
-	{"web", "Build pages", []string{"pages", "forms", "routing", "assets", "cards", "product-forms", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
-	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "nested-routes", "portrait", "portrait-mirror", "portrait-cleanup", "packing-links"}},
-	{"services", "Connect services", []string{"restocks", "batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier"}},
-	{"operations", "Run the shop", []string{"testing", "reporting", "recovery", "backup", "postgres-restore", "deployment", "upgrades"}},
+	{"tutorial", "Build a blog", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
+	{"data", "Work with data", []string{"database", "save-records", "find-records"}},
+	{"web", "Build pages", []string{"pages", "forms"}},
+	{"accounts", "Manage accounts", []string{"sign-in", "accounts"}},
+	{"services", "Add jobs, email and files", []string{"jobs", "email", "files", "caching"}},
+	{"operations", "Test and run it", []string{"testing", "commands", "security", "production"}},
+	{"shop", "Shop basics", []string{"shop", "product-forms", "authentication", "password-reset", "portrait", "restocks", "deployment"}},
+	{"shop-data", "Shop data", []string{"migrations", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
+	{"shop-pages", "Shop pages", []string{"application-layout", "routing", "nested-routes", "assets", "cards", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
+	{"shop-services", "Shop services", []string{"batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier", "portrait-mirror", "portrait-cleanup", "packing-links"}},
+	{"shop-operations", "Shop operations", []string{"product-testing", "reporting", "recovery", "backup", "postgres-restore", "upgrades"}},
 }
 
 type section struct {
 	ID, Title string
 	Chapters  []document
 }
+
+// Shop says that the chapters are examples on a shop, and not the guide to a subject.
+func (s section) Shop() bool { return strings.HasPrefix(s.ID, "shop") }
 
 func articles(files fs.FS) ([]document, error) {
 	var posts []document
@@ -252,17 +259,17 @@ var packageGuides = map[string]string{
 	"arel":                  "review-report",
 	"cable":                 "live-stock",
 	"cable/pg":              "live-stock#local",
-	"cache":                 "cache",
+	"cache":                 "caching",
 	"cache/memory":          "cache#local",
 	"cache/rails":           "cache#identity",
 	"calendar":              "calendar",
-	"job":                   "restocks",
+	"job":                   "jobs",
 	"job/admin":             "recovery",
-	"job/jobtest":           "restocks#rollback",
+	"job/jobtest":           "testing#jobs",
 	"mailbox":               "inbound",
-	"mailer":                "inbound",
+	"mailer":                "email",
 	"mailer/deliveries":     "inbound#duplicate",
-	"mailer/preview":        "password-reset#preview",
+	"mailer/preview":        "email#preview",
 	"migrate":               "database",
 	"migrate/pg":            "migrations#postgresql",
 	"model":                 "forms",
@@ -283,14 +290,14 @@ var packageGuides = map[string]string{
 	"schema/pg":             "stock-view#postgresql",
 	"schema/sqlite":         "stock-view",
 	"signed":                "packing-links",
-	"storage":               "portrait",
+	"storage":               "files",
 	"storage/media":         "product-video",
-	"testdb":                "testing#isolation",
-	"testdb/pg":             "testing#isolation",
+	"testdb":                "product-testing#isolation",
+	"testdb/pg":             "product-testing#isolation",
 	"turbo":                 "stock-channel#html",
 	"web":                   "routing",
 	"web/browser":           "routing",
-	"web/browsertest":       "testing#markup",
+	"web/browsertest":       "testing#browser",
 	"web/webtest":           "testing",
 	"webpush":               "push",
 }

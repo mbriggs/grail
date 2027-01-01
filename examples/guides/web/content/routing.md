@@ -49,7 +49,7 @@ Try three addresses. Substitute your product’s number for 3.
 - `/products/zero?id=3` returns 404. The path value fails to parse, so `Show` never runs.
 - `/products/98765` reaches `Show` and returns 404 unless you have product 98765.
 
-To make the same requests in Go, [follow a request test](/guides/testing#handler) with [webtest.Session](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session). The client keeps its cookies between requests.
+To make the same requests in Go, [follow a request test](/guides/product-testing#handler) with [webtest.Session](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session). The client keeps its cookies between requests.
 
 A valid ID says nothing about who can edit the product. If sellers have separate catalogs, look up the product within the current seller’s catalog. For a query that also checks the parent ID, see [nested reviews](/guides/nested-routes).
 

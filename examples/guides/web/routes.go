@@ -23,10 +23,10 @@ const entry web.View[*layout, document] = "page.html.grail"
 type layout struct {
 	web.ViewContent
 	document
-	Assets               *web.Assets
-	Prev, Next, Continue link
-	Sections             []section
-	Posts                []document
+	Assets     *web.Assets
+	Prev, Next link
+	Sections   []section
+	Posts      []document
 }
 
 // Helpers supplies the bare calls in the site's templates. No request backs a
@@ -112,7 +112,7 @@ func render(files fs.FS) (*renderedSite, error) {
 	rendered := make(map[string][]byte)
 	pages := append([]document{
 		{link: link{"Grail", "/"}, Summary: "A Go web framework for building database-backed applications with PostgreSQL or SQLite."},
-		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},
+		{link: link{"Guides", "/guides"}, Summary: "What you need to build an application, one subject at a time."},
 		{link: link{"API reference", "/api"}, Summary: "Open a package on pkg.go.dev or follow a guide to see it in use."},
 		{link: link{"Examples", "/examples"}, Summary: "Follow a feature through a working application, from its routes to its tests."},
 		{link: link{"Blog", "/blog"}, Summary: "Notes from building applications with Grail."},
@@ -125,7 +125,6 @@ func render(files fs.FS) (*renderedSite, error) {
 	for i, page := range pages {
 		l := layout{document: page, Sections: groups, Posts: posts, Assets: assets}
 		if page.Section != "" {
-			l.Continue = l.nextStep()
 			if i > len(pages)-len(docs) {
 				l.Prev = pages[i-1].link
 			}
@@ -160,28 +159,6 @@ func published(media string, body []byte) http.HandlerFunc {
 			web.Failure(w, r, err)
 		}
 	}
-}
-
-func (l *layout) Shop() []link {
-	return []link{
-		{"Track stock", "/guides/shop"},
-		{"Validate edits", "/guides/product-forms"},
-		{"Require sign-in", "/guides/authentication"},
-		{"Send reset mail", "/guides/password-reset"},
-		{"Upload a portrait", "/guides/portrait"},
-		{"Queue a restock", "/guides/restocks"},
-		{"Run both services", "/guides/deployment"},
-	}
-}
-
-func (l *layout) nextStep() link {
-	steps := l.Shop()
-	for i := 1; i < len(steps); i++ {
-		if l.Current(steps[i-1].URL) {
-			return steps[i]
-		}
-	}
-	return link{}
 }
 
 func (l *layout) Current(path string) bool { return path == l.URL }

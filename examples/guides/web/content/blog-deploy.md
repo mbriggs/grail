@@ -257,4 +257,4 @@ The old version runs for a moment after the migration. Adding a column is fine. 
 
 ## Where to go next {#next}
 
-You’ve built and deployed an application with accounts, private drafts, live pages, background jobs and email. From here, read the guides by subject when you need them.
+You’ve built and deployed an application with accounts, private drafts, live pages, background jobs and email. From here, [running it in production](/guides/production) goes on where this page ends, and the other guides cover one subject each.

@@ -128,7 +128,7 @@ async function tutorial(page) {
   await checkValidation(page,serve,validate,layout,modelImport,translate)
   run(shop,verify)
   const [migration,apply,field,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",9)
-  const [single,assertions,rule,clients,testClients,all,heading,headingScript,testHeading,guest,testGuest]=chapter("testing",11)
+  const [single,assertions,rule,clients,testClients,all,heading,headingScript,testHeading,guest,testGuest]=chapter("product-testing",11)
   const blog=join(workspace,"blog")
   mkdirSync(join(blog,"web/testdata"),{recursive:true})
   writeFileSync(join(blog,"web/testdata/heading.mjs"),headingScript)

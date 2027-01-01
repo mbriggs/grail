@@ -211,7 +211,7 @@ Open the new rate form again. Use the lowercase reference and try `1e3`
 as the price. The form asks for a decimal without an exponent. Change
 the price to `0.02`. This time the shop recognizes the same reference
 and rejects the duplicate quote. Try the same check with
-[two clerks who open the form before either saves](/guides/testing#two-clients).
+[two clerks who open the form before either saves](/guides/product-testing#two-clients).
 
 Check the migration in `db/migrate`. PostgreSQL uses `uuid` and `numeric`.
 The SQLite scaffold stores both values as text to preserve every digit.

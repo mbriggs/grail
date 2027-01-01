@@ -300,5 +300,9 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
   const other=copy("-records")
   checkRecords(other,{chapter,run})
   checkQueries(other,{chapter,run})
+  for (const guide of ["sign-in", "accounts", "jobs", "email", "files", "caching", "testing", "commands", "security", "production"]) {
+    const {check}=await import("./subjects/"+guide+".mjs")
+    await check(copy("-"+guide),{chapter,run,browser,withServer})
+  }
   checkDatabase(app,{chapter,run})
 }

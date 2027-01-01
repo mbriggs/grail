@@ -245,20 +245,20 @@ export async function readSite(browser, origin) {
     assert.equal(await links.first().getAttribute("href"),guide,name)
   }
   for (const [term,target] of [
-    ["test a change","testing"], ["authentication","authentication"],
+    ["test a change","product-testing"], ["authentication","authentication"],
     ["web request","routing#member"], ["web.Controller","routing#member"],
-    ["webtest.Session","testing#guest"], ["webtest.AssertRedirect","testing#guest"],
-    ["request test","testing#guest"], ["request tests","testing#guest"],
+    ["webtest.Session","blog-authors#test"], ["webtest.AssertRedirect","testing#pages"],
+    ["request test","product-testing#guest"], ["request tests","product-testing#guest"],
     ["save records","save-records"], ["PageOf","find-records#pages"],
     ["go to lunch","save-records#conflicts"],
     ["composite primary key","composite-keys#key"], ["FindMany","composite-keys#correct"],
     ["replication lag","replicas#freshness"],
-    ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
-    ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
-    ["rollback","reviews#rollback"], ["SQL","find-records#sql"], ["CSRF","testing#handler"],
+    ["background jobs","jobs"], ["login","authentication#install"], ["routes","routing#map"],
+    ["password reset","password-reset"], ["cache","caching"], ["json","partial-updates"],
+    ["rollback","restocks#rollback"], ["SQL","find-records#sql"], ["CSRF","product-testing#handler"],
     ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
-    ["webtest.AssertValue","testing#limits"], ["testapp.Database","testing#isolation"],
-    ["pgtest.Tx","testing#isolation"],
+    ["webtest.AssertValue","testing#pages"], ["testapp.Database","caching#measure"],
+    ["pgtest.Tx","product-testing#isolation"],
   ]) {
     await box.fill(term)
     assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)
@@ -324,22 +324,12 @@ export async function readSite(browser, origin) {
   assert.ok(await fits())
   assert.equal(await code.getAttribute("tabindex"),null)
   await page.goto(origin+"/guides")
-  const path=page.getByRole("navigation",{name:"Build the shop"})
+  const path=page.getByRole("navigation",{name:"Start here: build a blog"})
   const steps=await path.getByRole("link").evaluateAll(links=>links.map(link=>link.pathname))
-  assert.deepEqual(steps,["shop","product-forms","authentication","password-reset","portrait","restocks","deployment"].map(slug=>"/guides/"+slug))
-  for (const step of steps) assert.ok(examples.has(step),step)
-  const jump=page.getByRole("navigation",{name:"Guide topics"}).getByRole("link",{name:"Run the shop"})
-  await jump.focus()
-  await page.keyboard.press("Enter")
-  await page.waitForURL("**#operations")
-  await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
-  assert.equal(await page.locator(":focus").getAttribute("href"),"/guides/testing")
-  await page.goto(origin+steps[0])
-  for (const step of steps.slice(1)) {
-    await page.locator("article .path a").click()
-    await page.waitForURL(origin+step)
-  }
-  assert.equal(await page.locator("article .path a").count(),0)
+  assert.deepEqual(steps,["getting-started","blog-authors","blog-drafts","blog-comments","blog-live","blog-subscribers","blog-deploy"].map(slug=>"/guides/"+slug))
+  const listed=await page.locator("main a[href^='/guides/']").evaluateAll(links=>links.map(link=>link.pathname))
+  assert.equal(new Set(listed).size,listed.length,"a guide is listed twice")
+  for (const guide of examples.keys()) if (guide.startsWith("/guides/")) assert.ok(listed.includes(guide),guide+" isn't listed")
   await page.close()
   return examples
 }

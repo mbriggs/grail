@@ -1,282 +1,289 @@
-# Test a change
+# Test your application
 
-The warehouse has room for 500 mugs. Teach the shop to reject 501 and show that the failed edit leaves 500 on the shelf.
+Grail’s tests are ordinary Go tests. Each one starts with an empty database, so it can change whatever it likes, and you can run them all after every change.
 
-## Follow the form and its CSRF token {#handler}
+The examples use the [finished blog](/guides/blog-subscribers). Its generators wrote the first tests for you.
 
-Start with the [shop](/guides/shop) and its [stock validation](/guides/product-forms). Run the generated request test from the shop directory. On PostgreSQL, [set up the test database](/guides/migrations#postgresql) first.
+## Run the tests {#run}
 
 ```bash
-go test -count=1 -v ./web -run '^TestProducts$'
+go test ./...
+go test ./web -run TestPosts -v
 ```
 
-Look for `--- PASS: TestProducts`. Open `web/products_test.go` and follow the requests in that test.
+The first line runs everything. Go remembers the packages that passed and only repeats those whose code has changed. The second runs the tests in `web` whose names match, and shows what they log.
 
-1. The client opens the new product form. It keeps the cookies, and the test reads the form’s authenticity token.
-2. [ExampleValues](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#ExampleValues) fills the visible fields. The test can override any value before submitting the form.
-3. The server responds with a 303 redirect. The client makes a separate GET request to the address in `Location`.
-4. The test changes the product name to `42`, checks the saved page and deletes the product.
+## Choose what to test {#choose}
 
-When you have the form response, [webtest.Token(t, page)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Token)
-reads the token without another request. If you only need the token,
-[client.GetToken("/products/new")](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.GetToken)
-opens the form and reads it in one call. Grail checks the token against
-the client’s cookie to prevent cross-site request forgery (CSRF).
-Submit the form with the same client. If you send one client’s token
-with another client’s cookie, the request fails with 403.
+| You want to know | Write |
+| --- | --- |
+| Does this rule hold? | A test in `domain`, without any pages |
+| Does this page answer, and to the right people? | A request test in `web` |
+| Does this work for somebody clicking through it? | A browser test |
 
-Once you add [authentication](/guides/authentication), the generated test signs in before it opens the form. In your own `web_test` tests, call `signInForTest(t, db, client)` to start with a signed-in user. The helper creates a session in the test database and calls [SetSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.SetSession) to set the client’s cookie. Open the form **after** signing in so its token belongs to the new session.
+Start from the top of the table. Tests in `domain` are short and quick, and they point straight at the mistake. Browser tests take seconds each, so keep them for what only a browser can show.
 
-## See the test fail {#limits}
+Test what would hurt if it broke, such as who can see what, what gets saved and what can’t be undone. There’s little point in testing that Grail can store a title.
 
-In the SQLite shop, insert the following after the `webtest.AssertText` call that checks for `"42"`. The form already has `_method` set to `PATCH`. On PostgreSQL use just `"501"` in the slice. The generated PostgreSQL integer column has a smaller range.
+## Test a rule {#rules}
+
+Save this as `domain/post/input_test.go`.
 
 ```go
-const count = "product[inventory_count]"
-stock := values.Clone()
-stock.Set(count, "500")
-post(path, stock, 303)
-webtest.AssertText(t, client.Get(path, 200), "500")
+package post_test
 
-for _, tooMany := range []string{"501", "4294967296"} {
-	stock.Set(count, tooMany)
-	form := post(path, stock, 422)
-	webtest.AssertText(t, form, "Shelf capacity is 500 units.")
-	webtest.AssertValue(t, form, count, tooMany)
-	webtest.AssertText(t, client.Get(path, 200), "500")
+import (
+	"testing"
+
+	"example.com/blog/domain"
+	"example.com/blog/domain/post"
+	"example.com/blog/internal/testapp"
+)
+
+func TestInput(t *testing.T) {
+	ctx, db := t.Context(), testapp.Records(t)
+	ada, err := domain.CreateUser(ctx, db, "ada@example.org", "a long password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, in := range []post.Input{{Title: "Herons"}, {Body: "They are back."}} {
+		in.UserID = ada.ID
+		if _, err := in.Save(ctx, db, 0); err == nil {
+			t.Errorf("saved %+v", in)
+		}
+	}
+	if n, err := domain.Posts.Count(ctx, db); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+
+	in := post.Input{UserID: ada.ID, Title: "Herons", Body: "They are back."}
+	saved, err := in.Save(ctx, db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.PublishedAt != nil {
+		t.Error("a new post should be a draft")
+	}
 }
 ```
 
-[Clone](https://pkg.go.dev/net/url#Values.Clone) gives the stock check its own form values. Otherwise the last rejected count would also go out with the next [shelf edit](/guides/migrations#clear).
+`testapp.Records(t)` returns an empty database with all your tables. Nobody else uses it, and it’s gone after the test. Call it once per test and pass it on, because a second call returns another database.
 
-Run the same test again. Expect `POST /products/1 returned 303, want 422 (redirects to "/products/1")`. Your product ID may differ. The test client reports the POST it sent. Grail reads `_method` and follows the PATCH route to `Update`. The redirect tells you the shop accepted 501 units.
+## Make the data you need {#data}
 
-## Make the rule pass {#capacity}
+Create records in the test that needs them, so that a reader sees everything in one place. When several tests repeat the same lines, move them to a function. `signedIn`, in `web/authors_test.go`, is one. Start such a function with `t.Helper()`, and a failure shows the line that called it.
 
-In `domain/product/input.go`, add this check just before `return errs` in `Input.Validate`.
-
-```go
-if in.InventoryCount > 500 {
-	errs.AddCode(domain.Products.InventoryCount, "over_capacity", "Shelf capacity is 500 units.")
-}
-```
-
-Rerun `TestProducts`. Look at the three assertions after the 422.
-
-1. The form explains which rule failed. SQLite accepts a 64-bit count,
-   so `4294967296` should reach the capacity rule. A 32-bit input would
-   give you a conversion error instead.
-2. [AssertValue](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertValue)
-   checks the rejected count in the named field. The seller can correct
-   it without typing the whole number again.
-3. A fresh GET still shows 500 on the shelf.
-
-## Use an isolated database {#isolation}
-
-Look at `db := requestDB(t)` near the top of `TestProducts`. The first
-scaffold creates this helper in `web/application_test.go`. Call it once
-per test in `package web_test`. Pass the same `record.DB` to the handler and
-to any domain calls that set up or check the data.
-
-- **SQLite** creates a temporary file and applies the shop’s migrations.
-  You can commit changes and read them from a second connection.
-- **PostgreSQL** uses [pgtest.Tx](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Tx)
-  to start a transaction in the [test database](/guides/migrations#postgresql).
-  The test rolls it back at cleanup. Sequences still advance, so read
-  the ID from the saved product. Without `GRAIL_APP_TEST_URL`, `requestDB(t)` returns
-  `nil`. The generated test can still open an anonymous form. It skips
-  requests that need the database. Run `go test -v ./web` to see why.
-  If the test database is missing a migration, the test stops and names the command to run.
-
-A worker with its own PostgreSQL connection can’t see uncommitted
-rows. For a [test that runs a worker](/guides/recovery), import
-`example.com/shop/internal/testapp` and use `db := testapp.Records(t)`.
-Pass that same `record.DB` to the worker, request handler and
-[generated records](/guides/save-records#names). For tests that need a native pool,
-use `testapp.Database(t)`. Each call to either test helper creates a private
-database and removes it at cleanup.
-
-On SQLite, `requestDB(t)` calls `testapp.Records(t)`. The first test to use it
-runs the embedded migrations. Every test gets a fresh copy. If you need
-to [test the migrations themselves](https://pkg.go.dev/github.com/mbriggs/grail/testdb#SQLite),
-call `testdb.SQLite(t, database.Migrations)` directly.
-
-On PostgreSQL, `testapp.Database(t)`
-calls [pgtest.Fresh](https://pkg.go.dev/github.com/mbriggs/grail/testdb/pg#Fresh)
-and requires a direct `GRAIL_APP_TEST_URL` with permission to create
-databases. Your migrations run once and each test gets a copy.
-Use a dedicated test server. If the URL is missing, the
-private database test fails immediately.
-
-## Try the same quote in two browsers {#two-clients}
-
-Two clerks open a carrier’s rate form. One enters a UUID in uppercase.
-The other pastes the same UUID in lowercase. Both have valid forms.
-Only one quote should reach the database.
-
-This exercise needs a shop without sign-in, where a new client can open the
-form. If yours has sign-in, [start another shop](/guides/shop). Then
-[add rates to it](/guides/migrations#rate). In `web/rates_test.go`, find the
-two lines after `webtest.ExampleValues` that create a rate and submit it
-again. Replace those two lines with the following code. Keep the rest
-of `TestRates` in place.
+Call your own code, such as `post.Input.Save`, rather than writing rows directly. Then tests can’t start from data that the application would never produce. Write directly when you need a state that takes time to reach. This post is a year old.
 
 ```go
-second := client.NewSession()
-other := values.Clone()
-other.Set("authenticity_token", second.GetToken(base+"/new"))
-other.Set("rate[reference]", "10ac3268-a6ab-4d35-bd42-8bbc09d2e68f")
-other.Set("rate[price]", "0.02")
-
-values.Set("rate[reference]", "10AC3268-A6AB-4D35-BD42-8BBC09D2E68F")
-values.Set("rate[price]", "0.01")
-path := post(base, values, 303).Header().Get("Location")
-rejected := second.Post(base, other, 422)
-webtest.AssertText(t, rejected, "Reference is already in use.")
-webtest.AssertValue(t, rejected, "rate[price]", "0.02")
-webtest.AssertText(t, second.Get(path, 200), "0.01")
-values.Set("rate[reference]", "10ac3268-a6ab-4d35-bd42-8bbc09d2e68f")
+old, err := domain.Posts.Create(ctx, db,
+	domain.Posts.Title.Set("Herons"), domain.Posts.Body.Set("They are back."),
+	domain.Posts.PublishedAt.Set(time.Now().AddDate(-1, 0, 0)))
 ```
 
-```bash
-go test -count=1 -v ./web -run '^TestRates$'
-```
+## Test a page {#pages}
 
-The clients share a handler and database. [NewSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.NewSession) gives the second clerk an empty cookie jar at the same address.
-The generated `post` function supplies the first client’s token, so
-the second clerk uses `second.Post` with the token from their own form.
-The last line expects the edit page to show the stored UUID in lowercase.
-The second clerk sees their draft price of `0.02` and can still open
-the first clerk’s saved quote for `0.01`.
-
-Look for `--- PASS: TestRates`. In the second clerk’s form, `other`,
-change the last digit of the reference from `f` to `e` and rerun the test. Expect
-`returned 303, want 422` in the failure. The second reference now identifies a
-different quote. Change `e` back to `f` and rerun `TestRates`. It should
-pass again. Before adding sign-in, restore the original two lines.
-
-## Check the whole shop {#checks}
-
-```bash
-bin/grail db:generate --check
-bin/grail lint
-go test -count=1 ./...
-```
-
-A stale record file means the generated Go and the current schema disagree. Verify the database URL or path before regenerating. Review the diff alongside the migration.
-
-## Change the markup {#markup}
-
-In the [blog](/guides/getting-started#article), the post title moved from a list to a heading. Open `web/posts_test.go` and find the call to [webtest.AssertText](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertText). The test changes the title to `42`, requests the post again and looks for that exact text. Both a heading and a list entry pass. A title of `142` fails.
-
-Pass the full text between tags. For example, the generated account
-page displays `Signed in as customer@example.org` in one text node.
-An assertion for just `customer@example.org` fails. If you want to know
-whether the post title is a heading, check for a heading in a browser.
-
-To ask that question, give a script the same page. Save this in the blog as `web/post_browser_test.go`.
+A request test calls the whole application without a network, including its filters and templates. Save this as `web/edit_test.go`.
 
 ```go
 package web_test
 
 import (
-	"fmt"
-	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"example.com/blog/web"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestEditPost(t *testing.T) {
+	db := requestDB(t)
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := webtest.New(t, handler, "https://blog.example")
+	ada := signedIn(t, db, reader, "ada@example.org")
+
+	post := url.Values{"post[title]": {"Herons"}, "post[body]": {"They are back."}}
+	path := ada.Submit("/posts/new", "/posts", post, 303).Header().Get("Location")
+	webtest.AssertText(t, ada.Get(path, 200), "Herons")
+
+	rejected := ada.Submit(path+"/edit", path, url.Values{"post[title]": {""}, "post[body]": {"Four now."}}, 422)
+	webtest.AssertText(t, rejected, "Title is required.")
+	webtest.AssertValue(t, rejected, "post[body]", "Four now.")
+	webtest.AssertText(t, ada.Get(path, 200), "They are back.")
+
+	edit := path + "/edit"
+	webtest.AssertRedirect(t, reader.Get(edit, 302), "/session/new?return_to="+url.QueryEscape(edit))
+}
+```
+
+`ada` and `reader` are two browsers. Each keeps its own cookies.
+
+- `Get` opens a page and checks its status.
+- `Submit` opens the first address, fills in the form that goes to the second, and sends it. Fields you leave out keep what the page put in them. If the page has no such form, the test fails.
+- `Press` clicks a button by its label, as in `ada.Press(path, "Publish", nil, 303)`.
+
+- `SubmitFrom` answers a page the test already has, such as a rejected form.
+
+None of them follows a redirect, so you can check where it leads. 303 follows a form that worked, 422 comes back with the mistakes, and 404 hides what a visitor may not see.
+
+`AssertText` compares the whole text between two tags. In `Signed in as ada@example.org`, looking for just the address fails.
+
+For every page that isn’t public, test somebody who may see it and somebody who may not. [Try to break in](/guides/blog-authors#test) shows how.
+
+An attacker isn’t bound to your form. To send what the page doesn’t offer, start from its values, change them and use `Post`. Add this to the end of `TestEditPost`.
+
+```go
+ben := signedIn(t, db, reader, "ben@example.org")
+form := ben.FormValues(ben.Get("/posts/new", 200), "/posts", post)
+form.Set("_method", "PATCH")
+ben.Post(path, form, 404)
+```
+
+Ben sends his own form to Ada’s post. Use a form of the same visitor, because every form carries a token that belongs to their session. With a missing or foreign token, the answer is 403 before your own check even runs, and the test proves nothing about it.
+
+For other kinds of requests, [webtest](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest) has more.
+
+| To test | Use |
+| --- | --- |
+| An upload | `webtest.Multipart` |
+| JSON, or a header of your own | `httptest.NewRequest` with `reader.Do` |
+| That every form and button on a page leads somewhere | `reader.AssertFormRoutes` |
+
+## Test a job {#jobs}
+
+No worker runs during a test. Check that the job was queued, run it yourself, and look at what it did. Save this as `web/publish_test.go`.
+
+```go
+package web_test
+
+import (
+	"net/url"
 	"testing"
 
 	"example.com/blog/domain"
 	"example.com/blog/internal/testapp"
 	"example.com/blog/web"
-	"github.com/mbriggs/grail/web/browsertest"
+	"github.com/mbriggs/grail/job/jobtest"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
-func TestPostHeading(t *testing.T) {
-	db := testapp.Records(t)
-	post, err := domain.Posts.Create(t.Context(), db,
-		domain.Posts.Title.Set("The herons are back"), domain.Posts.Body.Set("Two pairs by the weir."))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestPublish(t *testing.T) {
+	ctx, db := t.Context(), testapp.Records(t)
 	handler, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(handler)
-	defer server.Close()
-	browsertest.Run(t, "testdata/heading.mjs", fmt.Sprintf("%s/posts/%d", server.URL, post.ID), post.Title)
+	ada := signedIn(t, db, webtest.New(t, handler, "https://blog.example"), "ada@example.org")
+	s := domain.Subscribers
+	cy, err := s.Create(ctx, db, s.Email.Set("cy@example.org"), s.Token.Set("cy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	post := url.Values{"post[title]": {"Herons"}, "post[body]": {"They are back."}}
+	path := ada.Submit("/posts/new", "/posts", post, 303).Header().Get("Location")
+	ada.Press(path, "Publish", nil, 303)
+
+	poll, err := domain.AnnouncePostJob{DB: db}.Handler().Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobtest.Work(t, poll)
+	jobtest.Idle(t, poll)
+
+	emails := jobtest.Waiting(t, db, domain.SendPostQueue)
+	if len(emails) != 1 || emails[0].Value.SubscriberID != cy.ID {
+		t.Fatalf("emails waiting: %+v", emails)
+	}
 }
 ```
 
-Save the script as `web/testdata/heading.mjs`. It gets the browser from Grail and the page address from the test.
+`Work` runs one job and fails if there’s none or it returns an error. `Idle` fails if there’s another one ready. Neither knows what your job should do, so check that yourself, here with the one email for Cy. To test a second attempt, call `poll`, check its error, and then `jobtest.MakeDue`, which skips the wait.
 
-```javascript
-const {launchBrowser} = await import(process.env.GRAIL_BROWSER_MODULE)
-const [address, title] = process.argv.slice(2)
-const browser = await launchBrowser()
-try {
-  const page = await browser.newPage()
-  page.setDefaultTimeout(5000)
-  await page.goto(address)
-  await page.getByRole("heading", {name: title}).waitFor()
-} finally {
-  await browser.close()
-}
-```
+Use `testapp.Records` when a test runs jobs. On PostgreSQL, `requestDB` keeps the whole test in one transaction that it takes back at the end, and a job can’t work in there.
 
-[Install Playwright](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md) and set `GRAIL_PLAYWRIGHT` to its directory. Without it the test is skipped.
+For email, give the job a function that keeps the message instead of sending it. [The blog’s subscriber test](/guides/blog-subscribers#test) does that.
 
-```bash
-go test -count=1 -v ./web -run '^TestPostHeading$'
-```
+## Stand in for another service {#services}
 
-Change the `h2` in `web/views/posts/show.html.grail` to a `p` and run it again. The page still reads the same and `TestPosts` passes, but the script times out waiting for a heading. Put the `h2` back.
+Don’t call a real service from a test. It makes the test slow, and it fails when the service does. Start an `httptest.NewServer` that answers as the service would, and give your code its address. That only works if the address is a setting, such as a field on the job. Let the server answer with a 500 once too, because sooner or later the real one will.
 
-To test the whole application, with its worker and mail, run `bin/grail generate browser` and [write Playwright tests](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md#test-the-whole-application).
+## Test time {#time}
 
-To test a controller from its own package, such as `web/controllers/posts`,
-load its views with [webtest.Files(t)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Files).
-It finds the nearest Go module and opens its `web` directory. A test
-can read `views/posts/show.html.grail` at any depth in that module.
+Never wait in a test. Change what’s stored instead. To see what an expired session does, set `ExpiresAt` to an hour ago. In your own functions, take the current time as an argument, so that a test can pass any moment it likes.
 
-## Write request tests for a guest {#guest}
+## Click through it {#browser}
 
-Start with the blog as it is once you [let readers in](/guides/blog-authors#readers).
-If yours has drafts already, publish the post in the test before the reader opens it.
-The blog sends a guest to the login form when they try to edit a
-post. What happens if the guest submits a change directly?
-
-Open `web/posts_test.go`. In `TestPosts`, the generated client signs
-in, changes the title to `42` and checks it with `webtest.AssertText`.
-Insert this code immediately after that check, before the delete request.
-
-```go
-reader := client.NewSession()
-webtest.AssertText(t, reader.Get(path, 200), "42")
-edit := path + "/edit"
-webtest.AssertRedirect(t, reader.Get(edit, 302), "/session/new?return_to="+url.QueryEscape(edit))
-
-change := values.Clone()
-change.Set("post[title]", "Edited by a reader")
-change.Set("authenticity_token", reader.GetToken("/session/new"))
-webtest.AssertRedirect(t, reader.Post(path, change, 303), "/session/new")
-webtest.AssertText(t, reader.Get(path, 200), "42")
-```
-
-Run the test from the blog directory.
+A browser test runs your scripts, your live updates and the worker. The blog has had them since its [live comments](/guides/blog-live). Elsewhere, set them up once.
 
 ```bash
-go test -count=1 -v ./web -run '^TestPosts$'
+grail generate browser
+npm --prefix browser install
+npm --prefix browser exec playwright install chromium
 ```
 
-Each [webtest.Session](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session)
-stops at the redirect. [webtest.AssertRedirect](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertRedirect)
-checks the exact destination. The GET returns 302 and includes the edit
-address so a reader can sign in and continue there. The POST returns
-303 and sends the reader to sign in without replaying the change.
+Save this as `browser/edit.spec.ts`.
 
-The cloned fields include the author’s `_method=PATCH` and form token.
-Remove the line that calls `reader.GetToken` and rerun the test.
-Expect `returned 403, want 303: web: This form's token doesn't match the browser's session`.
-The author’s token fails the reader’s CSRF check before the session filter can run. Restore the
-line and check for `--- PASS: TestPosts`. The last assertion proves
-that the public title stayed the same.
+```js
+import { expect, test } from "./app"
+
+test("an author corrects a post", async ({ page }) => {
+  await page.goto("/posts/new")
+  await page.getByLabel("Title").fill("Hernos")
+  await page.getByLabel("Body").fill("They are back.")
+  await page.getByRole("button", { name: "Save post" }).click()
+  await page.getByRole("link", { name: "Edit post" }).click()
+  await page.getByLabel("Title").fill("Herons")
+  await page.getByRole("button", { name: "Save post" }).click()
+  await expect(page.getByRole("heading", { name: "Herons" })).toBeVisible()
+})
+```
+
+```bash
+bin/browser edit
+```
+
+Every test starts signed in, with a database of its own. For a guest, put `test.use({ signedIn: false })` at the top of the file. To give every test some records, add them to `seed` in `browser/browser_test.go`. The same file holds the settings your application gets, since it doesn’t see those of your shell. Find things by what a visitor sees, such as a label or a button’s name. Then the test survives a new design, and it tells you when a label is missing. `expect` waits a few seconds for the page to catch up, so you don’t have to.
+
+A test also fails if a script on the page throws an error or the application answers with a 500. It then leaves a screenshot, the logs and a trace in `browser/results`. The trace shows the page at every step, and the output says how to open it. `bin/browser edit --headed` lets you watch. `bin/browser` alone runs them all, and `go test ./...` leaves them out. [The browser test README](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md) explains more.
+
+## When a test fails {#failures}
+
+Read the first failure first. The others often follow from it. If you don’t believe it, log what you got with `t.Log(page.Body.String())` and run that one test with `-v`.
+
+A test that fails only now and then usually depends on time, on the order of rows without an `Order`, or on something shared between tests. `go test ./web -run TestPosts -count=20` repeats it. `go test -race ./...` finds code that uses the same variable from two places at once.
+
+When you fix a mistake, write the test first and watch it fail. Otherwise you don’t know whether it would have caught it.
+
+If the tests get slow, add `t.Parallel()` at the start of those that share nothing. It doesn’t work in a test that calls `t.Setenv`.
+
+## Use PostgreSQL {#postgresql}
+
+An application on PostgreSQL needs a server for its tests. Set `GRAIL_APP_TEST_URL` to a database that holds nothing else, never the one you develop with, and prepare it after each migration.
+
+```bash
+DATABASE_URL="$GRAIL_APP_TEST_URL" grail db:prepare
+```
+
+Request tests run inside a transaction that’s rolled back at the end. `testapp.Records` makes a separate database instead, so its user needs permission to create them. Without the setting, `requestDB` returns nil and your tests fail or are skipped.
+
+## Run them before you merge {#checks}
+
+```bash
+grail db:prepare
+grail db:generate --check
+grail lint
+grail fmt --check .
+go test -count=1 ./...
+bin/browser
+```
+
+`-count=1` runs every test again. Run the same lines on whatever machine checks your changes. The first line makes a database there, and the second fails if the Go code no longer matches it.
+
+## Where to go next {#next}
+
+[Do work in the background](/guides/blog-subscribers#jobs) has the jobs that these tests run. To test two people editing at once, see [save records](/guides/save-records#conflicts).

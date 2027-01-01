@@ -93,7 +93,7 @@ A GET for `/products/7/reviews/42` gives `web.WithID` the product ID 7 and `web.
 
 ## Test a mismatched pair {#test}
 
-Create `web/reviews_test.go`. Use the shop’s [test database](/guides/testing#isolation) and the sign-in helper from the generated session tests. The request with a mismatched product also sends the correct ID in the query string. It should still get a 404.
+Create `web/reviews_test.go`. Use the shop’s [test database](/guides/product-testing#isolation) and the sign-in helper from the generated session tests. The request with a mismatched product also sends the correct ID in the query string. It should still get a 404.
 
 ```go
 package web_test

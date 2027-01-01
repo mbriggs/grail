@@ -162,7 +162,7 @@ The projects share a module name. Repeat the validation edit in
 The generated `testapp.Records(t)` opens a private database for each run.
 
 This test needs only one connection. You can also run it in a
-[rollback transaction](/guides/testing#isolation) on PostgreSQL. In
+[rollback transaction](/guides/product-testing#isolation) on PostgreSQL. In
 `domain/stock_test.go`, replace the `example.com/depot/internal/testapp`
 import with `"os"`, `"github.com/mbriggs/grail/record/pg"` and `"github.com/mbriggs/grail/testdb/pg"`. Replace
 the line that calls `testapp.Records` with this one.
@@ -176,5 +176,5 @@ go test -count=1 -v ./domain -run '^TestStocktake$'
 go test -count=1 -v ./web -run '^TestProducts$'
 ```
 
-Both tests use the [test database](/guides/testing#isolation). Each
+Both tests use the [test database](/guides/product-testing#isolation). Each
 transaction rolls back, so a second stocktake starts with zero units.
