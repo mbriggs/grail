@@ -31,6 +31,7 @@ func show(w http.ResponseWriter, r *http.Request) {}
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if err := web.CheckEnvironment(os.Getenv); err != nil { panic(err) } // As a generated server does.
 	fmt.Println("noise on stdout")
 	fmt.Fprintln(os.Stderr, "noise on stderr")
 	mux := http.NewServeMux()
@@ -105,7 +106,7 @@ GET     /up.json       -     -
 	if err != nil || json.Unmarshal([]byte(got), &decoded) != nil || len(decoded.Routes) != 1 {
 		t.Fatal(got, err)
 	}
-	if r := decoded.Routes[0]; r.Pattern != "DELETE /rooms/{room}" || r.Method != "DELETE" || r.Path != "/rooms/{room}" || r.File != "main.go" || r.Line != 13 || r.SetupLine != 22 {
+	if r := decoded.Routes[0]; r.Pattern != "DELETE /rooms/{room}" || r.Method != "DELETE" || r.Path != "/rooms/{room}" || r.File != "main.go" || r.Line != 13 || r.SetupLine != 23 {
 		t.Errorf("%+v", r)
 	}
 	if got, err = list("--json", "/nope"); err == nil || !strings.Contains(err.Error(), "no route matches /nope") || got != `{"routes":[]}`+"\n" {

@@ -190,11 +190,12 @@ func (c cli) askRoutes(ctx context.Context) (d deverror.Detail, result error) {
 	}
 	defer func() { result = errors.Join(result, os.RemoveAll(tmp)) }()
 	c.trust = proxyTrust{token: rand.Text()} // No proxy is in front of this app.
-	env := make(map[string]string, len(c.env)+2)
+	env := make(map[string]string, len(c.env)+3)
 	maps.Copy(env, c.env)
 	// The request uses a private address, which GRAIL_ALLOWED_HOSTS wouldn't
 	// include.
 	env["GRAIL_ALLOWED_HOSTS"], env["GRAIL_DEBUG_ERRORS"] = "", ""
+	env["GRAIL_ENV"] = "development" // The app refuses to start without one.
 	c.env, c.secret = env, c.developmentSecret()
 	build, err := c.compileServer(ctx, tmp, "127.0.0.1:0", "", true)
 	if err != nil {
