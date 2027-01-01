@@ -1,4 +1,4 @@
-> **Historical record.** This document describes an earlier checkout. For current contracts see the [package map](../../DESIGN.md#system-map) and [Guides](../../examples/guides).
+> **Historical record.** This document describes an earlier checkout. The sections that current pages link to were corrected in December 2026. Others can name functions that are gone. For current contracts see the [package map](../../DESIGN.md#system-map) and [Guides](../../examples/guides).
 
 # PostgreSQL and SQLite queries with Arel
 
@@ -58,7 +58,7 @@ key and lock version.
 
 ## Picking and plucking values
 
-Use `Pick` for one result and `Pluck` for all results. The PostgreSQL functions live in `github.com/mbriggs/grail/record` and the SQLite functions in `github.com/mbriggs/grail/record/sqlite`. Both replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.
+Use `Pick` for one result and `Pluck` for all results. Both live in `github.com/mbriggs/grail/record` and work on PostgreSQL and SQLite. They replace the select list, skip preloads and preserve filters, ordering, distinctness, locks where supported, and pagination. Specify the order when it matters. Pick caps the query at one row and preserves an existing zero limit.
 
 ```go
 recent := Posts.Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
@@ -381,7 +381,7 @@ kind, join the user's memberships, then order and limit the result.
 
 ```go
 directs := Rooms.Where(Rooms.Kind.Eq("direct")).As("directs")
-recent := arel.OrderFrom[*Membership]("directs", Rooms.UpdatedAt.Desc())
+recent := arel.Ref[*Membership]("directs", Rooms.UpdatedAt).Desc()
 viewer := Memberships.Where(Memberships.UserID.Eq(userID)).
     Join(arel.On(Memberships.RoomID, directs, Rooms.ID))
 latest, err := viewer.Order(recent, Memberships.ID.Asc()).First(ctx, db)
@@ -402,7 +402,7 @@ type Byline struct {
     ID    int64
     Email *string
 }
-bylines, err := record.Scan[Byline](ctx, db, joined)
+bylines, err := record.Scan(ctx, db, joined, func(b *Byline) []any { return []any{&b.ID, &b.Email} })
 ```
 
 Ref preserves the field's value type in another row scope. The caller supplies the alias. Append And for composite conditions, use JoinOn for arbitrary predicates or Cross for a Cartesian product. Adding conditions to Cross with And emits `JOIN … ON` on PostgreSQL. SQLite keeps `CROSS JOIN … ON` to preserve the requested join order. JoinOn without predicates emits ON TRUE. Lateral lets the right query reference the left row.
@@ -415,34 +415,7 @@ posts := Posts.Where(Posts.PersonID.Expr().EqExpr(arel.Ref[*Post]("author", Peop
 contributors, err := outer.Where(arel.Exists[*Person](posts)).All(ctx, db)
 ```
 
-Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. With takes Named queries. Use WithRecursive with Recursive for a seed and UNION ALL step. Reference the CTE with `arel.From[*Post]("", "cte_name")`. Union, Intersect, Except and their All variants wrap their operands so subsequent clauses apply to the combined result.
-
-### CTE materialization
-
-Start with the database's default plan. If a report uses a filtered set
-of readings twice, compare the plans for sharing the result and letting
-each reference apply its own filters.
-
-```go
-source := arel.Named("known", observations.Where(day.Expr().Gte(2), units.IsNotNull()))
-known := arel.From[reading]("", "known")
-later := known.As("later")
-pair := arel.On(sku, later, sku).And(
-    day.Expr().LtExpr(arel.Ref[reading]("later", day)),
-    units.Expr().GtExpr(arel.Ref[reading]("later", units)))
-report := known.Join(pair).Project(readingID, arel.Ref[reading]("later", readingID))
-
-automatic := report.With(source)
-shared := report.With(source.Materialized())
-foldable := report.With(source.NotMaterialized())
-```
-
-`Materialized()` asks the engine to evaluate the named query separately.
-`NotMaterialized()` allows folding it into its callers. Neither method
-changes the original source. Check the actual plan for your data before
-choosing a hint. In particular, SQLite can still materialize a query
-marked `NOT MATERIALIZED`. Use hints in `With` or `WithRecursive`.
-`Mutation.From` takes a derived table and rejects either hint.
+Use Scalar with a single-column projection returning at most one row. Derived gives a query an alias in FROM. Put common table expressions, recursive queries and unions in [`queries.sql`](../../arel/README.md).
 
 ## Association behavior
 
@@ -517,11 +490,11 @@ permitted target. [The sponsor example](../../record/pg/polymorphic_test.go) loa
 a page containing members and teams. Both tables have a row with ID 1.
 
 ```go
-members := record.NewAssociation("Member", record.From[sponsorMember]("", "members"),
+members := record.NewAssociation("Member", memberRows,
     []string{"id"}, sponsorKey("Member"), setMember)
-teams := record.NewAssociation("Team", record.From[sponsorTeam]("", "teams"),
+teams := record.NewAssociation("Team", teamRows,
     []string{"id"}, sponsorKey("Team"), setTeam)
-rows, err := record.From[sponsorship]("", "sponsors").
+rows, err := sponsorRows.
     Preload(members, teams).All(ctx, db)
 ```
 
@@ -541,11 +514,11 @@ which one may be present.
 
 The generator pairs the two ends of each foreign key after resolving field names. Loading People.Posts fills Post.Person. Loading People.PostsByEditor fills Post.Editor. A one-to-one reference works in both directions. Loading a single author from one post cannot establish that author's complete collection. Through paths have no automatic inverse.
 
-Inverse pointers refer to the first owner for each shared key in that load, including when a join duplicates the owner. Nested loads point into the final slices. Use FirstPtr and ForPtr to retain a specific root address. First returns a value copy and For takes a value copy. Copying, reordering or growing a loaded slice can detach pointers from the elements you see. Keep the original graph in place when identity matters. Retaining one child may keep the parent slice alive. There is no cross-query identity cache.
+Inverse pointers refer to the first owner for each shared key in that load, including when a join duplicates the owner. Nested loads point into the final slices. First returns a pointer and For takes one, so both keep the address of the root. Copying, reordering or growing a loaded slice can detach pointers from the elements you see. Keep the original graph in place when identity matters. Retaining one child may keep the parent slice alive. There is no cross-query identity cache.
 
 An explicitly requested unfiltered singular inverse can reuse the parent and continue any deeper preloads. A Where filter on that inverse queries the database. The last scope wins even when a path revisits the same inverse. For example, `People.Posts.Preload(Posts.Person.None(), Posts.Person)` restores the original parent pointer without another query. Reversing those two steps clears it. The [SQLite histories](../../examples/sqlite/associations_test.go) and [Stockroom tests](../../examples/store/none_test.go) check both identity and query counts. Generated JSON tags exclude associations, including cycles.
 
-When a preload immediately retraces an inverse, Grail continues on the original rows. For example, `People.Posts.Preload(Posts.Person.Preload(People.Posts.Preload(Posts.Comments)))` loads posts and comments in two queries for a small batch of existing owners. Prefer `People.Posts.Preload(Posts.Comments)` when writing this path directly. Both preserve the original post order and attach comments to those posts. Specify filters and ordering on the first occurrence of a collection. A plain return through the inverse keeps that selection. You can also reuse the exact association value with additional preloads. When traversal reaches the same field with a separately constructed filter, order or `None()`, the loader returns an error. One field can hold only one version of that collection. A direct `People.Posts.ForPtr(owner)` query can be partial, so a nested request for the owner's posts loads the collection independently.
+When a preload immediately retraces an inverse, Grail continues on the original rows. For example, `People.Posts.Preload(Posts.Person.Preload(People.Posts.Preload(Posts.Comments)))` loads posts and comments in two queries for a small batch of existing owners. Prefer `People.Posts.Preload(Posts.Comments)` when writing this path directly. Both preserve the original post order and attach comments to those posts. Specify filters and ordering on the first occurrence of a collection. A plain return through the inverse keeps that selection. You can also reuse the exact association value with additional preloads. When traversal reaches the same field with a separately constructed filter, order or `None()`, the loader returns an error. One field can hold only one version of that collection. A direct `People.Posts.For(owner)` query can be partial, so a nested request for the owner's posts loads the collection independently.
 
 The Rails reference is `../rails/activerecord/lib/active_record/associations/preloader/association.rb` around set_inverse, `belongs_to_association.rb` around invertible_for?, and `../rails/activerecord/test/cases/associations/inverse_associations_test.rb`. TestInverse checks object identity, scoped loads and bind counts in the generated package.
 
@@ -691,7 +664,7 @@ This example assumes explicit IDs are allowed and omitted columns have defaults 
 ## PostgreSQL features and boundaries
 
 - Use DistinctOn with matching leading order terms and a deterministic tie breaker. Use ForUpdate, ForNoKeyUpdate, ForShare or ForKeyShare with SkipLocked or NoWait. Hold the transaction open while acting on locked rows.
-- JSONB supports containment, key checks, Path and TextAt. Arrays support element membership, containment and overlap. Ranges support element and range containment, overlap, adjacency and bounds. Search accepts a text search configuration and web search query on text or tsvector. Text.Search binds its configuration, so generic plans may miss a fixed-configuration expression index. For predictable index use, index a generated tsvector column and call its Search method.
+- JSONB supports containment, key checks, Path and TextAt. Arrays support element membership, containment and overlap. Ranges support element and range containment, overlap, adjacency and bounds. Search accepts a text search configuration and web search query on text or tsvector. Text.Search writes its configuration into the statement, so an index on `to_tsvector('english', title)` serves it.
 - Call and CallIn quote function identifiers. For syntax the builder lacks, `arel.Raw[*Post, bool]([]string{"length(title) > ", ""}, minLength)` interleaves trusted SQL fragments with bound values. A mismatched fragment count panics. Keep user input in values. Raw SQL owns its own column qualification.
 - Go checks row scopes and value types on typed operations. PostgreSQL checks aliases, function signatures, operator support, grouping rules and compatible projection shapes. The caller specifies custom expression results and scan structs. Generating stored function wrappers remains optional.
 - Regenerate PostgreSQL models with XML fields to get a plain `arel.Column[*T, string]`. Use `Set`, `Null`, `IsNull` and projections as usual. PostgreSQL XML lacks native text matching, equality and ordering. Direct text helpers such as `ILike` are unavailable. Base column methods such as `Eq` and `Asc` still compile but require a suitable operator in the database. Cast explicitly to text in SQL for a lexical comparison.
@@ -768,11 +741,6 @@ Omit `LockOf` for the normal PostgreSQL lock on all lockable sources.
 Use `LockOf("r", "m")` for both aliases. The last list wins. Each name
 must be visible in the current SELECT when built. PostgreSQL rejects
 locking the nullable side of an outer join. SQLite rejects row locks.
-
-To match an exact set of participants, order the membership IDs
-and compare `arel.ArrayFrom[*Room](Memberships.UserID.SelectFrom(members))`
-to the sorted, deduplicated input. The PostgreSQL subquery preserves
-order and duplicates and yields an empty array for zero rows.
 
 ### Range and multirange queries
 
@@ -900,13 +868,12 @@ The SQLite scanner also reads legacy Go timestamps such as `2025-02-10 19:00:00.
 
 Existing rows are unchanged. Before using equality, ranges or pagination on a column with mixed timestamp formats, normalize its data in a migration using the original writer's timezone and precision. Reading a row into Go and comparing the same instant as text can miss legacy values with zone suffixes, a `T` separator or different fractional widths. For a different storage convention, bind the exact stored string or integer.
 
-Regenerate SQLite models to use `arel.SQLiteDate` for declared `DATE` columns. The model field remains `time.Time`. A direct column assignment or comparison such as `Visits.CreatedOn.Eq(at)` uses the calendar day in the supplied location. At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls on December 31. Generated keyed writes and finds, touches and `arel.Values(Visits.CreatedOn, at)` use the same calendar convention. For a `DATE` primary key, `Contains` and `Excluding` also bind the calendar day. Store these keys as `YYYY-MM-DD`. SQLite permits other representations that can decode to the same day, so a date column cannot serve as a batch cursor.
-
-`Visits.CreatedOn.Expr()`, qualified references and date-preserving operations such as `Min`, `Max`, `Lag`, `Lead` and `Coalesce` keep the date binding for comparison literals. As with `CASE`, both arguments to `Coalesce` must be date expressions for this to hold. A timestamp fallback keeps timestamp comparison semantics. Use `arel.CalendarDate(expr)` to explicitly extract a day in SQL. Arbitrary SQL functions and standalone binds have no inferred date type. In raw SQL bind `at.Format(time.DateOnly)` explicitly.
-
-A `CASE` preserves the date binding when every result is a date expression. For example, `arel.Cases[*Visit, time.Time]{}.WhenExpr(active, Visits.CreatedOn).ElseExpr(Visits.UpdatedOn).Eq(at)` compares calendar days. Omitting `ELSE` keeps this behavior and yields NULL for unmatched rows. A plain `time.Time` branch such as `.Else(at)` binds a timestamp and makes comparison literals timestamps too. A case without a `WHEN` fails at build time.
-
-`arel.Scalar` carries the same comparison rule across a subquery. For example, `arel.Scalar[*Visit](Holidays.Day.SelectFrom(holiday)).Eq(at)` compares the projected holiday with the local calendar day. `arel.Minimum`, `arel.Maximum` and `arel.Nullable` preserve that rule and use a pointer for the nullable result.
+A declared `DATE` column is a `time.Time` in Go too. Assignments and comparisons
+such as `Visits.CreatedOn.Eq(at)` use the calendar day in the location of `at`.
+At 00:30 on January 1 in UTC+9, the date is January 1 and the UTC timestamp falls
+on December 31. Store dates as `YYYY-MM-DD`. Other spellings can name the same day,
+so a date column can't be a batch cursor. In your own SQL, bind
+`at.Format(time.DateOnly)`.
 
 ## Touching timestamps
 
@@ -1087,7 +1054,7 @@ When a trusted import uses a global token, restricting updates to email still le
 
 ```go
 s := inventory.Subscribers
-err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+err := db.Transaction(ctx, func(tx record.Tx) error {
     rows, err := inventory.Subscribers.UpsertAll(ctx, tx, batch, record.UpsertOptions[inventory.Subscriber]{
         CreateFrom: inventory.Products.Subscribers.For(product),
         UniqueIndex: "subscribers_token_key",
@@ -1124,22 +1091,24 @@ type recipient struct {
     ID int64
     Address string
 }
-added, err := record.Scan[recipient](ctx, tx, stmt.Returning(s.ID, s.Email.Lower().As("address")))
+added, err := record.Scan(ctx, tx, stmt.Returning(arel.ColumnOf(s.ID), arel.TextColumn[*inventory.Subscriber](s.Email.Name()).Lower().As("address")), func(r *recipient) []any {
+    return []any{&r.ID, &r.Address}
+})
 ```
 
-PostgreSQL matches fields by name or db tag. SQLite scans destinations in projection order. For example, the SQLite inventory app can request a single product ID per inserted row.
+Name the destinations in the order of the projection. For example, the SQLite inventory app can request a single product ID per inserted row.
 
 ```go
 stmt, err := inventory.Products.BuildInsert(rows, record.InsertOptions[inventory.Product]{})
 if err != nil {
     return err
 }
-ids, err := sqlite.Scan(ctx, tx, stmt.Returning(inventory.Products.ID), func(id *int64) []any {
+ids, err := record.Scan(ctx, tx, stmt.Returning(arel.ColumnOf(inventory.Products.ID)), func(id *int64) []any {
     return []any{id}
 })
 ```
 
-For a count alone, execute the original statement once with `record.Exec(ctx, tx, stmt)` and read the PostgreSQL command tag's RowsAffected method, or use `sqlite.Exec(ctx, tx, stmt)` for the SQLite count. This omits RETURNING entirely. Calling `stmt.Returning()` with no arguments selects every column. Each execution performs a write, including when the caller later fails to decode its results. Use an explicit transaction and propagate scan errors when decoding must succeed for the write to commit.
+For a count alone, execute the original statement once with `record.Exec(ctx, tx, stmt)` which returns the number of rows on both databases. This omits RETURNING entirely. Calling `stmt.Returning()` with no arguments selects every column. Each execution performs a write, including when the caller later fails to decode its results. Use an explicit transaction and propagate scan errors when decoding must succeed for the write to commit.
 
 The generated policy applies while building the mutation. Further Arel changes to rows or conflict handling are caller-owned. See the [Stockroom](../../examples/store/bulk_test.go) and [SQLite](../../examples/sqlite/bulk_test.go) tests.
 
@@ -1161,7 +1130,7 @@ The PostgreSQL and SQLite relations support FindEach and FindInBatches. Use gene
 s := inventory.Subscribers
 opts := record.BatchOptions[inventory.Subscriber]{
     Size: 500,
-    Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()},
+    Order: []arel.Order[*inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()},
     Start: &inventory.Subscriber{ProductID: 5, Email: "z@example.org"},
     Finish: &inventory.Subscriber{ProductID: 9, Email: "a@example.org"},
 }
@@ -1190,13 +1159,13 @@ Use InBatches to work with a relation per page. It selects just the cursor colum
 s := inventory.Subscribers
 opts := record.BatchOptions[inventory.Subscriber]{Size: 500}
 err := s.Where(s.ProductID.Eq(productID)).InBatches(ctx, tx, opts,
-    func(page record.Relation[inventory.Subscriber]) error {
+    func(page record.Collection[inventory.Subscriber]) error {
         _, err := page.DeleteAll(ctx, tx)
         return err
     })
 ```
 
-SQLite uses the same options and a callback taking `sqlite.Relation[T]` from `github.com/mbriggs/grail/record/sqlite`. Supply the same transaction for the walk and the writes if the whole operation must be atomic. With PostgreSQL row locks, keep that transaction open through each write. The key query acquires the locks. The yielded relation carries no lock, order, offset or limit.
+SQLite uses the same options and callback. Supply the same transaction for the walk and the writes if the whole operation must be atomic. With PostgreSQL row locks, keep that transaction open through each write. The key query acquires the locks. The yielded relation carries no lock, order, offset or limit.
 
 Before the first read, Grail checks that the original scope leaves enough parameters for the cursor, including the initial offset, range endpoints and any continuation allowed by the total limit. This applies to `FindEach`, `FindInBatches` and `InBatches`. An unbounded walk reserves room for a second page even if the table turns out to be empty. The check assumes 65,535 parameters on PostgreSQL and 32,766 on SQLite.
 

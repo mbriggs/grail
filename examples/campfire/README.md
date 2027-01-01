@@ -1321,16 +1321,8 @@ RICH=1 bundle exec ruby -Itest ../grail/examples/campfire/testdata/message_pages
 bundle exec ruby -Itest ../grail/examples/campfire/testdata/mixed_pages.rb
 ```
 
-To check all eleven maps, configure the [live checks](../../CORRECTNESS.md#running-the-checks)
-including `GRAIL_PLAYWRIGHT`. Run this from Grail’s root with the pinned
-Once checkout and its test bundle available.
-
-```sh
-GRAIL_CAMPFIRE_ROOT=../once-campfire bin/verify rails chromium
-```
-
-A test loads the Rails test definitions and checks each case against
-the maps. The two parts run the mapped Go tests, and none may skip. Run the Rails tests separately as above. Compare the
+The eleven maps are a snapshot from December 2026. No check compares them with
+the Rails tests any more, so a name in them can go out of date. Compare the
 assertions to decide whether the behaviors agree.
 
 For a focused comparison, run `bundle exec ruby -Itest

@@ -1,4 +1,4 @@
-> **Historical record.** This document describes an earlier checkout. For current contracts see the [package map](../../DESIGN.md#system-map) and [Guides](../../examples/guides).
+> **Historical record.** This document describes an earlier checkout. The sections that current pages link to were corrected in December 2026. Others can name functions that are gone. For current contracts see the [package map](../../DESIGN.md#system-map) and [Guides](../../examples/guides).
 
 # Active Record comparison
 
@@ -549,7 +549,7 @@ large backfills nor deterministic lookup.
 Regenerate models and use the handle from a Grail transaction. Call the generated `Products.TouchLater` to refresh a parent after editing related rows. The call registers work without a database query and returns an error for an unmanaged handle. An explicit call keeps the parent choice in the application.
 
 ```go
-err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+err := db.Transaction(ctx, func(tx record.Tx) error {
     p := inventory.Products
     product, err := p.Where(p.ID.Eq(productID)).ForNoKeyUpdate().First(ctx, tx)
     if err != nil {
@@ -581,21 +581,22 @@ See live Rails comparison (formerly `record/touch_later_test.go`), Stockroom sub
 Use the handle supplied to the transaction function for all participating operations. A returned error or panic rolls back the work. A result is available after commit or savepoint release. A released savepoint still depends on its enclosing transaction.
 
 ```go
-return record.TransactionFunc(ctx, pool, func(tx pgx.Tx) error {
+return db.Transaction(ctx, func(tx record.Tx) error {
     saved, err := input.Save(ctx, tx, productID)
     if err != nil {
         return err
     }
-    return record.AfterCommit(tx, func() { refreshDisplay(saved.ID) })
+    return tx.AfterCommit(func() { refreshDisplay(saved.ID) })
 })
 ```
 
-- **PostgreSQL** supports `record.Transaction` for a typed result, `record.TransactionFunc` for an error alone and `record.TransactionTx` for explicit pgx options. Start with a pgx pool or idle connection. Nest with `record.Transaction` or `pgx.BeginFunc` on the supplied transaction. Passing an already active raw connection is an error. Pass its transaction handle to nest work.
-- **SQLite** uses `sqlite.Transaction(ctx, db, run)` with a pool or a managed transaction. A pool starts a transaction. Passing the callback’s `*sqlite.Tx` starts a savepoint. Use `sqlite.TransactionTx(ctx, pool, opts, run)` for explicit `*sql.TxOptions` at the outer boundary. The supplied `*sqlite.Tx` supports generated reads and writes. Its `QueryRowContext` returns a `sqlite.Row` with `Err` and `Scan`. Both report `sql.ErrTxDone` for a completed scope. The shared `sqlite.DB` interface requires only `QueryContext`. Use `sqlite.TransactionFunc(ctx, db, run)` when the callback returns only an error. A raw `*sql.Tx` cannot join managed work and returns `record.ErrUnmanagedTransaction`. Use `sqlite.AfterCommit` or `sqlite.AfterRollback` to register callbacks. The outer transaction returns its reserved connection before invoking callbacks. [Stockroom](../../examples/sqlite/stock.go) can refresh a display through a pool with a single connection.
+- `db.Transaction(ctx, run)` returns only an error. `record.Transaction(ctx, db, run)` returns a typed result too. Both work on PostgreSQL and SQLite, and a call on the supplied `record.Tx` starts a savepoint.
+- Use `pg.Transaction(ctx, pool, opts, run)` for explicit pgx options, and `sqlite.Snapshot(ctx, db, read)` for several reads of one SQLite snapshot.
+- Register callbacks with `tx.AfterCommit` and `tx.AfterRollback`. On SQLite the outer transaction returns its connection before it runs them, so [a callback can refresh a display](../../examples/sqlite/stock.go) through a pool with a single connection.
 
 For a read-only operation, pass the same reader through every query and
 preload. [Stockroom](../../examples/store/readonly_test.go) uses
-`pgx.TxOptions{AccessMode: pgx.ReadOnly}` with `record.TransactionTx`.
+`pgx.TxOptions{AccessMode: pgx.ReadOnly}` with `pg.Transaction`.
 Nested savepoints inherit that restriction. PostgreSQL still permits
 writes to temporary tables. The [SQLite label printer](../../examples/sqlite/sheet_test.go)
 opens the existing inventory file with `mode=ro` and keeps its cache on a
@@ -611,7 +612,7 @@ A successful savepoint transfers both kinds of callback to its parent in registr
 For PostgreSQL tracing, [Stockroom](../../examples/store/observe.go) uses
 `pgx.QueryTracer`. A pool decorator can also forward `Begin` or `BeginTx`
 and return the original `*pgxpool.Tx`. Register callbacks on the handle
-that `record.Transaction` or `record.TransactionTx` passes to your function.
+that `record.Transaction` passes to your function.
 A decorator forwarding that handle's `Begin` preserves the managed savepoint.
 Wrapping the returned transaction itself hides its ownership. Registering on
 that opaque result or on a native savepoint returns
@@ -633,8 +634,8 @@ Rails finds open transactions through the connection pools in `ActiveRecord.afte
 
 ```go
 return record.AfterAllTransactionsCommit(refreshDisplay,
-    record.Callbacks(primary),
-    sqlite.Callbacks(local),
+    primary.Callbacks(),
+    local.Callbacks(),
 )
 ```
 

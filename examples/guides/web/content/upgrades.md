@@ -50,7 +50,7 @@ Keep the working shop and its binaries available during the rehearsal. Use a sep
 
 ## Check a candidate {#candidate}
 
-Review the changes to public packages and SQL migrations. Run these commands on the rehearsal database with the application’s CLI. On PostgreSQL keep a separate test database and update it too.
+Review the changes to public packages and SQL migrations, and [what earlier applications have to do](https://github.com/mbriggs/grail/blob/main/docs/evolution.md). An application has its own copies of Grail's job migrations. Nothing reports one that you haven't copied yet, so run `bin/grail generate install job` first if the application has jobs, and review the files it adds. Then run these commands on the rehearsal database with the application’s CLI. On PostgreSQL keep a separate test database and update it too.
 
 ```bash
 bin/grail db:migrate
