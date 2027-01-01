@@ -96,7 +96,7 @@ func reserved(field string) bool {
 		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
-	case "GroupBy", "Having", "Sole", "Take", "FirstN", "LastN", "Last", "Nth", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "LockOf", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
+	case "GroupBy", "Having", "Sole", "Take", "FirstN", "LastN", "Last", "Nth", "ReadPage", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "LockOf", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
 		return true
 	}
 	return false

@@ -612,6 +612,9 @@ func (r resource) report(missing []string) {
 	if len(missing) > 0 {
 		fmt.Printf("\nThe form leaves out %s, which a new row needs, so there are no New and Create actions.\n", strings.Join(missing, ", "))
 	}
+	if !r.Has("index") && !r.NoHeading {
+		fmt.Println("\nThere's no list, but a generated layout links the heading to where it would be. Change that link in the layout, or add the index action.")
+	}
 	if r.Under == nil {
 		fmt.Printf("\nEvery visitor who can open these pages can reach every row of %s. If each row belongs to someone, start the queries in the controller from their rows.\n", r.Table)
 	}

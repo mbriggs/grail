@@ -208,7 +208,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	}
 	waitFor(http.StatusServiceUnavailable, "template error", "BrokenAtBoot")
 	write(view, string(original))
-	expect("No records yet", "")
+	expect("No records here", "")
 	expect("Product layout", "")
 	write(view, "<p>live template</p>")
 	expect("live template", "")

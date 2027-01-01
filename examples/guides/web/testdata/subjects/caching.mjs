@@ -16,7 +16,8 @@ export function check(app,{chapter,run}) {
   edit(posts,'\tc.Heading = "Posts"\n','\tc.Heading = "Posts"\n'+code("store := cache.Store"))
   edit(posts,method(read(posts),"PostsController","Index"),code("type IndexPage"))
   imports(posts,"github.com/mbriggs/grail/cache","github.com/mbriggs/grail/report")
-  edit(index,"{% for row in data %}","{% for row in data.Posts %}")
+  edit(index,"{% for row in data.Rows %}","{% for row in data.Posts.Rows %}")
+  edit(index,"PageLinks(data)","PageLinks(data.Posts)")
   write(index,read(index)+code("Most discussed"))
   const destroy="\t_, err := domain.Posts.DestroyWhere(ctx, c.DB, c.own(), id)\n"
   edit(posts,destroy,destroy+code('Delete(ctx, "top")'))

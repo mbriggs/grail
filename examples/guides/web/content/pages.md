@@ -30,7 +30,7 @@ A template is HTML with two additions. `{{ }}` prints a value, and `{% %}` decid
 
 ```grail
 <ul>
-	{% for post in data %}
+	{% for post in data.Rows %}
 		<li>
 			{{ LinkTo(post.Title, view.Paths.Show(post.ID)) }}
 			{% if post.PublishedAt == nil %}(draft){% end %}
@@ -43,8 +43,8 @@ A template is HTML with two additions. `{{ }}` prints a value, and `{% %}` decid
 
 | Write | To |
 | --- | --- |
-| `{% for post in data %}` | Repeat. `{% else %}` is for an empty list |
-| `{% for i, post in data %}` | Repeat with the position, which counts from 0 |
+| `{% for post in data.Rows %}` | Repeat. `{% else %}` is for an empty list |
+| `{% for i, post in data.Rows %}` | Repeat with the position, which counts from 0 |
 | `{% if a && !b %}`, `{% else if c %}` | Choose, with `&&`, `\|\|`, `!`, `==`, `!=`, `<` and `>` |
 | `len(data)` | Count a list |
 | `"Edit " + data.Title` | Join text |

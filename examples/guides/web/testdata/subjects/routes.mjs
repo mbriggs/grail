@@ -18,7 +18,7 @@ export function check(app,{chapter,run}) {
   edit(posts,"\t\tMember: web.Custom[*PostsController]{\n",indent(custom.slice(custom.indexOf("Collection:")),"\t\t")+"\t\tMember: web.Custom[*PostsController]{\n")
   write(posts,read(posts)+"\nfunc (c *PostsController) Import(context.Context) (web.Response, error) { return web.Head(204), nil }\n")
   const index=method(read(posts),"PostsController","Index")
-  edit(posts,index,index.replace("\treturn ","\tposts := c.visible()\n"+indent(code('Get("order")')).replace("posts = ","return ").replace("Asc())","Asc()).All(ctx, c.DB)")+"\treturn ").replace("\tposts := c.visible()\n","\tposts := c.visible()\n"))
+  edit(posts,index,index.replace("\treturn ","\tposts := c.visible()\n"+indent(code('Get("order")')).replace("posts = ","return ").replace("Asc())","Asc()).ReadPage(ctx, c.DB, c.PageNumber(), 50)")+"\treturn ").replace("\tposts := c.visible()\n","\tposts := c.visible()\n"))
   write(base,read(base)+"\n"+code("PostPaths()"))
   edit("web/views/layouts/application.html.grail","\t<main>\n",code("LinkToUnlessCurrent(")+"\t<main>\n")
   write("web/views/posts/index.html.grail",code("PathWith(")+read("web/views/posts/index.html.grail"))

@@ -24,6 +24,7 @@ import (
 
 	"example.com/blog/domain"
 	"example.com/blog/web/controllers"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
 

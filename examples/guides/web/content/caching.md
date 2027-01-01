@@ -86,12 +86,13 @@ Then replace `Index`.
 
 ```go
 type IndexPage struct {
-	Posts     []domain.Post
+	Posts     record.RowPage[domain.Post]
 	Discussed []domain.MostDiscussedRow
 }
 
 func (c *PostsController) Index(ctx context.Context) (IndexPage, error) {
-	posts, err := c.visible().Order(domain.Posts.PublishedAt.Desc(), domain.Posts.ID.Desc()).All(ctx, c.DB)
+	newest := c.visible().Order(domain.Posts.PublishedAt.Desc(), domain.Posts.ID.Desc())
+	posts, err := newest.ReadPage(ctx, c.DB, c.PageNumber(), 50)
 	if err != nil {
 		return IndexPage{}, err
 	}
@@ -103,7 +104,7 @@ func (c *PostsController) Index(ctx context.Context) (IndexPage, error) {
 }
 ```
 
-In `index.html.grail`, the posts are now in `data.Posts`. Show the new list below them.
+In `index.html.grail`, the posts are now in `data.Posts.Rows`, and the page links need `data.Posts`. Show the new list below them.
 
 ```grail
 <h2>Most discussed</h2>
@@ -174,7 +175,7 @@ var cards = memory.New[template.HTML](8 << 20)
 Pass `card` to `c.LoadViews` with the other views, give `IndexPage` a field `Cards template.HTML`, and fill it in `Index`.
 
 ```go
-html, err := card.Collection(c, cards, posts, cardKey)
+html, err := card.Collection(c, cards, posts.Rows, cardKey)
 if err != nil {
 	return IndexPage{}, err
 }

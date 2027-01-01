@@ -65,7 +65,6 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
     edit("domain/post/input.go",["type Input struct {\n","type Input struct {\n"+field],
       ["domain.Post) domain.Post {\n","domain.Post) domain.Post {\n"+assign],
       ["row, err := domain.Posts.Where(domain.Posts.ID.Eq(id)).First(ctx, tx)\n",load])
-    imports(posts,"github.com/mbriggs/grail/record")
     edit(posts,[method("find"),own])
     edit(posts,["	return c.find(ctx, id)\n",find],["domain.Post{}, c.Request)\n","domain.Post{}, c.Request)\n"+owner],
       ["	_, err := domain.Posts.Destroy(ctx, c.DB, id)\n",destroy])
@@ -93,7 +92,7 @@ export async function finishBlog(app,authors,{chapter,browser,run,withServer}) {
     edit(posts,["web.Methods[*PostsController]{\n","web.Methods[*PostsController]{\n"+member])
     edit(show,["{% if view.Owns(data) %}\n","{% if view.Owns(data) %}\n"+button])
     const index="web/views/posts/index.html.grail"
-    edit(index,[part(index,/.*for row in data.*\n/),row])
+    edit(index,[part(index,/.*for row in data\.Rows.*\n/),row])
     write("web/drafts_test.go",test)
     sh(runTest)
     breaks(posts,"c.visible().Where(","domain.Posts.Where(",runTest,"returned 200, want 404")

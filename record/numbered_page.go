@@ -16,3 +16,14 @@ func PageOf(number, size, matching int64) PageNumber {
 	number = min(max(number, 1), pages)
 	return PageNumber{Number: number, Pages: pages, Offset: (number - 1) * size}
 }
+
+// Previous is the number of the page before this one, or 0 on the first.
+func (p PageNumber) Previous() int64 { return p.Number - 1 }
+
+// Next is the number of the page after this one, or 0 on the last.
+func (p PageNumber) Next() int64 {
+	if p.Number < p.Pages {
+		return p.Number + 1
+	}
+	return 0
+}

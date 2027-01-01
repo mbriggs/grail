@@ -43,8 +43,9 @@ A guest has `UserID` 0. No account has that ID, so for a guest only the first ha
 `Index` and `Show` both start from it. Replace the two methods.
 
 ```go
-func (c *PostsController) Index(ctx context.Context) ([]domain.Post, error) {
-	return c.visible().Order(domain.Posts.PublishedAt.Desc(), domain.Posts.ID.Desc()).All(ctx, c.DB)
+func (c *PostsController) Index(ctx context.Context) (record.RowPage[domain.Post], error) {
+	newest := c.visible().Order(domain.Posts.PublishedAt.Desc(), domain.Posts.ID.Desc())
+	return newest.ReadPage(ctx, c.DB, c.PageNumber(), 50)
 }
 
 func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, error) {
@@ -56,7 +57,7 @@ func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, erro
 }
 ```
 
-`visible` returns a query that hasn’t run yet. `Order` and `Where` add to it, and `All` or `Take` sends it to the database. The list now shows the newest post first.
+`visible` returns a query that hasn’t run yet. `Order` and `Where` add to it, and `ReadPage` or `Take` sends it to the database. The list now starts with the post published last, 50 to a page.
 
 ## Add a Publish button {#publish}
 
@@ -96,7 +97,7 @@ In `web/views/posts/show.html.grail`, add the button just inside `{% if view.Own
 In `web/views/posts/index.html.grail`, mark the drafts in the author’s list. Replace the `for` line.
 
 ```grail
-{% for row in data %}<li>{{ LinkTo(row.Title, view.Paths.Show(row.ID)) }}{% if row.PublishedAt == nil %} (draft){% end %}</li>
+{% for row in data.Rows %}<li>{{ LinkTo(row.Title, view.Paths.Show(row.ID)) }}{% if row.PublishedAt == nil %} (draft){% end %}</li>
 ```
 
 Start the server and write a post as Ada. The list says **(draft)**. Open the same address in a private window and you get “404 page not found”. Publish the post and reload the private window.

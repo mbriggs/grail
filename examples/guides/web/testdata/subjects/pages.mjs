@@ -12,7 +12,7 @@ export function check(app,{chapter,run}) {
 
   write(base,read(base)+"\n"+code("ReadingTime(text string)"))
   edit(base,"import (\n",'import (\n"fmt"\n"strings"\n')
-  write(index,code("{% for post in data %}"))
+  write(index,code("{% for post in data.Rows %}"))
   write("web/views/posts/_byline.html.grail",code("<p>{{ TimeTag(data.CreatedAt) }}"))
   write("web/views/shared/_box.html.grail",code("{% yield %}"))
   const title=code("view.Title(")

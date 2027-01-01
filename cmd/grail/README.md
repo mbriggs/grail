@@ -223,7 +223,7 @@ with a blank choice. For a table too long to list, remove its `Select` from `edi
 the form asks for an ID.
 
 If a new row needs a column that you left out, there are no New and Create actions,
-and the generated test asks you to create a row. The index lists every row, so if each
+and the generated test asks you to create a row. The index pages through every row, so if each
 belongs to someone, start the controller's queries from theirs.
 
 `bin/grail g controller Catalogue --from venues --only index,show title notes` writes

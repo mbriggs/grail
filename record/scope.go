@@ -44,6 +44,7 @@ type Collection[T any] interface {
 	FirstN(ctx context.Context, db DB, n int) ([]T, error)
 	LastN(ctx context.Context, db DB, n int) ([]T, error)
 	Nth(ctx context.Context, db DB, index int) (*T, error)
+	ReadPage(ctx context.Context, db DB, number int64, size int) (RowPage[T], error)
 
 	SQL() (string, []any, error)
 	All(context.Context, DB) ([]T, error)
@@ -295,6 +296,9 @@ func (q query[T]) LastN(ctx context.Context, db DB, n int) ([]T, error) {
 }
 func (q query[T]) Nth(ctx context.Context, db DB, index int) (*T, error) {
 	return pointer[T](q.relation().Nth(ctx, db, index))
+}
+func (q query[T]) ReadPage(ctx context.Context, db DB, number int64, size int) (RowPage[T], error) {
+	return RelationOf(q).ReadPage(ctx, db, number, size)
 }
 func (q query[T]) FindMany(ctx context.Context, db DB, keys ...Key[T]) ([]T, error) {
 	return RelationOf(q).FindMany(ctx, db, keys...)

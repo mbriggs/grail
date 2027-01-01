@@ -100,7 +100,7 @@ export function checkRecords(app,{chapter,run}) {
 
 export function checkQueries(app,{chapter,run}) {
   const {at,sh,write}=tools(app,run)
-  const [build,visible,scope,page,preload,other,counts,pluck,each,batches,text]=chapter("find-records",11)
+  const [build,visible,scope,list,page,preload,other,counts,pluck,each,batches,text]=chapter("find-records",12)
   write("domain/find.go",'package domain\n\nimport "github.com/mbriggs/grail/record"\n\n'+scope)
   const all=query=>"posts, err := "+query+".All(ctx, db)\n"+check
   tests("domain/tries",app,"ctx, db := t.Context(), testapp.Records(t)\np, ada := domain.Posts, seed(t, db)\n_, _, _ = ctx, p, ada\n",{
@@ -115,6 +115,7 @@ if _, err := p.Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) { t.Fatal(e
     // A post without an author is neither Ada's nor someone else's.
     missing:all("p.Where(p.UserID.Ne(ada))")+want("len(posts) == 0","null"),
     nulls:all("p.Order(p.PublishedAt.Desc().NullsLast(), p.ID.Asc())")+want('posts[2].Title == "Draft"',"nulls last"),
+    list:'number := int64(1)\n'+list+check+want("len(posts.Rows) == 2 && !posts.More && posts.Previous() == 0","one page"),
     page:'search, number := "ER", int64(9)\n'+page.replace("return nil, err","t.Fatal(err)")+check+want("len(posts) == 2 && page.Number == 1 && page.Pages == 1","page"),
     preload:preload+check+want("len(posts) == 2 && posts[0].User == nil && posts[1].User != nil","author"),
     comments:all("p.Order(p.ID.Asc()).Preload(p.Comments)")+want("len(posts[0].Comments) == 2","comments"),

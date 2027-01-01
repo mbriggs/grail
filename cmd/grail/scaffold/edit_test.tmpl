@@ -29,9 +29,10 @@ func Test<%.TestName%>(t *testing.T){
  <%with .Under%>base:="/<%$.ParentPath%>/"+strconv.FormatInt(<%if $.OpensRecord%><%$.WidenParent%><%else if $.Has "new"%><%.Example%>(t,db,client)<%else%><%$.WidenParent%><%end%>,10)+"/<%$.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%><%if .OpensRecord%>path:=base+"/"+strconv.FormatInt(<%.Widen "row.ID"%>,10)
- <%end%><%if .Has "index"%>client.Get(base,200)
- <%end%><%if .Has "show"%>client.Get(path,200)
+ <%end%><%if .Has "index"%>client.<%.RouteCheck%>(client.Get(base,200))
+ <%end%><%if .Has "show"%>client.<%.RouteCheck%>(client.Get(path,200))
  <%end%><%if .Has "edit"%>editPage:=client.Get(path+"/edit",200)
+ client.<%.RouteCheck%>(editPage)
  values:=webtest.ExampleValues(t,editPage,"<%.Scope%>")
  <%range .Fields%><%if eq .Type "*bool"%>values.Set("<%$.Scope%>[<%.Column%>]","true")
  <%end%><%end%> values.Set("authenticity_token",webtest.Token(t,editPage))
@@ -69,6 +70,7 @@ func create<%.TestName%>(t *testing.T,<%if or .Under .FormReferences%>db<%else%>
  <%if .Under%>base:="/<%.ParentPath%>/"+strconv.FormatInt(<%.Under.Example%>(t,db,client),10)+"/<%.Leaf%>"
  <%else%>const base="/<%.Pages%>"
  <%end%>page:=client.Get(base+"/new",200)
+ client.<%.RouteCheck%>(page)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
  <%range .Fields%><%if eq .Type "*bool"%>values.Set("<%$.Scope%>[<%.Column%>]","true")
  <%end%><%end%><%range .FormReferences%>values.Set("<%$.Scope%>[<%.Column%>]",<%if .Nullable%>""<%else%>strconv.FormatInt(<%.Example%>(t,db,client),10)<%end%>)

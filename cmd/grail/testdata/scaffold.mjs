@@ -137,7 +137,7 @@ try {
   await submit("Delete person", 303, "DELETE")
   await attempt(refreshed, "Save person", 404)
   await other.close()
-  assert.equal(await page.getByText("No records yet.").count(), 1)
+  assert.equal(await page.getByText("No records here.").count(), 1)
   assert.equal((await page.goto(show)).status(), 404)
 
   await page.goto(process.argv[2] + "/products/new")

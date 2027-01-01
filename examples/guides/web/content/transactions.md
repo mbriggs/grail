@@ -130,7 +130,7 @@ if row.LockVersion != version {
 }
 ```
 
-In the products controller, import `github.com/mbriggs/grail/record` and make these changes.
+Make these changes in the products controller.
 
 - Add `.WithConflict(record.ErrStale)` to the end of the `productForms` line.
 - Bind `Update` and `Destroy` with `web.WithVersion` instead of `web.WithID`.

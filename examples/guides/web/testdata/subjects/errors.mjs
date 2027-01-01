@@ -84,7 +84,7 @@ func TestReports(t *testing.T) {
   write("web/error_pages.go",'package web\n\nimport _ "embed"\n\n'+code("go:embed not_found.html"))
   edit(routes,"web.App{",code("web.App{NotFound").trim().replace(/}$/,", "))
   const list=method(read(controller),"PostsController","Index")
-  edit(controller,list,list.replace("{\n",'{\n\tif c.Request.URL.Query().Has("fail") {\n\t\treturn nil, errors.New("private words")\n\t}\n'))
+  edit(controller,list,list.replace("{\n",'{\n\tif c.Request.URL.Query().Has("fail") {\n\t\treturn record.RowPage[domain.Post]{}, errors.New("private words")\n\t}\n'))
   if (!read(controller).includes('\t"errors"\n')) edit(controller,"import (\n",'import (\n\t"errors"\n')
   write("web/errors_test.go",`package web_test
 

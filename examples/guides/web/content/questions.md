@@ -257,7 +257,7 @@ func (c *ApplicationController) ChangeQuestions(ctx context.Context, product int
 }
 ```
 
-In `Ask`, use it for the write. Import `github.com/mbriggs/grail/record` in both controllers.
+In `Ask`, use it for the write.
 
 ```go
 saved, err := f.Save(in.Validate(), func() error {

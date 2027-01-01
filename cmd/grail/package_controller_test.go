@@ -170,7 +170,7 @@ func TestPackageController(t *testing.T) {
 	grail("g", "controller", "headed/orders", "--from", "orders", "name")
 	grail("g", "controller", "headed/others", "--from", "orders", "name", "--base", "Headed")
 	// These names don't matter to pages without forms or a parent.
-	write("web/controllers/plainly/base.go", "package plainly\n\nimport \"example.org/shop/web/controllers\"\n\ntype PlainlyController struct{ controllers.ApplicationController }\n\nfunc (*PlainlyController) New() {}\n\nfunc (*PlainlyController) Form() {}\n\nfunc errors() {}\n\nfunc record() {}\n\nvar _, _ = errors, record\n")
+	write("web/controllers/plainly/base.go", "package plainly\n\nimport \"example.org/shop/web/controllers\"\n\ntype PlainlyController struct{ controllers.ApplicationController }\n\nfunc (*PlainlyController) New() {}\n\nfunc (*PlainlyController) Form() {}\n\nfunc errors() {}\n\nvar _ = errors\n")
 	mentions(t, grail("g", "controller", "plainly/orders", "--from", "orders", "--only", "index,show", "name"), "web/controllers/plainly doesn't register its own routes yet")
 
 	// A filter that leaves pages open says nothing about which ones a new controller has.

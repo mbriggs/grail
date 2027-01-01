@@ -78,7 +78,15 @@ A second `Order` adds to the first. `Reorder` replaces it.
 
 ## Search and turn pages {#pages}
 
-This finds posts by a word in the title and shows 20 at a time. In a controller, `search` is `c.Query.Get("q")`, and `number` is `c.Query.Get("page")` as an `int64`.
+A scaffold shows 50 records at a time. `ReadPage` reads them, and one more to see whether there’s a next page.
+
+```go
+posts, err := domain.PublishedPosts().Order(p.ID.Desc()).ReadPage(ctx, db, number, 50)
+```
+
+In a controller, `number` is `c.PageNumber()`, which reads `page` from the address. The posts are in `posts.Rows`. Return `posts` from the action and write `{{ PageLinks(data) }}` under the list. The links keep the rest of the address, such as a search.
+
+To say how many pages there are, count first. This also finds posts by a word in the title, which a controller reads with `c.Query.Get("q")`.
 
 ```go
 found := domain.PublishedPosts()
@@ -93,7 +101,7 @@ page := record.PageOf(number, 20, matching)
 posts, err := found.Order(p.ID.Desc()).Limit(20).Offset(int(page.Offset)).All(ctx, db)
 ```
 
-`PageOf` takes care of a page that’s missing, zero or too high. Use `page.Number` and `page.Pages` for the links, and keep the search in them, or it’s gone on page two.
+`PageOf` takes care of a page that’s missing, zero or too high. Show `page.Number` and `page.Pages`, and pass `page` to `PageLinks`.
 
 Two limits to know. A search inside the text reads every title, which is fine for thousands of posts and slow for millions. And a high page number is slower than a low one, because the database reads the rows it skips. If strangers can open a very long list, don’t offer pages beyond a few hundred.
 

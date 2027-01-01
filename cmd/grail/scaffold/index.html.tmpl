@@ -1,19 +1,19 @@
 <%if .Has "new"%>{{ LinkTo("New <%.ModelWords%>", view.Paths.New()) }}
 <%end%><%if .Has "show"%><ul>
-{% for row in data %}<li>{{ LinkTo(row.<%with .Heading%><%.Name%><%.Display%><%end%>, view.Paths.Show(row.ID)) }}</li>
-{% else %}<li>No records yet.</li>{% end %}
+{% for row in data.Rows %}<li>{{ LinkTo(row.<%with .Heading%><%.Name%><%.Display%><%end%>, view.Paths.Show(row.ID)) }}</li>
+{% else %}<li>No records here.</li>{% end %}
 </ul>
 <%else%><table>
 <thead><tr><%range .Fields%><th scope="col"><%.Label%></th><%end%><%if .OpensRecord%><td></td><%end%></tr></thead>
 <tbody>
-{% for row in data %}<tr>
+{% for row in data.Rows %}<tr>
 <%range .Fields%><td><%.Value "row"%></td>
 <%end%><%if .OpensRecord%><td>
 <%if .Has "edit"%><%.EditLink "row"%>
 <%end%><%if .Has "destroy"%><%.DeleteButton "row"%>
 <%end%></td>
 <%end%></tr>
-{% else %}<tr><td>No records yet.</td></tr>{% end %}
+{% else %}<tr><td>No records here.</td></tr>{% end %}
 </tbody>
 </table>
-<%end%>
+<%end%>{{ PageLinks(data) }}

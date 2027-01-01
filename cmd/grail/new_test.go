@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -393,7 +394,7 @@ func checkNewApp(t *testing.T, browser bool) {
     rejected:=post(base,values,422)
     if !strings.Contains(rejected.Body.String(),"person-delivery_on-error"){t.Fatal(rejected.Body)}
  }
- if !strings.Contains(client.Get(base,200).Body.String(),"No records yet."){t.Fatal("invalid create persisted")}
+ if !strings.Contains(client.Get(base,200).Body.String(),"No records here."){t.Fatal("invalid create persisted")}
  values.Set(key,"2024-02-29")
  const bio="\nTea & <coffee>\n"
  values.Set("person[bio]",bio)
@@ -548,6 +549,10 @@ func checkNewApp(t *testing.T, browser bool) {
 			edit("web/access_test.go", "const want = 200", "const want = 302")
 			checkGuest()
 			openCatalog(edit, webName)
+			// These three wrap the handler by hand, which hides its routes. The other resources check theirs.
+			for _, name := range []string{"people", "products", "reviews"} {
+				uncheckRoutes(t, app, "web/"+name+"_test.go")
+			}
 			command(bin, "lint", ".")
 
 			// Force a failed lookup with a non-empty session. A database
@@ -1011,10 +1016,27 @@ type ProductsController struct`)
  guest("/orders",302)
  guest("/products/invalid/edit",302)
  const base =`)
-	edit("web/products_test.go", "client.Get(base, 200)", `guest(path,200)
+	edit("web/products_test.go", "client.AssertRoutes(client.Get(base, 200))", `guest(path,200)
  client.Get("/products/export",204)
  client.Get("/export",204)
- client.Get(base, 200)`)
+ client.AssertRoutes(client.Get(base, 200))`)
+}
+
+func uncheckRoutes(t *testing.T, app, file string) {
+	t.Helper()
+	root := sourceRoot(t, app)
+	src, err := root.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := regexp.MustCompile(`(?m)client\.AssertRoutes\((\w+|client\.Get\(.*\))\)$`)
+	plain := checked.ReplaceAll(src, []byte("_ = $1"))
+	if bytes.Equal(plain, src) {
+		t.Fatal(file, "checks no routes")
+	}
+	if err := root.WriteFile(file, plain, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Keep the underlying SQLite pool available to tests that exercise connection state.

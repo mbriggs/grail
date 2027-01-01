@@ -18,6 +18,15 @@ var tableActions = []string{"index", "show", "new", "create", "edit", "update", 
 // Has reports whether to write an action for the rows of a table.
 func (r resource) Has(action string) bool { return !r.Without[action] }
 
+// RouteCheck is what the generated test asks of each page. Without a list, the heading of a
+// generated layout links to an address that has no route.
+func (r resource) RouteCheck() string {
+	if r.Has("index") {
+		return "AssertRoutes"
+	}
+	return "AssertFormRoutes"
+}
+
 // Forms reports whether a visitor can fill in a record.
 func (r resource) Forms() bool { return r.Has("new") || r.Has("edit") }
 

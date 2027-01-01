@@ -7,7 +7,7 @@ import (
  "context"
 <%if .ExtraWrites%> "net/http"
 <%end%><%$destroysStale := and .LockType (.Has "destroy") (not .Forms)%><%if $destroysStale%> "errors"
-<%end%> <%if or .Under (and .LockType .Forms) $destroysStale%>
+<%end%> <%if or .Under (.Has "index") (and .LockType .Forms) $destroysStale%>
  "github.com/mbriggs/grail/record"<%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
@@ -70,8 +70,8 @@ func(c *<%$controller%>) scope() record.Collection[domain.<%.Model%>]{
  return domain.<%.Relation%>.Where(domain.<%.Relation%>.<%.Under.Query%>.Eq(c.<%.ParentField%>.ID))
 }
 
-<%end%><%if .Has "index"%>func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
- return <%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Order(domain.<%.Relation%>.ID.Asc())<%if and .Shown (not (.Has "show"))%>.Preload(<%range $i,$f:=.Shown%><%if $i%>,<%end%>domain.<%$.Relation%>.<%.Association%><%end%>)<%end%>.All(ctx,c.DB)
+<%end%><%if .Has "index"%>func(c *<%$controller%>) Index(ctx context.Context)(record.RowPage[domain.<%.Model%>],error){
+ return <%if .Under%>c.scope()<%else%>domain.<%.Relation%><%end%>.Order(domain.<%.Relation%>.ID.Desc())<%if and .Shown (not (.Has "show"))%>.Preload(<%range $i,$f:=.Shown%><%if $i%>,<%end%>domain.<%$.Relation%>.<%.Association%><%end%>)<%end%>.ReadPage(ctx,c.DB,c.PageNumber(),50)
 }
 
 <%end%><%if .Has "show"%>func(c *<%$controller%>) Show(ctx context.Context,id <%.IDType%>)(domain.<%.Model%>,error){

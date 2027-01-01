@@ -151,7 +151,7 @@ func exerciseControllers(t *testing.T, sqlite bool) {
 	mentions(t, grail("g", "controller", "OrderLog", "--from", "orders", "--only", "index,show,destroy", "--member", "reopen:post", "name"), "Finish these actions", "POST   /order_log/{id}/reopen")
 	grail("g", "controller", "OrderNames", "--from", "orders", "--only", "index,edit,update,destroy", "name")
 	grail("g", "controller", "LineLog", "--from", "lines", "--under", "order", "--only", "index", "--member", "archive:post", "--member", "history:get", "title")
-	grail("g", "controller", "OpenLines", "--from", "lines", "--under", "order", "--only", "show,new,create", "title")
+	mentions(t, grail("g", "controller", "OpenLines", "--from", "lines", "--under", "order", "--only", "show,new,create", "title"), "There's no list")
 	grail("g", "controller", "KeyList", "--from", "passkeys", "--only", "index,show,destroy", "name", "created_at", "last_used_at")
 	// Several controllers in one package, some for the same table.
 	grail("g", "controller", "shop/orders", "--from", "orders", "name", "--member", "approve:post")

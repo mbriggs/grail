@@ -22,8 +22,8 @@ func Actions(app controllers.ApplicationController) web.Actions {
 	}, web.HTMLOnly)
 }
 
-func (c *PostsController) Index(ctx context.Context) ([]domain.Post, error) {
-	return domain.Posts.Order(domain.Posts.ID.Desc()).All(ctx, c.DB)
+func (c *PostsController) Index(ctx context.Context) (record.RowPage[domain.Post], error) {
+	return domain.Posts.Order(domain.Posts.ID.Desc()).ReadPage(ctx, c.DB, c.PageNumber(), 50)
 }
 
 func (c *PostsController) Destroy(ctx context.Context, id int64) (web.Response, error) {

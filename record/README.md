@@ -200,8 +200,19 @@ Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` f
 
 ### Number the pages of a list
 
-Count the matching rows first. `PageOf` then finds the page, and shows the last one if a
-link asks for a page beyond it.
+`ReadPage` reads one page and knows whether another follows, without counting. Generated lists
+use it.
+
+```go
+page, err := People.Order(People.ID.Desc()).ReadPage(ctx, db, number, 25)
+```
+
+`page.Rows` has the people, and `page.Previous()` and `page.Next()` the numbers for the links, or 0.
+A later page takes longer, because the database reads the rows it skips. If somebody is added or
+removed between two requests, the others move, so a reader can meet one twice or miss one.
+
+To show how many pages there are, count the matching rows first. `PageOf` then finds the page, and
+shows the last one if a link asks for a page beyond it.
 
 ```go
 matching, err := People.Count(ctx, db)

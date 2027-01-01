@@ -402,7 +402,7 @@ function checkScanner(app,scan,checks,command) {
   const path="web/parcels_test.go"
   const source=readFileSync(join(app,path),"utf8")
     .replace(/values := webtest.ExampleValues.*/,line=>line+"\n"+scan)
-    .replace(/.*"Parcel saved\."\)\n(?=\teditPage := )/,line=>line+checks)
+    .replace(/.*"Parcel saved\."\)\n(?=\tclient\.AssertRoutes\()/,line=>line+checks)
   assert.ok(source.includes(scan) && source.includes(checks))
   checkTestEdit(app,path,[source,command],
     code=>code.replace('.123456")','.123")'),/saved "parcel\[scanned_at\]" as/)
@@ -872,7 +872,7 @@ function checkChoice(generate,[up,down,compare,edit,remove],[fields,save,notify]
     ["next := in.apply(*row)",compare+"next := in.apply(*row)"])
   writeFileSync(join(app,"domain/product/notify.go"),notify)
   change("web/controllers/products/products_controller.go",
-    ['import (','import (\n"net/http"\n"github.com/mbriggs/grail/record"'],
+    ['import (','import (\n"net/http"'],
     ["var productFields = ",fields+"\nvar productColumns = "],
     ["(*ProductsController).find, productFields)","(*ProductsController).find, productFields).WithConflict(record.ErrStale)"],
     ["Update:  web.WithID","Update: web.WithVersion"],["Destroy: web.WithID","Destroy: web.WithVersion"],
@@ -1450,13 +1450,11 @@ async function checkQuestions(create,generate,serve) {
   edit("web/streams/streams.go",/type Streams struct {[^]*?\n}/,"type Streams struct {\n*turbo.Streams[int64]\n"+field+"}")
   edit("web/streams/streams.go",/return s, nil\n/,declare)
   edit(products,/saved, err := f\.Save[^]*?\n\t?}\)\n/,save)
-  edit(products,"import (",'import (\n"github.com/mbriggs/grail/record"')
   edit(controller,/_, err := domain\.Questions\.DestroyWhere.*\n/,destroy)
   const application="web/controllers/application_controller.go"
   edit(application,"import (",'import (\n"context"')
   writeFileSync(join(app,application),readFileSync(join(app,application),"utf8")+"\n"+change)
   edit(controller,/\trow, err := in\.Save\(.*\n/,saveEdit)
-  if (!readFileSync(join(app,controller),"utf8").includes('"github.com/mbriggs/grail/record"')) edit(controller,"import (",'import (\n"github.com/mbriggs/grail/record"')
   edit(template,"<ul>\n",openFrame)
   edit(template,"</ul>\n",closeFrame)
   checkTests()
@@ -1480,7 +1478,7 @@ async function checkQuestions(create,generate,serve) {
     await other.close()
     await page.getByRole("button",{name:"Delete product"}).click()
     await page.waitForURL(address+"/products")
-    await page.getByText("No records yet.").waitFor()
+    await page.getByText("No records here.").waitFor()
   },app,process.env)
   await page.close()
 }
@@ -1511,7 +1509,7 @@ async function buildBlog(guide) {
   let path
   await withServer("exec "+serve,async address=>{
     await page.goto(address+"/posts")
-    await page.getByText("No records yet.").waitFor()
+    await page.getByText("No records here.").waitFor()
     await page.getByText("New post").click()
     await body.fill("The herons are back.")
     await save.click()

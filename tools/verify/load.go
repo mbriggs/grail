@@ -23,7 +23,6 @@ return s, err`},
 	{"web/controllers/products/products_controller.go", "type ProductsController", "const priceView web.View[helper.Base, domain.Product] = \"products/_price\"\n\ntype ProductsController"},
 	{"web/controllers/products/products_controller.go", `"github.com/mbriggs/grail/record"`, "\"github.com/mbriggs/grail/helper\"\n\"github.com/mbriggs/grail/record\""},
 	{"web/controllers/products/products_controller.go", "c.LoadViews(", "c.LoadViews(priceView, "},
-	{"web/controllers/products/products_controller.go", "ID.Asc()).All(", "ID.Desc()).Limit(50).All("},
 	{"web/controllers/products/products_controller.go", "in.Save(ctx, c.DB, id, version)", `record.Transaction(ctx, c.DB, func(tx record.Tx) (domain.Product, error) {
 	row, err := in.Save(ctx, tx, id, version)
 	if err != nil {

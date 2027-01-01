@@ -89,7 +89,7 @@ Why not put the author in the form as a hidden field? Anyone can change a hidden
 
 ## Check it on every change {#check}
 
-In `web/controllers/posts/posts_controller.go`, import `github.com/mbriggs/grail/record`. Replace `find` with these two methods.
+In `web/controllers/posts/posts_controller.go`, replace `find` with these two methods.
 
 ```go
 // own holds the posts of the signed-in author. Start every change here, so one
