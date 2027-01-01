@@ -104,10 +104,10 @@ func TestWorkerGeneration(t *testing.T) {
 // A worker from before the limit on closing its pool still gets password mail.
 func TestPasswordMailInEarlierWorker(t *testing.T) {
 	t.Parallel()
-	for i, lite := range []bool{false, true, false, true} {
+	for i, lite := range []bool{false, true, false, true, false, true} {
 		dir := t.TempDir()
 		bare := resource{Module: "example.org/shop", SQLite: lite}
-		src, err := bare.render([]string{"worker_before_close", "worker_before_recipients"}[i/2])
+		src, err := bare.render([]string{"worker_before_close", "worker_before_recipients", "worker_before_guard"}[i/2])
 		if err != nil {
 			t.Fatal(err)
 		}

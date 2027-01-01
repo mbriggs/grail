@@ -54,6 +54,7 @@ func TestOpenDelivery(t *testing.T) {
 		{"SMTP_ADDRESS": "localhost", "SMTP_PORT": "65536"}, {"SMTP_ADDRESS": "localhost", "SMTP_USERNAME": "private"},
 		{"SMTP_ADDRESS": "localhost", "SMTP_PASSWORD": "private"},
 	} {
+		env["GRAIL_ENV"] = "production"
 		if _, openDeliveryErr := OpenDelivery(func(k string) string { return env[k] }, "OUTBOX"); openDeliveryErr == nil || strings.Contains(openDeliveryErr.Error(), "private") {
 			t.Fatal("unsafe configuration", openDeliveryErr)
 		}
@@ -83,7 +84,7 @@ func TestRelaySubmission(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			host, port, _ := net.SplitHostPort(listener.Addr().String())
-			env := map[string]string{"SMTP_ADDRESS": host, "SMTP_PORT": port, "SMTP_DOMAIN": "app.example.org", "SMTP_USERNAME": "team", "SMTP_PASSWORD": "private"}
+			env := map[string]string{"GRAIL_ENV": "production", "SMTP_ADDRESS": host, "SMTP_PORT": port, "SMTP_DOMAIN": "app.example.org", "SMTP_USERNAME": "team", "SMTP_PASSWORD": "private"}
 			if mode == "implicit" {
 				env["SMTP_TLS"] = "true"
 			}
@@ -217,7 +218,7 @@ func TestDeliveryNotApplied(t *testing.T) {
 		err  error
 		want bool
 	}{{ErrDeliveryUnknown, false}, {errors.Join(errors.New("relay"), ErrDeliveryUnknown), false}, {context.DeadlineExceeded, true}, {errors.New("SMTP connection failed"), true}} {
-		d := &Delivery{send: func(context.Context, Message) error { return tt.err }}
+		d := &Delivery{send: settled(func(context.Context, Message) error { return tt.err })}
 		err := d.Send(t.Context(), Message{})
 		none, ok := errors.AsType[interface {
 			error

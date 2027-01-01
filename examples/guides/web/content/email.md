@@ -157,9 +157,60 @@ Where the mail goes depends on the worker’s settings.
 | `SMTP_PORT`, `SMTP_TLS` | Port 587, unless you say otherwise. `SMTP_TLS=true` is for servers that want encryption from the start, on port 465. The connection is encrypted either way. |
 | `MAIL_ONLY_TO` | The only people who get mail, such as `dana@example.org, @staff.example.org` |
 
-Your staging system probably has a copy of real people’s addresses. `MAIL_ONLY_TO` removes everyone who isn’t on the list. Outside production, the worker refuses to start with a mail server and no list.
+Your staging system probably has a copy of real people’s addresses. `MAIL_ONLY_TO` removes everyone who isn’t on the list. Outside production, the worker refuses to start with a mail server and no list. If staging runs with `GRAIL_ENV=production`, nothing refuses for you, so don’t forget the list there.
 
 Most mail servers belong to a service that you sign up for. It will ask you to add a few DNS records for your domain, called SPF, DKIM and DMARC. They prove that the mail is really from you. Without them, much of it ends up as spam, and mail programs don’t show the unsubscribe button. Its two headers must be among those that the service signs with DKIM, so send yourself a real email and look at its `DKIM-Signature`. The service also tells you which addresses don’t exist. If it refuses one right away, the job fails like any other, unless you [add a rule](https://github.com/mbriggs/grail/blob/main/job/README.md#retry-and-discard-rules) that drops it. Delete those subscribers, because writing to them again makes you look like a spammer.
+
+## Send through a service’s own API {#service}
+
+Most services take mail from a mail server’s settings, as above, and that’s the least work. If you’d rather call the service’s API, replace `openMail` in `cmd/worker/main.go`. This example posts a form to a made-up service.
+
+```go
+func openMail() (*mailer.Delivery, error) {
+	return mailer.OpenDeliveryThrough(os.Getenv, "MAIL_OUTBOX", openService)
+}
+
+func openService() (func(context.Context, mailer.Message) error, error) {
+	address, key := os.Getenv("MAIL_SERVICE_URL"), os.Getenv("MAIL_SERVICE_KEY")
+	if address == "" || key == "" {
+		return nil, errors.New("set MAIL_SERVICE_URL and MAIL_SERVICE_KEY")
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	return func(ctx context.Context, m mailer.Message) error {
+		raw, err := m.Encode(time.Now())
+		if err != nil {
+			return job.NotApplied(err)
+		}
+		to, err := m.Destinations()
+		if err != nil {
+			return job.NotApplied(err)
+		}
+		form := url.Values{"to": to, "message": {string(raw)}}
+		r, err := http.NewRequestWithContext(ctx, "POST", address, strings.NewReader(form.Encode()))
+		if err != nil {
+			return job.NotApplied(err)
+		}
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Authorization", "Bearer "+key)
+		resp, err := client.Do(r)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		switch {
+		case resp.StatusCode < 300:
+			return nil
+		case resp.StatusCode >= 400 && resp.StatusCode < 500:
+			return job.NotApplied(fmt.Errorf("the mail service refused with %d", resp.StatusCode))
+		}
+		return fmt.Errorf("the mail service answered %d", resp.StatusCode)
+	}, nil
+}
+```
+
+`openService` runs only if neither `MAIL_OUTBOX` nor `SMTP_ADDRESS` is set, so on your own computer nobody needs the key. `MAIL_ONLY_TO` works as before.
+
+The errors matter here. `job.NotApplied` says that nobody got the message, and the job may try again. After a timeout or a 500, the service may have sent it anyway. Return that error as it is, and the job waits for you instead of sending twice. If you use the service’s own Go package, turn off its retries for the same reason.
 
 ## Test it {#test}
 

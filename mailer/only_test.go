@@ -7,6 +7,8 @@ import (
 	"os"
 	"slices"
 	"testing"
+
+	"github.com/mbriggs/grail/job"
 )
 
 func TestOnlyTo(t *testing.T) {
@@ -46,7 +48,19 @@ func TestOnlyTo(t *testing.T) {
 			t.Errorf("%s: changed the caller's message to %q", name, after)
 		}
 	}
-	send := func(context.Context, Message) error { return nil }
+	send := func(context.Context, Message) error {
+		t.Error("sent a message with two addresses in one")
+		return nil
+	}
+	only, err := OnlyTo("@example.org", send)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []Message{{To: people("victim@example.net,a@example.org")}, {To: people("dana@example.org"), Bcc: people("<victim@example.net>@example.org")}, {}} {
+		if err := only(t.Context(), m); !job.IsNotApplied(err) {
+			t.Errorf("%v: %v", m.To, err)
+		}
+	}
 	for _, list := range []string{"", " , ", "dana", "@", "dana@example.org,sam@", "Dana <dana@example.org>"} {
 		if _, err := OnlyTo(list, send); err == nil {
 			t.Errorf("accepted %q", list)

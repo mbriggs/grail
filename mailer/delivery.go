@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/smtp"
 	"net/textproto"
@@ -19,24 +20,55 @@ import (
 // Delivery submits one message per call. Close it after the worker stops.
 type Delivery struct {
 	dir  *os.Root
-	send func(context.Context, Message) error
+	send sender
 }
+
+type sender = func(context.Context, Message) error
 
 // OpenDelivery reads configuration once, without contacting the relay.
 // Set either the named local outbox variable or SMTP_ADDRESS.
 // SMTP uses STARTTLS on port 587 by default. SMTP_TLS=true selects
 // implicit TLS. Set SMTP_PORT to override the port and SMTP_DOMAIN for
 // the client's EHLO name. SMTP_USERNAME and SMTP_PASSWORD enable PLAIN
-// authentication after certificate verification. MAIL_ONLY_TO limits who gets mail, as in OnlyTo.
+// authentication after certificate verification.
+//
+// MAIL_ONLY_TO limits who gets mail, as in OnlyTo. A relay needs it unless GRAIL_ENV is
+// production, since a copy of the production database has real addresses. Set it on a staging
+// system that runs as production too, which this can't tell apart.
 func OpenDelivery(getenv func(string) string, outbox string) (*Delivery, error) {
+	return openDelivery(getenv, outbox, nil)
+}
+
+// OpenDeliveryThrough is OpenDelivery for an application that sends through a service of its
+// own. If neither the outbox nor SMTP_ADDRESS is set, it calls open and sends with the
+// function that open returns, under the same rules for MAIL_ONLY_TO.
+//
+// That function gets a message once. It must not try again by itself, so turn off retries in
+// the service's client. Give an error job.NotApplied if the service certainly refused the
+// whole message. Any other error means that somebody may have got it, and job.Once then
+// doesn't send it again. MAIL_ONLY_TO can leave a message with Bcc or Cc but nobody in To.
+func OpenDeliveryThrough(getenv func(string) string, outbox string, open func() (func(context.Context, Message) error, error)) (*Delivery, error) {
+	if open == nil {
+		return nil, errors.New("mailer: missing a function that opens the service")
+	}
+	return openDelivery(getenv, outbox, open)
+}
+
+func openDelivery(getenv func(string) string, outbox string, open func() (sender, error)) (*Delivery, error) {
 	if getenv == nil || outbox == "" {
 		return nil, errors.New("mailer: missing delivery configuration")
 	}
-	d, err := openDestination(getenv, outbox)
+	list := getenv("MAIL_ONLY_TO")
+	if list != "" { // Find a mistake before anything opens.
+		if _, err := recipientList(list); err != nil {
+			return nil, fmt.Errorf("MAIL_ONLY_TO: %w", err)
+		}
+	}
+	d, err := openDestination(getenv, outbox, list, open)
 	if err != nil {
 		return nil, err
 	}
-	if list := getenv("MAIL_ONLY_TO"); list != "" {
+	if list != "" {
 		if d.send, err = OnlyTo(list, d.send); err != nil {
 			return nil, errors.Join(fmt.Errorf("MAIL_ONLY_TO: %w", err), d.Close())
 		}
@@ -44,8 +76,9 @@ func OpenDelivery(getenv func(string) string, outbox string) (*Delivery, error) 
 	return d, nil
 }
 
-func openDestination(getenv func(string) string, outbox string) (*Delivery, error) {
+func openDestination(getenv func(string) string, outbox, list string, open func() (sender, error)) (*Delivery, error) {
 	dir, host := getenv(outbox), strings.TrimSpace(getenv("SMTP_ADDRESS"))
+	production := getenv("GRAIL_ENV") == "production"
 	switch {
 	case dir != "" && host != "":
 		return nil, fmt.Errorf("mailer: choose either %s or SMTP_ADDRESS", outbox)
@@ -54,19 +87,37 @@ func openDestination(getenv func(string) string, outbox string) (*Delivery, erro
 		if err != nil {
 			return nil, err
 		}
-		return &Delivery{dir: root, send: FileDelivery(root)}, nil
-	case host == "":
+		if production {
+			slog.Warn("mail goes to a folder and to nobody else", "setting", outbox)
+		}
+		return &Delivery{dir: root, send: settled(FileDelivery(root))}, nil
+	case host == "" && open == nil:
 		return nil, fmt.Errorf("mailer: set %s or SMTP_ADDRESS", outbox)
+	case list == "" && !production:
+		return nil, fmt.Errorf("mailer: set MAIL_ONLY_TO to the addresses that may get mail, GRAIL_ENV=production to send to everyone, or %s to a folder", outbox)
+	}
+	if list == "" {
+		slog.Info("mail goes to everyone, set MAIL_ONLY_TO if this isn't the real system")
+	}
+	if host == "" {
+		send, err := open()
+		if err == nil && send == nil {
+			err = errors.New("mailer: the service has no send function")
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &Delivery{send: send}, nil
 	}
 	cfg, err := relaySettings(getenv, host)
 	if err != nil {
 		return nil, err
 	}
-	return &Delivery{send: cfg.submit}, nil
+	return &Delivery{send: settled(cfg.submit)}, nil
 }
 
 func (d *Delivery) Close() error {
-	if d.dir != nil {
+	if d != nil && d.dir != nil {
 		return d.dir.Close()
 	}
 	return nil
@@ -74,13 +125,19 @@ func (d *Delivery) Close() error {
 
 // Send submits the message once. Call it in job.Once, so that a job which runs again
 // doesn't send it twice. Like Message.SendSMTP it returns ErrDeliveryUnknown if
-// acknowledgement of DATA is lost. Its other errors have a method NotApplied that returns
-// true: the relay has no message, and another try can't duplicate it.
+// acknowledgement of DATA is lost. Other errors of a relay or the outbox have a method
+// NotApplied that returns true: nobody has the message, and another try can't duplicate it.
+// Errors of a function from OpenDeliveryThrough come back as they are.
 func (d *Delivery) Send(ctx context.Context, m Message) error {
 	if d == nil || d.send == nil {
 		return notSent{errors.New("mailer: no delivery is configured")}
 	}
-	return unlessUnknown(d.send(ctx, m))
+	return d.send(ctx, m)
+}
+
+// settled is for a transport that knows when nobody got the message.
+func settled(send sender) sender {
+	return func(ctx context.Context, m Message) error { return unlessUnknown(send(ctx, m)) }
 }
 
 func unlessUnknown(err error) error {

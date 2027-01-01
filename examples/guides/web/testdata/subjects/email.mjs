@@ -7,7 +7,7 @@ const logo=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4
 
 export async function check(app,{chapter,run}) {
   const {sh,read,write,edit}=tools(app,run)
-  const code=pick(chapter("email",14))
+  const code=pick(chapter("email",15))
   const mailer="domain/post_mailer.go", html="domain/post_mailer/post.html.grail", routes="web/routes.go", previews="cmd/mailers/main.go"
   const imports=(path,...names)=>edit(path,"import (\n","import (\n"+names.map(name=>JSON.stringify(name)+"\n").join(""))
 
@@ -39,6 +39,14 @@ export async function check(app,{chapter,run}) {
   sh("gofmt -w domain web cmd && go vet ./domain ./web ./cmd/... && bin/grail lint")
   sh(code("go test ./domain ./web"))
 
+  const worker="cmd/worker/main.go", open=read(worker).match(/^func openMail\(\)[^]*?^}\n/m)
+  assert.ok(open,"openMail")
+  edit(worker,open[0],code("OpenDeliveryThrough"))
+  write("cmd/worker/service_test.go",sentThrough)
+  const has=read(worker)
+  imports(worker,...["context","fmt","net/http","net/url","strings","time","github.com/mbriggs/grail/job"].filter(name=>!has.includes(JSON.stringify(name))))
+  sh("gofmt -w cmd/worker && go vet ./cmd/worker && go test -run '^TestService$' -v ./cmd/worker")
+
   sh("go build -o tmp/mailers ./cmd/mailers")
   assert.equal(code("go run ./cmd/mailers"),"go run ./cmd/mailers\n")
   await previewed(app,async address=>{
@@ -56,6 +64,57 @@ export async function check(app,{chapter,run}) {
     assert.match(await show(),/Read about it/)
   })
 }
+
+// sentThrough runs the worker's own openMail against a pretend service.
+const sentThrough=`package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/mail"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer"
+)
+
+func TestService(t *testing.T) {
+	status, got := 200, ""
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		got = strings.Join(r.PostForm["to"], " ") + r.Header.Get("Authorization")
+		if !strings.Contains(r.PostFormValue("message"), "Subject: Hi") {
+			t.Error("no message")
+		}
+		w.WriteHeader(status)
+	}))
+	defer service.Close()
+	for key, value := range map[string]string{"MAIL_OUTBOX": "", "SMTP_ADDRESS": "", "GRAIL_ENV": "staging", "MAIL_ONLY_TO": "", "MAIL_SERVICE_URL": service.URL, "MAIL_SERVICE_KEY": "key"} {
+		t.Setenv(key, value)
+	}
+	if _, err := openMail(); err == nil || !strings.Contains(err.Error(), "MAIL_ONLY_TO") {
+		t.Fatal(err)
+	}
+	t.Setenv("MAIL_ONLY_TO", "ada@example.org")
+	delivery, err := openMail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := mailer.Message{ID: "1@example.org", From: mail.Address{Address: "blog@example.org"}, To: []mail.Address{{Address: "ada@example.org"}, {Address: "zoe@example.net"}}, Subject: "Hi", Body: "Hi"}
+	for _, want := range []struct{ status int; fails, again bool }{{200, false, false}, {422, true, true}, {502, true, false}} {
+		status, got = want.status, ""
+		err := delivery.Send(t.Context(), m)
+		if (err != nil) != want.fails || err != nil && job.IsNotApplied(err) != want.again || got != "ada@example.orgBearer key" {
+			t.Error(want, got, err)
+		}
+	}
+	t.Setenv("MAIL_SERVICE_KEY", "")
+	if _, err := openMail(); err == nil || !strings.Contains(err.Error(), "MAIL_SERVICE_KEY") {
+		t.Error(err)
+	}
+}
+`
 
 // previewed starts the previews, and reads their address from the log.
 async function previewed(app,use) {

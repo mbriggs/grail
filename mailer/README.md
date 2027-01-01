@@ -242,26 +242,36 @@ export MAIL_ONLY_TO="dana@example.org, @staff.example.org"
 
 An entry that starts with `@` allows a whole domain, without its subdomains. `OpenDelivery`
 then removes everyone else from To, Cc and Bcc. A message with nobody left isn't sent. The
-job still succeeds, and the log says how many people were left out, but not who. A generated worker
-refuses to start with `SMTP_ADDRESS` unless this is set or `GRAIL_ENV` is `production`.
+job still succeeds, and the log says how many people were left out, but not who. If you add someone
+to the list later, they don't get the messages that were already sent to the others.
 
-If you send through a service's own API, give your function to `mailer.OnlyTo`. Call
-`job.Once` inside that function, so that it remembers only the messages somebody got:
+`OpenDelivery` refuses a relay unless this is set or `GRAIL_ENV` is `production`. If your staging
+system runs with `GRAIL_ENV=production`, nothing refuses for you, so always set the list there.
+A worker without one logs at startup that mail goes to everyone.
+
+### A service with its own API
+
+`OpenDeliveryThrough` applies the same rules to a service that you write the call for. It uses the
+outbox or `SMTP_ADDRESS` if one is set. Otherwise it calls your function, which can read its
+credentials and returns the one that sends:
 
 ```go
-send := func(ctx context.Context, m mailer.Message) error {
-    return job.Once(ctx, db, "mail:"+m.ID, func(ctx context.Context) error { return service.Send(ctx, m) })
-}
-if os.Getenv("GRAIL_ENV") != "production" {
-    var err error
-    if send, err = mailer.OnlyTo(os.Getenv("MAIL_ONLY_TO"), send); err != nil {
-        return err
+delivery, err := mailer.OpenDeliveryThrough(os.Getenv, "MAIL_OUTBOX", func() (func(context.Context, mailer.Message) error, error) {
+    client, err := service.Open(os.Getenv("SERVICE_KEY"))
+    if err != nil {
+        return nil, err
     }
-}
+    return client.Send, nil
+})
 ```
 
-An empty list is an error, so a missing setting can't let everything through. If you add someone to the
-list later, they don't get the messages that were already sent to the others.
+Your function makes one call for each message. Turn off retries in the service's own client, since
+`job.Once` can't see them and a second try can send twice. Return `job.NotApplied(err)` only if the service
+certainly refused the whole message. After any other error, `Once` doesn't send again and the job waits
+for you. Send to `m.Destinations()`, which has the blind copies too. `MAIL_ONLY_TO` can leave a message
+with a copy and nobody in To.
+
+Without `OpenDelivery`, wrap your function in `mailer.OnlyTo`, which refuses an empty list.
 
 ### Your own connection
 

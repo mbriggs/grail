@@ -655,7 +655,8 @@ domain must be ASCII because it also supplies the Message-ID domain.
 
 Choose one [delivery destination](../../mailer/README.md#smtp-submission).
 Set `RESET_OUTBOX` to a private directory outside the checkout for local
-mail, or set `SMTP_ADDRESS` for a TLS relay. Run `go run ./cmd/worker check`
+mail, or set `SMTP_ADDRESS` for a TLS relay, with `MAIL_ONLY_TO` unless `GRAIL_ENV` is
+`production`. Run `go run ./cmd/worker check`
 to validate settings, then restart `bin/grail server --worker ./cmd/worker`
 and request a link at `/session/password_resets/new`. For local delivery
 open the path from the saved email on the loopback server.

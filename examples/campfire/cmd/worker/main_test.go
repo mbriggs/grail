@@ -137,6 +137,7 @@ func TestWorkerCheck(t *testing.T) {
 		}
 		t.Setenv("SMTP_ENABLED", "")
 		t.Setenv("RESET_OUTBOX", "")
+		t.Setenv("MAIL_ONLY_TO", "@example.org")
 		t.Setenv("SMTP_PORT", "2525")
 		t.Setenv("SMTP_DOMAIN", "")
 		t.Setenv("SMTP_USERNAME", "campfire")
