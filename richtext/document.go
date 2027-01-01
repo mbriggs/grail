@@ -35,7 +35,7 @@ type Document struct {
 	ordinary Content
 	source   string
 	ids      slotIDs
-	links    LinkPolicy
+	rules    rules
 }
 
 func (Document) String() string     { return "richtext.Document[redacted]" }
@@ -123,9 +123,9 @@ func (p LinkPolicy) scanDocument(i int, source string, verify func(string) (stri
 		return Document{}, &ScanError{Index: i, Err: err}
 	}
 	if len(tokens) == 0 {
-		return Document{links: p, ordinary: out}, nil
+		return Document{rules: rules{links: p}, ordinary: out}, nil
 	}
-	d := Document{links: p, source: string(out.HTML)}
+	d := Document{rules: rules{links: p}, source: string(out.HTML)}
 	d.ids = make(slotIDs, len(tokens))
 	for j, token := range tokens {
 		d.ids.bind(j, token, verify, verified)
@@ -216,7 +216,7 @@ func (d Document) Stored(labels map[string]string, fallback, placeholder string)
 		return markup, out.Text, nil
 	}
 	index, err := canonical(markup, func(s string) (Content, error) {
-		return d.links.parse(s, func(string, Inline) (slot, error) {
+		return d.rules.parse(s, func(string, Inline) (slot, error) {
 			return slot{retain: true, index: placeholder, hasIndex: true}, nil
 		})
 	})
@@ -231,7 +231,7 @@ func (d Document) render(labels map[string]string, fallback string, render func(
 		return d.ordinary, nil
 	}
 	i := 0
-	return d.links.parse(d.source, func(_ string, ref Inline) (slot, error) {
+	return d.rules.parse(d.source, func(_ string, ref Inline) (slot, error) {
 		id := d.ids[i]
 		i++
 		label := labels[id]

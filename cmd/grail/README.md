@@ -579,7 +579,7 @@ async connect() {
 The import map turns that address into the fingerprinted one. A `<lexxy-editor>`
 that is already on the page starts when the script arrives. What the browser
 sends is still a visitor's input, so clean it with
-[`richtext`](../../richtext/README.md) before you show it.
+a [`richtext.Policy`](../../richtext/README.md#say-what-may-be-saved) when you save it.
 
 Lexxy drops classes, `span`, `div` and the `target` of a link, and it saves an
 image as an attachment. Don't open HTML that needs those in it.

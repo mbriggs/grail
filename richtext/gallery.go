@@ -117,7 +117,7 @@ func (doc *Gallery) parseBlocks(nodes iter.Seq[*html.Node], depth int) ([]galler
 			return nil
 		}
 		content, err := canonical(prose.String(), func(s string) (Content, error) {
-			w := writer{links: doc.links}
+			w := writer{rules: rules{links: doc.links}}
 			return w.parseFragment(s, depth)
 		})
 		if err != nil {

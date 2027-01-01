@@ -16,7 +16,7 @@ func (w *writer) actionText(n *html.Node) error {
 }
 
 func (w *writer) figure(n *html.Node, raw string) error {
-	if w.attachment == nil {
+	if !w.keepsAttachments() {
 		return nil
 	}
 	var ref struct {

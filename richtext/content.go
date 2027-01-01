@@ -70,8 +70,7 @@ func canonical(source string, pass func(string) (Content, error)) (Content, erro
 }
 
 func (p LinkPolicy) parse(source string, attachment resolveSlot) (Content, error) {
-	w := writer{links: p, attachment: attachment}
-	return w.parse(source)
+	return rules{links: p}.parse(source, attachment)
 }
 
 func (w *writer) parse(source string) (Content, error) {
@@ -105,10 +104,11 @@ func (w *writer) parseFragment(source string, depth int) (Content, error) {
 
 type writer struct {
 	attachment resolveSlot
-	markup     strings.Builder
+	markup     bytes.Buffer
 	text       []byte
 	preStart   int
-	links      LinkPolicy
+	rules      rules
+	breaks     bool // A line of preformatted text needs a tag to stay one.
 }
 
 // List numbering counts element siblings, even inside a non-list wrapper.
@@ -146,28 +146,52 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		return errors.New("rich text nesting too deep")
 	}
 	if n.Type == html.TextNode {
-		w.writeText(n.Data)
+		if w.breaks {
+			w.markup.WriteString(strings.ReplaceAll(html.EscapeString(n.Data), "\n", "<br>"))
+		} else {
+			w.writeText(n.Data)
+		}
 		w.text = chomp(append(w.text, n.Data...), len(w.text))
 		return nil
+	}
+	if n.Type == html.ElementNode && n.Namespace != "" {
+		w.rules.report(Other)
 	}
 	if n.Type != html.ElementNode || n.Namespace != "" {
 		return nil
 	}
 	switch n.Data {
-	case "action-text-attachment":
+	case attachmentTag:
 		return w.actionText(n)
 	case "figure":
-		for _, a := range n.Attr {
-			if a.Namespace == "" && a.Key == "data-trix-attachment" {
-				return w.figure(n, a.Val)
-			}
+		if value, ok := trixAttachment(n); ok {
+			return w.figure(n, value)
 		}
+	}
+	if w.rules.limited {
+		if done, err := w.restrict(n, parent); done {
+			return err
+		}
+	}
+	switch n.Data {
 	case "article", "aside", "footer", "header", "main", "nav", "section":
 		// Count children in the output list so editing the saved HTML
 		// preserves numbering after these wrappers disappear.
 		return w.children(n, parent)
 	}
 	return w.writeElement(n, parent)
+}
+
+// trixAttachment is the description that Trix gives an attachment.
+func trixAttachment(n *html.Node) (string, bool) {
+	if n.Data == "figure" && n.Namespace == "" {
+		for _, a := range n.Attr {
+			if a.Namespace == "" && a.Key == "data-trix-attachment" {
+				return a.Val, true
+			}
+		}
+	}
+	return "", false
 }
 
 func (w *writer) writeElement(n *html.Node, parent *position) error {
@@ -235,9 +259,17 @@ func (w *writer) writeText(s string) {
 	w.markup.WriteString(html.EscapeString(s))
 }
 
+func (w *writer) keepsAttachments() bool {
+	if w.attachment != nil && (!w.rules.limited || w.rules.formats.Has(Attachments)) {
+		return true
+	}
+	w.rules.report(Attachments)
+	return false
+}
+
 // Never visit an attachment's children or reuse its presentation attributes.
 func (w *writer) slot(n *html.Node, token string) error {
-	if w.attachment == nil {
+	if !w.keepsAttachments() {
 		return nil
 	}
 	var at Inline
@@ -285,7 +317,7 @@ func (w *writer) startTag(n *html.Node) {
 		if a.Namespace != "" {
 			continue
 		}
-		if n.Data == "a" && a.Key == "href" && w.links.accept(a.Val) || n.Data == "pre" && a.Key == "data-language" {
+		if n.Data == "a" && a.Key == "href" && w.rules.links.accept(a.Val) || n.Data == "pre" && a.Key == "data-language" {
 			w.markup.WriteString(" " + a.Key + `="` + html.EscapeString(a.Val) + `"`)
 			break
 		}

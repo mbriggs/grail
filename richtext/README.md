@@ -44,6 +44,54 @@ Use the same policy for `Parse`, `Scan` and `ScanMany` on every
 read and write. Each document retains its policy for storage, display
 and editing. A later scan cannot recover a link removed on write.
 
+## Say what may be saved
+
+A `Policy` names what an editor's text may contain. Without any formats it allows paragraphs and
+line breaks.
+
+```go
+var letters = richtext.Policy{Formats: richtext.Bold | richtext.Italic | richtext.Links}
+
+body, removed, err := letters.Clean(source)
+if err != nil {
+    return err
+}
+if removed != 0 {
+    // Such as "headings and tables".
+    errs.Add("body", "can't have "+removed.String())
+}
+```
+
+A format that isn't allowed loses its tags and keeps its words, so a heading becomes a paragraph, and
+each item of a list and each cell of a table gets one of its own. Allowed formats inside it stay. A link
+to a forbidden address is removed like a format. Scripts, styles and elements that Grail doesn't know,
+such as a video, go with their contents.
+
+`removed` tells you which formats went, so that you can show an error, or keep the shortened text and
+say so. What editors add by themselves isn't in it, such as empty paragraphs, classes and styles.
+
+Turn the same tools off in the editor, so that nobody is offered what they can't save. That alone
+protects nothing, because a request can come without the editor.
+
+`AllFormats` allows everything that `Parse` does. `Policy.Links` takes a `LinkPolicy`.
+
+To allow attachments too, add `richtext.Attachments` and call `Scan`. `Clean` removes them all.
+
+```go
+doc, removed, err := letters.Scan(source, func(token string) (id string, ok bool, err error) {
+    id, err = photos.Allowed(ctx, db, letter.ID, token)
+    if errors.Is(err, sql.ErrNoRows) {
+        return "", false, nil // It's removed, and removed has Attachments.
+    }
+    return id, err == nil, err
+})
+```
+
+An error ends the scan. Return one when a lookup fails, or a database that's away looks like a
+forbidden photo and the next save loses it. Everything about an attachment comes from the browser,
+its content type included, so check that this person may use it here. The document works like one from
+`Scan` below.
+
 ## Mentions and attachments
 
 `Scan` handles Action Text attachment tags and Trix figures carrying a
