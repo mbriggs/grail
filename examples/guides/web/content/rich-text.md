@@ -82,6 +82,47 @@ To change them for one field, pass them along.
 
 Other buttons, such as highlighting, have no setting. Hide them with CSS. All of this only changes what the editor offers. People can still paste a heading or type one as Markdown, so the policy has the last word.
 
+### Keep a field to paragraphs {#paragraphs}
+
+Without more, people who paste a list into a field that can’t have one find out when they save. You can turn what they paste into paragraphs right away. Mark the field with `data: {controller: "rich-text", paragraphs: "true"}`, and import this from `web/assets/application.js`.
+
+```js
+document.addEventListener("rich-text:ready", ({ target, detail }) => {
+  if (!target.hasAttribute("data-paragraphs")) return
+  const { Lexical } = detail.lexxy
+
+  // The lines of a heading, a list, a quote or a table.
+  const lines = block => {
+    const found = []
+    let line
+    for (const node of Lexical.$isElementNode(block) ? block.getChildren() : []) {
+      if (Lexical.$isElementNode(node) && !node.isInline()) {
+        found.push(...lines(node))
+        line = null
+      } else {
+        if (!line) found.push(line = [])
+        line.push(node)
+      }
+    }
+    return found
+  }
+
+  detail.editor.editor.registerNodeTransform(Lexical.RootNode, root => {
+    for (const block of root.getChildren()) {
+      if (Lexical.$isParagraphNode(block)) continue
+      const [first = [], ...rest] = lines(block)
+      const typing = Lexical.$getSelection()?.getNodes().some(node => block.isParentOf(node))
+      let last = Lexical.$createParagraphNode()
+      block.replace(last.append(...first))
+      if (typing && !first.length) last.select() // An empty list item had the caret.
+      for (const line of rest) last = last.insertAfter(Lexical.$createParagraphNode().append(...line))
+    }
+  })
+})
+```
+
+Bold words and links stay, and one undo takes back the whole paste. [Lexical](https://lexical.dev/docs/concepts/transforms), the library under Lexxy, runs this after each change. It runs on saved text too, so only use it to drop a format, never to give words a meaning.
+
 ## Show it {#show}
 
 `{{ }}` shows HTML as text, which is right for everything else. Parse the saved text again, and hand the page what comes out. Add a method to the controller.

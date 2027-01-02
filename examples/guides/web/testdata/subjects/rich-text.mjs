@@ -4,7 +4,7 @@ import {pick, tools} from "./tools.mjs"
 
 export async function check(app,{chapter,run,browser,withServer}) {
   const {sh,read,write,edit}=tools(app,run)
-  const code=pick(chapter("rich-text",10))
+  const code=pick(chapter("rich-text",11))
   const posts="web/controllers/posts/posts_controller.go"
   if (!existsSync(app+"/web/assets/stimulus.min.js")) sh("grail generate javascript")
   sh(code("generate lexxy"))
@@ -82,6 +82,35 @@ func TestSummary(t *testing.T) {
       await page.waitForTimeout(300)
       await page.getByRole("button",{name:"Save post"}).click()
       await page.locator(".lexxy-content strong",{hasText:"gray"}).waitFor()
+
+      // A field for paragraphs. What people paste or type as Markdown becomes paragraphs.
+      await page.addInitScript(code("const lines = block"))
+      await page.addInitScript(()=>new MutationObserver(()=>document.querySelector("textarea")?.setAttribute("data-paragraphs","true")).observe(document,{childList:true,subtree:true}))
+      await page.goto(base+"/posts/new")
+      await page.locator("lexxy-editor:not([inert])").waitFor()
+      const saved=()=>page.evaluate(()=>document.querySelector("textarea").value)
+      const until=async(what,check)=>{
+        const deadline=Date.now()+5000
+        while (!await check(await saved())) { assert.ok(Date.now()<deadline,what+": "+await saved()); await page.waitForTimeout(50) }
+      }
+      await body.click()
+      await page.keyboard.type("# Birds")
+      await page.keyboard.press("Enter")
+      await page.keyboard.type("- Heron")
+      await until("Markdown",html=>/^<p>Birds<\/p><p>Heron<\/p>$/.test(html))
+      await page.keyboard.press("Enter")
+      await page.waitForTimeout(1100) // Lexical joins quick changes into one step to undo.
+      const before=await saved()
+      await body.evaluate(editor=>{
+        const data=new DataTransfer()
+        data.setData("text/html",'<h2>Title</h2><ul><li>One <b>bold</b></li><li><a href="https://example.org">Two</a><ul><li>Deep</li></ul></li></ul><blockquote>Said</blockquote>')
+        const paste=new ClipboardEvent("paste",{bubbles:true,cancelable:true})
+        Object.defineProperty(paste,"clipboardData",{value:data}) // Firefox hides the data of an event made here.
+        editor.dispatchEvent(paste)
+      })
+      await until("a paste",html=>/Title<\/p><p>One <strong>bold<\/strong><\/p><p><a href="https:\/\/example.org"[^>]*>Two<\/a><\/p><p>Deep<\/p><p>Said<\/p>/.test(html) && !/<(h2|ul|li|blockquote)/.test(html))
+      await page.keyboard.press("ControlOrMeta+z")
+      await until("one undo",html=>html===before)
       assert.deepEqual(errors,[])
     } finally { await page.close() }
   },app)
