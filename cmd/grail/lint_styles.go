@@ -68,6 +68,23 @@ func applicationRoot(dir string) string {
 	}
 }
 
+// addLexxyClasses reads Grail's copy of the editor's stylesheets. An application may have
+// its own styles instead, and the script is minified. The sheet for content also has common
+// words, such as comment, for the colors of code. Those could hide an application's own.
+func addLexxyClasses(uses *lint.Styles) error {
+	for name, counts := range map[string]func(string) bool{
+		"lexxy/lexxy-editor.css":  func(string) bool { return true },
+		"lexxy/lexxy-content.css": func(class string) bool { return strings.ContainsAny(class, "-_") },
+	} {
+		data, err := lexxyFiles.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		uses.AddClasses(data, counts)
+	}
+	return nil
+}
+
 func readStyleUses(dir string) (_ *lint.Styles, result error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -92,6 +109,9 @@ func readStyleUses(dir string) (_ *lint.Styles, result error) {
 				return fs.SkipDir // Another module is an application of its own.
 			}
 			return nil
+		}
+		if entry.Name() == "lexxy.min.js" {
+			return addLexxyClasses(uses)
 		}
 		ext := filepath.Ext(name)
 		vendored := strings.Contains("/"+name, "/vendor/")

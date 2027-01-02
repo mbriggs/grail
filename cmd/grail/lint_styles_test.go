@@ -12,17 +12,17 @@ func TestLintStyles(t *testing.T) {
 	t.Parallel()
 	app := cli{dir: t.TempDir()}
 	for name, src := range map[string]string{
-		"grail.json":                   "{}",
-		"web/views/home.html.grail":    `<p class="lead">Hello</p>`,
-		"web/assets/app.css":           ".lead {}\n.lede { color: var(--brand) var(--ink) }\n.old {}\n.node--selected {}\n.attachment__name {}\n.comment {}",
-		"web/assets/vendor/theme.css":  ":root { --brand: red }\n.unused {}",
-		"web/assets/lexxy-content.css": ".code-token__attr {}\n.attachment__name {}\n.comment {}",
-		"web/assets/lexxy-editor.css":  ".node--selected { outline: none }",
-		"web/page_test.go":             "package web\nvar x = \"old\"",
-		"node_modules/x/x.js":          "x = 'old'",
-		"other/go.mod":                 "module example.org/other",
-		"other/web/views/a.html.grail": `<p class="old">`,
-		"other/web/assets/other.css":   ".lead {}",
+		"grail.json":                     "{}",
+		"web/views/home.html.grail":      `<p class="lead">Hello</p>`,
+		"web/assets/app.css":             ".lead {}\n.lede { color: var(--brand) var(--ink) }\n.old {}\n.node--selected {}\n.attachment__name {}\n.comment {}",
+		"web/assets/vendor/theme.css":    ":root { --brand: red }\n.unused {}",
+		"web/assets/lexxy-content.css":   ".code-token__attr {}",
+		"web/assets/vendor/lexxy.min.js": "", // An application can have the editor without our styles.
+		"web/page_test.go":               "package web\nvar x = \"old\"",
+		"node_modules/x/x.js":            "x = 'old'",
+		"other/go.mod":                   "module example.org/other",
+		"other/web/views/a.html.grail":   `<p class="old">`,
+		"other/web/assets/other.css":     ".lead {}",
 	} {
 		path := filepath.Join(app.dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {

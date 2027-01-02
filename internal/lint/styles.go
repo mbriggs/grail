@@ -45,19 +45,24 @@ type Styles struct {
 	classes, variables map[string]bool
 }
 
+func (s *Styles) start() {
+	if s.classes != nil {
+		return
+	}
+	s.classes, s.variables = map[string]bool{}, map[string]bool{}
+	for _, class := range ownClasses {
+		s.classes[class] = true
+	}
+}
+
 // Add notes the classes that a template, script or Go file mentions, and the variables that it
 // or a stylesheet sets.
 func (s *Styles) Add(name string, data []byte) {
-	if s.classes == nil {
-		s.classes, s.variables = map[string]bool{}, map[string]bool{}
-		for _, class := range ownClasses {
-			s.classes[class] = true
-		}
-	}
+	s.start()
 	src := string(data)
 	ext := path.Ext(name)
 	if ext == ".css" {
-		p := sheet{src: src, set: func(variable string) { s.variables[variable] = true }, class: s.addLexxy(path.Base(name))}
+		p := sheet{src: src, set: func(variable string) { s.variables[variable] = true }}
 		p.walk()
 		return
 	}
@@ -78,15 +83,16 @@ func (s *Styles) Add(name string, data []byte) {
 	}
 }
 
-// addLexxy notes the classes that the editor gives to its elements, such as node--selected. Its
-// script is minified, but its stylesheets name them. The one for content also has common
-// words, such as comment, for the colors of code. Those could hide an application's own.
-func (s *Styles) addLexxy(sheet string) func(string, int) {
-	return func(class string, _ int) {
-		if sheet == "lexxy-editor.css" || sheet == "lexxy-content.css" && strings.ContainsAny(class, "-_") {
+// AddClasses notes the classes that a library's own stylesheet names, since the library
+// writes them. Its variables don't count, because an application may not have that file.
+func (s *Styles) AddClasses(sheetOfLibrary []byte, counts func(class string) bool) {
+	s.start()
+	p := sheet{src: string(sheetOfLibrary), class: func(class string, _ int) {
+		if counts(class) {
 			s.classes[class] = true
 		}
-	}
+	}}
+	p.walk()
 }
 
 func (s *Styles) addText(text string) {
