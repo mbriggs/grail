@@ -57,7 +57,7 @@ func (s *Styles) Add(name string, data []byte) {
 	src := string(data)
 	ext := path.Ext(name)
 	if ext == ".css" {
-		p := sheet{src: src, set: func(variable string) { s.variables[variable] = true }}
+		p := sheet{src: src, set: func(variable string) { s.variables[variable] = true }, class: s.addLexxy(path.Base(name))}
 		p.walk()
 		return
 	}
@@ -75,6 +75,17 @@ func (s *Styles) Add(name string, data []byte) {
 		s.addStrings(src, false)
 	default:
 		s.addTemplate(src)
+	}
+}
+
+// addLexxy notes the classes that the editor gives to its elements, such as node--selected. Its
+// script is minified, but its stylesheets name them. The one for content also has common
+// words, such as comment, for the colors of code. Those could hide an application's own.
+func (s *Styles) addLexxy(sheet string) func(string, int) {
+	return func(class string, _ int) {
+		if sheet == "lexxy-editor.css" || sheet == "lexxy-content.css" && strings.ContainsAny(class, "-_") {
+			s.classes[class] = true
+		}
 	}
 }
 
