@@ -30,6 +30,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"time"
 
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record"
@@ -45,15 +46,20 @@ type accountLink struct {
 	Email string // Where the email went.
 }
 
+// A new lifetime ends the links that were sent under the old one.
+const accountLinkLifetime = 15 * time.Minute
+
 // Accounts reads and writes the links.
-type Accounts struct{ links *signed.Encryptor[accountLink] }
+type Accounts struct {
+	links *signed.Encryptor[accountLink]
+}
 
 func NewAccounts(secret string) (Accounts, error) {
 	key, err := hex.DecodeString(secret)
 	if err != nil {
 		return Accounts{}, signed.ErrEncryptionKey
 	}
-	links, err := signed.NewEncryptor[accountLink]("account", key)
+	links, err := signed.NewEncryptor[accountLink]("account/"+accountLinkLifetime.String(), key)
 	return Accounts{links}, err
 }
 
@@ -79,34 +85,68 @@ func AskToJoin(ctx context.Context, db record.DB, email string) error {
 	return askByMail(ctx, db, resetRequest{}, email)
 }
 
-// Join creates the account once the link has proved the address.
-func (a Accounts) Join(ctx context.Context, db record.DB, token, password string) (User, error) {
+// Join creates the account once the link has proved the address, and signs it in.
+func (a Accounts) Join(ctx context.Context, db record.DB, token, password, previous string) (NewSession, error) {
 	link, err := a.links.Decrypt(token)
 	if err != nil || link.UserID != 0 {
-		return User{}, signed.ErrInvalid
+		return NewSession{}, signed.ErrInvalid
 	}
-	user, err := CreateUser(ctx, db, link.Email, password)
-	if Users.IsUniqueConflict(err, Users.EmailAddress) {
-		return User{}, signed.ErrInvalid // The link was used already.
+	if !validPassword(password) {
+		return NewSession{}, ErrPassword
 	}
-	return user, err
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
+	if err != nil {
+		return NewSession{}, err
+	}
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
+		user, err := Users.Create(ctx, tx, Users.EmailAddress.Set(link.Email), Users.PasswordDigest.Set(string(hash)))
+		if Users.IsUniqueConflict(err, Users.EmailAddress) {
+			return NewSession{}, signed.ErrInvalid // The address has an account by now.
+		}
+		if err != nil {
+			return NewSession{}, err
+		}
+		session, err := startSession(ctx, tx, user, previous)
+		if err != nil {
+			return NewSession{}, err
+		}
+		// The writes can wait for a lock. A link that ended meanwhile undoes them.
+		_, err = a.links.Decrypt(token)
+		return session, err
+	})
 }
 
-// withPassword finds the user and checks that the password is theirs.
-func withPassword(ctx context.Context, db record.DB, userID int64, password string) (User, error) {
+// replaceSessions signs the user out everywhere and returns a new session for this browser.
+// It fails if the browser was signed out in the meantime.
+func replaceSessions(ctx context.Context, tx record.Tx, user User, current string) (NewSession, error) {
+	n, err := Sessions.Where(Sessions.UserID.Eq(user.ID), Sessions.TokenDigest.Eq(tokenDigest(current)), Sessions.ExpiresAt.Gt(time.Now().Unix())).DeleteAll(ctx, tx)
+	if err != nil {
+		return NewSession{}, err
+	}
+	if n != 1 {
+		return NewSession{}, ErrUnauthorized
+	}
+	if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
+		return NewSession{}, err
+	}
+	return startSession(ctx, tx, user, "")
+}
+
+// CheckPassword finds the user and checks that the password is theirs.
+func CheckPassword(ctx context.Context, db record.DB, userID int64, password string) (User, error) {
 	user, err := Users.Find(ctx, db, userID)
 	if err != nil {
 		return User{}, err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
+	if password == "" || len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
 		return User{}, ErrUnauthorized
 	}
 	return user, nil
 }
 
-// ChangePassword signs the user out everywhere and returns a session for this browser.
-func ChangePassword(ctx context.Context, db record.DB, userID int64, current, next string) (NewSession, error) {
-	user, err := withPassword(ctx, db, userID, current)
+// ChangePassword ends every session of the user and returns a new one for this browser.
+func ChangePassword(ctx context.Context, db record.DB, userID int64, session, current, next string) (NewSession, error) {
+	user, err := CheckPassword(ctx, db, userID, current)
 	if err != nil {
 		return NewSession{}, err
 	}
@@ -117,40 +157,34 @@ func ChangePassword(ctx context.Context, db record.DB, userID int64, current, ne
 	if err != nil {
 		return NewSession{}, err
 	}
-	err = db.Transaction(ctx, func(tx record.Tx) error {
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
 		n, err := Users.Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).
 			UpdateAll(ctx, tx, Users.PasswordDigest.Set(string(hash)))
 		if err != nil {
-			return err
+			return NewSession{}, err
 		}
 		if n != 1 {
-			return ErrUnauthorized // The account changed while we were hashing.
+			return NewSession{}, ErrUnauthorized // The account changed while we were hashing.
 		}
-		_, err = Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx)
-		return err
+		user.PasswordDigest = string(hash)
+		return replaceSessions(ctx, tx, user, session)
 	})
-	if err != nil {
-		return NewSession{}, err
-	}
-	user.PasswordDigest = string(hash)
-	return startSession(ctx, db, user, "")
 }
 
-// AskToMove sends a link to the new address. Nothing changes yet.
-func AskToMove(ctx context.Context, db record.DB, userID int64, password, email string) error {
-	user, err := withPassword(ctx, db, userID, password)
-	if err != nil {
-		return err
-	}
+// AskToMove sends a link to the new address. Nothing changes yet. Check the password first.
+func AskToMove(ctx context.Context, db record.DB, user User, email string) error {
 	return askByMail(ctx, db, resetFor(user), email)
 }
 
 // Link returns the address in a link, and whether it’s for a new account. A link for an
-// existing account only works for its owner.
+// existing account only works for its owner, and a guest gets ErrUnauthorized to sign in first.
 func (a Accounts) Link(ctx context.Context, db record.DB, token string, userID int64) (email string, join bool, err error) {
 	link, err := a.links.Decrypt(token)
 	if err != nil || link.UserID == 0 {
 		return link.Email, true, err
+	}
+	if userID == 0 {
+		return "", false, ErrUnauthorized
 	}
 	if link.UserID != userID {
 		return "", false, signed.ErrInvalid
@@ -159,36 +193,44 @@ func (a Accounts) Link(ctx context.Context, db record.DB, token string, userID i
 	return link.Email, false, err
 }
 
-// Move changes the address and tells the old one.
-func (a Accounts) Move(ctx context.Context, db record.DB, token string, userID int64) error {
+// Move changes the address and tells the old one. It ends the other sessions, as a new password does.
+func (a Accounts) Move(ctx context.Context, db record.DB, token string, userID int64, session string) (NewSession, error) {
 	link, err := a.links.Decrypt(token)
 	if err != nil || link.UserID != userID {
-		return signed.ErrInvalid
+		return NewSession{}, signed.ErrInvalid
 	}
-	return db.Transaction(ctx, func(tx record.Tx) error {
-		user, err := Users.Find(ctx, tx, userID)
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
+		user, err := link.owner(ctx, tx)
 		if err != nil {
-			return err
-		}
-		if link.resetRequest != resetFor(user) {
-			return signed.ErrInvalid
+			return NewSession{}, err
 		}
 		// A new password or another address can still win until this line.
 		n, err := Users.Where(Users.ID.Eq(userID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).
 			UpdateAll(ctx, tx, Users.EmailAddress.Set(link.Email))
 		if Users.IsUniqueConflict(err, Users.EmailAddress) || err == nil && n != 1 {
-			return signed.ErrInvalid
+			return NewSession{}, signed.ErrInvalid
 		}
 		if err != nil {
-			return err
+			return NewSession{}, err
 		}
 		notice := AccountMailArgs{accountLink: accountLink{Email: user.EmailAddress}, Moved: true, Key: rand.Text()}
-		return AccountMailQueue.Enqueue(ctx, tx, notice)
+		if err := AccountMailQueue.Enqueue(ctx, tx, notice); err != nil {
+			return NewSession{}, err
+		}
+		user.EmailAddress = link.Email
+		next, err := replaceSessions(ctx, tx, user, session)
+		if err != nil {
+			return NewSession{}, err
+		}
+		_, err = a.links.Decrypt(token) // As in Join.
+		return next, err
 	})
 }
 ```
 
-Changing the password signs the user out everywhere else. If somebody had stolen a session, that ends it.
+A new password or address signs the user out everywhere else. If somebody had stolen a session, that ends it.
+
+Each change checks the browser’s session once more while it writes. A link is read again too, so a request that waited past the 15 minutes changes nothing.
 
 A link for a new address only works for the person who asked for it. Say Ada mistypes her new address and the email reaches a stranger. Without that check, the stranger’s click would move Ada’s account to the stranger’s address, and a password reset would do the rest.
 
@@ -266,11 +308,11 @@ func (j AccountMailJob) write(ctx context.Context, args AccountMailArgs) (subjec
 	if taken {
 		return "You already have an account", "Sign in at " + origin + "/session/new. You can reset your password there too.\n", nil
 	}
-	token, err := j.Links.links.EncryptURL(args.accountLink, time.Now().Add(time.Hour))
+	token, err := j.Links.links.EncryptURL(args.accountLink, time.Now().Add(accountLinkLifetime))
 	if err != nil {
 		return "", "", err
 	}
-	return "Confirm your email address", "Open this link within an hour:\n\n" + origin + "/account/confirm/" + token +
+	return "Confirm your email address", "Open this link within 15 minutes:\n\n" + origin + "/account/confirm/" + token +
 		"\n\nIf you didn’t ask for it, ignore this email.\n", nil
 }
 
@@ -356,14 +398,25 @@ func (*AccountsController) Filters() web.Filters[*AccountsController] {
 	return web.Filters[*AccountsController]{
 		{Skip: "sign_in", Only: []string{"New", "Create", "GET confirm/{token}", "POST confirm"}},
 		{Rescue: (*AccountsController).badLink},
-		{Before: web.Limit[*AccountsController](web.RateLimit{Scope: "account", Max: 10, Within: 3 * time.Minute}, nil),
+		{Rescue: (*AccountsController).signInFirst},
+		{Before: web.Limit(web.RateLimit{Scope: "account", Max: 10, Within: 3 * time.Minute}, (*AccountsController).tooMany),
 			Only: []string{"Create", "POST confirm"}},
-		{Before: web.LimitBy(changesEach, (*AccountsController).user, nil), Only: []string{"Update", "POST email"}},
+		{Before: web.LimitBy(changesEach, (*AccountsController).user, (*AccountsController).tooManyChanges), Only: []string{"Update", "POST email"}},
 	}
 }
 
 func (c *AccountsController) user(context.Context) (string, error) {
 	return strconv.FormatInt(c.UserID, 10), nil
+}
+
+func (c *AccountsController) tooMany(context.Context) (web.Response, error) {
+	return joinPage.Render(c, "Try again in a few minutes.", 429), nil
+}
+
+func (c *AccountsController) tooManyChanges(ctx context.Context) (web.Response, error) {
+	page, err := c.Show(ctx)
+	page.Error = "Too many attempts. Try again in 15 minutes."
+	return accountPage.Render(c, page, 429), err
 }
 
 func (c *AccountsController) badLink(_ context.Context, err error) (web.Response, error) {
@@ -380,7 +433,10 @@ func (c *AccountsController) badLink(_ context.Context, err error) (web.Response
 func (c *AccountsController) New(context.Context) (string, error) { return "", nil }
 
 func (c *AccountsController) Create(ctx context.Context) (web.Response, error) {
-	email := c.Request.PostFormValue("email_address")
+	email, err := web.ParamText(c.Request, "email_address")
+	if err != nil {
+		return nil, err
+	}
 	allowed, err := c.mayMail(ctx, email)
 	if err == nil && allowed {
 		err = domain.AskToJoin(ctx, c.DB, email)
@@ -430,7 +486,12 @@ func (c *AccountsController) answer(ctx context.Context, mistake error, notice s
 
 func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	session, err := domain.ChangePassword(ctx, c.DB, c.UserID, r.PostFormValue("current_password"), r.PostFormValue("password"))
+	current, currentErr := web.ParamText(r, "current_password")
+	next, nextErr := web.ParamText(r, "password")
+	if err := errors.Join(currentErr, nextErr); err != nil {
+		return nil, err
+	}
+	session, err := domain.ChangePassword(ctx, c.DB, c.UserID, SessionCookie.Token(r), current, next)
 	if err == nil {
 		err = SessionCookie.SetUntil(c, r, session.Token, session.ExpiresAt)
 	}
@@ -439,7 +500,19 @@ func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 
 func (c *AccountsController) Email(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	err := domain.AskToMove(ctx, c.DB, c.UserID, r.PostFormValue("current_password"), r.PostFormValue("email_address"))
+	password, passwordErr := web.ParamText(r, "current_password")
+	email, emailErr := web.ParamText(r, "email_address")
+	if err := errors.Join(passwordErr, emailErr); err != nil {
+		return nil, err
+	}
+	allowed := false
+	user, err := domain.CheckPassword(ctx, c.DB, c.UserID, password)
+	if err == nil {
+		allowed, err = c.mayMail(ctx, email)
+	}
+	if err == nil && allowed {
+		err = domain.AskToMove(ctx, c.DB, user, email)
+	}
 	return c.answer(ctx, err, "Check your new address for a link.")
 }
 
@@ -457,20 +530,36 @@ func (c *AccountsController) Confirm(ctx context.Context) (confirmation, error) 
 	return c.confirmation(ctx, c.Request.PathValue("token"))
 }
 
+// signInFirst is for an owner who opens the link in a browser where they’re signed out.
+func (c *AccountsController) signInFirst(_ context.Context, err error) (web.Response, error) {
+	if errors.Is(err, domain.ErrUnauthorized) {
+		return c.RedirectWithAlert("/session/new", "Sign in, then open the link again."), nil
+	}
+	return nil, err
+}
+
 func (c *AccountsController) Confirmed(ctx context.Context) (web.Response, error) {
 	r := c.Request
-	page, err := c.confirmation(ctx, r.PostFormValue("token"))
+	token, err := web.ParamText(r, "token")
+	if err != nil {
+		return nil, err
+	}
+	page, err := c.confirmation(ctx, token)
 	if err != nil {
 		return nil, err
 	}
 	if !page.Join {
-		if err := c.Links.Move(ctx, c.DB, page.Token, c.UserID); err != nil {
+		session, err := c.Links.Move(ctx, c.DB, token, c.UserID, SessionCookie.Token(r))
+		if err != nil {
 			return nil, err
 		}
-		return c.RedirectWithNotice("/account", "Your address is changed."), c.Known.Remember(c, r, page.Email)
+		return c.signedIn(page.Email, session, "Your address is changed.")
 	}
-	password := r.PostFormValue("password")
-	user, err := c.Links.Join(ctx, c.DB, page.Token, password)
+	password, err := web.ParamText(r, "password")
+	if err != nil {
+		return nil, err
+	}
+	session, err := c.Links.Join(ctx, c.DB, token, password, SessionCookie.Token(r))
 	if errors.Is(err, domain.ErrPassword) {
 		page.Error = err.Error()
 		return confirmPage.Render(c, page, 422), nil
@@ -478,12 +567,12 @@ func (c *AccountsController) Confirmed(ctx context.Context) (web.Response, error
 	if err != nil {
 		return nil, err
 	}
-	session, err := domain.SignIn(ctx, c.DB, user.EmailAddress, password, SessionCookie.Token(r))
-	if err != nil {
-		return nil, err
-	}
-	return c.RedirectWithNotice("/account", "Welcome!"),
-		errors.Join(c.Known.Remember(c, r, user.EmailAddress), SessionCookie.SetUntil(c, r, session.Token, session.ExpiresAt))
+	return c.signedIn(page.Email, session, "Welcome!")
+}
+
+func (c *AccountsController) signedIn(email string, session domain.NewSession, notice string) (web.Response, error) {
+	return c.RedirectWithNotice("/account", notice),
+		errors.Join(c.Known.Remember(c, c.Request, email), SessionCookie.SetUntil(c, c.Request, session.Token, session.ExpiresAt))
 }
 ```
 

@@ -1,0 +1,50 @@
+package web_test
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"example.com/blog/internal/testapp"
+	"example.com/blog/domain"
+	"example.com/blog/web"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+// Nobody can fill a stranger's inbox by asking to move an account there.
+func TestAccountMailLimit(t *testing.T) {
+	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
+	db := testapp.Records(t)
+	if _, err := domain.CreateUser(t.Context(), db, "ada@example.org", "a long password"); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := webtest.New(t, handler, "https://blog.example")
+	ada.Submit("/session/new", "/session", url.Values{"email_address": {"ada@example.org"}, "password": {"a long password"}}, 303)
+	sent := func() (n int) {
+		t.Helper()
+		if err := record.ScanRow(t.Context(), db, "SELECT count(*) FROM grail_jobs_pending WHERE queue='domain-account-mail'", nil, &n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	ask := func(password string, status int) {
+		t.Helper()
+		ada.Submit("/account", "/account/email", url.Values{"current_password": {password}, "email_address": {"Stranger@example.org"}}, status)
+	}
+	ask("wrong password", 422) // It uses up none of the stranger's emails.
+	for range 5 {
+		ask("a long password", 303)
+	}
+	if n := sent(); n != 3 {
+		t.Fatalf("queued %d emails, want 3", n)
+	}
+	for range 4 {
+		ask("wrong password", 422)
+	}
+	ask("wrong password", 429)
+}

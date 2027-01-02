@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
@@ -15,7 +16,9 @@ export function check(app,{chapter,run}) {
   edit(resources,"\t// grail:resources\n",code("controllers.Accounts(app, links)")+"\t// grail:resources\n")
   edit(resources,"import (\n",'import (\n"os"\n"example.com/blog/domain"\n')
   write("web/accounts_test.go",code("func TestAccounts"))
-  sh("gofmt -w web domain cmd && bin/grail lint && go vet ./domain ./web ./cmd/worker && go test -count=1 ./web ./cmd/worker")
+  for (const [path,name] of [["domain/accounts_rules_test.go","accounts_rules"],["web/accounts_limit_test.go","accounts_pages"]])
+    write(path,readFileSync(new URL(`${name}_test.go.txt`,import.meta.url),"utf8"))
+  sh("gofmt -w web domain cmd && bin/grail lint && go vet ./domain ./web ./cmd/worker && go test -count=1 ./domain ./web ./cmd/worker")
 
   // The settings have to be enough for the worker too.
   const settings=code("export RESET_KEY")

@@ -1,0 +1,109 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/blog/internal/testapp"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
+)
+
+// lateDB waits for a link to end before it writes, as a busy database could.
+type lateDB struct {
+	record.DB
+	until time.Time
+}
+
+func (db lateDB) Transaction(ctx context.Context, run func(record.Tx) error) error {
+	time.Sleep(time.Until(db.until))
+	return db.DB.Transaction(ctx, run)
+}
+
+func TestAccountRules(t *testing.T) {
+	ctx, db := t.Context(), testapp.Records(t)
+	a, err := NewAccounts(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := func(l accountLink, life time.Duration) string {
+		t.Helper()
+		token, err := a.links.EncryptURL(l, time.Now().Add(life))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	const first, second = "a long password", "another password"
+	join := link(accountLink{Email: "ada@example.org"}, time.Minute)
+	if _, err := a.Join(ctx, db, link(accountLink{Email: "ada@example.org"}, -time.Second), first, ""); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("expired link", err)
+	}
+	here, err := a.Join(ctx, db, join, first, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Join(ctx, db, join, first, ""); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("used link", err)
+	}
+	id, err := Resume(ctx, db, here.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := SignIn(ctx, db, "ada@example.org", first, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A browser that was signed out can't change the password, and nothing is half done.
+	if _, err := ChangePassword(ctx, db, id, "gone", first, second); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("signed-out browser", err)
+	}
+	if _, err := CheckPassword(ctx, db, id, first); err != nil {
+		t.Fatal("the password changed anyway", err)
+	}
+	next, err := ChangePassword(ctx, db, id, here.Token, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []NewSession{here, there} {
+		if _, err := Resume(ctx, db, old.Token); !errors.Is(err, ErrUnauthorized) {
+			t.Fatal("an old session works", err)
+		}
+	}
+	user, err := Users.Find(ctx, db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ends := 2 * time.Second
+	late := lateDB{db, time.Now().Add(ends + time.Second)}
+	if _, err := a.Join(ctx, late, link(accountLink{Email: "late@example.org"}, ends), first, ""); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("joined with a link that ended", err)
+	}
+	late.until = time.Now().Add(ends + time.Second)
+	if _, err := a.Move(ctx, late, link(accountLink{resetFor(user), "late@example.org"}, ends), id, next.Token); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("moved with a link that ended", err)
+	}
+	if taken, err := Users.Where(Users.EmailAddress.Eq("late@example.org")).Exists(ctx, db); err != nil || taken {
+		t.Fatal("a late link left its address behind", err)
+	}
+	move := link(accountLink{resetFor(user), "new@example.org"}, time.Minute)
+	if _, err := a.Move(ctx, db, move, id, "gone"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("signed-out browser moved", err)
+	}
+	moved, err := a.Move(ctx, db, move, id, next.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resume(ctx, db, moved.Token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resume(ctx, db, next.Token); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("the session before the move works", err)
+	}
+	if _, err := a.Move(ctx, db, move, id, moved.Token); !errors.Is(err, signed.ErrInvalid) {
+		t.Fatal("used move link", err)
+	}
+}
