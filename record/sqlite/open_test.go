@@ -1,11 +1,15 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -423,5 +427,32 @@ func TestCloseDuringAnotherCheckpoint(t *testing.T) {
 	}
 	if err = errors.Join(old.Rollback(), <-done); err != nil {
 		t.Error(err)
+	}
+}
+
+// Another process at work is no news until it lasts. Synctest can't hold the default
+// logger for two tests at once, so this one doesn't run in parallel.
+func TestCheckpointWarnings(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(before)
+	warnings := func(wait time.Duration, err error) int {
+		log.Reset()
+		synctest.Test(t, func(t *testing.T) {
+			stop, done := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(done)
+				checkpointLoop(stop, func() error { return err })
+			}()
+			time.Sleep(wait)
+			close(stop)
+			<-done
+		})
+		return strings.Count(log.String(), "level=WARN")
+	}
+	busy := fmt.Errorf("%w: another one is running", errCheckpointBusy)
+	if short, long, other := warnings(10*time.Second, busy), warnings(65*time.Second, busy), warnings(time.Second, errors.New("disk")); short != 0 || long != 2 || other != 2 {
+		t.Error(short, long, other)
 	}
 }

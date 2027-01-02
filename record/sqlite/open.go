@@ -117,13 +117,16 @@ func (c *walConnector) checkpoint(ctx context.Context) error {
 	var busy, logPages, checkpointed int
 	err := c.maintenance.QueryRowContext(ctx, "PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
 	if err == nil && busy != 0 {
+		if logPages < 0 {
+			return fmt.Errorf("%w: another one is running", errCheckpointBusy)
+		}
 		return fmt.Errorf("%w (%d of %d pages checkpointed)", errCheckpointBusy, checkpointed, logPages)
 	}
 	return err
 }
 
 func checkpointLoop(stop <-chan struct{}, checkpoint func() error) {
-	const interval = 250 * time.Millisecond
+	const interval, longest = 250 * time.Millisecond, 30 * time.Second
 	delay := interval
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
@@ -140,8 +143,11 @@ func checkpointLoop(stop <-chan struct{}, checkpoint func() error) {
 				return
 			default:
 			}
-			delay = min(delay*2, 30*time.Second)
-			slog.Warn("SQLite WAL checkpoint failed", "retry_in", delay, "err", err)
+			delay = min(delay*2, longest)
+			// Several processes share a file, so one often finds another at work.
+			if !errors.Is(err, errCheckpointBusy) || delay == longest {
+				slog.Warn("SQLite WAL checkpoint failed", "retry_in", delay, "err", err)
+			}
 		} else {
 			delay = interval
 		}
