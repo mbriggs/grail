@@ -1,0 +1,195 @@
+package web_test
+
+import (
+	"context"
+	"net/url"
+	<%if not .SQLite%>"os"
+	<%end%>	"regexp"
+	"strings"
+	"testing"
+
+	domain "<%.Module%>/<%.Domain%>"
+	"<%.Module%>/internal/testapp"
+	"<%.Module%>/web"
+	"<%.Module%>/web/controllers"
+	"github.com/mbriggs/grail/job/jobtest"
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+const accountOrigin, firstPassword, secondPassword = "https://shop.example", "a long password", "another password"
+
+// accountReader opens the emails that the worker would send.
+type accountReader struct {
+	t       *testing.T
+	db      record.DB
+	links   domain.Accounts
+	browser func() *webtest.Session
+}
+
+func readAccounts(t *testing.T) accountReader {
+	t.Helper()
+	<%if not .SQLite%>if os.Getenv("GRAIL_APP_TEST_URL") == "" {
+		t.Skip("set GRAIL_APP_TEST_URL to test accounts")
+	}
+	<%end%>db := testapp.Records(t) // The worker needs a database of its own.
+	key := strings.Repeat("ab", 32)
+	t.Setenv("RESET_KEY", key)
+	links, err := domain.NewAccounts(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := domain.CreateUser(t.Context(), db, "ada@example.org", firstPassword); err != nil {
+		t.Fatal(err)
+	}
+	return accountReader{t, db, links, func() *webtest.Session { return webtest.New(t, handler, accountOrigin) }}
+}
+
+// next sends one email and returns the link in it.
+func (r accountReader) next(to string) string {
+	r.t.Helper()
+	var sent mailer.Message
+	handler, err := domain.AccountMailer{Links: r.links, Origin: accountOrigin, From: "shop@example.org",
+		Deliver: func(_ context.Context, m mailer.Message) error { sent = m; return nil },
+	}.Handler(r.db)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	poll, err := handler.Poll(r.db)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	jobtest.Work(r.t, poll)
+	if len(sent.To) != 1 || sent.To[0].Address != to {
+		r.t.Fatalf("sent to %v, want %s", sent.To, to)
+	}
+	return regexp.MustCompile(`/account/confirm/\S+`).FindString(sent.Body)
+}
+
+func (r accountReader) signIn(email, password string) *webtest.Session {
+	r.t.Helper()
+	client := r.browser()
+	client.Submit("/session/new", "/session", url.Values{"email_address": {email}, "password": {password}}, 303)
+	return client
+}
+
+func TestAccounts(t *testing.T) {
+	r := readAccounts(t)
+	ada, other := r.signIn("ada@example.org", firstPassword), r.signIn("ada@example.org", firstPassword)
+	change := func(current string, status int) {
+		t.Helper()
+		ada.Submit("/account", "PATCH /account", url.Values{"current_password": {current}, "password": {secondPassword}}, status)
+	}
+	ada.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {ada.GetToken("/account")}}, 400) // Neither field.
+	change("wrong password", 422)
+	change(firstPassword, 303)
+	ada.Get("/account", 200)
+	other.Get("/account", 302) // A new password ends the other sessions.
+
+	other = r.signIn("ada@example.org", secondPassword)
+	ada.Submit("/account", "/account/email", url.Values{"current_password": {secondPassword}, "email_address": {"new@example.org"}}, 303)
+	move := r.next("new@example.org")
+	webtest.AssertRedirect(t, r.browser().Get(move, 302), "/session/new") // Only its owner can use the link.
+	ada.Submit(move, "/account/confirm", nil, 303)
+	webtest.AssertText(t, ada.Get("/account", 200), "Signed in as new@example.org")
+	other.Get("/account", 302)
+	r.next("ada@example.org") // The old address is told.
+	webtest.AssertRedirect(t, ada.Get(move, 302), "/account")
+}
+
+// Nobody can fill a stranger's inbox, or guess the password in a session they stole.
+func TestAccountLimits(t *testing.T) {
+	r := readAccounts(t)
+	ada := r.signIn("ada@example.org", firstPassword)
+	ask := func(password string, status int) {
+		t.Helper()
+		ada.Submit("/account", "/account/email", url.Values{"current_password": {password}, "email_address": {"Stranger@example.org"}}, status)
+	}
+	ask("wrong password", 422) // It uses up none of the stranger's emails.
+	for range 5 {
+		ask(firstPassword, 303)
+	}
+	for range 4 {
+		ask("wrong password", 422)
+	}
+	ask("wrong password", 429)
+	for range 3 {
+		r.next("stranger@example.org")
+	}
+	if n := waitingAccountMail(t, r.db); n != 0 {
+		t.Fatal("sent more than three emails to one address")
+	}
+}
+
+// Past the limit the page still has its own form, whether or not anyone can sign up.
+func TestConfirmLimit(t *testing.T) {
+	r := readAccounts(t)
+	ada := r.signIn("ada@example.org", firstPassword)
+	ada.Submit("/account", "/account/email", url.Values{"current_password": {firstPassword}, "email_address": {"new@example.org"}}, 303)
+	move := r.next("new@example.org")
+	token := ada.GetToken(move)
+	for range 10 {
+		ada.Post("/account/confirm", url.Values{"authenticity_token": {token}, "token": {"bad"}}, 303)
+	}
+	_, good, _ := strings.Cut(move, "/confirm/")
+	page := ada.Post("/account/confirm", url.Values{"authenticity_token": {token}, "token": {good}}, 429)
+	webtest.AssertText(t, page, "Confirm new@example.org")
+}
+
+func waitingAccountMail(t *testing.T, db record.DB) (n int) {
+	t.Helper()
+	const query = "SELECT count(*) FROM <%if .SQLite%>grail_jobs_pending<%else%>grail_jobs.pending<%end%> WHERE queue='accounts.mail'"
+	if err := record.ScanRow(t.Context(), db, query, nil, &n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestSignUp(t *testing.T) {
+	r := readAccounts(t)
+	ben := r.browser()
+	if !controllers.AllowSignUp {
+		ben.Get("/account/new", 404)
+		// A link from before sign-up was turned off is no use either.
+		if err := domain.AskToJoin(t.Context(), r.db, "ben@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		webtest.AssertRedirect(t, ben.Get(r.next("ben@example.org"), 302), "/session/new")
+		return
+	}
+	ask := func(email string) {
+		t.Helper()
+		ben.Submit("/account/new", "/account", url.Values{"email_address": {email}}, 303)
+	}
+	// The page answers the same for an address that has an account. Only the email tells.
+	ask("ada@example.org")
+	if link := r.next("ada@example.org"); link != "" {
+		t.Fatalf("got %s for an address that has an account", link)
+	}
+	ask("Ben@example.org")
+	join := r.next("ben@example.org")
+	ben.Submit(join, "/account/confirm", url.Values{"password": {"short"}}, 422)
+	ben.Submit(join, "/account/confirm", url.Values{"password": {firstPassword}}, 303)
+	webtest.AssertText(t, ben.Get("/account", 200), "Signed in as ben@example.org")
+	webtest.AssertRedirect(t, r.browser().Get(join, 302), "/session/new") // It was used.
+}
+
+func TestPasswordWithoutKey(t *testing.T) {
+	r := readAccounts(t)
+	t.Setenv("RESET_KEY", "")
+	handler, err := web.Routes(r.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := webtest.New(t, handler, accountOrigin)
+	ada.Submit("/session/new", "/session", url.Values{"email_address": {"ada@example.org"}, "password": {firstPassword}}, 303)
+	ada.Submit("/account", "PATCH /account", url.Values{"current_password": {firstPassword}, "password": {secondPassword}}, 303)
+	if strings.Contains(ada.Get("/account", 200).Body.String(), "/account/email") {
+		t.Fatal("offers a link that it can't send")
+	}
+}

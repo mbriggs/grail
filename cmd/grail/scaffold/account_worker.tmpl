@@ -1,0 +1,22 @@
+package main
+
+import (
+ "errors"
+ "os"
+
+ domain "<%.Module%>/<%.Domain%>"
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/mailer"
+ "github.com/mbriggs/grail/record"
+)
+
+// accountMail sends the links for accounts. It uses the settings of password resets, and is
+// off without them.
+func accountMail(db record.DB,mail *mailer.Delivery)([]job.Handler,error){
+ key:=os.Getenv("RESET_KEY")
+ if key==""{return nil,nil}
+ links,err:=domain.NewAccounts(key)
+ if err!=nil{return nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
+ handler,err:=domain.AccountMailer{Links:links,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:mail.Send}.Handler(db)
+ return []job.Handler{handler},err
+}

@@ -1,0 +1,296 @@
+package controllers
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	domain "<%.Module%>/<%.Domain%>"
+	"github.com/mbriggs/grail/cache/memory"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/web"
+)
+
+// AllowSignUp lets anyone with an email address make an account at /account/new. Decide what a
+// new account may do before you turn it on, and link to the page from session/new.
+const AllowSignUp = false
+
+type AccountsController struct {
+	ApplicationController
+	Links domain.Accounts
+	Known KnownBrowser
+}
+
+// accountMailsEach is for one address, so nobody can fill a stranger's inbox.
+var accountMailsEach = web.RateLimit{Scope: "account-mail", Max: 3, Within: 15 * time.Minute}
+
+// changesEach is for one account, so nobody can guess the password in a session they stole.
+var changesEach = web.RateLimit{Scope: "account-change", Max: 10, Within: 15 * time.Minute}
+
+var joinPage = web.Page("accounts/new", (*AccountsController).New)
+var accountPage = web.Page("accounts/show", (*AccountsController).Show)
+var confirmPage = web.Page("accounts/confirm", (*AccountsController).Confirm)
+
+// Accounts binds the pages. Without RESET_KEY only the password can change.
+func Accounts(app ApplicationController) (web.Actions, error) {
+	if app.Limits == nil {
+		app.Limits = memory.NewCounters(16 << 20) // For this process, as in Authentication.
+	}
+	known, err := newKnownBrowser()
+	if err != nil {
+		return web.Actions{}, err
+	}
+	c := AccountsController{ApplicationController: app, Known: known}
+	if key := os.Getenv("RESET_KEY"); key != "" {
+		if c.Links, err = domain.NewAccounts(key); err != nil {
+			return web.Actions{}, errors.New("set RESET_KEY to a hex-encoded 32-byte key")
+		}
+	}
+	c.Heading = "Password and email address"
+	c.Paths = web.Paths("/account")
+	c.LoadViews(joinPage, accountPage, confirmPage)
+	return web.BindActions(c, web.Methods[*AccountsController]{
+		New:    joinPage.Run,
+		Create: (*AccountsController).Create,
+		Show:   accountPage.Run,
+		Update: (*AccountsController).Update,
+		Member: web.Custom[*AccountsController]{
+			"POST email":          (*AccountsController).Email,
+			"GET confirm/{token}": confirmPage.Run,
+			"POST confirm":        (*AccountsController).Confirmed,
+		},
+	}, web.SensitiveHTML), nil
+}
+
+func (*AccountsController) Filters() web.Filters[*AccountsController] {
+	return web.Filters[*AccountsController]{
+		{Skip: "sign_in", Only: []string{"New", "Create", "GET confirm/{token}", "POST confirm"}},
+		{Rescue: (*AccountsController).badLink},
+		{Rescue: (*AccountsController).signInFirst},
+		{Before: (*AccountsController).needLinks, Only: []string{"New", "Create", "POST email", "GET confirm/{token}", "POST confirm"}},
+		{Before: (*AccountsController).needSignUp, Only: []string{"New", "Create"}},
+		{Before: web.Limit(web.RateLimit{Scope: "account", Max: 10, Within: 3 * time.Minute}, (*AccountsController).tooMany), Only: []string{"Create"}},
+		{Before: web.Limit(web.RateLimit{Scope: "account-confirm", Max: 10, Within: 3 * time.Minute}, (*AccountsController).tooManyConfirms), Only: []string{"POST confirm"}},
+		{Before: web.LimitBy(changesEach, (*AccountsController).user, (*AccountsController).tooManyChanges), Only: []string{"Update", "POST email"}},
+	}
+}
+
+// needLinks hides the pages that send or read links if there is no key for them.
+func (c *AccountsController) needLinks(context.Context) (web.Response, error) {
+	if !c.Links.Enabled() {
+		return nil, sql.ErrNoRows
+	}
+	return nil, nil
+}
+
+func (c *AccountsController) needSignUp(context.Context) (web.Response, error) {
+	if !AllowSignUp {
+		return nil, sql.ErrNoRows
+	}
+	return nil, nil
+}
+
+func (c *AccountsController) user(context.Context) (string, error) {
+	return strconv.FormatInt(c.UserID, 10), nil
+}
+
+func (c *AccountsController) tooMany(context.Context) (web.Response, error) {
+	return joinPage.Render(c, "Try again in a few minutes.", http.StatusTooManyRequests), nil
+}
+
+func (c *AccountsController) tooManyConfirms(ctx context.Context) (web.Response, error) {
+	token, err := web.ParamText(c.Request, "token")
+	if err != nil {
+		return nil, err
+	}
+	page, err := c.confirmation(ctx, token)
+	page.Error = "Try again in a few minutes."
+	return confirmPage.Render(c, page, http.StatusTooManyRequests), err
+}
+
+func (c *AccountsController) tooManyChanges(ctx context.Context) (web.Response, error) {
+	return c.refuse(ctx, "Too many attempts. Try again in 15 minutes.", http.StatusTooManyRequests)
+}
+
+func (c *AccountsController) badLink(_ context.Context, err error) (web.Response, error) {
+	if errors.Is(err, signed.ErrInvalid) {
+		page := "/session/new"
+		if c.UserID != 0 {
+			page = "/account"
+		}
+		return c.RedirectWithAlert(page, "That link has expired or isn't for this account."), nil
+	}
+	return nil, err
+}
+
+func (c *AccountsController) New(context.Context) (string, error) { return "", nil }
+
+func (c *AccountsController) Create(ctx context.Context) (web.Response, error) {
+	email, err := web.ParamText(c.Request, "email_address")
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := c.mayMail(ctx, email)
+	if err == nil && allowed {
+		err = domain.AskToJoin(ctx, c.DB, email)
+	}
+	if errors.Is(err, domain.ErrAddress) {
+		return joinPage.Render(c, err.Error(), http.StatusUnprocessableEntity), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.RedirectWithNotice("/session/new", "Check your email for a link."), nil
+}
+
+// mayMail stays quiet past the limit. The page then says the same as always.
+func (c *AccountsController) mayMail(ctx context.Context, email string) (bool, error) {
+	address, err := domain.AccountAddress(email)
+	if err != nil {
+		return false, err
+	}
+	return accountMailsEach.Allow(ctx, c.Limits, addressKey(address))
+}
+
+// accountForm is the page. Its two forms have an error each.
+type accountForm struct {
+	Email, PasswordError, EmailError string
+	CanMove                          bool
+}
+
+func (c *AccountsController) Show(ctx context.Context) (accountForm, error) {
+	user, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	return accountForm{Email: user.EmailAddress, CanMove: c.Links.Enabled()}, err
+}
+
+// answer shows the page again for a mistake that the user can correct.
+func (c *AccountsController) answer(ctx context.Context, mistake error, notice string) (web.Response, error) {
+	message := ""
+	switch {
+	case mistake == nil:
+		return c.RedirectWithNotice("/account", notice), nil
+	case errors.Is(mistake, domain.ErrUnauthorized):
+		message = "Your current password is wrong."
+	case errors.Is(mistake, domain.ErrPassword), errors.Is(mistake, domain.ErrAddress):
+		message = mistake.Error()
+	default:
+		return nil, mistake
+	}
+	return c.refuse(ctx, message, http.StatusUnprocessableEntity)
+}
+
+// refuse shows the error on the form that was sent.
+func (c *AccountsController) refuse(ctx context.Context, message string, status int) (web.Response, error) {
+	page, err := c.Show(ctx)
+	if c.Request.Method == http.MethodPatch {
+		page.PasswordError = message
+	} else {
+		page.EmailError = message
+	}
+	return accountPage.Render(c, page, status), err
+}
+
+func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	current, err := web.ParamText(r, "current_password")
+	if err != nil {
+		return nil, err
+	}
+	next, err := web.ParamText(r, "password")
+	if err != nil {
+		return nil, err
+	}
+	session, err := domain.ChangePassword(ctx, c.DB, c.UserID, SessionCookie.Token(r), current, next)
+	if err == nil {
+		err = SessionCookie.SetUntil(c, r, session.Token, session.ExpiresAt)
+	}
+	return c.answer(ctx, err, "Your password is changed. Other browsers are signed out.")
+}
+
+func (c *AccountsController) Email(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	password, err := web.ParamText(r, "current_password")
+	if err != nil {
+		return nil, err
+	}
+	email, err := web.ParamText(r, "email_address")
+	if err != nil {
+		return nil, err
+	}
+	allowed := false
+	user, err := domain.CheckPassword(ctx, c.DB, c.UserID, password)
+	if err == nil {
+		allowed, err = c.mayMail(ctx, email)
+	}
+	if err == nil && allowed {
+		err = domain.AskToMove(ctx, c.DB, user, email)
+	}
+	return c.answer(ctx, err, "Check your new address for a link.")
+}
+
+type confirmation struct {
+	Token, Email, Error string
+	Join                bool
+}
+
+func (c *AccountsController) confirmation(ctx context.Context, token string) (confirmation, error) {
+	email, join, err := c.Links.Link(ctx, c.DB, token, c.UserID)
+	if err == nil && join && !AllowSignUp {
+		err = signed.ErrInvalid // It was sent before sign-up was turned off.
+	}
+	return confirmation{Token: token, Email: email, Join: join}, err
+}
+
+func (c *AccountsController) Confirm(ctx context.Context) (confirmation, error) {
+	return c.confirmation(ctx, c.Request.PathValue("token"))
+}
+
+// signInFirst is for an owner who opens a link where they're signed out, and for a session
+// that ended while it was used.
+func (c *AccountsController) signInFirst(_ context.Context, err error) (web.Response, error) {
+	if errors.Is(err, domain.ErrSignedOut) {
+		return c.RedirectWithAlert("/session/new", "Sign in, then try again."), nil
+	}
+	return nil, err
+}
+
+func (c *AccountsController) Confirmed(ctx context.Context) (web.Response, error) {
+	r := c.Request
+	token, err := web.ParamText(r, "token")
+	if err != nil {
+		return nil, err
+	}
+	page, err := c.confirmation(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	if !page.Join {
+		session, err := c.Links.Move(ctx, c.DB, token, c.UserID, SessionCookie.Token(r))
+		if err != nil {
+			return nil, err
+		}
+		return c.signedIn(page.Email, session, "Your address is changed. Other browsers are signed out.")
+	}
+	password, err := web.ParamText(r, "password")
+	if err != nil {
+		return nil, err
+	}
+	session, err := c.Links.Join(ctx, c.DB, token, password, SessionCookie.Token(r))
+	if errors.Is(err, domain.ErrPassword) {
+		page.Error = err.Error()
+		return confirmPage.Render(c, page, http.StatusUnprocessableEntity), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c.signedIn(page.Email, session, "Welcome!")
+}
+
+func (c *AccountsController) signedIn(email string, session domain.NewSession, notice string) (web.Response, error) {
+	return c.RedirectWithNotice("/account", notice),
+		errors.Join(c.Known.Remember(c, c.Request, email), SessionCookie.SetUntil(c, c.Request, session.Token, session.ExpiresAt))
+}

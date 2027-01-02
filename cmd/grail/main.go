@@ -28,6 +28,7 @@ grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/
 grail routes [--json] [FILTER ...]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
+grail generate accounts [--sqlite]
 grail generate worker [--sqlite]
 grail generate job [--sqlite] PACKAGE NAME [ARGUMENT:TYPE ...] [--every SCHEDULE]
 grail generate javascript
@@ -208,12 +209,12 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
-		case "model", "migration", "scaffold", "controller", "install", "authentication", "worker", "live", "oauth", "mcp", "job", "browser":
+		case "model", "migration", "scaffold", "controller", "install", "authentication", "accounts", "worker", "live", "oauth", "mcp", "job", "browser":
 			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
 	}
 	inApp := map[string]func(context.Context, string, []string) error{
-		"authentication": c.authentication, "worker": c.worker, "live": c.live, "oauth": c.oauth, "mcp": c.mcp, "job": c.job, "browser": c.browser,
+		"authentication": c.authentication, "accounts": c.accounts, "worker": c.worker, "live": c.live, "oauth": c.oauth, "mcp": c.mcp, "job": c.job, "browser": c.browser,
 	}
 	if len(args) > 0 {
 		if generate := inApp[args[0]]; generate != nil {

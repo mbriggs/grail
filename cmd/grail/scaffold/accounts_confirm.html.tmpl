@@ -1,0 +1,11 @@
+<h2>Confirm {{ data.Email }}</h2>
+{% if data.Error != "" %}<p class="error" role="alert">{{ data.Error }}</p>{% end %}
+{% FormTag("/account/confirm") do |f| %}
+	{{ HiddenFieldTag("token", data.Token) }}
+	{% if data.Join %}
+		{% f.Row("password") do %}{{ f.PasswordField("password", autocomplete: "new-password", minlength: 12, required: true) }}{% end %}
+		{{ f.Submit("Create my account") }}
+	{% else %}
+		{{ f.Submit("Use this address") }}
+	{% end %}
+{% end %}

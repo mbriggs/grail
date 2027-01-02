@@ -810,6 +810,20 @@ an unknown address take as long. In an application that you import users into, p
 the cost they were stored with until they change, so those answers can be faster.
 See the [session checks](https://github.com/mbriggs/grail/blob/14d659ed/docs/archive/COVERAGE-HISTORY.md#editable-session-handlers) for coverage.
 
+### Let people change their account
+
+`bin/grail generate accounts` adds `/account`, where people change their password and email
+address. It needs the generated authentication and adds no migration. The code is yours: the
+rules are in `domain/accounts.go` and the pages in `web/controllers/accounts_controller.go`.
+
+Sign-up is there but off. Set `AllowSignUp` in that controller to open `/account/new`. The
+emails use the settings of password resets below. Without `RESET_KEY` only the password can
+change.
+
+The generator adds its links, mail job and previews to files you may have edited. It leaves a
+customized file alone and prints what to add. [The guide](../../examples/guides/web/content/accounts.md)
+has the rules and the usual changes.
+
 ### Enable password resets
 
 Install the job migrations once, as above. With no `RESET_KEY` the shop

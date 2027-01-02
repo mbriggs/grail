@@ -1,0 +1,96 @@
+package <%.Package%>
+
+import (
+ "context"
+ "crypto/rand"
+ "embed"
+ "errors"
+ "io/fs"
+ "time"
+
+ "github.com/mbriggs/grail/calendar"
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/mailer"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/signed"
+)
+
+//go:embed account_mailer/*.grail
+var accountFiles embed.FS
+
+const AccountMailQueue job.Queue[AccountMailArgs]="accounts.mail"
+
+type AccountMailArgs struct{
+ accountLink
+ Moved bool // Tells the old address about the change.
+ Key string // Names this email, so that it's sent once.
+}
+
+func newAccountMail(owner resetRequest,address string)AccountMailArgs{
+ return AccountMailArgs{accountLink:accountLink{owner,address},Key:rand.Text()}
+}
+
+// AccountMailer sends the emails about accounts.
+type AccountMailer struct{
+ Links Accounts
+ Origin,From string
+ Deliver func(context.Context,mailer.Message)error
+}
+
+type accountMail struct{Link,Lifetime string}
+
+// accountSubjects has the subject for each template in account_mailer.
+var accountSubjects=map[string]string{
+ "confirm":"Confirm your email address",
+ "taken":"You already have an account",
+ "moved":"Your email address was changed",
+}
+
+func writeAccountMail(files fs.FS,name string,page accountMail,message mailer.Message)(mailer.Message,error){
+ views,err:=mailer.LoadViews[struct{},accountMail](files,"account_mailer/"+name)
+ if err!=nil{return mailer.Message{},err}
+ message.Subject=accountSubjects[name]
+ return views.Render(struct{}{},page,message)
+}
+
+// AccountPreview renders confirm, taken or moved without issuing a link.
+func AccountPreview(files fs.FS,name string)(mailer.Message,error){
+ sender,err:=mailer.ParseSender("Shop <shop@example.org>")
+ if err!=nil{return mailer.Message{},err}
+ page:=accountMail{"https://shop.example.org/preview",calendar.Decompose(accountLinkLifetime).String()}
+ return writeAccountMail(files,name,page,sender.Message("preview","reader@example.org",""))
+}
+
+// Handler checks the settings, so a worker with a wrong one doesn't start.
+func(m AccountMailer) Handler(db record.DB)(job.Handler,error){
+ origin,err:=mailer.HTTPSOrigin(m.Origin)
+ if err!=nil{return job.Handler{},err}
+ sender,err:=mailer.ParseSender(m.From)
+ if err!=nil{return job.Handler{},err}
+ if !m.Links.Enabled()||m.Deliver==nil{return job.Handler{},errors.New("invalid account mailer configuration")}
+ for name:=range accountSubjects{
+ if _,err:=AccountPreview(accountFiles,name);err!=nil{return job.Handler{},err}
+ }
+ send:=func(ctx context.Context,_ int64,args AccountMailArgs)error{
+ name,page,err:=m.write(ctx,db,origin,args)
+ if errors.Is(err,signed.ErrInvalid){return nil} // The account has changed since.
+ if err!=nil{return err}
+ message,err:=writeAccountMail(accountFiles,name,page,sender.Message(args.Key,args.Email,""))
+ if err!=nil{return err}
+ return job.Once(ctx,db,"account-mail:"+args.Key,func(ctx context.Context)error{return m.Deliver(ctx,message)})
+ }
+ return job.Runner[AccountMailArgs]{Queue:AccountMailQueue}.Handle(send),nil
+}
+
+// write makes the link here, so neither the database nor its backups hold one that works.
+func(m AccountMailer) write(ctx context.Context,db record.DB,origin string,args AccountMailArgs)(string,accountMail,error){
+ if args.Moved{return "moved",accountMail{},nil}
+ if args.UserID!=0{
+ if _,err:=args.owner(ctx,db);err!=nil{return "",accountMail{},err}
+ }
+ taken,err:=Users.Where(Users.EmailAddress.Eq(args.Email)).Exists(ctx,db)
+ if err!=nil{return "",accountMail{},err}
+ if taken{return "taken",accountMail{Link:origin+"/session/new"},nil}
+ token,err:=m.Links.links.EncryptURL(args.accountLink,time.Now().Add(accountLinkLifetime))
+ return "confirm",accountMail{origin+"/account/confirm/"+token,calendar.Decompose(accountLinkLifetime).String()},err
+}

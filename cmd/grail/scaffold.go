@@ -348,10 +348,15 @@ func (c cli) publishResource(r resource, plans map[string]string, pages map[stri
 	if err := writeScaffold(root, migrationName, files, update); err != nil {
 		return err
 	}
-	if r.SilentLayout {
+	noteSilentLayout(r.SilentLayout)
+	return nil
+}
+
+// noteSilentLayout says how an earlier layout can show what an action saved.
+func noteSilentLayout(silent bool) {
+	if silent {
 		fmt.Println("to show messages such as \"Product saved.\", add these lines above {{ data }} in " + applicationLayout + "\n  " + `{% if view.Notice != "" %}<p role="status" data-turbo-temporary>{{ view.Notice }}</p>{% end %}` + "\n  " + `{% if view.Alert != "" %}<p role="alert" data-turbo-temporary>{{ view.Alert }}</p>{% end %}`)
 	}
-	return nil
 }
 
 // createMigration writes the migration, if there is one, and returns its path in root.

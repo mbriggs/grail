@@ -1,0 +1,218 @@
+package <%.Package%>
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"time"
+
+	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/signed"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var ErrAddress = errors.New("enter a valid email address")
+
+// ErrSignedOut means that this browser has no session, or lost it in the meantime.
+var ErrSignedOut = errors.New("sign in first")
+
+// accountLink is what the link in an email says. UserID is zero for a new account.
+type accountLink struct {
+	resetRequest
+	Email string // Where the email went.
+}
+
+// A new lifetime ends the links that were sent under the old one.
+const accountLinkLifetime = 15 * time.Minute
+
+// Accounts reads and writes the links. Without a key it has none, and Enabled is false.
+type Accounts struct {
+	links *signed.Encryptor[accountLink]
+}
+
+func NewAccounts(secret string) (Accounts, error) {
+	key, err := hex.DecodeString(secret)
+	if err != nil {
+		return Accounts{}, signed.ErrEncryptionKey
+	}
+	links, err := signed.NewEncryptor[accountLink]("account/"+accountLinkLifetime.String(), key)
+	return Accounts{links}, err
+}
+
+// Enabled reports whether the application can send links.
+func (a Accounts) Enabled() bool { return a.links != nil }
+
+// AccountAddress returns the form in which we store an address.
+func AccountAddress(email string) (string, error) {
+	address, err := NormalizeEmail(email)
+	if err != nil || !mailer.ValidAddress(address) {
+		return "", ErrAddress
+	}
+	return address, nil
+}
+
+func askByMail(ctx context.Context, db record.DB, owner resetRequest, email string) error {
+	address, err := AccountAddress(email)
+	if err != nil {
+		return err
+	}
+	return AccountMailQueue.Submit(ctx, db, newAccountMail(owner, address))
+}
+
+// AskToJoin gives the same answer whether or not the address has an account.
+func AskToJoin(ctx context.Context, db record.DB, email string) error {
+	return askByMail(ctx, db, resetRequest{}, email)
+}
+
+// Join creates the account once the link has proved the address, and signs it in.
+func (a Accounts) Join(ctx context.Context, db record.DB, token, password, previous string) (NewSession, error) {
+	link, err := a.links.Decrypt(token)
+	if err != nil || link.UserID != 0 {
+		return NewSession{}, signed.ErrInvalid
+	}
+	if !validPassword(password) {
+		return NewSession{}, ErrPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
+	if err != nil {
+		return NewSession{}, err
+	}
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
+		user, err := Users.Create(ctx, tx, Users.EmailAddress.Set(link.Email), Users.PasswordDigest.Set(string(hash)))
+		if Users.IsUniqueConflict(err, Users.EmailAddress) {
+			return NewSession{}, signed.ErrInvalid // The address has an account by now.
+		}
+		if err != nil {
+			return NewSession{}, err
+		}
+		session, err := startSession(ctx, tx, user, previous)
+		if err != nil {
+			return NewSession{}, err
+		}
+		// The writes can wait for a lock. A link that ended meanwhile undoes them.
+		_, err = a.links.Decrypt(token)
+		return session, err
+	})
+}
+
+// replaceSessions signs the user out everywhere and returns a new session for this browser.
+// It fails if the browser was signed out in the meantime.
+func replaceSessions(ctx context.Context, tx record.Tx, user User, current string) (NewSession, error) {
+	n, err := Sessions.Where(Sessions.UserID.Eq(user.ID), Sessions.TokenDigest.Eq(tokenDigest(current)), Sessions.ExpiresAt.Gt(time.Now().Unix())).DeleteAll(ctx, tx)
+	if err != nil {
+		return NewSession{}, err
+	}
+	if n != 1 {
+		return NewSession{}, ErrSignedOut
+	}
+	if _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {
+		return NewSession{}, err
+	}
+	return startSession(ctx, tx, user, "")
+}
+
+// CheckPassword finds the user and checks that the password is theirs.
+func CheckPassword(ctx context.Context, db record.DB, userID int64, password string) (User, error) {
+	user, err := Users.Find(ctx, db, userID)
+	if err != nil {
+		return User{}, err
+	}
+	if password == "" || len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
+		return User{}, ErrUnauthorized
+	}
+	return user, nil
+}
+
+// ChangePassword ends every session of the user and returns a new one for this browser.
+func ChangePassword(ctx context.Context, db record.DB, userID int64, session, current, next string) (NewSession, error) {
+	user, err := CheckPassword(ctx, db, userID, current)
+	if err != nil {
+		return NewSession{}, err
+	}
+	if !validPassword(next) {
+		return NewSession{}, ErrPassword
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), passwordCost)
+	if err != nil {
+		return NewSession{}, err
+	}
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
+		n, err := Users.Where(Users.ID.Eq(user.ID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).
+			UpdateAll(ctx, tx, Users.PasswordDigest.Set(string(hash)))
+		if err != nil {
+			return NewSession{}, err
+		}
+		if n != 1 {
+			return NewSession{}, ErrSignedOut // A change elsewhere ended this session while we were hashing.
+		}
+		user.PasswordDigest = string(hash)
+		return replaceSessions(ctx, tx, user, session)
+	})
+}
+
+// AskToMove sends a link to the new address. Nothing changes yet. Check the password first.
+func AskToMove(ctx context.Context, db record.DB, user User, email string) error {
+	return askByMail(ctx, db, resetFor(user), email)
+}
+
+// Link returns the address in a link, and whether it's for a new account. A link for an
+// existing account only works for its owner, and a guest gets ErrSignedOut.
+func (a Accounts) Link(ctx context.Context, db record.DB, token string, userID int64) (email string, join bool, err error) {
+	link, err := a.links.Decrypt(token)
+	if err != nil {
+		return "", false, err
+	}
+	join = link.UserID == 0
+	if !join {
+		if userID == 0 {
+			return "", false, ErrSignedOut
+		}
+		if link.UserID != userID {
+			return "", false, signed.ErrInvalid
+		}
+		if _, err := link.owner(ctx, db); err != nil {
+			return "", false, err
+		}
+	}
+	taken, err := Users.Where(Users.EmailAddress.Eq(link.Email)).Exists(ctx, db)
+	if err == nil && taken {
+		err = signed.ErrInvalid // Such as a link to join that was used already.
+	}
+	return link.Email, join, err
+}
+
+// Move changes the address and tells the old one. It ends the other sessions, as a new password does.
+func (a Accounts) Move(ctx context.Context, db record.DB, token string, userID int64, session string) (NewSession, error) {
+	link, err := a.links.Decrypt(token)
+	if err != nil || link.UserID != userID {
+		return NewSession{}, signed.ErrInvalid
+	}
+	return record.Transaction(ctx, db, func(tx record.Tx) (NewSession, error) {
+		user, err := link.owner(ctx, tx)
+		if err != nil {
+			return NewSession{}, err
+		}
+		// A new password or another address can still win until this line.
+		n, err := Users.Where(Users.ID.Eq(userID), Users.EmailAddress.Eq(user.EmailAddress), Users.PasswordDigest.Eq(user.PasswordDigest)).
+			UpdateAll(ctx, tx, Users.EmailAddress.Set(link.Email))
+		if Users.IsUniqueConflict(err, Users.EmailAddress) || err == nil && n != 1 {
+			return NewSession{}, signed.ErrInvalid
+		}
+		if err != nil {
+			return NewSession{}, err
+		}
+		notice := newAccountMail(resetRequest{}, user.EmailAddress)
+		notice.Moved = true
+		if err := AccountMailQueue.Enqueue(ctx, tx, notice); err != nil {
+			return NewSession{}, err
+		}
+		user.EmailAddress = link.Email
+		next, err := replaceSessions(ctx, tx, user, session)
+		if err != nil {
+			return NewSession{}, err
+		}
+		_, err = a.links.Decrypt(token) // As in Join.
+		return next, err
+	})
+}

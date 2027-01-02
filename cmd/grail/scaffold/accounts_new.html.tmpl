@@ -1,0 +1,6 @@
+<h2>Sign up</h2>
+{% if data != "" %}<p class="error" role="alert">{{ data }}</p>{% end %}
+{% FormTag("/account") do |f| %}
+	{% f.Row("email_address") do %}{{ f.EmailField("email_address", autocomplete: "username", required: true) }}{% end %}
+	{{ f.Submit("Send me a link") }}
+{% end %}

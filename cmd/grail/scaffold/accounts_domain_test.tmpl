@@ -1,34 +1,44 @@
-package domain
+package <%.Package%>
 
 import (
 	"context"
 	"errors"
-	"strings"
+	<%if not .SQLite%>"os"
+	<%end%>	"strings"
 	"testing"
 	"time"
 
-	"example.com/blog/internal/testapp"
+	"<%.Module%>/internal/testapp"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
 )
 
-// lateDB waits for a link to end before it writes, as a busy database could.
+// lateDB ends every link before it writes, as a wait for a busy database could.
 type lateDB struct {
 	record.DB
-	until time.Time
+	end func()
 }
 
 func (db lateDB) Transaction(ctx context.Context, run func(record.Tx) error) error {
-	time.Sleep(time.Until(db.until))
+	db.end()
 	return db.DB.Transaction(ctx, run)
 }
 
-func TestAccountRules(t *testing.T) {
-	ctx, db := t.Context(), testapp.Records(t)
-	a, err := NewAccounts(strings.Repeat("ab", 32))
+func accountLinks(t *testing.T, key string) Accounts {
+	t.Helper()
+	a, err := NewAccounts(strings.Repeat(key, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return a
+}
+
+func TestAccountRules(t *testing.T) {
+	<%if not .SQLite%>if os.Getenv("GRAIL_APP_TEST_URL") == "" {
+		t.Skip("set GRAIL_APP_TEST_URL to test accounts")
+	}
+	<%end%>ctx, db := t.Context(), testapp.Records(t)
+	a := accountLinks(t, "ab")
 	link := func(l accountLink, life time.Duration) string {
 		t.Helper()
 		token, err := a.links.EncryptURL(l, time.Now().Add(life))
@@ -58,7 +68,7 @@ func TestAccountRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A browser that was signed out can't change the password, and nothing is half done.
-	if _, err := ChangePassword(ctx, db, id, "gone", first, second); !errors.Is(err, ErrUnauthorized) {
+	if _, err := ChangePassword(ctx, db, id, "gone", first, second); !errors.Is(err, ErrSignedOut) {
 		t.Fatal("signed-out browser", err)
 	}
 	if _, err := CheckPassword(ctx, db, id, first); err != nil {
@@ -77,20 +87,22 @@ func TestAccountRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ends := 2 * time.Second
-	late := lateDB{db, time.Now().Add(ends + time.Second)}
-	if _, err := a.Join(ctx, late, link(accountLink{Email: "late@example.org"}, ends), first, ""); !errors.Is(err, signed.ErrInvalid) {
+	works, ended := *a.links, accountLinks(t, "cd")
+	late := lateDB{db, func() { *a.links = *ended.links }}
+	lateJoin, lateMove := link(accountLink{Email: "late@example.org"}, time.Minute), link(accountLink{resetFor(user), "late@example.org"}, time.Minute)
+	if _, err := a.Join(ctx, late, lateJoin, first, ""); !errors.Is(err, signed.ErrInvalid) {
 		t.Fatal("joined with a link that ended", err)
 	}
-	late.until = time.Now().Add(ends + time.Second)
-	if _, err := a.Move(ctx, late, link(accountLink{resetFor(user), "late@example.org"}, ends), id, next.Token); !errors.Is(err, signed.ErrInvalid) {
+	*a.links = works
+	if _, err := a.Move(ctx, late, lateMove, id, next.Token); !errors.Is(err, signed.ErrInvalid) {
 		t.Fatal("moved with a link that ended", err)
 	}
+	*a.links = works
 	if taken, err := Users.Where(Users.EmailAddress.Eq("late@example.org")).Exists(ctx, db); err != nil || taken {
 		t.Fatal("a late link left its address behind", err)
 	}
 	move := link(accountLink{resetFor(user), "new@example.org"}, time.Minute)
-	if _, err := a.Move(ctx, db, move, id, "gone"); !errors.Is(err, ErrUnauthorized) {
+	if _, err := a.Move(ctx, db, move, id, "gone"); !errors.Is(err, ErrSignedOut) {
 		t.Fatal("signed-out browser moved", err)
 	}
 	moved, err := a.Move(ctx, db, move, id, next.Token)

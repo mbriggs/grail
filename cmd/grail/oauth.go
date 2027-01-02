@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -36,7 +37,7 @@ func (c cli) oauth(ctx context.Context, dir string, args []string) (result error
 		return err
 	}
 	defer closeResource(root, &result)
-	if checkErr := needsAuthentication(root, r.Domain); checkErr != nil {
+	if checkErr := needsAuthentication(root, "oauth", r.Domain); checkErr != nil {
 		return checkErr
 	}
 	installed, err := hasOAuth(root)
@@ -201,16 +202,23 @@ var connectedAppsRoute = wiredPage{insertOnce("controllers.ConnectedApps(", "", 
 
 const appsLink = `{% if view.AppsPath() != "" %}<p>{{ LinkTo("Connected apps", view.AppsPath()) }}</p>{% end %}`
 
-var connectedAppsLink = wiredPage{func(src []byte) ([]byte, error) {
-	const signOut = `{{ ButtonTo("Sign out", "/session", method: "delete") }}`
-	if bytes.Contains(src, []byte("AppsPath()")) || bytes.Contains(src, []byte("/connected-apps")) {
-		return src, nil
+const sessionPage = "web/views/session/show.html.grail"
+
+// linkOnce puts a link above the button to sign out, unless the page has one.
+func linkOnce(link string, present ...string) func([]byte) ([]byte, error) {
+	return func(src []byte) ([]byte, error) {
+		const signOut = `{{ ButtonTo("Sign out", "/session", method: "delete") }}`
+		if slices.ContainsFunc(present, func(text string) bool { return bytes.Contains(src, []byte(text)) }) {
+			return src, nil
+		}
+		if bytes.Count(src, []byte(signOut)) != 1 {
+			return nil, nil
+		}
+		return bytes.Replace(src, []byte(signOut), []byte(link+"\n"+signOut), 1), nil
 	}
-	if bytes.Count(src, []byte(signOut)) != 1 {
-		return nil, nil
-	}
-	return bytes.Replace(src, []byte(signOut), []byte(appsLink+"\n"+signOut), 1), nil
-}, "web/views/session/show.html.grail", "to link to the connected apps, add\n  " + appsLink}
+}
+
+var connectedAppsLink = wiredPage{linkOnce(appsLink, "AppsPath()", "/connected-apps"), sessionPage, "to link to the connected apps, add\n  " + appsLink}
 
 // wireEach edits each group on its own, so a customized file gets a note while the others change.
 func wireEach(root *os.Root, groups [][]wiredPage) (scaffoldUpdate, []string, error) {
@@ -251,14 +259,14 @@ func (c cli) addPackage(ctx context.Context, dir string, root *os.Root, name str
 	return nil
 }
 
-func needsAuthentication(root *os.Root, domain string) error {
+func needsAuthentication(root *os.Root, feature, domain string) error {
 	for _, path := range []string{"web/controllers/sessions_controller.go", domain + "/authentication.go"} {
 		src, err := readOptional(root, path)
 		if err != nil {
 			return err
 		}
 		if len(src) == 0 {
-			return errors.New("oauth needs users who sign in. Run bin/grail generate authentication first")
+			return errors.New(feature + " needs users who sign in. Run bin/grail generate authentication first")
 		}
 	}
 	return nil
@@ -267,14 +275,60 @@ func needsAuthentication(root *os.Root, domain string) error {
 func oauthEdits(root *os.Root, domain string) (scaffoldUpdate, []string, error) {
 	const disconnect = "if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn err\n\t\t}"
 	const queue = "job.MaintenancePoll(oauth.Sweep(db))"
-	return wireEach(root, [][]wiredPage{
+	groups := [][]wiredPage{
 		{connectedAppsMethod, connectedAppsLink},
 		{{insertOnce("oauthRoutes(", "\tforms, err := registerResources(mux, app)\n", "\tif err = oauthRoutes(mux, public, app); err != nil {\n\t\treturn nil, err\n\t}\n", "", ""),
 			"web/routes.go", "after app.Assets is set, add\n  if err = oauthRoutes(mux, public, app); err != nil { return nil, err }"}},
 		{{insertOnce("oauth.DisconnectUser(", "", "\t\t"+disconnect+"\n", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", frameworkOAuth),
 			domain + "/passwords.go", "end connected apps with the user's sessions. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return err }"}},
 		{{addSweep, workerQueues, "to delete expired tokens, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"}},
+	}
+	accounts, err := readOptional(root, domain+"/"+accountsSource)
+	if err != nil {
+		return scaffoldUpdate{}, nil, err
+	}
+	if bytes.Contains(accounts, []byte("func ChangePassword(")) {
+		groups = append(groups, []wiredPage{{disconnectAccounts, domain + "/" + accountsSource, "end connected apps in ChangePassword. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return NewSession{}, err }"}})
+	}
+	return wireEach(root, groups)
+}
+
+// disconnectAccounts makes a new password end connected apps, whichever generator ran first.
+func disconnectAccounts(src []byte) ([]byte, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), accountsSource, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "ChangePassword" && callsMethod(fn, "DisconnectUser") {
+			return src, nil
+		}
+	}
+	name, err := namedImport(file, strings.Trim(frameworkOAuth, `"`))
+	if err != nil {
+		return nil, err
+	}
+	imported := ""
+	if name == "" {
+		name, imported = "oauth", frameworkOAuth
+		if availableName(file, name) != name {
+			return nil, nil
+		}
+	}
+	const after = "\t\tuser.PasswordDigest = string(hash)\n"
+	return replaceOnce(src, after, after+"\t\tif _, err := "+name+".DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn NewSession{}, err\n\t\t}\n", imported)
+}
+
+func callsMethod(fn *ast.FuncDecl, name string) bool {
+	found := false
+	ast.Inspect(fn, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			found = found || ok && sel.Sel.Name == name
+		}
+		return !found
 	})
+	return found
 }
 
 // insertOnce adds code before or after a generated passage. It returns nil if the

@@ -1,0 +1,17 @@
+<p>Signed in as {{ data.Email }}</p>
+<h2>Change your password</h2>
+{% if data.PasswordError != "" %}<p class="error" role="alert">{{ data.PasswordError }}</p>{% end %}
+{% FormTag("/account", method: "patch") do |f| %}
+  {% f.Row("current_password") do %}{{ f.PasswordField("current_password", autocomplete: "current-password", required: true) }}{% end %}
+  {% f.Row("password", text: "New password") do %}{{ f.PasswordField("password", autocomplete: "new-password", minlength: 12, required: true) }}{% end %}
+  {{ f.Submit("Change password") }}
+{% end %}
+{% if data.CanMove %}
+<h2>Change your email address</h2>
+{% if data.EmailError != "" %}<p class="error" role="alert">{{ data.EmailError }}</p>{% end %}
+{% FormTag("/account/email") do |f| %}
+  {% f.Row("current_password", for: "email_password") do %}{{ f.PasswordField("current_password", id: "email_password", autocomplete: "current-password", required: true) }}{% end %}
+  {% f.Row("email_address", text: "New email address") do %}{{ f.EmailField("email_address", autocomplete: "email", required: true) }}{% end %}
+  {{ f.Submit("Send me a link") }}
+{% end %}
+{% end %}
