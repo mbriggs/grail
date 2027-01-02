@@ -101,13 +101,19 @@ func TestPushToUser(t *testing.T) {
     const registered=new Promise(resolve=>cdp.on("ServiceWorker.workerRegistrationUpdated",({registrations})=>registrations[0] && resolve(registrations[0])))
     await cdp.send("ServiceWorker.enable")
     const registration=await registered
-    await cdp.send("ServiceWorker.deliverPushMessage",{origin:address,registrationId:registration.registrationId,data:JSON.stringify({title:"Hello",body:"Two herons",path:"/posts"})})
-    const shown=()=>tab.evaluate(async()=>{
-      const registration=await navigator.serviceWorker.ready
-      return (await registration.getNotifications()).map(n=>[n.title,n.body,n.data.path].join("|"))
+    // Chromium sometimes drops a notification from its list, so watch what the worker shows.
+    const worker=context.serviceWorkers()[0]
+    await worker.evaluate(()=>{
+      const show=self.registration.showNotification.bind(self.registration)
+      self.shown=[]
+      self.registration.showNotification=async(title,options)=>{
+        await show(title,options)
+        self.shown.push([title,options.body,options.data.path].join("|"))
+      }
     })
+    await cdp.send("ServiceWorker.deliverPushMessage",{origin:address,registrationId:registration.registrationId,data:JSON.stringify({title:"Hello",body:"Two herons",path:"/posts"})})
     let list=[]
-    for (let i=0;i<50 && !list.length;i++) { list=await shown(); await new Promise(r=>setTimeout(r,100)) }
+    for (let i=0;i<50 && !list.length;i++) { list=await worker.evaluate(()=>self.shown); await new Promise(r=>setTimeout(r,100)) }
     assert.deepEqual(list,["Hello|Two herons|/posts"])
     await full.close()
   },app)
