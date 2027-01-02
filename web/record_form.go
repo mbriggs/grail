@@ -19,8 +19,8 @@ import (
 // A generated LockVersion supplies Form.Version for initial display.
 // Pointer fields clear on a single blank value. Nullable booleans use text
 // (true, false or blank). Omitted nullable controls are invalid on submission.
-// Use control:"email" for email, control:"textarea" for long text and control:"timestamp" for a UTC
-// date and time. Use control:"decimal" or control:"uuid" with a string
+// Use control:"email" for email, control:"textarea" for long text and control:"timestamp" for a
+// date and time, in UTC unless FormTarget.WithZone names another zone. Use control:"decimal" or control:"uuid" with a string
 // or a SQL value such as pgtype.Numeric or pgtype.UUID. Partial edits can
 // use Edit with a params.Selection.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
@@ -196,9 +196,13 @@ func formattedControl(name, label, kind string, src, dst int) func(*Form[any], r
 func optionalControl[V recordScalar](name, label, kind string, src, dst int) func(*Form[any], reflect.Value, reflect.Value) {
 	col := model.Field[any, V](name)
 	return func(f *Form[any], row, in reflect.Value) {
-		field := f.field(col, label, kind, "")
+		shown := label
+		if kind == "timestamp" {
+			shown = f.zoneLabel(label)
+		}
+		field := f.field(col, shown, kind, "")
 		old := row.Field(src)
-		field.setInitial(old)
+		field.setInitial(old, f.FormTarget)
 		if field.Kind == "checkbox" {
 			field.Kind, field.Value, field.Checked = "text", "", false
 			if !old.IsNil() {
@@ -223,9 +227,9 @@ func optionalControl[V recordScalar](name, label, kind string, src, dst int) fun
 		if formvalue.Blank(raw) {
 			return
 		}
-		value, err := parseScalar[V](kind, raw)
+		value, err := parseScalar[V](f.FormTarget, kind, raw)
 		if err != nil {
-			field.rejectScalar(len(raw))
+			field.rejectParsed(err, len(raw))
 			return
 		}
 		*target = &value
@@ -242,10 +246,10 @@ func recordText(name, label, kind string, src, i int, nullable bool) func(*Form[
 	return recordControl(name, label, kind, src, i, nullable, text)
 }
 
-func (f *Field) setInitial(value reflect.Value) {
+func (f *Field) setInitial(value reflect.Value, target FormTarget) {
 	if value.Kind() == reflect.Pointer {
 		if value.IsNil() {
-			f.setInitial(reflect.Zero(value.Type().Elem()))
+			f.setInitial(reflect.Zero(value.Type().Elem()), target)
 			if f.Kind != "checkbox" {
 				f.Value = ""
 			}
@@ -255,7 +259,7 @@ func (f *Field) setInitial(value reflect.Value) {
 	}
 	if f.Kind == "timestamp" {
 		if stamp := value.Interface().(time.Time); !stamp.IsZero() {
-			f.Value = stamp.UTC().Format(localTimestamp)
+			f.Value = target.clockText(stamp)
 		}
 		return
 	}

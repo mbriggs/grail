@@ -136,7 +136,8 @@ a text control for true, false or blank. Partial updates through
 
 For a time of day as well as a date, declare
 `StartsAt time.Time` with `form:"starts_at" label:"Starts at (UTC)" control:"timestamp"`.
-The native date and time input uses UTC. A value with an explicit offset,
+The native date and time input uses UTC, or the zone of `FormTarget.WithZone`, which a
+controller sets in its `Form` method. A value with an explicit offset,
 more than three fractional digits or a parse error uses a text input so
 the browser keeps it intact. Plain `time.Time` means a calendar day.
 

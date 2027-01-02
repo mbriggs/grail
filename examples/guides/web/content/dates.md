@@ -64,44 +64,22 @@ The last one gives “in 3 days” or “2 hours ago”, and doesn’t need a zo
 
 ## Ask for a time {#ask}
 
-`f.DateField` and `f.DatetimeLocalField` show the browser’s own pickers, and `f.Rows()` uses them for these columns. A browser sends the time without a zone, and Grail reads it as UTC. That’s why the generated label says so. To let people type their local time, convert it both ways. Add this to `domain/zone.go`.
+`f.DateField` and `f.DatetimeLocalField` show the browser’s own pickers, and `f.Rows()` uses them for these columns. A browser sends the time without a zone, and Grail reads it as UTC unless you name another one. Add a method to `web/controllers/events/events_controller.go`.
 
 ```go
-// Clock is what a form shows for a moment: the time in Zone, marked as UTC.
-func Clock(at time.Time) time.Time {
-	at = at.In(Zone)
-	return time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), 0, time.UTC)
-}
-
-// Moment is the other way round.
-func Moment(clock time.Time) time.Time {
-	return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, Zone)
+// Form lets people type times on the clocks where the events take place.
+func (c *EventsController) Form(id int64) web.FormTarget {
+	return c.Paths.Form(id).WithZone(domain.Zone)
 }
 ```
 
-Take the time from the form in `domain/event/input.go`, in `apply`, and change the label.
+The new and edit pages and the save all use it. They show and read the time in that zone, and a label that ends in “(UTC)” names the zone instead. Your Go code and the database still get the exact moment. A date has no zone, so nothing changes there.
 
-```go
-row.StartsAt = domain.Moment(in.StartsAt)
-```
-
-The edit form gets its event from a method of the controller. Give it one of its own.
-
-```go
-var eventForms = web.FormPages("events", (*EventsController).editable, eventFields)
-
-func (c *EventsController) editable(ctx context.Context, id int64) (domain.Event, error) {
-	event, err := c.find(ctx, id)
-	event.StartsAt = domain.Clock(event.StartsAt)
-	return event, err
-}
-```
-
-Twice a year this can’t be exact. When the clocks go forward, 2:30 doesn’t exist, and Go picks a time next to it. When they go back, 1:30 happens twice, and the form can’t say which one. If that matters, check the time in `Validate` and ask.
+In spring, Toronto’s clocks skip 2:30, and the form says so beside the field. In autumn they show 1:30 twice. Then the message gives both times with their offsets, and you enter one of those. An event saved in that hour appears with its offset when you edit it, so that it never moves by an hour.
 
 ## Give each reader their own zone {#readers}
 
-Add a `time_zone:string` column to users, and let them choose one in their settings. Check it with `calendar.LoadLocation` before you save it. Then pass the location to functions like `Local` instead of using `Zone`.
+Add a `time_zone:string` column to users, and let them choose one in their settings. Check it with `calendar.LoadLocation` before you save it. Then pass the location to functions like `Local` instead of using `Zone`. In the controller’s `Form` method, give `WithZone` the signed-in reader’s zone. If somebody changes their zone while a form is open, its times are read in the new one.
 
 For a page that’s the same for everybody, such as a cached one, leave it to the browser. `TimeTag` already writes the exact moment into the `datetime` attribute, so a few lines of [JavaScript](/guides/assets#stimulus) can replace the text.
 

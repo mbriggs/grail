@@ -75,6 +75,7 @@ func (f *Field) reject(code, message string) {
 // FormTarget pairs a resource's identity with its local write URL.
 // Embed it in custom editors to use FormFor without binding fields.
 type FormTarget struct {
+	zone   *time.Location
 	Action string
 	ID     int64
 }
@@ -335,17 +336,17 @@ func bindField[T any, V string | int | int16 | int32 | int64 | float64 | time.Ti
 		}
 		field.Value = raw[0]
 		var err error
-		value, err = parseScalar[V](kind, raw)
+		value, err = parseScalar[V](f.FormTarget, kind, raw)
 		if err != nil {
-			field.rejectScalar(len(raw))
+			field.rejectParsed(err, len(raw))
 		}
 	}
 	return value
 }
 
-func parseScalar[V recordScalar](kind string, raw []string) (V, error) {
+func parseScalar[V recordScalar](target FormTarget, kind string, raw []string) (V, error) {
 	if kind == "timestamp" {
-		stamp, err := params.Timestamp(raw)
+		stamp, err := target.moment(raw)
 		return any(stamp).(V), err // The control requires time.Time at registration.
 	}
 	return params.Scalar[V](raw)
@@ -395,13 +396,13 @@ func date[T any](f *Form[T], col model.TypedField[T, time.Time], label string, i
 
 const localTimestamp = "2006-01-02T15:04:05.999999999"
 
-// timestamp binds a date and time in UTC. Include the zone in the label.
+// timestamp binds a date and time in the form's zone, or in UTC.
 func timestamp[T any](f *Form[T], col model.TypedField[T, time.Time], label string, initial time.Time) time.Time {
 	display := ""
 	if f.ID != 0 || !initial.IsZero() {
-		display = initial.UTC().Format(localTimestamp)
+		display = f.clockText(initial)
 	}
-	return bindField(f, col, label, "timestamp", display, initial)
+	return bindField(f, col, f.zoneLabel(label), "timestamp", display, initial)
 }
 
 // integer binds PostgreSQL integer, bigint and SQLite INTEGER fields.

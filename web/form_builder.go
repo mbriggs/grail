@@ -549,7 +549,7 @@ func (b FormBuilder) DateField(name string, options ...InputOptions) (template.H
 	return b.temporal(name, "date", options)
 }
 
-// DatetimeLocalField writes a date and time input. The value is in UTC.
+// DatetimeLocalField writes a date and time input for the field's value as it is.
 func (b FormBuilder) DatetimeLocalField(name string, options ...InputOptions) (template.HTML, error) {
 	return b.temporal(name, "datetime-local", options)
 }
@@ -567,7 +567,7 @@ func (b FormBuilder) temporal(name, kind string, options []InputOptions) (templa
 	} else {
 		day, _, _ := strings.Cut(field.Value, "T")
 		_, err = time.Parse(time.DateOnly, day)
-		valid = err == nil && nativeTimestamp.MatchString(field.Value)
+		valid = err == nil && nativeTimestamp.MatchString(field.Value) && field.parseCode != repeatedTime
 	}
 	if field.Value != "" && !valid {
 		kind = "text"

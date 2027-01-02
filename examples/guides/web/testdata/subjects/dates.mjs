@@ -2,9 +2,9 @@ import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,read,write,edit}=tools(app,run)
-  const code=pick(chapter("dates",11))
+  const code=pick(chapter("dates",9))
   sh(code("grail generate"))
-  write("domain/zone.go",code("package domain")+"\n"+code("func Clock"))
+  write("domain/zone.go",code("package domain"))
   write("domain/event_days.go",`package domain
 
 import (
@@ -19,11 +19,8 @@ func Reminder(event Event) (time.Time, error) {
 	${code("calendar.Weeks(1)")}	return reminder, err
 }
 `)
-  edit("domain/event/input.go","row.StartsAt = in.StartsAt",code("domain.Moment(in"))
   const controller="web/controllers/events/events_controller.go"
-  const [forms,editable]=code("func (c *EventsController) editable").split("\n\n")
-  edit(controller,'var eventForms = web.FormPages("events", (*EventsController).find, eventFields)',forms)
-  write(controller,read(controller)+"\n"+editable)
+  write(controller,read(controller)+"\n"+code("EventsController) Form(id int64)"))
   write("web/views/events/show.html.grail",read("web/views/events/show.html.grail")+code("TimeTag(data.Local()"))
   write("domain/tries/dates_test.go",`package tries
 
@@ -53,9 +50,6 @@ func TestSteps(t *testing.T) {
 	if last.Format(time.DateOnly) != "2025-12-01" {
 		t.Fatal(last) // EventsOn asks for the day after the last one.
 	}
-	if !domain.Moment(domain.Clock(start)).Equal(start) {
-		t.Fatal(domain.Clock(start))
-	}
 }
 `)
   write("web/event_dates_test.go",`package web_test
@@ -81,9 +75,19 @@ func TestEventDates(t *testing.T) {
 	webtest.AssertText(t, show, "Monday, July 1 at 20:00 EDT")
 	webtest.AssertText(t, show, "July 1, 2030")
 	webtest.AssertText(t, show, "2030-07-02T00:00:00Z")
-	webtest.AssertControlValue(t, ada.Get(path+"/edit", 200), "event[starts_at]", "2030-07-01T20:00:00")
+	edit := ada.Get(path+"/edit", 200)
+	webtest.AssertControlValue(t, edit, "event[starts_at]", "2030-07-01T20:00:00")
+	webtest.AssertText(t, edit, "Starts at (America/Toronto)")
+	event.Set("event[starts_at]", "2030-03-10T02:30")
+	webtest.AssertText(t, ada.Submit("/events/new", "/events", event, 422), "The clocks skip this time. Choose another.")
+	event.Set("event[starts_at]", "2030-11-03T01:30")
+	webtest.AssertText(t, ada.Submit("/events/new", "/events", event, 422), "The clocks show this time twice. Enter 2030-11-03T01:30:00-04:00 for the first or 2030-11-03T01:30:00-05:00 for the second.")
+	event.Set("event[starts_at]", "2030-11-03T01:30:00-05:00")
+	late := ada.Submit("/events/new", "/events", event, 303).Header().Get("Location")
+	webtest.AssertText(t, ada.Get(late, 200), "2030-11-03T06:30:00Z")
+	webtest.AssertControlValue(t, ada.Get(late+"/edit", 200), "event[starts_at]", "2030-11-03T01:30:00-05:00")
 }
 `)
-  sh("gofmt -w domain web && grail lint && go vet ./... && go test -count=1 -v ./domain/tries ./web -run 'TestDayWith|TestSteps|TestEventDates'")
+  sh("gofmt -w domain web && grail lint && go vet ./... && go test -count=1 -v ./domain/tries ./web -run 'TestDayWith|TestSteps|TestEvent'")
   sh("TZ=Asia/Tokyo go test -count=1 ./domain/tries ./web -run 'TestDayWith|TestSteps|TestEventDates'")
 }

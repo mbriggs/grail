@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
+	"time"
 
 	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
@@ -41,10 +42,18 @@ type ChildRecord[T, I any] struct {
 // ChildRecords is the reusable binding plan built by ChildRecordForm.
 type ChildRecords[T, I any] struct {
 	validate func(*I) model.Errors[T]
+	zone     *time.Location
 	remove   string
 	same     bool
 	fields   recordFields
 	forms    childForms[T]
+}
+
+// WithZone returns a copy of the plan for timestamps on the clocks of a zone, as
+// [FormTarget.WithZone] does for a whole form. Each level of children has its own.
+func (c ChildRecords[T, I]) WithZone(zone *time.Location) ChildRecords[T, I] {
+	c.zone = zone
+	return c
 }
 
 // ChildRecordForm derives the permitted controls and labels from the same
@@ -195,6 +204,7 @@ func (c ChildRecords[T, I]) bindFields(row *ChildRecord[T, I]) (src, dst reflect
 		controls++
 	}
 	row.Form.Fields = make([]Field, 0, controls)
+	row.Form.FormTarget = row.Form.WithZone(c.zone)
 	bindRecord(c.fields, &row.Form, src, dst)
 	if c.remove != "" {
 		row.Removal(c.remove)

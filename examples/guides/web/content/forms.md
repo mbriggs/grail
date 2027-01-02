@@ -26,7 +26,7 @@ Names and types have to match the record in `domain/records.gen.go`, or the appl
 | `int64`, `float64` | One line that only accepts a number |
 | `bool` | A check box |
 | `time.Time` | A date |
-| `time.Time` with `control:"timestamp"` | A date and a time, in UTC |
+| `time.Time` with `control:"timestamp"` | A date and a time, in UTC or [a zone you name](/guides/dates#ask) |
 | A pointer, such as `*string` | The same, and left empty it saves as NULL |
 
 If somebody types “soon” into a number, the form says so beside the field and keeps the word. You don’t have to check for that.
