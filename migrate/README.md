@@ -37,7 +37,7 @@ When PostgreSQL refuses a statement, the message names the line in the migration
 | Command after `grail` | Effect |
 | --- | --- |
 | `g migration CreateProducts name:string price:decimal` | Create a table with an identity key and required timestamps |
-| `g migration AddSkuToProducts sku:string:uniq` | Add a column and unique index |
+| `g migration AddSkuToProducts sku:string:uniq` | Add a column and unique index. If the table has a scaffolded form, print the lines that would let people edit the column |
 | `g migration RemoveSkuFromProducts sku:string:uniq` | Drop a column and generate the supplied definition for rollback |
 | `g migration CreateJoinTableProductsTags Product Tag` | Generate two indexed references with a composite primary key |
 | `g migration BackfillPrices` | Create an empty SQL template |

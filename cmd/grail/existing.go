@@ -23,6 +23,7 @@ import (
 // source, so the application needs neither a database nor a build.
 type existingRecord struct {
 	model        string
+	table        string
 	columns      []recordColumn
 	keys         []string
 	associations map[string]string // Field to the record it holds.
@@ -61,10 +62,9 @@ func (r existingRecord) idType() string {
 
 func (c cli) readRecord(output, model string) (existingRecord, error) {
 	found := existingRecord{model: model, associations: map[string]string{}}
-	missing := fmt.Errorf("%s has no %s record that can be saved. Run grail db:generate first", output, model)
 	src, err := os.ReadFile(c.path(output))
 	if errors.Is(err, fs.ErrNotExist) {
-		return found, missing
+		return found, fmt.Errorf("%s hasn't been generated yet. Run grail db:prepare first", output)
 	}
 	if err != nil {
 		return found, err
@@ -92,8 +92,16 @@ func (c cli) readRecord(output, model string) (existingRecord, error) {
 			}
 		}
 	}
-	if !found.saves || len(found.columns) == 0 {
-		return found, missing
+	if len(found.columns) == 0 {
+		return found, fmt.Errorf("%s has no %s record. Check the name of the table, or run grail db:migrate if it's new", output, model)
+	}
+	if !found.saves {
+		return found, fmt.Errorf("%s can only be read, for example because it's a view. These pages need a record that can be saved", model)
+	}
+	if name := definition["Name"]; name != nil {
+		if lit, ok := name.(*ast.BasicLit); ok {
+			found.table, _ = strconv.Unquote(lit.Value)
+		}
 	}
 	found.describe(definition, required)
 	return found, nil

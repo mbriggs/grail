@@ -331,7 +331,7 @@ type Venue struct {
 	ExternalID int64 ` + "`db:\"external_id\"`" + `
 }
 
-var storeVenue = record.NewTable(record.Definition[Venue]{Keys: []string{"id"}, Writable: []string{"title", "owner_id", "city_id", "price", "tags", "save", "external_id", "rows_id", "badge_id", "council_id"}, Versioned: false, Indexes: []record.UniqueIndex{{Columns: []string{"title"}}, {Columns: []string{"tags", "slug"}}}})
+var storeVenue = record.NewTable(record.Definition[Venue]{Name: "venues", Keys: []string{"id"}, Writable: []string{"title", "owner_id", "city_id", "price", "tags", "save", "external_id", "rows_id", "badge_id", "council_id"}, Versioned: false, Indexes: []record.UniqueIndex{{Columns: []string{"title"}}, {Columns: []string{"tags", "slug"}}}})
 
 func (opsVenue) Save() {}
 func (opsVenue) writePlan() {}
@@ -410,8 +410,8 @@ func TestControllerRefusals(t *testing.T) {
 		{"isn't an action name", "Venues", "a-b"}, {"listed twice", "Venues", "Map", "map"}, {"a page for each record", "Venues", "Index", "Show"},
 		{"it isn't a page", "Venues", "Create"}, {"so it isn't a page", "Venues", "destroy"}, {"already use that name", "Venues", "Filters"},
 		{"--from needs a value", "Venues", "--from"}, {"--under needs a value", "Venues", "--from", "venues", "--under", "--sqlite"},
-		{"no Hall record", "Halls", "--from", "halls"}, {"no Report record that can be saved", "Reports", "--from", "reports"},
-		{"integer id column", "Badges", "--from", "badges", "title"}, {"integer id column", "Things", "--from", "tenant_items", "title"}, {"venues has no nope column", "Venues", "--from", "venues", "nope"},
+		{"no Hall record", "Halls", "--from", "halls"}, {"Did you mean venues?", "Venues", "--from", "venue", "title"}, {"Report can only be read", "Reports", "--from", "reports"},
+		{"no single integer id", "Badges", "--from", "badges", "title"}, {"no single integer id", "Things", "--from", "tenant_items", "title"}, {"venues has no nope column", "Venues", "--from", "venues", "nope"},
 		{"no title:string column", "Venues", "--from", "venues", "title:string"}, {"refers to a User", "Venues", "--from", "venues", "owner_id"},
 		{"page with a form", "Devices", "--json", "New"}, {"usage:", "Devices", "--json"}, {"usage:", "Venues", "--json", "--from", "venues", "title"}, {"it changes data", "Devices", "Create"},
 		{"integer id of the same size", "Venues", "--from", "venues", "badge_id"},

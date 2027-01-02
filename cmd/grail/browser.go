@@ -5,8 +5,8 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"fmt"
 	"go/format"
+	"maps"
 	"os"
 	"slices"
 )
@@ -35,10 +35,8 @@ func (c cli) browser(ctx context.Context, _ string, args []string) (result error
 	if err != nil {
 		return err
 	}
-	for path := range files {
-		if _, statErr := root.Lstat(path); !os.IsNotExist(statErr) {
-			return errors.Join(fmt.Errorf("refusing to overwrite %s", path), statErr)
-		}
+	if err := refuseExisting(root, slices.Collect(maps.Keys(files))); err != nil {
+		return err
 	}
 	tidy := func() error { return c.tidyModule(ctx, c.path(".")) }
 	if err := writeScaffold(root, "", files, scaffoldUpdate{tidy: tidy}); err != nil {

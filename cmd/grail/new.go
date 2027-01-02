@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 )
 
@@ -60,8 +61,11 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 	source := flags.String("source", c.getenv("GRAIL_ROOT"), "Grail checkout")
 	module := flags.String("module", "", "Go module path (defaults to the directory name)")
 	sqlite := flags.Bool("sqlite", false, "use SQLite instead of PostgreSQL")
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args); err != nil {
 		return err
+	}
+	if i := slices.IndexFunc(flags.Args(), func(arg string) bool { return strings.HasPrefix(arg, "-") }); i > 0 {
+		return fmt.Errorf("put %s before the directory", flags.Arg(i))
 	}
 	if flags.NArg() != 1 || flags.Arg(0) == "" {
 		return errors.New("usage: grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY")
@@ -143,7 +147,8 @@ func (c cli) tidyModule(ctx context.Context, dir string) error {
 	cmd.Env = append(c.environ(), "GOWORK=off")
 	if _, err := cmd.Output(); err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			return fmt.Errorf("go mod tidy: %w\n%s", err, exit.Stderr)
+			module, _ := c.applicationModule()
+			return fmt.Errorf("%sgo mod tidy: %w\n%s", c.ungenerated(module, string(exit.Stderr)), err, exit.Stderr)
 		}
 		return fmt.Errorf("go mod tidy: %w", err)
 	}

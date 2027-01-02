@@ -19,7 +19,7 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	filename := flags.String("stdin-filename", "<stdin>", "use this filename for diagnostics and template type when reading stdin")
 	write := flags.Bool("w", false, "write formatted templates in place")
 	check := flags.Bool("check", false, "report templates that need formatting and exit unsuccessfully")
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args); err != nil {
 		return err
 	}
 	if *write && *check {

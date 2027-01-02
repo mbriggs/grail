@@ -38,7 +38,11 @@ func generatorHelp(args []string) (text string, done bool, err error) {
 	}
 	i := slices.IndexFunc(generators, func(g struct{ name, about, example string }) bool { return g.name == args[0] })
 	if i < 0 {
-		return "", true, fmt.Errorf("unknown generator %q\n\n%s", args[0], generatorList())
+		names := make([]string, len(generators))
+		for i, g := range generators {
+			names[i] = g.name
+		}
+		return "", true, fmt.Errorf("unknown generator %q. %s\n\n%s", args[0], suggest(args[0], names), generatorList())
 	}
 	if !slices.ContainsFunc(args, isHelp) {
 		return "", false, nil

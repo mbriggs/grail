@@ -31,7 +31,7 @@ grail db:migrate
 grail db:migrate:status
 ```
 
-`db:migrate` runs every migration that this database hasn’t had yet, oldest first. The status list marks each one `up` or `down`. Each migration runs in a transaction together with the note that it ran. If a statement fails, nothing of that migration stays behind. The ones before it stay. Fix the file and run the command again.
+`db:migrate` runs every migration that this database hasn’t had yet, oldest first. The status list marks each one `up` or `down`. Each migration runs in a transaction together with the note that it ran. If a statement fails, nothing of that migration stays behind. PostgreSQL can often tell which line it was, and then the message names it. The ones before it stay. Fix the file and run the command again.
 
 In development the command also rewrites two files.
 
@@ -42,7 +42,7 @@ Commit both with the migration. `grail db:generate --check` fails if the Go type
 
 If two branches each add a migration, Git may report a conflict in these two files. Keep both migrations, take either version of the files, and run `grail db:migrate`. It runs the migration you don’t have yet, even if it’s older than your own, and writes both files again.
 
-A new column doesn’t show up in a form or on a page by itself. Add it to the [form’s input](/guides/forms) when a visitor should fill it in.
+A new column doesn’t show up in a form or on a page by itself. Should a visitor fill it in? When you write the migration, the command prints the lines to add to the [form’s input](/guides/forms#input).
 
 ## Pick a name the generator understands {#names}
 

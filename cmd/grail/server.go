@@ -57,7 +57,7 @@ func (c cli) server(ctx context.Context, args []string) error {
 		worker = value
 		return nil
 	})
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 || port < 0 || port > 65535 {

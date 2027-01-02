@@ -87,6 +87,9 @@ func failure(err error) string {
 	if refused, ok := errors.AsType[*migrate.ScriptError](err); ok && refused.Detail != "" {
 		return err.Error() + "\nDETAIL: " + refused.Detail
 	}
+	if refused, ok := errors.AsType[*pgconn.PgError](err); ok && refused.Code == "3D000" {
+		return err.Error() + "\nRun grail db:prepare to create the database."
+	}
 	return err.Error()
 }
 
@@ -283,11 +286,14 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if err = opts.registerFlags(flags); err != nil {
 		return err
 	}
-	if err = flags.Parse(args[1:]); err != nil {
+	if err = parseFlags(flags, args[1:]); err != nil {
 		return err
 	}
 	if sqliteDefault != "" && flags.Lookup("sqlite") == nil {
-		return fmt.Errorf("%s is unavailable for SQLite", op)
+		if op == "db:create" {
+			return errors.New("db:create is unavailable for SQLite. Run grail db:prepare, which makes the file too")
+		}
+		return fmt.Errorf("%s is unavailable for SQLite, where a database is one file. Stop the application, then move the file away. grail db:prepare makes a new one", op)
 	}
 	if op == "db:backup" {
 		return opts.backupSQLite(ctx, flags.Args())
@@ -315,7 +321,7 @@ func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
 		snapshot = true
 	case "db:create", "db:drop", "db:generate", "db:inspect", "db:seed", "db:backup":
 	default:
-		return fmt.Errorf("unknown command %q\n%s", op, usage)
+		return unknownCommand(op)
 	}
 	if migrations {
 		flags.StringVar(&o.r.Scope, "scope", "", "migration scope")
@@ -560,7 +566,7 @@ func (o dbOptions) migrate(ctx context.Context) error {
 		}
 		return r.RedoVersion(ctx, v)
 	default:
-		return fmt.Errorf("unknown command %q\n%s", op, usage)
+		return unknownCommand(op)
 	}
 }
 

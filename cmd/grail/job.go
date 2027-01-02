@@ -10,6 +10,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -114,7 +115,7 @@ func (c cli) job(ctx context.Context, migrations string, args []string) (result 
 	if err != nil {
 		return err
 	}
-	if err = refuseExisting(root, files); err != nil {
+	if err = refuseExisting(root, slices.Collect(maps.Keys(files))); err != nil {
 		return err
 	}
 	update.tidy = func() error { return c.tidyModule(ctx, c.path(".")) }
@@ -147,15 +148,6 @@ func (c cli) jobFiles(g generatedJob) (files map[string][]byte, update scaffoldU
 	return files, update, "", err
 }
 
-func refuseExisting(root *os.Root, files map[string][]byte) error {
-	for file := range files {
-		if _, err := root.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("refusing to overwrite %s", file)
-		}
-	}
-	return nil
-}
-
 func (c cli) parseJob(args []string) (g generatedJob, err error) {
 	if g.SQLite = len(args) > 0 && args[0] == "--sqlite"; g.SQLite {
 		args = args[1:]
@@ -163,8 +155,11 @@ func (c cli) parseJob(args []string) (g generatedJob, err error) {
 	if g.Every, args, err = cutFlag(args, "--every"); err != nil {
 		return g, err
 	}
-	if len(args) < 2 || slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
-		return g, errors.New(jobUsage)
+	if i := slices.IndexFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "-") }); i >= 0 {
+		return g, fmt.Errorf("job has no flag %s\n\n%s", args[i], jobUsage)
+	}
+	if len(args) < 2 {
+		return g, fmt.Errorf("a job needs a package and a name\n\n%s", jobUsage)
 	}
 	g.Dir = strings.Trim(args[0], "/")
 	name := naming.Snake(args[1])
@@ -172,7 +167,7 @@ func (c cli) parseJob(args []string) (g generatedJob, err error) {
 		return g, fmt.Errorf("%s can't hold a job. Use directories with names that work in Go code, such as catalog/nightly", args[0])
 	}
 	if !identifier.MatchString(name) || name[0] == '_' {
-		return g, errors.New(jobUsage)
+		return g, fmt.Errorf("%q can't be a job's name. Use letters and digits, such as SendDigest", args[1])
 	}
 	name = strings.TrimSuffix(name, "_job")
 	g.Name = recordgen.GoName(name)
@@ -206,7 +201,7 @@ func jobArguments(args []string) (all []jobArgument, err error) {
 			return nil, fmt.Errorf("%s: a job's argument is a string, integer, bigint, boolean or float. Add others to the struct yourself", arg)
 		}
 		if column = naming.Snake(column); !identifier.MatchString(column) || column[0] == '_' {
-			return nil, errors.New(jobUsage)
+			return nil, fmt.Errorf("%s: %q can't be an argument's name. Use lowercase letters, digits and underscores", arg, column)
 		}
 		if slices.ContainsFunc(all, func(a jobArgument) bool { return a.Name == recordgen.GoName(column) }) {
 			return nil, fmt.Errorf("two arguments would both be %s", recordgen.GoName(column))

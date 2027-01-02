@@ -19,7 +19,7 @@ import (
 func (c cli) lint(args []string, in io.Reader) error {
 	flags := flag.NewFlagSet("grail lint", flag.ContinueOnError)
 	filename := flags.String("stdin-filename", "<stdin>", "filename for diagnostics and file type when reading -")
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args); err != nil {
 		return err
 	}
 	paths := flags.Args()

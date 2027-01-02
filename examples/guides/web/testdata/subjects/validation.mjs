@@ -3,7 +3,7 @@ import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,write,edit,migration}=tools(app,run)
-  const code=pick(chapter("validation",12))
+  const code=pick(chapter("validation",13))
   sh("grail generate model Category name:string:uniq user:references && grail generate migration AddCategoryToPosts category:references summary:text && grail generate model Event starts_at:datetime ends_at:datetime")
   edit(migration("create_categories"),'"name" TEXT,','"name" TEXT NOT NULL,')
   edit(migration("create_categories"),'"user_id" INTEGER NOT NULL','"user_id" INTEGER')
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"example.com/blog/domain"
+	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 )
@@ -35,6 +36,11 @@ func (in when) Validate() model.Errors[domain.Event] {
 	var errs model.Errors[domain.Event]
 	e := domain.Events
 	${code('"too_early"')}	${code("AddBase(")}	return errs
+}
+
+func address(in Input) model.Errors[domain.User] {
+	var errs model.Errors[domain.User]
+	${code("mailer.ValidAddress(")}	return errs
 }
 
 type form struct{ errs model.Errors[domain.Post] }

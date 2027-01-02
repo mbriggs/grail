@@ -105,8 +105,17 @@ func cutFlags(args []string, names ...string) (values, rest []string, err error)
 	return values, args, nil
 }
 
-// cutFlag takes "--name value" or "--name=value" out of the arguments.
+// cutFlag takes a flag out of the arguments that can be there once.
 func cutFlag(args []string, name string) (string, []string, error) {
+	value, rest, err := takeFlag(args, name)
+	if err == nil && slices.ContainsFunc(rest, func(arg string) bool { return arg == name || strings.HasPrefix(arg, name+"=") }) {
+		return "", nil, fmt.Errorf("%s is there twice", name)
+	}
+	return value, rest, err
+}
+
+// takeFlag takes the first "--name value" or "--name=value" out of the arguments.
+func takeFlag(args []string, name string) (string, []string, error) {
 	for i, arg := range args {
 		value, joined := strings.CutPrefix(arg, name+"=")
 		width := 1
@@ -418,6 +427,9 @@ func (c cli) tableRecord(r *resource, table string, cfg packages) (record existi
 	if record, err = c.readRecord(target.Output, r.Model); err != nil {
 		return record, err
 	}
+	if record.table != "" && record.table != table {
+		return record, fmt.Errorf("there is no table %s. Did you mean %s?", table, record.table)
+	}
 	err = c.findParents(&record, cfg)
 	return record, err
 }
@@ -554,7 +566,7 @@ func (r *resource) bindRecord(record existingRecord, parent string, names []stri
 func (r *resource) bindKey(record existingRecord) error {
 	id := record.idType()
 	if id == "" {
-		return fmt.Errorf("%s needs an integer id column as its primary key", r.Table)
+		return fmt.Errorf("%s has no single integer id, which these pages need. Write a controller without --from for it", r.Table)
 	}
 	r.Narrow, r.Associations = id == "int32", record.associations
 	if record.versioned {
@@ -567,7 +579,13 @@ func (r *resource) checkNames(record existingRecord, names []string) error {
 	for i, name := range names {
 		column := record.column(name)
 		if column == nil {
-			return fmt.Errorf("%s has no %s column", r.Table, name)
+			var known []string
+			for _, column := range record.columns {
+				if column.written && !slices.Contains([]string{"id", "created_at", "updated_at", "lock_version"}, column.name) {
+					known = append(known, column.name)
+				}
+			}
+			return fmt.Errorf("%s has no %s column. %s", r.Table, name, suggest(name, known))
 		}
 		if name == "id" || name == "lock_version" && record.versioned || slices.Contains(names[:i], name) {
 			return fmt.Errorf("%s is already taken care of, so leave it out", name)

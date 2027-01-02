@@ -278,7 +278,7 @@ func (c cli) openPackage(name, base string, sqlite bool) (p packageController, p
 func cutRoutes(args []string, name string) (routes, rest []string, err error) {
 	for range len(args) {
 		var route string
-		if route, args, err = cutFlag(args, name); err != nil {
+		if route, args, err = takeFlag(args, name); err != nil {
 			return nil, nil, err
 		}
 		if route != "" {
@@ -298,7 +298,7 @@ func namePackageController(arg string) (packageController, error) {
 	last := len(parts) - 1
 	name := parts[last]
 	if last == 0 {
-		return packageController{}, fmt.Errorf("--base, --root, --member and --collection need a package, such as audience/%s. For the rows of a table, --member and --collection also work with --from TABLE\n%s", name, packageControllerUsage)
+		return packageController{}, fmt.Errorf("--base, --root, --member and --collection need a package, such as audience/%s. For the rows of a table, --member and --collection also work with --from TABLE. To add a page to a controller you have, write its method and its line in routes.go\n%s", name, packageControllerUsage)
 	}
 	for _, dir := range parts[:last] {
 		if resourcePackage(dir, "_") != dir || strings.Contains(dir, "_") {

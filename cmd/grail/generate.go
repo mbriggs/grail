@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -51,7 +52,11 @@ func (c cli) generate(dir string, args []string) error {
 		return err
 	}
 	if len(args) < 2 {
-		return fmt.Errorf("usage: grail generate migration NAME [field:type[:index|uniq] ...]")
+		kind := "migration"
+		if len(args) == 1 {
+			kind = args[0]
+		}
+		return missingName(kind)
 	}
 	if args[0] == "install" {
 		return installMigrations(dir, args[1:])
@@ -68,7 +73,7 @@ func (c cli) generateMigration(dir string, args []string) error {
 	sqlite := args[1] == "--sqlite"
 	if sqlite {
 		if len(args) < 3 {
-			return fmt.Errorf("missing migration name")
+			return missingName(args[0])
 		}
 		dialect = sqliteDDL
 		args = append([]string{args[0]}, args[2:]...)
@@ -88,10 +93,20 @@ func (c cli) generateMigration(dir string, args []string) error {
 		return err
 	}
 	p, err := migrate.Create(dir, name, up, down)
-	if err == nil {
-		fmt.Println(p)
+	if err != nil {
+		return err
 	}
-	return err
+	fmt.Println(p)
+	if hint := c.fieldHint(name, args[2:], sqlite); hint != "" {
+		c.say(hint)
+	}
+	return nil
+}
+
+const prepareNext = "Run grail db:prepare to create the table and its Go types."
+
+func missingName(kind string) error {
+	return fmt.Errorf("say what to generate\n\n%s", strings.Join(generatorUsage(kind), "\n"))
 }
 
 // model writes the migration for a new table, and puts the table in a module.
@@ -131,7 +146,11 @@ func (c cli) model(dir string, args []string, dialect ddl) (result error) {
 	if err != nil {
 		return err
 	}
-	return writeScaffold(root, migration, nil, scaffoldUpdate{edits: edit.list()})
+	if err := writeScaffold(root, migration, nil, scaffoldUpdate{edits: edit.list()}); err != nil {
+		return err
+	}
+	c.say(prepareNext)
+	return nil
 }
 
 func installMigrations(dir string, args []string) error {
@@ -147,7 +166,7 @@ func copyMigrations(dir string, args []string) ([]string, error) {
 	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations(), "oauth": oauth.Migrations(), "mcp": mcpdb.Postgres()}
 	if args[0] == "--sqlite" {
 		if len(args) < 2 {
-			return nil, fmt.Errorf("missing SQLite package")
+			args = append(args, "")
 		}
 		capture = deliveries.SQLiteMigrations()
 		packages = map[string]fs.FS{"job": job.SQLiteMigrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations(), "oauth": oauth.SQLiteMigrations(), "mcp": mcpdb.SQLite()}
@@ -156,7 +175,7 @@ func copyMigrations(dir string, args []string) ([]string, error) {
 	var selected []migrate.Package
 	for _, pkg := range args {
 		if packages[pkg] == nil {
-			return nil, fmt.Errorf("unknown migration package %q", pkg)
+			return nil, fmt.Errorf("unknown migration package %q. %s", pkg, suggest(pkg, slices.Sorted(maps.Keys(packages))))
 		}
 		selected = append(selected, migrate.Package{Scope: pkg, Source: packages[pkg]})
 		if pkg == "job" {
@@ -202,7 +221,7 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 		}
 		m := alter.FindStringSubmatch(name)
 		if m == nil {
-			return "", "", fmt.Errorf("cannot infer table for %s", name)
+			return "", "", fmt.Errorf("%s doesn't name a table. Call it AddFieldToPosts or RemoveFieldFromPosts, or leave out the columns and write the SQL yourself", name)
 		}
 		table = m[2]
 	}
@@ -225,8 +244,8 @@ func (d ddl) tableChanges(table string, fields []string, required, create, join,
 		if err != nil {
 			return "", "", err
 		}
-		if !validColumn(col, typ, seen) {
-			return "", "", fmt.Errorf("invalid or duplicate field %q", field)
+		if err = d.fieldProblem(field, col, typ, seen[col], create && !join); err != nil {
+			return "", "", err
 		}
 		seen[col] = true
 		def := quote(col) + " " + typ
@@ -333,6 +352,9 @@ func (d ddl) finishColumns(columns, fields []string, join bool) []string {
 func revertMigrations(dir string, args []string) error {
 	var versions []migrate.Version
 	for _, arg := range args {
+		if arg == "--sqlite" {
+			continue
+		}
 		v, err := migrate.ParseVersion(arg)
 		if err != nil {
 			return err
@@ -344,8 +366,4 @@ func revertMigrations(dir string, args []string) error {
 		fmt.Println(path)
 	}
 	return err
-}
-
-func validColumn(name, typ string, seen map[string]bool) bool {
-	return typ != "" && identifier.MatchString(name) && !seen[name]
 }

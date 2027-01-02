@@ -58,7 +58,7 @@ func routesArgs(args []string) (filter []string, structured bool, err error) {
 	if at := slices.Index(args[:end], "--json"); at >= 0 {
 		args = slices.Concat([]string{"--json"}, args[:at], args[at+1:])
 	}
-	err = flags.Parse(args)
+	err = parseFlags(flags, args)
 	return flags.Args(), structured, err
 }
 

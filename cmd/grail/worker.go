@@ -9,6 +9,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -46,6 +47,9 @@ func (c cli) worker(ctx context.Context, dir string, args []string) (result erro
 			return err
 		}
 		files[path] = data
+	}
+	if err := refuseExisting(root, slices.Collect(maps.Keys(files))); err != nil {
+		return err
 	}
 	return withJobMigrations(dir, lite, func() error {
 		return writeScaffold(root, "", files, scaffoldUpdate{tidy: func() error { return c.tidyModule(ctx, c.path(".")) }})

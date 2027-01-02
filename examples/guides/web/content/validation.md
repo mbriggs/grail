@@ -47,6 +47,12 @@ Call `Require` first. Every rule except `Require` and `RequireValue` adds nothin
 errs.Check(e.EndsAt, in.EndsAt.After(in.StartsAt), "too_early", "Choose an end after the start.")
 ```
 
+For an email address, ask the mailer whether it can send there.
+
+```go
+errs.Check(domain.Users.EmailAddress, mailer.ValidAddress(in.Email), "invalid", "Enter an address such as ada@example.com.")
+```
+
 A rule about the whole record has no field. Its message appears at the top of the form.
 
 ```go

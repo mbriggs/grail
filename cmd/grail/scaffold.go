@@ -299,7 +299,14 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 		plans["web/routes.go"] = "routes"
 		plans["main.go"] = "main"
 	}
-	return c.publishResource(r, plans, nil, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes, edits: edit.list()})
+	err = c.publishResource(r, plans, nil, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes, edits: edit.list()})
+	if errors.Is(err, errExists) {
+		return fmt.Errorf("%w. To add a column to a table you have, run grail generate migration, such as AddNoteToPosts note:text", err)
+	}
+	if err == nil {
+		c.say(prepareNext)
+	}
+	return err
 }
 
 type scaffoldUpdate struct {
@@ -390,13 +397,8 @@ func createMigration(root *os.Root, dir, name, up, down string) (string, error) 
 
 // addPages adds views that need no template.
 func addPages(root *os.Root, files, pages map[string][]byte) error {
-	for path, src := range pages {
-		if _, err := root.Lstat(path); !os.IsNotExist(err) {
-			return fmt.Errorf("refusing to overwrite %s", path)
-		}
-		files[path] = src
-	}
-	return nil
+	maps.Copy(files, pages)
+	return refuseExisting(root, slices.Collect(maps.Keys(pages)))
 }
 
 // Render all files before writing the migration. Shared templates are
@@ -422,11 +424,11 @@ func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (m
 			return nil, statErr
 		}
 	}
+	if err := refuseExisting(root, slices.Collect(maps.Keys(plans))); err != nil {
+		return nil, err
+	}
 	files := map[string][]byte{}
 	for rel, key := range plans {
-		if _, statErr := root.Lstat(rel); !os.IsNotExist(statErr) {
-			return nil, fmt.Errorf("refusing to overwrite %s", rel)
-		}
 		data, renderErr := r.render(key)
 		if renderErr != nil {
 			return nil, fmt.Errorf("%s: %w", rel, renderErr)
@@ -696,8 +698,11 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			return err
 		}
 		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: sentence(col)}
-		if col[0] == '_' || fields[f.Name] || queries[f.Query] {
-			return fmt.Errorf("invalid or conflicting field %q", col)
+		if col[0] == '_' {
+			return fmt.Errorf("%s: start the name with a letter", arg)
+		}
+		if fields[f.Name] || queries[f.Query] {
+			return fmt.Errorf("%s: the name %s is already used by another field or by the generated code", arg, f.Name)
 		}
 		fields[f.Name], queries[f.Query] = true, true
 		if addErr := r.addField(f, kind, arg, cfg); addErr != nil {
@@ -734,8 +739,8 @@ func (r *resource) parentRelation(cfg packages, table string) (string, error) {
 }
 
 func scaffoldMigration(scope, table string, args []string, sqlite bool) (string, string, error) {
-	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
-		return "", "", fmt.Errorf("expected a singular resource name and at least one field")
+	if err := scaffoldProblem(scope, table, args); err != nil {
+		return "", "", err
 	}
 	migration := "create_" + table
 	dialect := postgresDDL
@@ -796,7 +801,7 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 	case "integer":
 		f.Type = r.integerType()
 	default:
-		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, decimal, uuid, date, datetime, timestamp, boolean or references", arg)
+		return scaffoldProblem("record", "records", []string{arg})
 	}
 	r.Fields = append(r.Fields, f)
 	return nil
