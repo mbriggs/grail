@@ -268,7 +268,7 @@ public.HandleFunc("GET /feed.json", feed(db, cmp.Or(os.Getenv("BLOG_ORIGIN"), "h
 
 For five minutes, browsers and proxies use their copy without asking. For another hour they may still show it while they fetch a new one. You can’t call it back in that time, not even for a post you deleted. If that’s too long, set a shorter `MaxAge` and leave out `StaleWhileRevalidate`.
 
-The `public` routes have no sign-in and set no cookies, and Grail refuses to send a public answer that does. That also rules out your controllers, because their pages can have forms.
+The `public` routes have no sign-in and set no cookies, and Grail answers with an error if a public answer would. That also rules out your controllers, because their pages can have forms.
 
 Stylesheets, scripts and images in `web/assets` need nothing from you. Their addresses change with their contents, so browsers keep them for a year.
 

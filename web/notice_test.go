@@ -36,10 +36,7 @@ func (c *noticeController) Index(context.Context) (web.Response, error) {
 		return c.Redirect("/items"), nil
 	}
 	if query.Has("public") {
-		return c.RevalidatePublic("text/plain", []byte("v1"), time.Time{}, func(w io.Writer) error {
-			_, err := io.WriteString(w, "["+c.Notice+"]")
-			return err
-		}), nil
+		return web.PublicCache{MaxAge: time.Minute}.Bytes(c.Request, "text/plain", []byte("["+c.Notice+"]")), nil
 	}
 	if query.Has("fail") {
 		return nil, errors.New("offline")
@@ -123,7 +120,7 @@ func TestNotice(t *testing.T) {
 	if public.StatusCode != 200 || public.Header.Get("Cache-Control") != "private, no-store" || public.Header.Get("ETag") != "" || len(public.Cookies()) != 1 {
 		t.Fatal(public.StatusCode, public.Header)
 	}
-	if plain := do("GET", "https://shop.example/items?public"); plain.Header.Get("Cache-Control") != "public, no-cache" || len(plain.Cookies()) != 0 {
+	if plain := do("GET", "https://shop.example/items?public"); plain.Header.Get("Cache-Control") != "public, max-age=60" || len(plain.Cookies()) != 0 {
 		t.Fatal(plain.Header)
 	}
 	for target, left := range map[string]int{"filtered": 1, "absent": 0, "stream": 0} {

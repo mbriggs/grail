@@ -25,33 +25,20 @@ func (c *Controller) Revalidate(mediaType string, version []byte, modified time.
 	if c.Notice+c.Alert != "" && render != nil {
 		return always(mediaType, render)
 	}
-	return revalidate(c.Request, mediaType, version, modified, false, render)
+	return revalidate(c.Request, mediaType, version, modified, render)
 }
 
-// RevalidatePublic allows shared caches to revalidate a viewer-independent
-// response. Use it outside form protection and without cookies.
-func (c *Controller) RevalidatePublic(mediaType string, version []byte, modified time.Time, render func(io.Writer) error) Response {
-	return revalidate(c.Request, mediaType, version, modified, true, render)
-}
-
-func revalidate(r *http.Request, mediaType string, version []byte, modified time.Time, public bool, render func(io.Writer) error) Response {
+func revalidate(r *http.Request, mediaType string, version []byte, modified time.Time, render func(io.Writer) error) Response {
 	return func(w http.ResponseWriter) error {
 		if r == nil || render == nil || len(version) == 0 && modified.IsZero() {
 			return errors.New("web: conditional response needs a validator and renderer")
 		}
-		prefix := "v1"
-		if public {
-			if err := stagePublic(w, r); err != nil {
-				return err
-			}
-			prefix = "public-v1"
-		}
 		var tag string
 		if len(version) > 0 {
-			tag = fmt.Sprintf(`"%s-%x"`, prefix, sha256.Sum256(version))
+			tag = fmt.Sprintf(`"v1-%x"`, sha256.Sum256(version))
 		}
 		body := &lazyBody{render: render}
-		serveRepresentation(w, r, mediaType, tag, modified, public, body)
+		serveRepresentation(w, r, mediaType, tag, modified, false, body)
 		// ServeContent turns a failed seek into an HTTP error. Have Send
 		// discard that staged response and return the original render failure.
 		return body.err
@@ -60,6 +47,9 @@ func revalidate(r *http.Request, mediaType string, version []byte, modified time
 
 // PublicCache allows shared caches to reuse a viewer-independent file.
 // MaxAge must be positive. Both durations use whole seconds.
+//
+// Serve it from a route outside FormProtection, which gives every visitor a cookie, and
+// through Actions or [Send]. The response may not set a cookie either.
 type PublicCache struct {
 	MaxAge               time.Duration
 	StaleWhileRevalidate time.Duration
@@ -125,7 +115,7 @@ func stagePublic(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-var errPublicCookie = errors.New("web: public rendering requires buffered dispatch without cookies or form protection")
+var errPublicCookie = errors.New("web: this public answer would carry one visitor's cookie. Serve it from a route outside FormProtection, with Actions or Send, and set no cookie")
 
 func setsCookie(h http.Header) bool {
 	for key, values := range h {

@@ -23,16 +23,11 @@ import (
 type validators struct {
 	LastModified time.Time
 	Version      []byte
-	Public       bool
 }
 
 func (v validators) Render(r *http.Request, media string, render func(io.Writer) error) web.Response {
 	c := web.Controller{Request: r}
-	respond := c.Revalidate
-	if v.Public {
-		respond = c.RevalidatePublic
-	}
-	return respond(media, v.Version, v.LastModified, render)
+	return c.Revalidate(media, v.Version, v.LastModified, render)
 }
 
 func TestPrivateValidator(t *testing.T) {
@@ -115,7 +110,6 @@ func TestPrivateFailure(t *testing.T) {
 		validators{Version: []byte("rev")}.Render(r, "text/plain", broken),
 		validators{Version: nil}.Render(r, "text/plain", broken),
 		validators{Version: []byte("rev")}.Render(r, "text/plain", nil),
-		validators{Public: true, Version: []byte("v1")}.Render(r, "text/plain", broken),
 	} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Cache-Control", "no-store")
@@ -130,31 +124,26 @@ func TestPrivateFailure(t *testing.T) {
 func TestRailsPrivateRendering(t *testing.T) {
 	type request struct {
 		Method, Version, Tag, Modified, Since string
-		Public                                bool
 	}
 	type result struct {
 		Modified      string
 		Status, Calls int
-		Public        bool
 	}
 	const now = "Mon, 02 Jan 2006 15:04:05 GMT"
 	const old = "Mon, 02 Jan 2006 15:04:04 GMT"
 	var cases []request
 	for _, method := range []string{"GET", "HEAD"} {
-		for _, public := range []bool{false, true} {
-			for _, tag := range []string{"", "TAG", `"other", TAG`, "*", `"other"`} {
-				cases = append(cases, request{method, "a", tag, "", "", public})
-				for _, since := range []string{"", now, old, "broken"} {
-					cases = append(cases, request{method, "a", tag, now, since, public})
-				}
+		for _, tag := range []string{"", "TAG", `"other", TAG`, "*", `"other"`} {
+			cases = append(cases, request{method, "a", tag, "", ""})
+			for _, since := range []string{"", now, old, "broken"} {
+				cases = append(cases, request{method, "a", tag, now, since})
 			}
-			cases = append(cases, request{method, "b", "TAG", "", "", public}, request{method, "", "", now, now, public}, request{method, "", "", now, old, public})
 		}
+		cases = append(cases, request{method, "b", "TAG", "", ""}, request{method, "", "", now, now}, request{method, "", "", now, old})
 	}
 	var got []result
-	tags := map[bool]string{}
+	tag := ""
 	for _, tc := range cases {
-		tag := tags[tc.Public]
 		r := httptest.NewRequestWithContext(t.Context(), tc.Method, "/", nil)
 		if tc.Tag != "" {
 			r.Header.Set("If-None-Match", strings.ReplaceAll(tc.Tag, "TAG", tag))
@@ -163,7 +152,7 @@ func TestRailsPrivateRendering(t *testing.T) {
 			r.Header.Set("If-Modified-Since", tc.Since)
 		}
 		w := httptest.NewRecorder()
-		c := validators{Version: []byte(tc.Version), Public: tc.Public}
+		c := validators{Version: []byte(tc.Version)}
 		if tc.Modified != "" {
 			c.LastModified, _ = http.ParseTime(tc.Modified)
 		}
@@ -177,12 +166,12 @@ func TestRailsPrivateRendering(t *testing.T) {
 			t.Fatal(err)
 		}
 		if tag == "" {
-			tags[tc.Public] = w.Header().Get("ETag")
+			tag = w.Header().Get("ETag")
 		}
 		if (tc.Method == "HEAD" || w.Code == 304) && w.Body.Len() != 0 {
 			t.Fatal(tc, w)
 		}
-		got = append(got, result{Status: w.Code, Calls: calls, Modified: w.Header().Get("Last-Modified"), Public: strings.HasPrefix(w.Header().Get("Cache-Control"), "public")})
+		got = append(got, result{Status: w.Code, Calls: calls, Modified: w.Header().Get("Last-Modified")})
 	}
 	data, err := json.Marshal(cases)
 	if err != nil {
@@ -210,10 +199,10 @@ func (*publicCatalog) Filters() web.Filters[*publicCatalog] {
 }
 
 func TestPublicCookies(t *testing.T) {
-	c := validators{Version: []byte("v1"), Public: true}
-	render := func(w io.Writer) error { _, err := io.WriteString(w, "catalog"); return err }
+	cache := web.PublicCache{MaxAge: time.Minute}
+	catalog := []byte("catalog")
 	actions := web.BindActions(publicCatalog{}, web.Methods[*publicCatalog]{Index: func(p *publicCatalog, _ context.Context) (web.Response, error) {
-		return c.Render(p.Request, "text/plain", render), nil
+		return cache.Bytes(p.Request, "text/plain", catalog), nil
 	}})
 	for _, tag := range []string{"", "*"} {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
@@ -225,8 +214,8 @@ func TestPublicCookies(t *testing.T) {
 		}
 	}
 	protected := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := web.Send(r.Context(), w, c.Render(r, "text/plain", render)); err == nil {
-			t.Fatal("allowed token-bearing public page")
+		if err := web.Send(r.Context(), w, cache.Bytes(r, "text/plain", catalog)); err == nil || !strings.Contains(err.Error(), "outside FormProtection") {
+			t.Fatal("allowed token-bearing public page", err)
 		}
 	}))
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
@@ -269,31 +258,18 @@ func checkConditionalDate(t *testing.T, stamp time.Time) {
 	}
 }
 
-func TestConditionalScope(t *testing.T) {
-	c := validators{Public: true, Version: []byte("same revision")}
-	render := func(w io.Writer) error { _, err := io.WriteString(w, "shared"); return err }
+func TestPublicCacheCookie(t *testing.T) {
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	w := httptest.NewRecorder()
 	w.Header()["set-cookie"] = []string{"id=7"}
-	if err := web.Send(r.Context(), w, c.Render(r, "text/plain", render)); err == nil || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "" {
-		t.Fatal(err, w)
-	}
-	w = httptest.NewRecorder()
-	if err := web.Send(r.Context(), w, c.Render(r, "text/plain", render)); err != nil {
-		t.Fatal(err)
-	}
-	tag := w.Header().Get("ETag")
-	r.Header.Set("If-None-Match", tag)
-	w = httptest.NewRecorder()
-	c.Public = false
-	if err := web.Send(r.Context(), w, c.Render(r, "text/plain", render)); err != nil || tag == "" || w.Code != 200 || w.Header().Get("ETag") == tag || w.Body.String() != "shared" {
+	if err := web.Send(r.Context(), w, web.PublicCache{MaxAge: time.Minute}.Bytes(r, "text/plain", []byte("shared"))); err == nil || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "" {
 		t.Fatal(err, w)
 	}
 }
 
 func TestConditionalPrecedence(t *testing.T) {
 	stamp := time.Date(2025, 6, 1, 12, 0, 1, 0, time.UTC)
-	c := validators{Version: []byte("catalog v1"), LastModified: stamp, Public: true}
+	c := validators{Version: []byte("catalog v1"), LastModified: stamp}
 	check := func(method, tag string, since time.Time, status, calls int) string {
 		t.Helper()
 		r := httptest.NewRequestWithContext(t.Context(), method, "/", nil)
@@ -309,7 +285,7 @@ func TestConditionalPrecedence(t *testing.T) {
 			return err
 		}))
 		h := w.Result().Header
-		if err != nil || w.Code != status || rendered != calls || h.Get("ETag") == "" || h.Get("Last-Modified") != stamp.Format(http.TimeFormat) || h.Get("Cache-Control") != "public, no-cache" {
+		if err != nil || w.Code != status || rendered != calls || h.Get("ETag") == "" || h.Get("Last-Modified") != stamp.Format(http.TimeFormat) || h.Get("Cache-Control") != "private, no-cache" {
 			t.Fatal(method, tag, since, w, rendered, err)
 		}
 		if (method == "HEAD" || status == 304) && w.Body.Len() != 0 {

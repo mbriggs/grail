@@ -5,7 +5,6 @@ func ChildRecordForm[T, I any](name string) {}
 
 type Controller struct{}
 
-func (*Controller) RevalidatePublic()      {}
 func (*Controller) RedirectToLogin()       {}
 func (*Controller) setRequest()            {}
 func (*Controller) ReturnTo(string) string { return "/" }

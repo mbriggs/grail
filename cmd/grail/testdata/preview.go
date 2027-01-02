@@ -70,21 +70,17 @@ func TestPreview(t *testing.T) {
 		w := httptest.NewRecorder()
 		rendered := 0
 		controller := web.Controller{Request: r}
-		revalidate := controller.Revalidate
 		version := []byte(digest + "/product/1/v1/" + viewer)
 		var modified time.Time
-		cacheControl := "private, no-cache"
 		if viewer == "" {
-			revalidate = controller.RevalidatePublic
 			modified = published
-			cacheControl = "public, no-cache"
 		}
-		err := web.Send(r.Context(), w, revalidate(web.HTML, version, modified, func(out io.Writer) error {
+		err := web.Send(r.Context(), w, controller.Revalidate(web.HTML, version, modified, func(out io.Writer) error {
 			rendered++
 			return card.Execute(out, s, controllers.ApplicationHelper{}, domain.Product{Name: "A & B" + viewer})
 		}))
 		h := w.Result().Header
-		if err != nil || w.Code != status || rendered != calls || w.Body.String() != want || h.Get("Cache-Control") != cacheControl || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" {
+		if err != nil || w.Code != status || rendered != calls || w.Body.String() != want || h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" {
 			t.Fatal(w, err, rendered)
 		}
 		return h

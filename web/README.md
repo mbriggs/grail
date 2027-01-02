@@ -774,15 +774,20 @@ that can change the response in the version for `Controller.Revalidate`.
 
 ## Modification dates and public responses
 
-Use `Controller.RevalidatePublic` only for representations every reader may receive. A modification
-date has second precision. Use a version validator for faster changes.
+A modification date has second precision. Use a version for faster changes.
 
-`PublicCache` lets browsers and shared caches keep an answer for a while without asking.
+`PublicCache` lets browsers and shared caches keep an answer for a while without asking. It's
+only for what every reader may receive. Serve it from a route outside `FormProtection`, which
+gives each visitor a cookie.
 
 ```go
 var brief = web.PublicCache{MaxAge: time.Minute, StaleWhileRevalidate: 5 * time.Minute}
 
-return brief.Bytes(c.Request, web.JSON, body), nil
+public.HandleFunc("GET /devices.json", func(w http.ResponseWriter, r *http.Request) {
+    if err := web.Send(r.Context(), w, brief.Bytes(r, web.JSON, body)); err != nil {
+        web.Failure(w, r, err)
+    }
+})
 ```
 
 It sets the ETag and answers a matching one with a 304. Text, JSON and XML of a kilobyte
@@ -912,8 +917,8 @@ the message is never seen.
 The message lives for a minute in a cookie that names its destination, so another
 tab opening a different page leaves it alone. The first page to load there uses it up. A visitor can edit
 the cookie, so use it for words and never for a decision. A page
-that receives a notice is never cached, even if it uses `PublicCache` or
-`RevalidatePublic`. A redirect or an error keeps the notice for the next page at
+that receives a notice is never cached, even if it uses `PublicCache`.
+A redirect or an error keeps the notice for the next page at
 that path. A `Stream` does too, and sets its own headers, so don't print
 `c.Notice` or `c.Alert` in one.
 

@@ -90,7 +90,6 @@ func (*LoanController) Show() {
 }
 
 func (c *CachedController) Show(w http.ResponseWriter) {
-	c.RevalidatePublic()                                   // want "public-cache-on-auth"
 	web.PublicCache{MaxAge: 60}.Bytes(nil)                 // want "public-cache-on-auth"
 	w.Header().Set("Cache-Control", "public, max-age=60")  // want "public-cache-on-auth"
 	w.Header().Add("cache-control", "max-age=60, PUBLIC")  // want "public-cache-on-auth"
@@ -106,7 +105,6 @@ func (c *SkippedAllController) Show(w http.ResponseWriter) {
 }
 
 func (c *SkippedOneController) Public(w http.ResponseWriter) {
-	c.RevalidatePublic()
 	web.PublicCache{MaxAge: 60}.Bytes(nil)
 }
 

@@ -290,9 +290,6 @@ func (c *checker) cachesPublicly(sel *ast.SelectorExpr) bool {
 	if owner(c.info, sel.Sel) != webPackage {
 		return false
 	}
-	if sel.Sel.Name == "RevalidatePublic" {
-		return true
-	}
 	method := c.info.Selections[sel]
 	if method == nil {
 		return false
