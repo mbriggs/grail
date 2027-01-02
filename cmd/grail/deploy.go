@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/mbriggs/grail/web"
 )
@@ -28,6 +29,7 @@ func (c cli) checkDeploy(args []string, w io.Writer) error {
 	} else if len(key) < 32 {
 		err = errors.Join(err, errors.New(secretEnv+" must have at least 32 bytes"))
 	}
+	err = errors.Join(err, checkPreviousSecrets(c.getenv(secretEnv), c.getenv(previousSecretEnv)))
 	if c.getenv("GRAIL_ADDR") == "" {
 		warnings = append(warnings, web.LocalAddressWarning)
 	}
@@ -55,4 +57,21 @@ func (c cli) checkDeploy(args []string, w io.Writer) error {
 		err = errors.Join(err, e)
 	}
 	return err
+}
+
+// A repeated secret stops the server, as it can't tell which one signs.
+func checkPreviousSecrets(current, previous string) error {
+	seen := map[string]bool{current: true}
+	for _, secret := range strings.Fields(previous) {
+		switch {
+		case current == "":
+			return errors.New(previousSecretEnv + " is set without " + secretEnv)
+		case len(secret) < 32:
+			return errors.New("each secret in " + previousSecretEnv + " must have at least 32 bytes")
+		case seen[secret]:
+			return errors.New(previousSecretEnv + " repeats a secret, or has the one in " + secretEnv)
+		}
+		seen[secret] = true
+	}
+	return nil
 }

@@ -802,7 +802,8 @@ waits, or resets the password. Attempts are counted in one process. For several,
 
 The cookie needs `SECRET_KEY_BASE`: at least 32 random bytes, the same on every server. In
 staging and production the server doesn't start without it. If you change it, browsers have
-to sign in once more to be remembered.
+to sign in once more to be remembered, unless the old one is in `SECRET_KEY_BASE_PREVIOUS`.
+Separate several with spaces. Don't keep one that leaked.
 
 Passwords are stored with bcrypt at a cost of 12, which takes about a quarter of a second.
 Change `passwordCost` in `domain/authentication.go` together with `nobodysDigest`, which makes

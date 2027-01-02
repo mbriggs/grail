@@ -48,6 +48,18 @@ func TestDeploymentCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
+	old := strings.Repeat("cd", 32)
+	for previous, want := range map[string]string{old + " " + strings.Repeat("ef", 16): "", "private-value": "32 bytes", old + " " + old: "repeats", c.env["SECRET_KEY_BASE"]: "repeats"} {
+		c.env["SECRET_KEY_BASE_PREVIOUS"] = previous
+		if err := c.checkDeploy(args, &out); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) || strings.Contains(out.String(), previous) {
+			t.Error(want, err, out.String())
+		}
+	}
+	if err := checkPreviousSecrets("", old); err == nil {
+		t.Error("previous secrets without a current one")
+	}
+	c.env["SECRET_KEY_BASE_PREVIOUS"] = ""
+	out.Reset()
 	c.env["RESET_KEY"] = "private-value"
 	if err := c.checkDeploy(args, &out); err == nil || !strings.Contains(out.String(), `"passed":false`) || strings.Contains(out.String()+err.Error(), "private-value") {
 		t.Fatal(out.String(), err)

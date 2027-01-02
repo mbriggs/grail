@@ -46,10 +46,15 @@ func newKnownBrowser()(KnownBrowser,error){
  }
  secret=rand.Text()+rand.Text() // Forget browsers when this process stops.
  }
- if len(secret)<32{return KnownBrowser{},errors.New("SECRET_KEY_BASE must have at least 32 bytes")}
- key,err:=signed.DeriveKey([]byte(secret),"known browser")
+ // The last key encrypts. The earlier ones still read the cookies that they wrote.
+ var keys [][]byte
+ for _,each:=range append(strings.Fields(os.Getenv("SECRET_KEY_BASE_PREVIOUS")),secret){
+ if len(each)<32{return KnownBrowser{},errors.New("each secret in SECRET_KEY_BASE and SECRET_KEY_BASE_PREVIOUS must have at least 32 bytes")}
+ key,err:=signed.DeriveKey([]byte(each),"known browser")
  if err!=nil{return KnownBrowser{},err}
- cookie,err:=web.NewEncryptedCookie[string]("known_browser",key)
+ keys=append(keys,key)
+ }
+ cookie,err:=web.NewEncryptedCookie[string]("known_browser",keys...)
  return KnownBrowser{cookie},err
 }
 

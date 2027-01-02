@@ -12,7 +12,10 @@ import (
 	"runtime"
 )
 
-const secretEnv = "SECRET_KEY_BASE"
+const (
+	secretEnv         = "SECRET_KEY_BASE"
+	previousSecretEnv = "SECRET_KEY_BASE_PREVIOUS" // Separated by spaces.
+)
 
 // developmentSecret is the key that a development app signs with when none is
 // configured. An app that made its own would replace it on every rebuild, and

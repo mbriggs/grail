@@ -133,7 +133,7 @@ Grail accepts forms up to 64 KB and eight uploads at a time, and cuts off visito
 - **Give each place its own.** A laptop shouldn’t have production’s keys.
 - **Keep them out of pages.** If a page shows one, such as an API key, set `c.Compress = false` in its action. The size of a compressed page can give it away. A proxy in front can compress it again, as Caddy does with `encode`, so turn that off there too. For a page whose address is itself a secret, such as a reset link, use `web.SensitiveHTML` instead of `web.HTMLOnly`. It also keeps the page out of caches and its address away from other sites.
 
-If `SECRET_KEY_BASE` leaks, put a new one on every server. Nobody is signed out, but open pages reconnect and sign-in forgets which browsers it knew. A new `RESET_KEY` makes the reset links that are on their way useless.
+If `SECRET_KEY_BASE` leaks, put a new one on every server, and don’t keep the old one in `SECRET_KEY_BASE_PREVIOUS`. Nobody is signed out, but open pages reconnect and sign-in forgets which browsers it knew. A new `RESET_KEY` makes the reset links that are on their way useless.
 
 Logs and error reports are easy to forget. In production, Grail logs the kind of an error and not its text, and no addresses, forms or emails. The text still goes to an error service if you [connect one](/guides/production#errors), and the database keeps it for a failed job. So write `fmt.Errorf("post %d: %w", id, err)`, and leave out what people typed. Fields of a report whose name contains `password`, `token`, `secret` or similar are left out. Other personal fields you remove yourself before you send a report on.
 

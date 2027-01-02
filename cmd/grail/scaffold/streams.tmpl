@@ -7,6 +7,7 @@ import (
  "errors"
  <%end%>"net/http"
  "os"
+ "strings"
  "testing"
 
  <%if .SignedIn%>domain "<%.Module%>/<%.Domain%>"
@@ -31,6 +32,7 @@ func New(db record.DB,session func(*http.Request)string)(*Streams,error){
  live,err:=turbo.New(turbo.Config[int64]{
  DB:db,
  Secret:secret,
+ Previous:strings.Fields(os.Getenv("SECRET_KEY_BASE_PREVIOUS")),
  Session:session,<%if .SignedIn%>
  Check:func(ctx context.Context,token string)(int64,error){
  user,err:=domain.Resume(ctx,db,token)

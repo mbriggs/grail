@@ -149,8 +149,9 @@ transaction that finishes its job.
   write transaction, so keep queries and slow helpers out of the view. After a bulk
   edit, update one summary instead of every row.
 - Set `SECRET_KEY_BASE` in production, with the same value on every server.
-  To change it, keep the old one in `turbo.Config.Previous` while pages that were
-  open then may still reconnect.
+  To change it, keep the old one in `SECRET_KEY_BASE_PREVIOUS` while pages that were
+  open then may still reconnect. The generated `web/streams/streams.go` passes it to
+  `turbo.Config.Previous`.
 - One process keeps 1024 pages connected, and one address an eighth of those. An IPv6
   /64 network counts as one address. Set `MaxPerIP` in `turbo.Config` to `MaxConnections`
   if most people share an office's address. Pages past a limit still load, but don't update.

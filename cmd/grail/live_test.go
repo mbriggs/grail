@@ -43,6 +43,15 @@ func TestLiveGeneration(t *testing.T) {
 			if err := live(); err != nil {
 				t.Fatal(err)
 			}
+			secrets := map[string]string{"web/streams/secrets_test.go": streamSecrets}
+			if name == "signed in" {
+				secrets["web/controllers/secrets_test.go"] = signInSecrets
+			}
+			for path, source := range secrets {
+				if err := os.WriteFile(filepath.Join(app.dir, path), []byte(source), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			testApp(t, app)
 			paths := []string{streamsSource, applicationController, routesPath, layoutPath}
 			var before []string
@@ -210,3 +219,62 @@ func TestLiveWorker(t *testing.T) {
 	write("web/views/news/_headline.html.grail", []byte("<li id=\"{{ DomID(\"headline\", data) }}\">{{ data }}</li>\n"))
 	testApp(t, app)
 }
+
+const streamSecrets = `package streams
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestEarlierSecrets(t *testing.T) {
+	t.Setenv("SECRET_KEY_BASE_PREVIOUS", strings.Repeat("a", 32)+" "+strings.Repeat("b", 32))
+	if _, err := New(nil, nil); err != nil {
+		t.Error(err)
+	}
+	t.Setenv("SECRET_KEY_BASE_PREVIOUS", "short")
+	if _, err := New(nil, nil); err == nil {
+		t.Error("the streams ignore earlier secrets")
+	}
+}
+`
+
+const signInSecrets = `package controllers
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestEarlierSecrets(t *testing.T) {
+	old, current := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	browser := func(secret, previous string) KnownBrowser {
+		t.Setenv("SECRET_KEY_BASE", secret)
+		t.Setenv("SECRET_KEY_BASE_PREVIOUS", previous)
+		known, err := newKnownBrowser()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return known
+	}
+	remembers := func(writer, reader KnownBrowser) bool {
+		r, w := httptest.NewRequest("GET", "https://shop.example/", nil), httptest.NewRecorder()
+		if err := writer.Remember(w, r, "ada"); err != nil {
+			t.Fatal(err)
+		}
+		for _, cookie := range w.Result().Cookies() {
+			r.AddCookie(cookie)
+		}
+		return reader.guesses(r, "ada") != addressKey("ada")
+	}
+	before, after, rotating := browser(old, ""), browser(current, ""), browser(current, old)
+	if !remembers(before, rotating) || remembers(before, after) || !remembers(rotating, after) || remembers(rotating, before) {
+		t.Error("an earlier secret should read and the current one write")
+	}
+	t.Setenv("SECRET_KEY_BASE_PREVIOUS", "short")
+	if _, err := newKnownBrowser(); err == nil {
+		t.Error("accepted a short secret")
+	}
+}
+`

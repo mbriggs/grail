@@ -230,6 +230,8 @@ Change a secret when it may have leaked, or when somebody who knew it leaves. Ed
 | `RESET_KEY` | Password links from the last 15 minutes stop working. |
 | `SMTP_PASSWORD` | Nothing, if you change it at the mail provider first. |
 
+To change `SECRET_KEY_BASE` without either, put the old one in `SECRET_KEY_BASE_PREVIOUS`, unless it leaked. With several servers, first give the new secret to all of them as the previous one. Then swap the two. Take the old one out 30 days after the last server has changed, when Grail forgets those browsers anyway. A page that’s been open since then needs to be loaded again for live updates.
+
 Sessions are rows in the database, so a new secret doesn’t end them. To sign everybody out, run `DELETE FROM sessions`.
 
 ## When one server isn’t enough {#scale}
