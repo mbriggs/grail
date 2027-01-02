@@ -104,7 +104,7 @@ func Customers(ctx context.Context, db record.DB, invoices []Invoice) (map[int64
 
 That’s two queries for the page, however many invoices it shows.
 
-A report that combines many tables is easier [in SQL](/guides/find-records#sql). Give it a package that owns no tables, and list that in `grail.json`.
+A report that combines many tables is easier [in SQL](/guides/find-records#sql). Give it a package that owns no tables, and list that in `grail.json`. If you forget, `grail db:generate` stops and prints the line to add.
 
 ```json
 {"package": "reports", "output": "reports/queries.gen.go", "tables": []}

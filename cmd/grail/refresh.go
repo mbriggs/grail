@@ -115,6 +115,9 @@ func (c cli) staleQueries() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := c.checkUnlisted(cfg); err != nil {
+		return "", err
+	}
 	for _, p := range cfg.Records {
 		path, file, err := c.readQueries(p.Output)
 		if err != nil {

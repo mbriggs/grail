@@ -72,6 +72,9 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 	if err != nil {
 		return err
 	}
+	if err = c.checkUnlisted(cfg); err != nil {
+		return err
+	}
 	groups, err := cfg.groupTables(engine, tables)
 	if err != nil {
 		return err

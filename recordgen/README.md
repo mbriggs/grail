@@ -155,6 +155,7 @@ data in tables owned by two other packages.
 {"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []}
 ```
 
+`db:generate` stops and prints the entry when a folder with such a file isn't listed.
 This entry requires a sibling `queries.sql` or `NAME.queries.sql` and takes no associations.
 The other packages still own every table. Omit `tables` only for the
 package that should receive all unassigned tables.
