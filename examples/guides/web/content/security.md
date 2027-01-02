@@ -251,7 +251,7 @@ Add a test for every rule of your own. The defaults are tested in Grail. Yours a
 
 - `grail lint` is clean, and you’ve read every `//grail:ignore`.
 - `grail check --deploy` passes with production’s settings. It makes sure that Grail knows your host names and your proxy. Without those, visitors could pretend to be somebody else’s address, or be counted as one.
-- `SECRET_KEY_BASE` is set, which `grail check --deploy` doesn’t notice, and every secret differs from the ones on your laptop.
+- `grail check --deploy` doesn’t warn about `SECRET_KEY_BASE`, and every secret differs from the ones on your laptop.
 - Every route on `public` checks for itself who’s calling.
 - There’s a test for each role, for both what it may do and what it may not.
 - The database isn’t reachable from the internet, and [a backup has been restored](/guides/backup) at least once.

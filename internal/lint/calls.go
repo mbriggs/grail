@@ -67,7 +67,11 @@ func (c *checker) calls(view bool) {
 			c.report(sel.Sel.Pos(), "[view-database] load data before rendering instead of calling "+name+" in a view helper")
 		}
 		if inLoop && readOperation(name) && !c.perKeyRead(sel) {
-			c.report(sel.Sel.Pos(), "[query-in-loop] "+name+" can issue a query per iteration; preload or batch the lookup")
+			advice := "preload or batch the lookup"
+			if name == "Exists" || name == "Count" {
+				advice = "for conditions on the same rows, use record.Matches or record.Counts, which ask once"
+			}
+			c.report(sel.Sel.Pos(), "[query-in-loop] "+name+" can issue a query per iteration; "+advice)
 		}
 		return true
 	})

@@ -146,6 +146,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
  for _, id := range ids {
   inventory.Products.Find(ctx, db, id)
   q.Sole(ctx, db)
+  q.Exists(ctx, db)
   q.InBatches(ctx, db, record.BatchOptions[inventory.Product]{}, nil)
  }
  for _, id := range ids {
@@ -163,7 +164,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
 	if err == nil {
 		t.Fatal("missing application diagnostics")
 	}
-	for _, want := range []string{"SQL call Raw", "[view-database]", "[discarded-relation]", "[query-in-loop] Find ", "[query-in-loop] Sole ", "[query-in-loop] InBatches ", "[transaction-escape]"} {
+	for _, want := range []string{"SQL call Raw", "[view-database]", "[discarded-relation]", "[query-in-loop] Find ", "[query-in-loop] Sole ", "[query-in-loop] InBatches ", "[query-in-loop] Exists can issue a query per iteration; for conditions on the same rows, use record.Matches", "[transaction-escape]"} {
 		if strings.Count(err.Error(), want) != 1 {
 			t.Errorf("want exactly one %s in %v", want, err)
 		}

@@ -200,6 +200,8 @@ A group leaves out what has no rows. To list every post with its number of comme
 
 When the tables change so that a query no longer fits, `db:generate` tells you.
 
+A view gets a type and finders like a table. If only your SQL reads it, list it in `grail.json`, as in `"sql_only": ["comment_totals"]`, and no Go code is written for it.
+
 To see what a query you built sends, print it.
 
 ```go
