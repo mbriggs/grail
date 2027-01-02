@@ -67,9 +67,8 @@ func TestImageLimits(t *testing.T) {
 		{color.GrayModel, 16384, 1, true}, {color.GrayModel, 16385, 1, false}, {color.GrayModel, 1, 16385, false},
 		{color.NRGBA64Model, 2000, 4000, true}, {color.NRGBA64Model, 2000, 4001, false},
 		{color.RGBA64Model, 4001, 2000, false}, {color.Gray16Model, 4001, 2000, false},
-		{color.GrayModel, 0, 1, false}, {color.GrayModel, 1, 0, false},
 	} {
-		if validDimensions(image.Config{Width: tc.w, Height: tc.h, ColorModel: tc.model}, "png") != tc.valid {
+		if fits(image.Config{Width: tc.w, Height: tc.h}, pixelLimit(nil, tc.model, "png")) != tc.valid {
 			t.Errorf("%dx%d expected valid=%v", tc.w, tc.h, tc.valid)
 		}
 	}
@@ -84,6 +83,7 @@ func FuzzPreview(f *testing.F) {
 	f.Add([]byte("GIF89a"))
 	f.Add(animatedWebP(f))
 	f.Add(phoneJPEG(f, binary.LittleEndian, 6))
+	f.Add(camera(0xc0, 16, 16, 0x22, 3))
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 1<<20 {
@@ -103,7 +103,7 @@ func FuzzPreview(f *testing.F) {
 			return
 		}
 		b := img.Bounds()
-		if b.Empty() || b.Dx() > 16384 || b.Dy() > 16384 || b.Dx()*b.Dy() > 16_000_000 {
+		if b.Empty() || b.Dx() > 16384 || b.Dy() > 16384 || b.Dx()*b.Dy() > pixelLimit(data, img.ColorModel(), img.Format) {
 			t.Fatal(b)
 		}
 		preview, err := png.Decode(bytes.NewReader(raw))

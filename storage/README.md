@@ -84,6 +84,15 @@ large := source.Thumbnail(512, 512)
 small := source.Thumbnail(192, 192)
 ```
 
+An image can have 16 million pixels, and a photo as cameras write it 50 million (8192 by
+6144). That is a baseline JPEG in one scan, with color at a lower resolution than brightness.
+It takes less memory for each pixel than other files: about 75 MB for 50 million, where a
+progressive JPEG in CMYK takes 384 MB for 16 million. For a larger one you get
+`storage.ErrImageTooLarge`, so that a form can say so. `Thumbnail` and `Fit` return nil.
+
+Each open photo also keeps a processor busy, about half a second for 50 million pixels. Limit
+how many are open at once with `Workers` on a `Variant`, or with a semaphore of your own.
+
 `DecodeImage` refuses a JPEG with more than 100 scans. Encoders write about ten, and a
 small file with thousands can keep a processor busy for minutes.
 

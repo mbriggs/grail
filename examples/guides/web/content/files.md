@@ -50,11 +50,13 @@ var page = storage.Variant{
 	Name: "page-800.png", Limit: MaxBytes,
 	Workers: semaphore.NewWeighted(2), // How many photos are opened at once.
 	Transform: func(photo []byte) ([]byte, error) {
-		small := storage.Thumbnail(photo, 800, 800)
-		if small == nil {
+		image, err := storage.DecodeImage(photo)
+		if errors.Is(err, storage.ErrImageTooLarge) {
+			return nil, err
+		} else if err != nil {
 			return nil, storage.ErrInvalidUpload
 		}
-		return small, nil
+		return image.Thumbnail(800, 800), nil
 	},
 }
 
@@ -97,7 +99,7 @@ func Page(ctx context.Context, key string) ([]byte, error) {
 
 `Reserve` makes a folder with a random name, the key. Nothing in there ever changes. A new photo gets a new key, so nobody can read a file that’s half replaced.
 
-`Thumbnail` fits the photo into a square of 800 pixels, turned the right way up. It reads PNG, JPEG, GIF and WebP, whatever the file is called, and returns nil for anything else. That’s the check that the file is a photo. It also refuses photos above 16 million pixels, because those take too much memory.
+`DecodeImage` reads PNG, JPEG, GIF and WebP, whatever the file is called, and returns an error for anything else. That’s the check that the file is a photo. It opens photos of up to 50 megapixels as phones take them, and other pictures of up to 16, because those take more memory. `Thumbnail` fits the photo into a square of 800 pixels, turned the right way up.
 
 `Variant` makes the small picture once and keeps it beside the original. If it’s missing later, the next visitor’s request makes it again. An open photo takes a lot of memory, so `Workers` lets the others wait.
 
@@ -147,9 +149,14 @@ if f.OK() && in.Cover != nil {
 		return nil, err
 	}
 	key, err := covers.Store(ctx, photo)
-	if errors.Is(err, storage.ErrInvalidUpload) {
+	tooLarge := errors.Is(err, storage.ErrImageTooLarge)
+	if tooLarge || errors.Is(err, storage.ErrInvalidUpload) {
+		message := "Choose a PNG, JPEG, GIF or WebP photo."
+		if tooLarge {
+			message = "This photo has too many pixels. Make it smaller and try again."
+		}
 		var errs model.Errors[domain.Post]
-		errs.Import("", model.Issue{Field: "cover", Code: "invalid_file", Message: "Choose a PNG, JPEG, GIF or WebP photo of up to 16 megapixels."})
+		errs.Import("", model.Issue{Field: "cover", Code: "invalid_file", Message: message})
 		f.AddErrors(errs)
 	} else if err != nil {
 		return nil, err
@@ -344,7 +351,7 @@ func TestCover(t *testing.T) {
 		return ada.Do(webtest.Multipart(t, "/posts", fields, photo), status)
 	}
 
-	webtest.AssertText(t, send("heron.png", []byte("not a photo"), 422), "Choose a PNG, JPEG, GIF or WebP photo of up to 16 megapixels.")
+	webtest.AssertText(t, send("heron.png", []byte("not a photo"), 422), "Choose a PNG, JPEG, GIF or WebP photo.")
 
 	var photo bytes.Buffer
 	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 1600, 900))); err != nil {

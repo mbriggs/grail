@@ -51,7 +51,7 @@ func Preview(data []byte) http.HandlerFunc {
 		return nil
 	}
 	cfg, err := decoder.config(bytes.NewReader(data))
-	if err != nil || !validDimensions(cfg, format) {
+	if err != nil || min(cfg.Width, cfg.Height) < 1 || !fits(cfg, pixelLimit(data, cfg.ColorModel, format)) {
 		return nil
 	}
 	return func(w http.ResponseWriter, r *http.Request) {

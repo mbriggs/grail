@@ -4,6 +4,7 @@ package storage
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -29,7 +30,14 @@ func Filename(raw string) string {
 	}, strings.TrimSpace(raw))
 }
 
-const maxImagePixels = 16_000_000
+// An image's largest number of pixels, and of pixels on a side.
+const (
+	maxImagePixels = 16_000_000
+	maxImageAxis   = 1 << 14
+)
+
+// ErrImageTooLarge indicates an image with more pixels than [DecodeImage] opens.
+var ErrImageTooLarge = errors.New("storage: image too large")
 
 // Image holds the original pixels and detected format of a bounded upload.
 // Treat it as read-only while creating variants.
@@ -68,8 +76,9 @@ func loader(data []byte) imageLoader {
 // check them all.
 // A JPEG can have up to 100 scans, since each can take as long as a whole picture.
 // DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
-// DecodeImage accepts up to 16 million pixels and 16,384 per axis.
-// A 16-bit PNG may use eight bytes per pixel, so allow half as many.
+// DecodeImage accepts up to 16 million pixels and 16,384 per axis, and otherwise returns
+// [ErrImageTooLarge]. A 16-bit PNG may use eight bytes per pixel, so it gets half as many.
+// A JPEG as cameras write it, baseline and in one scan, can have 50 million (8192 by 6144).
 // These limits do not include decoder scratch space or concurrent requests.
 func DecodeImage(data []byte) (*Image, error) {
 	decoder := loader(data)
@@ -78,8 +87,11 @@ func DecodeImage(data []byte) (*Image, error) {
 	}
 	format := decoder.format
 	c, err := decoder.config(bytes.NewReader(data))
-	if err != nil || !validDimensions(c, format) {
+	if err != nil || min(c.Width, c.Height) < 1 {
 		return nil, errors.New("invalid image dimensions")
+	}
+	if limit := pixelLimit(data, c.ColorModel, format); !fits(c, limit) {
+		return nil, fmt.Errorf("%w: %d by %d pixels, above %d in all or %d on a side", ErrImageTooLarge, c.Width, c.Height, limit, maxImageAxis)
 	}
 	if format == "jpeg" && !fewScans(data) {
 		return nil, errors.New("invalid JPEG structure, or too many scans")
@@ -100,20 +112,20 @@ func DecodeImage(data []byte) (*Image, error) {
 	return &Image{Image: img, Format: format, orientation: jpegOrientation(data)}, nil
 }
 
-func validDimensions(c image.Config, format string) bool {
-	const maxAxis = 1 << 14
-	if c.Width < 1 || c.Height < 1 || c.Width > maxAxis || c.Height > maxAxis {
-		return false
-	}
-	pixels := maxImagePixels
-	if format == "png" {
+// pixelLimit returns how many pixels an image can have, by what they cost to decode.
+func pixelLimit(data []byte, model color.Model, format string) int {
+	switch {
+	case format == "jpeg" && cameraJPEG(data):
+		return maxCameraPixels
+	case format == "png" && (model == color.RGBA64Model || model == color.NRGBA64Model || model == color.Gray16Model):
 		// A transparency chunk can expand even 16-bit grayscale into NRGBA64.
-		switch c.ColorModel {
-		case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
-			pixels /= 2
-		}
+		return maxImagePixels / 2
 	}
-	return c.Width*c.Height <= pixels
+	return maxImagePixels
+}
+
+func fits(c image.Config, pixels int) bool {
+	return c.Width <= maxImageAxis && c.Height <= maxImageAxis && c.Width*c.Height <= pixels
 }
 
 // Thumbnail applies JPEG Exif orientation before fitting the bounds.
