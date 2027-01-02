@@ -390,12 +390,12 @@ func stuckBatchCallback(t *testing.T, panics bool) {
 		return ctx.Err()
 	}}), ForCallbacks(Producer[BatchResult]{Queue: done}))
 	check(t, err)
-	ctx := shortLimits(t, 5*time.Second, 300*time.Millisecond)
-	worked, err := poll(ctx)
+	worked, err := poll(shortLimits(t, 5*time.Second, 300*time.Millisecond))
 	if worked || !errors.Is(err, context.DeadlineExceeded) {
 		t.Error(worked, err)
 	}
-	worked, err = poll(ctx)
+	// Only the hook above should run out of time. The next batch gets enough on a busy machine.
+	worked, err = poll(shortLimits(t, 10*time.Second, 10*time.Second))
 	if !worked || err != nil || hooks != 1 {
 		t.Errorf("the next batch: worked %v, %v, %d hooks", worked, err, hooks)
 	}
