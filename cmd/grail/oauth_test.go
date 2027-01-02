@@ -254,7 +254,7 @@ func TestOAuthEdits(t *testing.T) {
 	root := sourceRoot(t, t.TempDir())
 	files := map[string]string{
 		routesPath:            "package web\n\nfunc Routes() { mine() }\n",
-		"domain/passwords.go": "package domain\n\n// Calls oauth.DisconnectUser( already.\n",
+		"domain/passwords.go": "package domain\n\nfunc replace() { oauth.DisconnectUser() }\n",
 		workerQueues:          "package main\n\nimport \"github.com/mbriggs/grail/job\"\n\nfunc queues() (job.Worker, error) {\n\treturn job.Worker{}, nil\n}\n",
 	}
 	for _, dir := range []string{"web", "domain", "cmd/worker"} {

@@ -273,13 +273,12 @@ func needsAuthentication(root *os.Root, feature, domain string) error {
 }
 
 func oauthEdits(root *os.Root, domain string) (scaffoldUpdate, []string, error) {
-	const disconnect = "if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn err\n\t\t}"
 	const queue = "job.MaintenancePoll(oauth.Sweep(db))"
 	groups := [][]wiredPage{
 		{connectedAppsMethod, connectedAppsLink},
 		{{insertOnce("oauthRoutes(", "\tforms, err := registerResources(mux, app)\n", "\tif err = oauthRoutes(mux, public, app); err != nil {\n\t\treturn nil, err\n\t}\n", "", ""),
 			"web/routes.go", "after app.Assets is set, add\n  if err = oauthRoutes(mux, public, app); err != nil { return nil, err }"}},
-		{{insertOnce("oauth.DisconnectUser(", "", "\t\t"+disconnect+"\n", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", frameworkOAuth),
+		{{disconnectIn("replace", "\t\tif _, err := Sessions.Where(Sessions.UserID.Eq(user.ID)).DeleteAll(ctx, tx); err != nil {\n\t\t\treturn err\n\t\t}\n", "err"),
 			domain + "/passwords.go", "end connected apps with the user's sessions. After the user's row is written in the same transaction, add\n  if _, err := oauth.DisconnectUser(ctx, tx, user.ID); err != nil { return err }"}},
 		{{addSweep, workerQueues, "to delete expired tokens, append " + queue + " to the runtime's Worker.Queues in cmd/worker/queues.go"}},
 	}
@@ -294,29 +293,34 @@ func oauthEdits(root *os.Root, domain string) (scaffoldUpdate, []string, error) 
 }
 
 // disconnectAccounts makes a new password end connected apps, whichever generator ran first.
-func disconnectAccounts(src []byte) ([]byte, error) {
-	file, err := parser.ParseFile(token.NewFileSet(), accountsSource, src, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "ChangePassword" && callsMethod(fn, "DisconnectUser") {
-			return src, nil
+var disconnectAccounts = disconnectIn("ChangePassword", "\t\tuser.PasswordDigest = string(hash)\n", "NewSession{}, err")
+
+// disconnectIn ends the user's connected apps in one function, after the given passage.
+// A call in another function, or in a comment, doesn't count.
+func disconnectIn(function, after, failure string) func([]byte) ([]byte, error) {
+	return func(src []byte) ([]byte, error) {
+		file, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
 		}
-	}
-	name, err := namedImport(file, strings.Trim(frameworkOAuth, `"`))
-	if err != nil {
-		return nil, err
-	}
-	imported := ""
-	if name == "" {
-		name, imported = "oauth", frameworkOAuth
-		if availableName(file, name) != name {
-			return nil, nil
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == function && callsMethod(fn, "DisconnectUser") {
+				return src, nil
+			}
 		}
+		name, err := namedImport(file, strings.Trim(frameworkOAuth, `"`))
+		if err != nil {
+			return nil, err
+		}
+		imported := ""
+		if name == "" {
+			name, imported = "oauth", frameworkOAuth
+			if availableName(file, name) != name {
+				return nil, nil
+			}
+		}
+		return replaceOnce(src, after, after+"\t\tif _, err := "+name+".DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn "+failure+"\n\t\t}\n", imported)
 	}
-	const after = "\t\tuser.PasswordDigest = string(hash)\n"
-	return replaceOnce(src, after, after+"\t\tif _, err := "+name+".DisconnectUser(ctx, tx, user.ID); err != nil {\n\t\t\treturn NewSession{}, err\n\t\t}\n", imported)
 }
 
 func callsMethod(fn *ast.FuncDecl, name string) bool {

@@ -139,8 +139,12 @@ func TestAccountsCustomized(t *testing.T) {
 	// A mention elsewhere doesn't count, and the import may be there already.
 	change("domain/accounts.go", "// AskToMove sends", "// TODO: call oauth.DisconnectUser(ctx, tx, user.ID) when an account is deleted.\nvar _ = oauth.Sweep\n\n// AskToMove sends")
 	change("domain/accounts.go", "\t\"github.com/mbriggs/grail/record\"\n", "\t\"github.com/mbriggs/grail/oauth\"\n\t\"github.com/mbriggs/grail/record\"\n")
+	change("domain/passwords.go", "func RequestReset(", "// TODO: log oauth.DisconnectUser( calls.\nfunc RequestReset(")
 	generate("oauth")
 	build()
+	if got := read("domain/passwords.go"); strings.Count(got, "if _, err := oauth.DisconnectUser(ctx, tx, user.ID)") != 1 {
+		t.Error("a reset leaves apps connected\n" + got)
+	}
 	if got := read("domain/accounts.go"); strings.Count(got, "if _, err := oauth.DisconnectUser(ctx, tx, user.ID)") != 1 {
 		t.Error("a new password leaves apps connected\n" + got)
 	}
