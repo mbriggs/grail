@@ -20,6 +20,12 @@ func good() *Results {
 	return r
 }
 
+func manyTimes(r *Results, n int) {
+	for range n {
+		r.Took("list", time.Millisecond)
+	}
+}
+
 func TestReport(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(*Results)
@@ -31,6 +37,8 @@ func TestReport(t *testing.T) {
 		"two slow in 100":  {func(r *Results) { r.Took("list", time.Second); r.Took("list", time.Second) }, "1000.0ms  100.0ms MISSED", 1},
 		"nothing measured": {func(r *Results) { delete(r.times, "edit") }, "edit                              0 MISSED", 1},
 		"a failure":        {func(r *Results) { r.Failed("lost"); r.Failed("lost") }, "2 times: lost MISSED", 1},
+		"late once":        {func(r *Results) { manyTimes(r, 200); r.Late("late at 12") }, "1 times: late at 12\n", 0},
+		"often late":       {func(r *Results) { r.Late("late at 12"); r.Late("late at 13") }, "late client                  2 of 900 MISSED", 1},
 		"too big":          {func(r *Results) { r.web = []int64{300 << 20, 300 << 20, 300 << 20, 300 << 20, 300 << 20} }, "300 MB, limit 256 MB MISSED", 1},
 		"big for a while":  {func(r *Results) { r.web[5] = 300 << 20 }, "300 MB, limit 256 MB MISSED", 1},
 		"growing":          {func(r *Results) { r.web = append(r.web[:6], 120<<20, 120<<20, 120<<20, 120<<20) }, "100 MB to 120 MB MISSED", 1},

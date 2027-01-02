@@ -4,6 +4,7 @@ package load
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ var limits = []struct {
 type Results struct {
 	times    map[string][]time.Duration
 	failures map[string]int
+	late     map[string]int
 	web      []int64
 	worker   int64
 	wal      int64
@@ -62,6 +64,17 @@ func (r *Results) Failed(what string) {
 		r.failures = map[string]int{}
 	}
 	r.failures[what]++
+}
+
+// Late counts a request that the client itself started late. A few are this machine's
+// doing. With more than one in 1,000, the shop didn't get the load it should have.
+func (r *Results) Late(when string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.late == nil {
+		r.late = map[string]int{}
+	}
+	r.late[when]++
 }
 
 // Sizes adds a sample of both processes' memory and SQLite's write-ahead log.
@@ -118,13 +131,18 @@ func (r *Results) Report(out io.Writer) (missed int, err error) {
 			_, _ = fmt.Fprintf(&b, "%-28s %d MB, limit %d MB %s\n", "write-ahead log", r.wal>>20, walSize>>20, verdict(r.wal <= walSize))
 		}
 	}
-	for _, what := range slices.Sorted(func(yield func(string) bool) {
-		for what := range r.failures {
-			if !yield(what) {
-				return
-			}
-		}
-	}) {
+	late, all := 0, 0
+	for _, times := range r.times {
+		all += len(times)
+	}
+	for _, when := range slices.Sorted(maps.Keys(r.late)) {
+		late += r.late[when]
+		_, _ = fmt.Fprintf(&b, "%d times: %s\n", r.late[when], when)
+	}
+	if late > 0 {
+		_, _ = fmt.Fprintf(&b, "%-28s %d of %d %s\n", "late client", late, all, verdict(late*1000 <= all))
+	}
+	for _, what := range slices.Sorted(maps.Keys(r.failures)) {
 		_, _ = fmt.Fprintf(&b, "%d times: %s %s\n", r.failures[what], what, verdict(false))
 	}
 	_, err = io.WriteString(out, b.String())

@@ -306,9 +306,9 @@ func (l *clients) serve(ctx context.Context, duration time.Duration) {
 func (l *clients) perform(ctx context.Context, r request, start time.Time, count bool) {
 	time.Sleep(time.Until(start))
 	if time.Since(start) > 50*time.Millisecond {
-		// Times count from when a request was due, so this never flatters the shop. The
-		// second tells what else happened then, here or in the server's log.
-		l.Failed("the client itself was late at " + time.Now().UTC().Format(time.TimeOnly))
+		// Times count from when a request was due, so they include this. The second tells
+		// what else happened then, on this machine or in the server's log.
+		l.Late("the client itself was late at " + time.Now().UTC().Format(time.TimeOnly))
 	}
 	err := r.do(ctx)
 	if err != nil {

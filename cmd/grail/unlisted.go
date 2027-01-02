@@ -31,16 +31,17 @@ func (c cli) checkUnlisted(cfg packages) error {
 			if name == "." {
 				return nil
 			}
-			// Another module generates its own code, and a migration can end in .queries.sql.
+			// Another module generates its own code.
 			_, modErr := fs.Stat(tree, name+"/go.mod")
 			_, appErr := fs.Stat(tree, name+"/grail.json")
-			if modErr == nil || appErr == nil || ignoredDir(entry.Name()) || entry.Name()[0] == '_' || name == "db/migrate" {
+			if modErr == nil || appErr == nil || ignoredDir(entry.Name()) || entry.Name()[0] == '_' {
 				return fs.SkipDir
 			}
 			return nil
 		}
 		dir := path.Dir(name)
-		if !queryfiles.Is(entry.Name()) || listed[dir] {
+		// A migration can end in .queries.sql too, and starts with its version.
+		if !queryfiles.Is(entry.Name()) || listed[dir] || entry.Name()[0] <= '9' {
 			return nil
 		}
 		src, err := fs.ReadFile(tree, name)

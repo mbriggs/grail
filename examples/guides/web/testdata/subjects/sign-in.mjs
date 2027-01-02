@@ -6,7 +6,8 @@ export function check(app,{chapter,run}) {
   const code=pick(chapter("sign-in",13))
   const posts="web/controllers/posts/posts_controller.go", subscribers="web/controllers/subscribers/subscribers_controller.go"
   const base="web/controllers/application_controller.go"
-  for (const text of ['{Skip: "sign_in"',"web.Limit[","own() record"]) assert.ok(read(posts).includes(code(text).trim()),"the blog's rule "+text)
+  const squeeze=text=>text.trim().replace(/\s+/g," ") // The guide indents less than the file.
+  for (const text of ['{Skip: "sign_in"',"web.Limit[","own() record"]) assert.ok(squeeze(read(posts)).includes(squeeze(code(text))),"the blog's rule "+text)
   assert.ok(read("web/routes.go").includes(code("app.Limits =").trim()),"the blog's counters")
 
   edit("web/views/layouts/application.html.grail","\t<main>\n",code("<nav>")+"\t<main>\n")

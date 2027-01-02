@@ -19,7 +19,7 @@ func TestUnlistedQueries(t *testing.T) {
 		}
 	}
 	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}}
-	for _, name := range []string{"domain/queries.sql", "domain/orders.queries.sql", "db/migrate/1_index.queries.sql", "vendor/a/queries.sql", ".tools/queries.sql", "other/go.mod", "other/queries.sql", "db/seeds.sql"} {
+	for _, name := range []string{"domain/queries.sql", "domain/orders.queries.sql", "db/migrate/1_index.queries.sql", "db/old/20270102120000_index.queries.sql", "vendor/a/queries.sql", ".tools/queries.sql", "other/go.mod", "other/queries.sql", "db/seeds.sql"} {
 		write(name)
 	}
 	write("empty/queries.sql", " \n")

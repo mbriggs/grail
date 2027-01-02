@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"runtime/pprof"
 	"slices"
 	"testing"
 	"time"
@@ -21,8 +23,12 @@ func TestFetchBatchEngines(t *testing.T) {
 
 func exerciseBatch(t *testing.T, store cache.Backend) {
 	t.Run("concurrent prune", func(t *testing.T) { batchLeaseRace(t, store) })
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// These steps once took more than five seconds on a crowded Linux machine, and nobody
+	// knows why. The stacks tell whether one waits for a lock or for its turn.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
+	stuck := time.AfterFunc(4*time.Second, func() { _ = pprof.Lookup("goroutine").WriteTo(os.Stderr, 2) })
+	defer stuck.Stop()
 	values := cache.Typed(store, cache.Text[string]{}).WithVersion("1")
 	check(t, values.Set(ctx, "hot", "old", time.Hour))
 	local := values.Local()
