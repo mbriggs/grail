@@ -18,6 +18,11 @@ func TestHandOver(t *testing.T) {
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".").CombinedOutput(); err != nil { //nolint:gosec // A path in the test's own directory.
 		t.Fatalf("%v\n%s", err, out)
 	}
+	// macOS examines a new program before its first run, which takes long on a busy machine.
+	// That must not count as a command that never ends.
+	if out, err := exec.CommandContext(t.Context(), bin, "help").CombinedOutput(); err != nil { //nolint:gosec // Built above.
+		t.Fatalf("%v\n%s", err, out)
+	}
 	app := t.TempDir()
 	write := func(name, body string, mode os.FileMode) {
 		t.Helper()
