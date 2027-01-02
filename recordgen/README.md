@@ -126,7 +126,7 @@ Keep dynamic scopes in arel when the query changes with user input.
 
 Without configuration the CLI generates `domain/records.gen.go`. Stockroom sets [grail.json](../examples/store/grail.json) to place records alongside its inventory behavior. The scaffold reads the same configuration. Files in `web/` own HTTP handlers, templates and routes.
 
-For a split application, put a file named `grail.json` at the application root before scaffolding.
+One package suits a small application. Give each part of a larger one, such as billing, a package with its tables, queries and rules. [The modules guide](../examples/guides/web/content/modules.md) says when and how. `grail generate scaffold --in billing Invoice number:string` adds the package or the table to `grail.json`, and `generate model` takes `--in` too. You can also edit the file yourself:
 
 ```json
 {

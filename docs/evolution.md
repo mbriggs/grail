@@ -21,6 +21,7 @@ named helper there when another feature needs the same test environment.
 
 | Edit | What should stay local | Evidence |
 | --- | --- | --- |
+| Give a part of the application a package of its own | Add `--in billing` to `generate scaffold` or `generate model`. Grail adds the package or the table to `grail.json` and keeps the rest of the file. Pages stay in `web`, and the code calls each package by its name. Associations stop at the package, so a list across two needs a second query. Nothing stops one package from writing another's tables | [TestInModule](../cmd/grail/modules_test.go), [TestAgentsFile](../cmd/grail/agents_test.go), and [the modules guide](../examples/guides/web/content/modules.md), whose check moves a table |
 | Tell a coding agent about the application | `grail new` writes an `AGENTS.md` with the layout, the commands and how to add a field. It belongs to the application, and no later command changes it. Copy it from a new application to an older one | [TestAgentsFile](../cmd/grail/agents_test.go) runs its commands |
 | Say that a value is taken | `grail lint` finds a form field saved to a column with a unique index when nothing checks `IsUniqueConflict`. A scaffold with `sku:string:uniq` checks it already | [TestLintUniqueMessage](../cmd/grail/unique_lint_test.go) |
 | Find styles without an effect | `grail lint` checks stylesheets too. It reports classes that nothing uses and variables that nothing sets. Remove them, or write `/* grail:ignore unused-class why */` above the rule | [TestLintStyles](../cmd/grail/lint_styles_test.go) |

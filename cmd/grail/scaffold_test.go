@@ -427,9 +427,9 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 		}
 	}
 	writeTestModule(t, appDir, "example.com/shop", root)
-	dir := "domain"
+	dir, pkg := "domain", "domain"
 	if split {
-		dir = "internal/stock"
+		dir, pkg = "internal/stock", "inventory"
 		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"params","output":"identity/records.gen.go"}]}`), 0600))
 	}
 
@@ -445,7 +445,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	b, err := shop.ReadFile(file)
 	check(err)
 	edited := strings.Replace(string(b), "return errs", `if in.InventoryCount < 0 {
- errs.Add(domain.Products.InventoryCount, "Stock cannot be negative.")
+ errs.Add(`+pkg+`.Products.InventoryCount, "Stock cannot be negative.")
  }
  return errs`, 1)
 	check(shop.WriteFile(file, []byte(edited), 0600))

@@ -57,6 +57,8 @@ go test ./...
 
 Preparation creates `db/development.sqlite3`, runs the migration and reads the table back to generate `domain/records.gen.go`. Find the `Post` struct there. The fields come from the database, so if you need another column later, write a migration. Grail replaces this Go file when you regenerate records.
 
+`domain` is a place to start, and it’s enough for this blog. A larger app gets [a package for each of its modules](/guides/modules), such as billing.
+
 Look for `ok` next to `example.com/blog/web`. The generated test writes to a temporary database. Your blog is still empty.
 
 ## Publish your first post {#publish}

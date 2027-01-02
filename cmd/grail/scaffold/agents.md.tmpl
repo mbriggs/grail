@@ -6,6 +6,7 @@ It's built with [Grail](https://github.com/mbriggs/grail), a web framework for G
 
 - `db/migrate` has the SQL migrations.
 - `domain` has the records and all queries. `domain/product/input.go` would say what a form for products accepts, checks and saves. Nothing in `domain` imports `web`, and nothing in `web` contains SQL.
+- `domain` is enough for a small application. When a part such as billing has its own tables and rules, give it a package beside `domain`: `bin/grail generate scaffold --in billing Invoice number:string`. `grail.json` says which package owns each table. Only the owner writes to it, and the others call its functions.
 - `web/controllers` has one folder for each resource, and `web/views` its pages. `web/resources.go` registers the routes.
 - Tests sit beside the code. `web/products_test.go` would request the pages of products.
 

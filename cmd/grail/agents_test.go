@@ -28,11 +28,14 @@ func TestAgentsFile(t *testing.T) {
 	shop.run("sh", "-ec", everyday)
 	shop.run("sh", "-ec", resources)
 
-	for _, step := range []string{"bin/grail generate migration AddStockToProducts stock:integer", "bin/grail db:migrate", "bin/grail help"} {
+	for _, step := range []string{"bin/grail generate scaffold --in billing Invoice number:string", "bin/grail generate migration AddStockToProducts stock:integer", "bin/grail db:migrate", "bin/grail help"} {
 		if !strings.Contains(text, "`"+step+"`") {
 			t.Fatal("no step", step)
 		}
 		shop.run("sh", "-ec", step)
+	}
+	if input := shop.read("billing/invoice/input.go"); !strings.Contains(input, "billing.Invoices.Save(") {
+		t.Fatal(input)
 	}
 	edit := func(path, from, to string) {
 		t.Helper()

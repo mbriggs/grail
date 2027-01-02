@@ -35,7 +35,7 @@ Grail reads the kind of a relation from the foreign key.
 | A post with many tags, and a tag with many posts | A third table, `posts_tags` | [A list through that table](#through) |
 | A comment that answers another | `comments.parent_id`, which refers to `comments` | Both directions within one table |
 
-The names come from the tables, or from the column if it’s called something else. `author_id` gives you `comment.Author`. They’re written to `domain/records.gen.go` if `grail.json` has `"associations": true`, as in a new application. Both tables have to be in the same package.
+The names come from the tables, or from the column if it’s called something else. `author_id` gives you `comment.Author`. They’re written to `domain/records.gen.go` if `grail.json` has `"associations": true`, as in a new application. Both tables have to be in the same package, or [module](/guides/modules).
 
 A column that can point to several tables, which Rails calls polymorphic, has no foreign key, so the database can’t protect it. Use one column for each table instead, and a `CHECK` that exactly one is filled.
 

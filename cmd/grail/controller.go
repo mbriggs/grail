@@ -386,6 +386,9 @@ func (c cli) tableController(r resource, migrations string, pages tablePages) er
 	if err = c.checkParents(&r, migrations, cfg); err != nil {
 		return err
 	}
+	if err = c.keepAliases(&r, input, controller); err != nil {
+		return err
+	}
 	if r.Shared != nil {
 		err = c.publishShared(r, migrations, r.plans(input, controller))
 	} else {
@@ -409,6 +412,7 @@ func (c cli) tableRecord(r *resource, table string, cfg packages) (record existi
 	}
 	target := cfg.Records[i]
 	r.Table, r.Package, r.Domain = table, target.Package, filepath.ToSlash(filepath.Dir(target.Output))
+	r.Modules = map[string]string{"domain": target.Package}
 	r.Scope = inflection.Singular(table)
 	r.Model, r.Relation = recordgen.GoName(r.Scope), recordgen.RelationName(table)
 	if record, err = c.readRecord(target.Output, r.Model); err != nil {

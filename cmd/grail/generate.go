@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -75,14 +76,13 @@ func (c cli) generateMigration(dir string, args []string) error {
 	if args[0] == "scaffold" {
 		return c.scaffold(dir, args[1:], sqlite)
 	}
-	name := naming.Snake(args[1])
-	switch args[0] {
-	case "model":
-		name = "create_" + inflection.Plural(name)
-	case "migration":
-	default:
+	if args[0] == "model" {
+		return c.model(dir, args[1:], dialect)
+	}
+	if args[0] != "migration" {
 		return fmt.Errorf("unknown generator %q", args[0])
 	}
+	name := naming.Snake(args[1])
 	up, down, err := dialect.columns(name, args[2:], false)
 	if err != nil {
 		return err
@@ -92,6 +92,46 @@ func (c cli) generateMigration(dir string, args []string) error {
 		fmt.Println(p)
 	}
 	return err
+}
+
+// model writes the migration for a new table, and puts the table in a module.
+func (c cli) model(dir string, args []string, dialect ddl) (result error) {
+	module, args, err := moduleArgs("model", args)
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		return errors.New("missing model name")
+	}
+	table := inflection.Plural(naming.Snake(args[0]))
+	up, down, err := dialect.columns("create_"+table, args[1:], false)
+	if err != nil {
+		return err
+	}
+	if module != "" && strings.HasPrefix(table, "join_table_") {
+		return errors.New("--in doesn't know the name of a join table. List it in grail.json yourself")
+	}
+	if module == "" {
+		p, createErr := migrate.Create(dir, "create_"+table, up, down)
+		if createErr == nil {
+			fmt.Println(p)
+		}
+		return createErr
+	}
+	_, edit, err := c.inModule(module, table, dir)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(c.path("."))
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &result)
+	migration, err := createMigration(root, dir, "create_"+table, up, down)
+	if err != nil {
+		return err
+	}
+	return writeScaffold(root, migration, nil, scaffoldUpdate{edits: edit.list()})
 }
 
 func installMigrations(dir string, args []string) error {

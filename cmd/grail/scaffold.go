@@ -60,6 +60,7 @@ type resource struct {
 	Model, Controller, Relation string
 	Fields                      []resourceField
 	Parents                     map[string]string
+	Modules                     map[string]string // What the packages are called that templates know as domain and parent1.
 	References, Unique          []resourceField
 	SQLite, Dates, Formatted    bool
 	SignedIn                    bool
@@ -79,7 +80,11 @@ func (r resource) render(name string) ([]byte, error) {
 		src, err := view.Format(name+".grail", b.String())
 		return []byte(src), err
 	}
-	return format.Source(b.Bytes())
+	src, err := format.Source(b.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	return nameModules(src, r.Modules)
 }
 
 func (c cli) workdir() (string, error) {
@@ -221,6 +226,10 @@ func resourcePackage(name, suffix string) string {
 }
 
 func (c cli) scaffold(dir string, args []string, sqlite bool) error {
+	module, args, err := moduleArgs("scaffold", args)
+	if err != nil {
+		return err
+	}
 	name, parent, args, err := scaffoldArgs(args)
 	if err != nil {
 		return err
@@ -232,7 +241,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := c.readPackages()
+	cfg, edit, err := c.packagesFor(module, table, dir)
 	if err != nil {
 		return err
 	}
@@ -246,6 +255,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 		Package: target.Package, Domain: filepath.ToSlash(domain),
 		Scope: scope, Table: table, Pages: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
+		Modules: map[string]string{"domain": target.Package},
 	}
 	if bindErr := r.bind(parent, args, cfg); bindErr != nil {
 		return bindErr
@@ -256,6 +266,9 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 	}
 	if parentErr := c.checkNewTable(&r, dir, cfg); parentErr != nil {
 		return parentErr
+	}
+	if aliasErr := c.keepAliases(&r, input, controller); aliasErr != nil {
+		return aliasErr
 	}
 	r.Module, err = c.applicationModule()
 	if err != nil {
@@ -286,7 +299,7 @@ func (c cli) scaffold(dir string, args []string, sqlite bool) error {
 		plans["web/routes.go"] = "routes"
 		plans["main.go"] = "main"
 	}
-	return c.publishResource(r, plans, nil, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes})
+	return c.publishResource(r, plans, nil, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes, edits: edit.list()})
 }
 
 type scaffoldUpdate struct {
@@ -713,6 +726,9 @@ func (r *resource) parentRelation(cfg packages, table string) (string, error) {
 		}
 		alias = fmt.Sprintf("parent%d", i)
 		r.Parents[alias] = dir
+		if r.Modules != nil {
+			r.Modules[alias] = cfg.Records[i].Package
+		}
 	}
 	return alias + "." + recordgen.RelationName(table), nil
 }

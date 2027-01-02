@@ -40,7 +40,7 @@ Each request gets its own copy of the controller, so an action or filter can set
 
 This controller lets its visitor delete any post. If people may only change their own, [say so in the query](/guides/sign-in#own).
 
-Keep controllers short. Rules about your data belong in `domain`, where jobs and commands can use them too.
+Keep controllers short. Rules about your data belong in `domain`, or in the [module](/guides/modules) that has the table. Jobs and commands can use them there too.
 
 ## Create one {#create}
 

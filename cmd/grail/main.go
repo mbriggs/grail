@@ -37,13 +37,13 @@ grail generate stimulus NAME
 grail generate live [--sqlite]
 grail generate oauth [--sqlite]
 grail generate mcp [--sqlite]
-grail generate scaffold [--sqlite] [--under PARENT] NAME field[:type[:index|uniq]] ...
+grail generate scaffold [--sqlite] [--in MODULE] [--under PARENT] NAME field[:type[:index|uniq]] ...
   types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate controller NAME ACTION ...
 grail generate controller NAME --json ACTION ...
 grail generate controller PACKAGE/NAME [--base BASE] [--root] [ACTION ...] [--member PATH:METHOD ...] [--collection PATH:METHOD ...]
 grail generate controller NAME --from TABLE [--under PARENT] [--only ACTION,...] COLUMN [COLUMN ...]
-grail generate model [--sqlite] NAME [field:type ...]
+grail generate model [--sqlite] [--in MODULE] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox] [oauth] [mcp]
 grail generate install --sqlite job cache cable mailbox oauth mcp

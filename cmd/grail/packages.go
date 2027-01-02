@@ -35,26 +35,50 @@ func (c cli) readPackages() (packages, error) {
 	if err != nil {
 		return p, err
 	}
+	err = p.claim()
+	return p, err
+}
+
+func (c cli) loadPackages() (packages, error) {
+	data, err := os.ReadFile(c.path(packagesPath))
+	if os.IsNotExist(err) {
+		return packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}}, nil
+	}
+	if err != nil {
+		return packages{}, err
+	}
+	return decodePackages(data)
+}
+
+func decodePackages(data []byte) (packages, error) {
+	var p packages
+	if err := json.Unmarshal(data, &p, json.RejectUnknownMembers(true)); err != nil {
+		return p, fmt.Errorf("grail.json: %w", err)
+	}
+	return p, nil
+}
+
+func (p *packages) claim() error {
 	if len(p.Records) == 0 {
-		return p, fmt.Errorf("grail.json needs at least one records package")
+		return fmt.Errorf("grail.json needs at least one records package")
 	}
 	p.owners = make(map[string]int)
 	for _, table := range p.SQLOnly {
 		if _, dup := p.owners[table]; dup || table == "" {
-			return p, fmt.Errorf("invalid or duplicate sql_only table %q", table)
+			return fmt.Errorf("invalid or duplicate sql_only table %q", table)
 		}
 		p.owners[table] = sqlOnlyOwner
 	}
 	dirs := map[string]bool{"web": true, ".": true}
 	for i, r := range p.Records {
 		if err := r.claimDirectory(dirs); err != nil {
-			return p, err
+			return err
 		}
 		if claimErr := r.claimTables(p.owners, i); claimErr != nil {
-			return p, claimErr
+			return claimErr
 		}
 	}
-	return p, nil
+	return nil
 }
 
 func (r recordPackage) claimTables(owners map[string]int, i int) error {
@@ -78,22 +102,6 @@ func (r recordPackage) claimTables(owners map[string]int, i int) error {
 	return nil
 }
 
-func (c cli) loadPackages() (packages, error) {
-	var p packages
-	data, err := os.ReadFile(c.path("grail.json"))
-	if os.IsNotExist(err) {
-		p.Records = []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}
-		return p, nil
-	}
-	if err != nil {
-		return p, err
-	}
-	if err := json.Unmarshal(data, &p, json.RejectUnknownMembers(true)); err != nil {
-		return p, fmt.Errorf("grail.json: %w", err)
-	}
-	return p, nil
-}
-
 func (p packages) owner(table string) (int, error) {
 	if i, ok := p.owners[table]; ok {
 		if i == sqlOnlyOwner {
@@ -104,7 +112,7 @@ func (p packages) owner(table string) (int, error) {
 	if i, ok := p.owners[""]; ok {
 		return i, nil
 	}
-	return 0, fmt.Errorf("assign table %q to a records package in grail.json", table)
+	return 0, fmt.Errorf("table %q belongs to no package. List it in grail.json, or generate it with --in and the folder of its module", table)
 }
 
 func (r recordPackage) queriesOnly() bool { return r.Tables != nil && len(r.Tables) == 0 }

@@ -49,6 +49,7 @@ The second finds every route with that word in its address or code. Both start y
 | `grail generate …` | Writes |
 | --- | --- |
 | `scaffold Link url:string` | A table, its form and pages, and a test |
+| `scaffold --in billing Invoice number:string` | The same, in [a module](/guides/modules) |
 | `controller Reports Overview` | Pages without a table |
 | `controller Archive --from posts title body` | Pages for a table you already have |
 | `migration AddNoteToPosts note:text` | [A change to the database](/guides/database) |

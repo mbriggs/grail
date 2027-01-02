@@ -251,13 +251,26 @@ type sourceEdit struct {
 	before, after []byte
 }
 
+// list is for an update that may have no such edit.
+func (e *sourceEdit) list() []sourceEdit {
+	if e == nil {
+		return nil
+	}
+	return []sourceEdit{*e}
+}
+
+// replace takes nil for a file that doesn't exist.
 func (e sourceEdit) replace(root *os.Root, expected, next []byte) error {
 	data, err := root.ReadFile(e.path)
-	if err != nil {
+	missing := os.IsNotExist(err)
+	if err != nil && !missing {
 		return err
 	}
-	if !bytes.Equal(data, expected) {
+	if missing != (expected == nil) || !bytes.Equal(data, expected) {
 		return fmt.Errorf("%s changed during generation", e.path)
+	}
+	if next == nil {
+		return root.Remove(e.path)
 	}
 	return replaceFile(root, e.path, next, 0644)
 }

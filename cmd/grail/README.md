@@ -320,6 +320,11 @@ on the product. SQLite uses the generated app's immediate write
 transaction. When adding authorization, scope the lookup in the input
 to products the current user may reference.
 
+To put the table in another package than `domain`, name its folder, as in
+`bin/grail g scaffold --in billing Invoice number:string product:references`. Grail adds
+the package or the table to `grail.json`. `g model` takes `--in` too.
+[The modules guide](../../examples/guides/web/content/modules.md) says when to split.
+
 Find the input in `domain/review/input.go` under the package that owns the reviews. This
 lets the input import both packages without a cycle. The generated
 request test rejects malformed IDs. To exercise a successful write,
