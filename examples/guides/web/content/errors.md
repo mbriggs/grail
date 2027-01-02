@@ -126,10 +126,13 @@ web.App{NotFound: notFound, InternalServerError: failed}
 
 Both are for the pages people open in a browser. While you develop, an address without a route shows Grail’s own page instead. They’re sent as they are, without your layout, because the layout could be what failed. Say what the visitor can do next, and keep styles inside the file.
 
-If you use [Turbo](/guides/updates), put this line in the head of both files. Without it, a frame that gets such a page only says “Content missing”. With it, Turbo shows the whole page.
+Inside a [Turbo frame](/guides/updates), such a page only leaves the words “Content missing”, because it doesn’t have that frame. If the visitor was waiting for it, show the whole page instead. The frame sends an event for that. For a frame that only refreshes itself in the background, leave out the second line, so that it keeps what it had.
 
-```html
-<meta name="turbo-visit-control" content="reload">
+```js
+frame.addEventListener("turbo:frame-missing", event => {
+  event.preventDefault()
+  event.detail.visit(event.detail.response)
+})
 ```
 
 ## Find what’s wrong {#debug}

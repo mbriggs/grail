@@ -856,8 +856,9 @@ Set `App.NotFound` and `App.InternalServerError` to trusted static HTML
 that works without the database or view set. An empty field keeps the plain
 text fallback. Matched handlers retain control of their own 404 responses.
 Browsers get these pages, and so does a form that Turbo sends. Clients that ask for
-JSON, or accept anything, keep the plain text. Add `<meta name="turbo-visit-control" content="reload">`
-to their head so that a Turbo frame shows the whole page.
+JSON, or accept anything, keep the plain text. A Turbo frame can't show them. Handle its
+`turbo:frame-missing` event instead of adding `turbo-visit-control` to the page, since with
+that tag a frame that refreshes in the background would replace the whole page.
 
 A panic in a controller's action, filter or page gets the `InternalServerError` page too. It's
 reported once and goes no further, so middleware of yours that recovers doesn't see it. Use a
