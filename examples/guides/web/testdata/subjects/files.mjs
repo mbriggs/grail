@@ -22,7 +22,7 @@ export function check(app,{chapter,run}) {
   const form="web/views/posts/edit.html.grail"
   write(form,read(form)+code("Remove the cover"))
   edit(posts,'{Skip: "sign_in", Only: []string{"Index", "Show", "POST comments"}},\n',code('{Skip: "sign_in"'))
-  imports(posts,"errors","net/http","example.com/blog/covers","github.com/mbriggs/grail/model","github.com/mbriggs/grail/storage")
+  imports(posts,"errors","net/http","example.com/blog/covers","github.com/mbriggs/grail/storage")
 
   edit(resources,"\treturn web.FormProtection{SessionCookie: controllers.SessionCookie}, nil\n",code("MaxMultipartBytes:"))
   imports(resources,"example.com/blog/covers")

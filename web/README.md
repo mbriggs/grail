@@ -285,7 +285,8 @@ in.Photo = f.File("photo", "Photo", 5<<20)
 `Photo` is a `*multipart.FileHeader` without a form tag, and nil when nothing was
 chosen. `f.Rows()`, `f.Row("photo")` and `f.Field("photo")` then work as for any
 column, and `FormWith` makes the form multipart. A file that is too large, or one of
-several, returns 422 with a message beside the field. The browser can't fill the file
+several, returns 422 with a message beside the field. For a mistake that you find, call
+`f.AddError("photo", message)`. The browser can't fill the file
 in again, so the visitor chooses it once more. Store it after `f.OK()`.
 
 Keep secrets out of redisplay. The whole request has its own limits, which must
@@ -335,7 +336,9 @@ func (c *DevicesController) Create(ctx context.Context) (web.Response, error) {
 
 Malformed JSON becomes a 400, a body over the limit a 413 and another media type a
 415. `JSONErrors` answers those, and any other 4xx from `web.ErrorStatus`, with
-`{"error": "..."}`, and a [`ThrottleError`](#say-when-to-try-again) too. A missing name leaves a zero value, so check what you need.
+`{"error": "..."}`, and a [`ThrottleError`](#say-when-to-try-again) too. Any other error is
+reported as usual, and answered with a 500 in JSON that doesn't say what broke. Panics and
+failed rollbacks are answered as on any page, so a script should look at the status first. A missing name leaves a zero value, so check what you need.
 Inside form protection, the script sends the page's token in `X-CSRF-Token`.
 `grail generate controller Devices --json Create` writes this shape.
 

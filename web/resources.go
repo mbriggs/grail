@@ -79,13 +79,13 @@ func PathID(r *http.Request, name string) (int64, error) {
 }
 
 func Failure(w http.ResponseWriter, r *http.Request, err error) {
-	failure(w, r, r, err, false)
+	failure(w, r, r, err, false, writeFailure)
 }
 
 // Only cancellation of the original request signals a disconnected client.
 // A filter may cancel a child operation while the client is still waiting.
 // Unsent means that nothing has gone to the client, which a caller of Failure can't promise.
-func failure(w http.ResponseWriter, r, current *http.Request, err error, unsent bool) {
+func failure(w http.ResponseWriter, r, current *http.Request, err error, unsent bool, respond func(http.ResponseWriter, *http.Request)) {
 	single := errtree.Single(err, nil)
 	if single && errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
 		return
@@ -116,7 +116,7 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error, unsent 
 	}
 	reportRequest(r, current, err)
 	attachCause(w, r, "Application error", err)
-	writeFailure(w, r)
+	respond(w, r)
 }
 
 func writeFailure(w http.ResponseWriter, r *http.Request) {

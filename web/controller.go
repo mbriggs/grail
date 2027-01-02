@@ -43,7 +43,8 @@ type Controller struct {
 	Compress bool
 	snapshot *ViewSnapshot
 	out      *buffer
-	received []func() // Uploads to release when the action ends.
+	received []func()                                 // Uploads to release when the action ends.
+	failure  func(http.ResponseWriter, *http.Request) // Writes a 500. Nil is writeFailure.
 }
 
 // HeaderWriter lets cookie helpers work with a controller or an HTTP writer.
@@ -136,7 +137,11 @@ func handler[C any, P controllerPointer[C]](base C, action func(P, context.Conte
 		if err != nil {
 			//nolint:errorlint // Dispatch returns a failed delivery as it is. Any other error came before it.
 			_, sent := err.(*deliveryError)
-			failure(w, r, controller.currentRequest(), err, !sent)
+			respond := controller.base().failure
+			if respond == nil {
+				respond = writeFailure
+			}
+			failure(w, r, controller.currentRequest(), err, !sent, respond)
 		}
 	}
 }

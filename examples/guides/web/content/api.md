@@ -71,7 +71,7 @@ func (c *PostsController) Create(ctx context.Context) (web.Response, error) {
 
 ## Answer errors {#errors}
 
-With `web.JSONErrors`, a request that Grail refuses gets a reason as JSON. A failure of your own is still a plain 500, so a caller should look at the status first.
+With `web.JSONErrors`, a request that Grail refuses gets a reason as JSON. A failure of your own is reported as usual, and the caller gets a 500 in JSON that doesn’t say what broke. A panic isn’t, so a caller should look at the status first.
 
 ```go
 return web.Filters[*Controller]{{Rescue: web.JSONErrors[*Controller]}}

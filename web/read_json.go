@@ -59,13 +59,17 @@ func holdsNUL(body []byte) bool {
 }
 
 // JSONErrors is a Rescue filter for actions that only a script calls. It answers an
-// error that ErrorStatus gives a 4xx, or a ThrottleError, with {"error": "..."} and that status. Other
-// errors pass on, and are reported as usual.
+// error that ErrorStatus gives a 4xx, or a ThrottleError, with {"error": "..."} and that
+// status. Others pass on to the Rescue filters declared before it, such as a parent
+// controller's. If none answers, the error is reported as usual, and the script gets a 500
+// in JSON that doesn't say what broke. A panic, and an error that no Rescue sees, such as a
+// failed rollback, is answered as on any page.
 //
 //	{Rescue: web.JSONErrors[*DevicesController], Only: []string{"Create"}}
-func JSONErrors[P controller](_ P, _ context.Context, err error) (Response, error) {
+func JSONErrors[P controller](c P, _ context.Context, err error) (Response, error) {
 	status := ErrorStatus(err)
 	if status < 400 || status == http.StatusInternalServerError {
+		c.base().failure = writeJSONFailure
 		return nil, err
 	}
 	message := http.StatusText(status)
@@ -82,4 +86,15 @@ func JSONErrors[P controller](_ P, _ context.Context, err error) (Response, erro
 		message = "Too busy. Try again soon"
 	}
 	return RenderJSON(map[string]string{"error": message + "."}, status), nil
+}
+
+func writeJSONFailure(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", JSON)
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusInternalServerError)
+	if r.Method != http.MethodHead {
+		_, _ = io.WriteString(w, `{"error":"Something went wrong. Try again."}`)
+	}
 }

@@ -135,7 +135,7 @@ func postFields(target web.FormTarget, row domain.Post, r *http.Request) (web.Fo
 
 Your templates stay as they are. `f.Rows()` shows the new field, and `FormWith` sends the form in the format that files need.
 
-In `save`, add this after `f.AddErrors(in.Validate())`. Import `errors`, `github.com/mbriggs/grail/model` and `github.com/mbriggs/grail/storage`.
+In `save`, add this after `f.AddErrors(in.Validate())`. Import `errors` and `github.com/mbriggs/grail/storage`.
 
 ```go
 if f.OK() && in.Cover != nil {
@@ -155,9 +155,7 @@ if f.OK() && in.Cover != nil {
 		if tooLarge {
 			message = "This photo has too many pixels. Make it smaller and try again."
 		}
-		var errs model.Errors[domain.Post]
-		errs.Import("", model.Issue{Field: "cover", Code: "invalid_file", Message: message})
-		f.AddErrors(errs)
+		f.AddError("cover", message)
 	} else if err != nil {
 		return nil, err
 	}
@@ -165,7 +163,7 @@ if f.OK() && in.Cover != nil {
 }
 ```
 
-`Import` puts the message beside the field. `errs.Add` can’t here, since it takes a column. `find` makes sure that it’s the author’s own post before you open a large file for them. The photo is stored only when the rest of the form is right. The file comes first and the post second, so a post never names a file that isn’t there. If saving the post fails, the file is left over, and you’ll [clean it up](#cleanup) later.
+`AddError` puts the message beside the field. `find` makes sure that it’s the author’s own post before you open a large file for them. The photo is stored only when the rest of the form is right. The file comes first and the post second, so a post never names a file that isn’t there. If saving the post fails, the file is left over, and you’ll [clean it up](#cleanup) later.
 
 A browser can’t fill in a file again. If the title was missing, the author has to choose the photo once more.
 

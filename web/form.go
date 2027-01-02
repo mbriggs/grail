@@ -277,7 +277,7 @@ func (f *Form[T]) Checkbox(name, label string, initial bool) bool {
 
 // File adds an upload to the form, with no column. Call it after RecordForm binds the
 // columns. It returns the file, or nil if none was chosen or it was refused, which
-// the form shows beside the field. Require one in Validate or with AddErrors.
+// the form shows beside the field. Require one in Validate or with AddError.
 //
 // maxBytes limits this file. The whole request is limited first, by
 // FormProtection.MaxMultipartBytes, so allow more than maxBytes there. A browser
@@ -427,6 +427,17 @@ func (f *Form[T]) AddErrors(errs model.Errors[T]) {
 			f.validation.Import("", issue)
 		}
 	}
+	f.rebuild()
+}
+
+// AddError puts a message beside one field, such as a file that turns out not to be a
+// photo. Use the name that File or the input's form tag has. It panics if the form has
+// no such field. Like AddErrors, it keeps what was wrong with the submitted value.
+func (f *Form[T]) AddError(name, message string) {
+	if _, err := f.Field(name); err != nil || message == "" {
+		panic("web: AddError needs a message and a field of the form, not " + strconv.Quote(name))
+	}
+	f.validation.Import("", model.Issue{Field: name, Code: "invalid", Message: message})
 	f.rebuild()
 }
 

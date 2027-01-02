@@ -179,3 +179,28 @@ func TestFormFileDeclaration(t *testing.T) {
 		})
 	}
 }
+
+func TestFormAddError(t *testing.T) {
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
+	r.PostForm = url.Values{"builder_review[author]": {"Ada"}}
+	f, _ := builderFields(web.Paths("/reviews").Form(0), builderReview{}, r)
+	f.File("photo", "Photo", 1024)
+	f.AddErrors(model.Errors[builderReview]{})
+	before := len(f.Issues)
+	f.AddError("photo", "Choose a PNG or JPEG.")
+	f.AddErrors(model.Errors[builderReview]{})
+	field, err := f.Field("photo")
+	if err != nil || f.OK() || field.Error != "Choose a PNG or JPEG." || len(f.Issues) != before+1 {
+		t.Error(field, f.Issues, err)
+	}
+	for _, bad := range [][2]string{{"foto", "Wrong."}, {"", "Wrong."}, {"photo", ""}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("accepted %q", bad)
+				}
+			}()
+			f.AddError(bad[0], bad[1])
+		}()
+	}
+}
