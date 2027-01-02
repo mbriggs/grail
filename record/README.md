@@ -293,6 +293,7 @@ The projection carries the type of People.ID through the subquery. Go checks tha
 - Use `Posts.ID.In(1, 2)` or `Posts.ID.NotIn(ids...)`. Empty IN is false and empty NOT IN is true. Ordered columns support inclusive `Between`.
 - Use `arel.ColumnOf(Posts.UpdatedAt).Expr().GtExpr(arel.ColumnOf(Posts.CreatedAt))` for a comparison between fields of the same record. Use `Gt` to compare a field to a Go value.
 - Use `Posts.Title.ContainsFold(text)` for a search box. It ignores case and treats `%` and `_` as ordinary characters. SQLite folds only ASCII letters. `Like` takes a pattern, as do `ILike` on PostgreSQL and `Glob` on SQLite. An array column's `Contains(value)` tests one element using `value = ANY(column)`.
+- On PostgreSQL, `Posts.Title.Search("english", text)` finds words instead of letters, and takes what a person typed. Give it an index on `to_tsvector('english', title)`, or it reads every row. `Matches` and `MatchesFold` take a regular expression. Don't pass them what a visitor typed, since a wrong pattern is an error and a clever one is slow.
 
 ### Joins and scopes
 

@@ -102,6 +102,12 @@ type StringField[T any] interface {
 	// takes % and _ literally, so it is safe for a search box. PostgreSQL
 	// folds case by the database locale.
 	ContainsFold(text string) Predicate[T]
+	// Matches and MatchesFold compare with a regular expression. The second ignores case.
+	Matches(pattern string) Predicate[T]
+	MatchesFold(pattern string) Predicate[T]
+	// Search finds words in the language of config, such as "english". It takes what a
+	// person typed. Without an index on the same to_tsvector call, it reads every row.
+	Search(config, query string) Predicate[T]
 }
 
 // SQLiteStringField supports SQLite text patterns.
@@ -205,6 +211,18 @@ func BindText[T any](name string) StringField[T] {
 
 func (c stringAttribute[T]) Like(s string) Predicate[T] {
 	return Predicate[T](Column[any, any](c.Name()).compare(" LIKE ", ast.Value(s)))
+}
+
+func (c stringAttribute[T]) Matches(pattern string) Predicate[T] {
+	return Predicate[T](TextColumn[any](c.Name()).Matches(pattern))
+}
+
+func (c stringAttribute[T]) MatchesFold(pattern string) Predicate[T] {
+	return Predicate[T](TextColumn[any](c.Name()).MatchesFold(pattern))
+}
+
+func (c stringAttribute[T]) Search(config, query string) Predicate[T] {
+	return Predicate[T](TextColumn[any](c.Name()).Search(config, query))
 }
 
 // Keep the full date expression builder out of every generated record's

@@ -52,6 +52,8 @@ ORDER BY ts_rank(search, websearch_to_tsquery('english', $1)) DESC, id
 LIMIT 20;
 ```
 
+For one column without weights you don’t need the extra column. Index `to_tsvector('english', title)` with `gin`, and search with `Talks.Title.Search("english", words)`.
+
 The search doesn’t forgive typing mistakes. For that, look at PostgreSQL’s [pg_trgm](https://www.postgresql.org/docs/current/pgtrgm.html) extension.
 
 ## Keep a list in a column {#lists}
