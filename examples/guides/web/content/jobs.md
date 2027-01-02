@@ -89,7 +89,7 @@ The post and its job are saved together or not at all. If the job were queued af
 grail server --worker ./cmd/worker
 ```
 
-This runs the web server and the worker together and restarts both when you change the code. Without the worker, jobs wait in the database until one starts. In production the worker is a program of its own, and you can run several. A job goes to one of them.
+This runs the web server and the worker together and restarts both when you change the code. Without the worker, jobs wait in the database until one starts. In production the worker is a program of its own, and you can run several. A job goes to one of them. If a worker dies, another takes over its job after about a minute. A job may run for hours, as long as its worker is alive.
 
 A worker runs one job at a time. If your jobs mostly wait for other servers, let it run more, with `runtime.Worker.Concurrency = 5` in `queues.go`.
 
@@ -128,7 +128,7 @@ func (j RemindAuthorJob) Handler() job.Handler {
 }
 ```
 
-`Runner` also takes [rules](https://pkg.go.dev/github.com/mbriggs/grail/job#Rule) for single kinds of errors, such as dropping a job that can never work, and a function to call when a job gives up. If a service tells you when to come back, return `job.WaitUntil(then, err)`, which doesn’t use up an attempt.
+If a service tells you when to come back, return `job.WaitUntil(then, err)`, which doesn’t use up an attempt.
 
 To see what was set aside and try it again, run these. On SQLite, first set `GRAIL_SQLITE_PATH` to the full path of the database.
 
@@ -170,6 +170,43 @@ If the call returns an error, `Once` can’t know whether it arrived. It doesn�
 
 If the other service can recognize a repeated request by a key you send, use that and leave out `Once`.
 
+## Treat some errors differently {#rules}
+
+Some errors will never go away. When a mail server answers with a code from 500 up, it refuses this message for good, and four more attempts only annoy it. Give the job a rule for that. In `domain/send_post_job.go`, import `net/textproto` and replace `Handler`.
+
+```go
+func (j SendPostJob) Handler() job.Handler {
+	code := func(err error) int {
+		if reply, ok := errors.AsType[*textproto.Error](err); ok {
+			return reply.Code
+		}
+		return 0
+	}
+	refused := func(err error) bool { return code(err) >= 500 }
+	return job.Runner[SendPostArgs]{
+		Queue: SendPostQueue,
+		Rules: []job.Rule[SendPostArgs]{{Match: refused, Discard: true, Report: true}},
+	}.Handle(j.Run)
+}
+```
+
+The first rule that matches decides. `Discard` deletes the job, so use it only if you can do without the work. `Report` still sends the error to your error reports, which a discarded job otherwise doesn’t do. A call in `Once` with an unclear outcome never gets to a rule. It’s always set aside.
+
+A rule can also try again in its own way. The codes from 400 to 499 mean “not now”. Add this rule after the first one to be more patient with those.
+
+```go
+{
+	Name:     "not-now",
+	Match:    func(err error) bool { return code(err) >= 400 },
+	Attempts: 20,
+	Wait:     job.Fixed(30*time.Second, 0.5),
+},
+```
+
+It waits 30 seconds and up to half as much again, so that many jobs don’t all come back at once. Import `time` for it. Each rule counts its own attempts under its `Name`, so keep the name once jobs use it.
+
+To note in your own data that a job gave up, set `OnStop` in the [`Runner`](https://pkg.go.dev/github.com/mbriggs/grail/job#Runner). It gets a transaction, the job’s arguments and a `job.Stop`, which holds the error in `Cause`. It runs for discarded jobs too. The arguments are nil if they can’t be read.
+
 ## Hold jobs back {#limits}
 
 With several workers, jobs run side by side and not always in order. These options go with `EnqueueWith`.
@@ -180,6 +217,10 @@ With several workers, jobs run side by side and not always in order. These optio
 | One job for many changes in a row | The same, with `OnConflict: job.DiscardIfWaiting`. It can’t be combined with `At` or `StartWithin`. |
 | No late start, such as for a sign-in code | `StartWithin: 10 * time.Minute` |
 | An urgent job first | `Priority: -1`, since lower numbers go first |
+
+`DiscardIfWaiting` keeps the job that’s already waiting, with its old arguments. So save the change and queue the job in one transaction, and let the job read the current data when it runs.
+
+`StartWithin` counts from `At`, or from when the job was queued. It holds for further attempts too, but doesn’t stop a job that’s running or one that [saved its place](#resume).
 
 If a service allows only so many calls, declare a limit that all workers share. Ask it at the start of the job.
 
@@ -197,9 +238,130 @@ With no room left, the job waits for its turn. That isn’t a failure. After a q
 
 A job that writes to 10,000 people starts again from the first one if the worker stops. Let one job queue many small ones, as `AnnouncePostJob` does in the blog. Then one bad address holds up nobody else.
 
-To do something when all of them are finished, [use a batch](https://pkg.go.dev/github.com/mbriggs/grail/job#StartBatch). A job that can’t be split, such as a long import, can [save its place](https://pkg.go.dev/github.com/mbriggs/grail/job#RunCursor) and go on from there.
-
 When you deploy, the worker stops taking jobs and gives the running ones 30 seconds. Then their `ctx` ends. Pass it to every call you make, so that the job stops and can start again with the next worker. A job that ignores it holds up the deploy until something kills the worker.
+
+## Know when all of them are done {#batches}
+
+A batch is a group of jobs with one more job at the end. Say you want to know how sending a post went.
+
+```bash
+grail generate job domain PostSent post_id:bigint
+```
+
+The last job gets your arguments together with the numbers of the batch. Keep the generated `PostSentArgs`, and `job.BatchNotification` adds the numbers. In `domain/post_sent_job.go`, import `log/slog` and replace the queue, `Run` and `Handler`.
+
+```go
+// PostSentResult is what the batch hands over when it's done.
+type PostSentResult = job.BatchNotification[PostSentArgs]
+
+const PostSentQueue job.Queue[PostSentResult] = "domain-post-sent"
+
+func (j PostSentJob) Run(ctx context.Context, id int64, done PostSentResult) error {
+	slog.InfoContext(ctx, "post mailing finished", "post", done.Arguments.PostID, "jobs", done.Total, "failed", done.Failed)
+	return nil
+}
+
+func (j PostSentJob) Handler() job.Handler {
+	return job.Runner[PostSentResult]{Queue: PostSentQueue}.Handle(j.Run)
+}
+```
+
+Both generated tests, `domain/post_sent_job_test.go` and `cmd/worker/domain_post_sent_job_test.go`, have to submit the new type. Change their arguments to `domain.PostSentResult{Arguments: domain.PostSentArgs{PostID: 7}}`.
+
+Then start the batch in `domain/announce_post_job.go`, in place of `Run` and `Handler`.
+
+```go
+func (j AnnouncePostJob) Run(ctx context.Context, tx record.Tx, id int64, args AnnouncePostArgs) error {
+	done, err := job.Callback(PostSentQueue, PostSentArgs{PostID: args.PostID}, job.Options{})
+	if err != nil {
+		return err
+	}
+	_, err = job.StartBatch(ctx, tx, job.BatchOptions{OnFinish: done}, func(tx record.Tx, batch job.BatchID) error {
+		return Subscribers.FindEach(ctx, tx, record.BatchOptions[Subscriber]{}, func(s *Subscriber) error {
+			send := SendPostArgs{PostID: args.PostID, SubscriberID: s.ID}
+			return SendPostQueue.EnqueueWith(ctx, tx, send, job.Options{Batch: batch})
+		})
+	})
+	return err
+}
+
+func (j AnnouncePostJob) Handler() job.Handler {
+	return job.Runner[AnnouncePostArgs]{Queue: AnnouncePostQueue}.HandleTx(j.Run)
+}
+```
+
+It uses `HandleTx`, so the batch is there once, however often the job has to start.
+
+When no job in the batch is left to do, the `OnFinish` job is queued, once. Like any job, it can [run twice](#twice). Until then, `grail jobs:batches` shows how far it is. A batch without any jobs is done at once.
+
+| A job in the batch | Counts as |
+| --- | --- |
+| Waits for another attempt | Left to do |
+| Finished, or was discarded | Completed |
+| Was set aside | Failed, even if you try it again later and it works |
+
+Set `OnSuccess` for a job that’s only queued if nothing failed, and `OnFailure` for one if something did. With the rule from above, a refused address is discarded, so success doesn’t mean that everyone got the email.
+
+## Go on where a job stopped {#resume}
+
+Some work is one long walk through your data. Say you’re adding a search service and have to send it every post.
+
+```bash
+grail generate job domain IndexPosts
+```
+
+Let the job note how far it got. In `domain/index_posts_job.go`, import `log/slog` and replace the struct, `Run` and `Handler`.
+
+```go
+// IndexPostsJob sends every post to the search service.
+type IndexPostsJob struct {
+	DB    record.DB
+	Index func(context.Context, Post) error
+}
+
+// LogIndex stands in for the search service while you try the job.
+func LogIndex(ctx context.Context, post Post) error {
+	slog.InfoContext(ctx, "post indexed", "post", post.ID)
+	return nil
+}
+
+func (j IndexPostsJob) Run(ctx context.Context, id int64, args IndexPostsArgs) error {
+	return job.RunCursor(ctx, job.Step{Name: "posts"}, int64(0), func(last *job.Cursor[int64]) error {
+		for {
+			posts, err := Posts.Where(Posts.ID.Gt(last.Value())).Order(Posts.ID.Asc()).Limit(100).All(ctx, j.DB)
+			if err != nil || len(posts) == 0 {
+				return err
+			}
+			for _, post := range posts {
+				if err := j.Index(ctx, post); err != nil {
+					return err
+				}
+				if err := last.Set(post.ID); err != nil {
+					return err
+				}
+			}
+		}
+	})
+}
+
+func (j IndexPostsJob) Handler() job.Handler {
+	return job.Runner[IndexPostsArgs]{Queue: IndexPostsQueue, Resume: &job.ResumePolicy[IndexPostsArgs]{}}.Handle(j.Run)
+}
+```
+
+In `cmd/worker/queues.go`, set the new field.
+
+```go
+runtime.Handlers = append(runtime.Handlers, domain.IndexPostsJob{DB: db, Index: domain.LogIndex}.Handler())
+```
+
+The cursor holds the ID of the last post that’s done. It starts at `int64(0)`, because IDs are `int64`. `Set` also notices when the worker wants to stop, and then returns an error. Return it. The worker saves the place, and the next one goes on with the post after it.
+
+If `Index` fails after this attempt got some posts done, the job goes on from there five seconds later, and that doesn’t use up an attempt. If it got none done, the usual attempts and waits apply.
+
+The place is saved when the job stops, not at every `Set`. If the worker is killed or the computer crashes, the job goes back to the last place that was saved, or to the start, and does those posts again. Make sure that does no harm. To save it now and then, return `last.Pause(post.ID)`, say after every 1,000 posts. The job then stops and goes on five seconds later.
+
+For work with several parts, run one [`job.Step`](https://pkg.go.dev/github.com/mbriggs/grail/job#Step) after the other. A finished step is skipped. Keep their names and order while jobs are waiting. If the job is already in use, deploy twice: first `Resume` alone, and when every worker has it, the cursor. An old worker can’t go on from a saved place.
 
 ## Change a job that’s in use {#change}
 
