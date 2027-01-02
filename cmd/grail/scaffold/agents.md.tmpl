@@ -52,7 +52,7 @@ Don't edit a migration that has run anywhere else. Write another one.
 
 ## Look things up
 
-Read the documentation of the version in `go.mod`, not what you remember. `go doc github.com/mbriggs/grail/record` explains a package, and this prints the folder with its source and READMEs:
+Read the documentation of the version in `go.mod`, not what you remember. `go doc github.com/mbriggs/grail/record` explains a package, and this prints the folder with its source:
 
 ```sh
 go list -m -f '{{.Dir}}' github.com/mbriggs/grail

@@ -109,7 +109,7 @@ func verify(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if missing := missing(waves); len(missing) > 0 {
-		return fmt.Errorf("install or set %s first. See CORRECTNESS.md", strings.Join(missing, ", "))
+		return fmt.Errorf("install or set %s first. See .agents/skills/verify-grail/SKILL.md", strings.Join(missing, ", "))
 	}
 	release, err := lock(ctx, out)
 	if err != nil {

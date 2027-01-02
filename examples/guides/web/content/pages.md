@@ -101,7 +101,7 @@ Build addresses with [path helpers](/guides/routes#paths) or `PathWith`. They en
 | `TimeAgoInWords(data.CreatedAt)` | 5 minutes |
 | `TimeTag(data.CreatedAt)` | The date in a `<time>` element |
 
-The names and results follow Rails. The [helper reference](https://github.com/mbriggs/grail/blob/main/helper/README.md) lists them all, with their options.
+The names and results follow Rails. The [helper reference](https://pkg.go.dev/github.com/mbriggs/grail/helper) lists them all, with their options.
 
 ## Add your own helper {#helpers}
 
@@ -151,7 +151,7 @@ A partial can go around other content, which appears at `{% yield %}`. This is `
 
 Between `do` and `end`, `data` is the page’s own.
 
-If a part needs options, or has several places to fill, write [a component](https://github.com/mbriggs/grail/blob/main/helper/README.md#write-a-component) in Go.
+If a part needs options, or has several places to fill, write [a component](https://pkg.go.dev/github.com/mbriggs/grail/helper#Slot) in Go.
 
 ## Change what surrounds pages {#layout}
 

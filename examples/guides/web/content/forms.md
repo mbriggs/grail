@@ -57,7 +57,7 @@ To pick the control yourself, give the row a block, as in `{% f.Row("code") do %
 
 Begin with `f.Errors()`. It lists messages that belong to no field, and mistakes in a field you forgot to show. Without it, a form can come back and not say why. Show every field of the input. A text field that’s missing from the page is saved as empty, so an edit would wipe out what was there.
 
-A row links label, hint and message to the control, so that a screen reader reads them together. To change the HTML or classes of all forms at once, [set a renderer](https://github.com/mbriggs/grail/blob/main/helper/README.md#style-your-forms).
+A row links label, hint and message to the control, so that a screen reader reads them together. To change the HTML or classes of all forms at once, [set a renderer](https://pkg.go.dev/github.com/mbriggs/grail/web#ControlRenderer).
 
 ## Save it {#save}
 

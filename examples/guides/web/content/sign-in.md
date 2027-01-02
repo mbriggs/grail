@@ -30,7 +30,7 @@ Every controller that embeds `ApplicationController` asks for sign-in. A page yo
 
 List the public actions, as here. `Except` would list the private ones, and then every action you add later is public.
 
-Filters only protect controllers. A route you add with `mux.HandleFunc` needs a check of its own. So does a live update that only some people may see, which is what [private streams](https://github.com/mbriggs/grail/blob/main/turbo/README.md) are for.
+Filters only protect controllers. A route you add with `mux.HandleFunc` needs a check of its own. So does a live update that only some people may see, which is what [private streams](https://pkg.go.dev/github.com/mbriggs/grail/turbo#Streams) are for.
 
 A guest who opens a private page lands on the sign-in form and then returns to that page.
 

@@ -247,6 +247,6 @@ client.Get("/posts/7", 200)
 client.Get("/posts/zero", 404)
 ```
 
-Two checks from [webtest](https://github.com/mbriggs/grail/blob/main/web/webtest/README.md) cover more. `webtest.Routes(t, handler)` lists every route, so that a test can ask of each one who may use it. `client.AssertRoutes(page)` fails if a link or a form on the page leads nowhere. The tests of a scaffold call it for each page.
+Two checks from [webtest](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest) cover more. `webtest.Routes(t, handler)` lists every route, so that a test can ask of each one who may use it. `client.AssertRoutes(page)` fails if a link or a form on the page leads nowhere. The tests of a scaffold call it for each page.
 
 Next, see what happens once a route has found [its controller](/guides/controllers).

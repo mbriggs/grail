@@ -1,0 +1,381 @@
+Code that the tests add to generated applications.
+-- partial_edits.go --
+package input
+
+import (
+    "github.com/mbriggs/grail/model"
+    "github.com/mbriggs/grail/params"
+)
+
+type Listing struct {
+    Name string    `db:"name"`
+    Quantity *int64 `db:"quantity"`
+    Featured bool  `db:"featured"`
+    OwnerID int64   `db:"owner_id"`
+}
+
+var Edit = params.Permit(
+    model.Field[Listing, string]("name"),
+    model.Field[Listing, int64]("quantity"),
+    model.Field[Listing, bool]("featured"),
+).Must()
+-- shared_responses.go --
+package input
+
+import (
+    "encoding/json"
+    "fmt"
+    "html"
+    "net/http"
+    "slices"
+
+    "github.com/mbriggs/grail/model"
+    "github.com/mbriggs/grail/web"
+)
+
+func Invalid(r *http.Request, err error) (web.Response, error) {
+    issues, ok := model.Issues(err)
+    if !ok {
+        return nil, err
+    }
+    return func(w http.ResponseWriter) error {
+        w.Header().Add("Vary", "Accept")
+        switch (&web.Controller{Request: r}).Negotiate(web.HTML, web.JSON) {
+        case web.JSON:
+            w.Header().Set("Content-Type", web.JSON)
+            w.WriteHeader(422)
+            return json.NewEncoder(w).Encode(slices.Collect(issues))
+        case web.HTML:
+            w.Header().Set("Content-Type", "text/html; charset=utf-8")
+            w.WriteHeader(422)
+            for issue := range issues {
+                if _, err := fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(issue.String())); err != nil {
+                    return err
+                }
+            }
+        default:
+            w.WriteHeader(406)
+        }
+        return nil
+    }, nil
+}
+-- file_fields.go --
+type listing struct {
+    input.Listing
+    Photo *multipart.FileHeader `db:"photo"`
+}
+
+var fields = params.Permit(
+    model.Field[listing, string]("name"),
+    model.Field[listing, *multipart.FileHeader]("photo"),
+).Must()
+-- reset_delivery_test.go --
+package web_test
+
+import (
+    "context"
+    "net/url"
+    "regexp"
+    "strings"
+    "testing"
+
+    "example.com/shop/domain"
+    "example.com/shop/internal/testapp"
+    "example.com/shop/web"
+
+    "github.com/mbriggs/grail/mailer"
+    "github.com/mbriggs/grail/web/webtest"
+)
+
+func TestResetDelivery(t *testing.T) {
+    db := testapp.Records(t)
+    ctx := t.Context()
+    const email = "ada@example.org"
+    _, err := domain.CreateUser(ctx, db, email, "old password")
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    key := strings.Repeat("ab", 32)
+    t.Setenv("RESET_KEY", key)
+    passwords, err := domain.NewPasswords(key)
+    if err != nil {
+        t.Fatal(err)
+    }
+    const origin = "https://shop.example"
+    var inbox []mailer.Message
+    delivery := domain.PasswordMailer{
+        Passwords: passwords, Origin: origin, From: "support@example.org",
+        Deliver: func(_ context.Context, m mailer.Message) error {
+            inbox = append(inbox, m)
+            return nil
+        },
+    }
+    poll, err := delivery.Poll(db)
+    if err != nil {
+        t.Fatal(err)
+    }
+    handler, err := web.Routes(db)
+    if err != nil {
+        t.Fatal(err)
+    }
+    client := webtest.New(t, handler, origin)
+    token := func(path string) string {
+        return webtest.Token(t, client.Get(path, 200))
+    }
+    request := func(address string) {
+        client.Post("/passwords", url.Values{
+            "authenticity_token": {token("/passwords/new")},
+            "email_address":      {address},
+        }, 303)
+    }
+    request("unknown@example.org")
+    // The page doesn't look for the account. The worker does, and sends nothing.
+    if worked, err := poll(ctx); err != nil || !worked || len(inbox) != 0 {
+        t.Fatal("wrong work for an unknown address", worked, len(inbox), err)
+    }
+    request(email)
+    if len(inbox) != 0 {
+        t.Fatal("sent during request")
+    }
+    for _, want := range []bool{true, false} {
+        if worked, err := poll(ctx); err != nil || worked != want {
+            t.Fatal("unexpected poll result", worked, err)
+        }
+    }
+    if len(inbox) != 1 || len(inbox[0].To) != 1 || inbox[0].To[0].Address != email {
+        t.Fatal("expected one delivery to the account")
+    }
+    link := regexp.MustCompile(`https://shop[.]example/passwords/[A-Za-z0-9_-]+/edit`).FindString(inbox[0].Body)
+    if link == "" || !strings.Contains(string(inbox[0].HTML), link) {
+        t.Fatal("missing or inconsistent reset link")
+    }
+    path := strings.TrimPrefix(link, origin)
+    client.Post("/passwords", url.Values{
+        "token":                 {strings.TrimSuffix(strings.TrimPrefix(path, "/passwords/"), "/edit")},
+        "_method":               {"PATCH"},
+        "authenticity_token":    {token(path)},
+        "password":              {"new password"},
+        "password_confirmation": {"new password"},
+    }, 303)
+    client.Get(path, 302)
+    client.Post("/session", url.Values{
+        "authenticity_token": {token("/session/new")},
+        "email_address":      {email},
+        "password":           {"new password"},
+    }, 303)
+    client.Get("/session", 200)
+}
+-- queries_test.go --
+package web_test
+
+import (
+    "testing"
+
+    "example.com/shop/domain"
+    "example.com/shop/internal/testapp"
+    "github.com/mbriggs/grail/record/sqlite"
+    "github.com/mbriggs/grail/testdb"
+)
+
+func TestUserCount(t *testing.T) {
+    setup := testapp.Database(t)
+    db, takeCount := testdb.SQLiteQueries(t, setup)
+    if _, err := domain.Users.Count(t.Context(), sqlite.Wrap(db)); err != nil {
+        t.Fatal(err)
+    }
+    if n := takeCount(); n != 1 {
+        t.Fatalf("counting users used %d calls", n)
+    }
+}
+-- plan_test.go --
+package main
+
+import (
+    "strings"
+    "testing"
+
+    "example.com/shop/internal/testapp"
+    "github.com/mbriggs/grail/testdb"
+)
+
+func TestProductPagePlan(t *testing.T) {
+    db := testapp.Database(t)
+    plan := testdb.SQLitePlan(t, db,
+        "SELECT name FROM products WHERE id > ? ORDER BY id LIMIT ?", 20, 10)
+    if !strings.Contains(plan, "SEARCH products USING INTEGER PRIMARY KEY") ||
+        strings.Contains(plan, "TEMP B-TREE") {
+        t.Fatal(plan)
+    }
+}
+-- portrait_store.go --
+package photos
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/mbriggs/grail/storage"
+)
+
+const MaxBytes = 1 << 20
+const preview = "small.png"
+
+func OpenDisk() (storage.Disk, error) {
+	dir := os.Getenv("PORTRAIT_DIR")
+	if !filepath.IsAbs(dir) {
+		return storage.Disk{}, errors.New("set PORTRAIT_DIR to an absolute path")
+	}
+	root, err := os.OpenRoot(dir)
+	return storage.Disk{Root: root}, err
+}
+
+func thumbnail(data []byte) ([]byte, error) {
+	png := storage.Thumbnail(data, 256, 256)
+	if png == nil {
+		return nil, storage.ErrInvalidUpload
+	}
+	return png, nil
+}
+
+func Store(ctx context.Context, disk storage.Disk, src io.Reader) (string, error) {
+	data, err := io.ReadAll(io.LimitReader(src, MaxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > MaxBytes {
+		return "", storage.ErrInvalidUpload
+	}
+	png, err := thumbnail(data)
+	if err != nil {
+		return "", err
+	}
+	key, err := disk.Reserve()
+	if err != nil {
+		return "", err
+	}
+	if _, err := disk.Put(ctx, key, data); err != nil {
+		return "", err
+	}
+	_, err = disk.Publish(key, preview, bytes.NewReader(png), MaxBytes, nil)
+	return key, err
+}
+
+func Open(ctx context.Context, disk storage.Disk, key string, small bool) (io.ReadSeekCloser, error) {
+	if !small {
+		return disk.Open(ctx, key)
+	}
+	if !disk.Owns(key) {
+		return nil, os.ErrInvalid
+	}
+	return disk.Root.Open(key + "/" + preview)
+}
+-- portrait_limits.go --
+web.FormProtection{
+	SessionCookie: controllers.SessionCookie,
+	MaxMultipartBytes: photos.MaxBytes + (64 << 10),
+	MaxUploads: 2,
+}
+-- portrait_controller.go --
+package users
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+
+	"example.com/shop/domain"
+	"example.com/shop/photos"
+	"example.com/shop/web/controllers"
+	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/web"
+)
+
+type PortraitController struct{ controllers.ApplicationController }
+
+func Portrait(app controllers.ApplicationController) web.Actions {
+	return web.BindActions(PortraitController{app}, web.Methods[*PortraitController]{
+		Create: (*PortraitController).Create,
+		Show:   (*PortraitController).Show,
+	}, web.HTMLOnly)
+}
+
+func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
+	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	part, ok := web.SingleFile(c.Request, "portrait", photos.MaxBytes)
+	if !ok || part == nil {
+		return web.RenderText("Choose one image up to 1 MiB.", 400), nil
+	}
+	f, err := part.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	disk, err := photos.OpenDisk()
+	if err != nil {
+		return nil, err
+	}
+	defer disk.Root.Close()
+	key, err := photos.Store(ctx, disk, f)
+	if errors.Is(err, storage.ErrInvalidUpload) {
+		return web.RenderText("Choose a readable image. Your portrait is unchanged.", 422), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	u.PhotoKey = &key
+	if _, err = domain.Users.Save(ctx, c.DB, u); err != nil {
+		return nil, err
+	}
+	return c.Redirect("/session"), nil
+}
+
+func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
+	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if u.PhotoKey == nil {
+		return web.Head(404), nil
+	}
+	return func(w http.ResponseWriter) error {
+		disk, err := photos.OpenDisk()
+		if err != nil {
+			return err
+		}
+		defer disk.Root.Close()
+		small := c.Query.Has("small")
+		f, err := photos.Open(ctx, disk, *u.PhotoKey, small)
+		if errors.Is(err, os.ErrNotExist) {
+			w.WriteHeader(http.StatusNotFound)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if small {
+			storage.ServePNG(w, c.Request, f)
+		} else {
+			storage.ServeDownload(w, c.Request, "portrait", f)
+		}
+		return nil
+	}, nil
+}
+-- portrait_routes.go --
+web.NewRoutes(mux).Resource("portrait", users.Portrait(app))
+-- portrait_form.grail --
+{% FormTag("/portrait", multipart: true) do |f| %}
+	{{ f.Label("portrait") }}
+	{{ f.FileField("portrait", required: true) }}
+	{{ f.Submit("Upload") }}
+{% end %}
+{{ LinkTo("Download", "/portrait") }}

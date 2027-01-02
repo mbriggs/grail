@@ -248,7 +248,7 @@ func searchIndex(docs []document) []result {
 
 // Match each public package to the guide that uses it. Keep the guide's title
 // in one place so editorial changes also reach the API directory. An empty one
-// has its own README instead.
+// links to its Go documentation instead.
 var packageGuides = map[string]string{
 	"actioncable":           "",
 	"actioncable/cabletest": "",
@@ -317,7 +317,7 @@ func (l *layout) Packages() ([]reference, error) {
 	var refs []reference
 	for _, name := range slices.Sorted(maps.Keys(packageGuides)) {
 		if packageGuides[name] == "" {
-			refs = append(refs, reference{name, link{"README", "https://github.com/mbriggs/grail/tree/main/" + name}})
+			refs = append(refs, reference{name, link{"Go documentation", "https://pkg.go.dev/github.com/mbriggs/grail/" + name}})
 			continue
 		}
 		url := "/guides/" + packageGuides[name]

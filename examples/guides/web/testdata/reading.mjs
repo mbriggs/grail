@@ -214,7 +214,7 @@ export async function readSite(browser, origin) {
   await page.waitForURL("**/guides/find-records#sql")
   const reports=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^calendar /})})
   await page.goto(origin+"/api")
-  assert.equal(await reports.locator(":scope > a").getAttribute("href"),"https://github.com/mbriggs/grail/tree/main/calendar","a package without a guide has its README")
+  assert.equal(await reports.locator(":scope > a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/calendar","a package without a guide has its Go documentation")
 
   await page.goto(origin)
   await page.getByRole("link",{name:"Blog",exact:true}).click()

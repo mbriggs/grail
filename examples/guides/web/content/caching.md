@@ -354,4 +354,4 @@ The draft matters most here. Ada’s visit puts its card in the cache, and a gue
 
 ## Where to go next {#next}
 
-The [cache package](https://github.com/mbriggs/grail/blob/main/cache/README.md) covers encryption, outages, sharding and limits.
+The [cache package](https://pkg.go.dev/github.com/mbriggs/grail/cache) covers encryption, outages, sharding and limits.

@@ -219,4 +219,4 @@ These go straight to the database. Rules in your Go code don’t run, so check t
 
 ## Where to go next {#next}
 
-You can now write rows. [Find records](/guides/find-records) finds, sorts and counts them, and [Connect records](/guides/relations) loads a post together with its comments. The [record package](https://github.com/mbriggs/grail/blob/main/record/README.md) lists every method.
+You can now write rows. [Find records](/guides/find-records) finds, sorts and counts them, and [Connect records](/guides/relations) loads a post together with its comments. The [record package](https://pkg.go.dev/github.com/mbriggs/grail/record) lists every method.

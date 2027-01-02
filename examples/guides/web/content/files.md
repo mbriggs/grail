@@ -394,10 +394,10 @@ Then try both copies together, as in [Back it up, and check the backup](/guides/
 
 Keep the bucket private, and let your action check who’s asking, as it does now. `bucket.ServeDownload` fetches a file and passes it on. It holds what the visitor asked for in memory until then, so limit how many run at once.
 
-With very large files, you may not want them to go through your server at all. A browser can [send them straight to the bucket](https://github.com/mbriggs/grail/blob/main/storage/README.md#direct-browser-uploads).
+With very large files, you may not want them to go through your server at all. A browser can [send them straight to the bucket](https://pkg.go.dev/github.com/mbriggs/grail/storage#DirectUpload).
 
 ## Where to go next {#next}
 
 - [Rich text](/guides/rich-text#pictures) says what pictures inside a text need.
 - [Back up and restore](/guides/backup#files) copies the files along with the database.
-- The [storage package](https://github.com/mbriggs/grail/blob/main/storage/README.md) lists everything it can do.
+- The [storage package](https://pkg.go.dev/github.com/mbriggs/grail/storage) lists everything it can do.

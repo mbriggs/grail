@@ -213,4 +213,4 @@ If a page is slow, ask the database how it finds the rows. Put `EXPLAIN QUERY PL
 
 ## Where to go next {#next}
 
-Next, [build a form](/guides/forms) for what you save. The [record package](https://github.com/mbriggs/grail/blob/main/record/README.md) describes joins, groups, locks and the rest.
+Next, [build a form](/guides/forms) for what you save. The [record package](https://pkg.go.dev/github.com/mbriggs/grail/record) describes joins, groups, locks and the rest.

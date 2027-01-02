@@ -248,4 +248,4 @@ Before you drop anything that holds data, [make a backup](/guides/backup) and tr
 
 ## Where to go next {#next}
 
-You can now shape the tables. Next, [read and save the rows](/guides/save-records). [Queries](/guides/find-records) finds, sorts and counts them. The [migrations reference](https://github.com/mbriggs/grail/blob/main/MIGRATIONS.md) has every command and the differences from Rails.
+You can now shape the tables. Next, [read and save the rows](/guides/save-records). [Queries](/guides/find-records) finds, sorts and counts them. `grail help` lists every command.

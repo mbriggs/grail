@@ -112,7 +112,7 @@ func (j CountPostsJob) Run(ctx context.Context, id int64, args CountPostsArgs) e
 }
 ```
 
-The worker holds the schedule, so you don’t need `cron`. Several workers queue each run only once. If a run is still going when the next is due, that one is skipped. If no worker was running at seven, the job runs when one starts, and only once even if it missed a week. Set [`Scheduler.CatchUp`](https://github.com/mbriggs/grail/blob/main/job/README.md#recurring-tasks) to run every one it missed.
+The worker holds the schedule, so you don’t need `cron`. Several workers queue each run only once. If a run is still going when the next is due, that one is skipped. If no worker was running at seven, the job runs when one starts, and only once even if it missed a week. Set [`Scheduler.CatchUp`](https://pkg.go.dev/github.com/mbriggs/grail/job#Scheduler) to run every one it missed.
 
 ## Plan for failure {#failures}
 
@@ -128,7 +128,7 @@ func (j RemindAuthorJob) Handler() job.Handler {
 }
 ```
 
-`Runner` also takes [rules](https://github.com/mbriggs/grail/blob/main/job/README.md#retry-and-discard-rules) for single kinds of errors, such as dropping a job that can never work, and a function to call when a job gives up. If a service tells you when to come back, return `job.WaitUntil(then, err)`, which doesn’t use up an attempt.
+`Runner` also takes [rules](https://pkg.go.dev/github.com/mbriggs/grail/job#Rule) for single kinds of errors, such as dropping a job that can never work, and a function to call when a job gives up. If a service tells you when to come back, return `job.WaitUntil(then, err)`, which doesn’t use up an attempt.
 
 To see what was set aside and try it again, run these. On SQLite, first set `GRAIL_SQLITE_PATH` to the full path of the database.
 
@@ -197,7 +197,7 @@ With no room left, the job waits for its turn. That isn’t a failure. After a q
 
 A job that writes to 10,000 people starts again from the first one if the worker stops. Let one job queue many small ones, as `AnnouncePostJob` does in the blog. Then one bad address holds up nobody else.
 
-To do something when all of them are finished, [use a batch](https://github.com/mbriggs/grail/blob/main/job/README.md#job-batches). A job that can’t be split, such as a long import, can [save its place](https://github.com/mbriggs/grail/blob/main/job/README.md#resumable-jobs) and go on from there.
+To do something when all of them are finished, [use a batch](https://pkg.go.dev/github.com/mbriggs/grail/job#StartBatch). A job that can’t be split, such as a long import, can [save its place](https://pkg.go.dev/github.com/mbriggs/grail/job#RunCursor) and go on from there.
 
 When you deploy, the worker stops taking jobs and gives the running ones 30 seconds. Then their `ctx` ends. Pass it to every call you make, so that the job stops and can start again with the next worker. A job that ignores it holds up the deploy until something kills the worker.
 
@@ -272,4 +272,4 @@ func TestRemindAuthorJob(t *testing.T) {
 
 ## Where to go next {#next}
 
-[Email your readers](/guides/blog-subscribers) builds a job step by step. The [job package](https://github.com/mbriggs/grail/blob/main/job/README.md) describes every option.
+[Email your readers](/guides/blog-subscribers) builds a job step by step. The [job package](https://pkg.go.dev/github.com/mbriggs/grail/job) describes every option.

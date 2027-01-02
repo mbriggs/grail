@@ -7,7 +7,7 @@ you enqueue work in the same transaction as a record change.
 Grail is pre-release. Use Go 1.27.5 or newer on macOS or Linux.
 The local Linux verifier tests that baseline. On PostgreSQL, use version 18
 or newer. Migrations refuse an older server. Grail uses `encoding/json/v2` with strict input
-decoding and [compatibility options](DECISIONS.md#json) for stored values.
+decoding and [compatibility options](internal/wirejson/options.go) for stored values.
 
 The checkout uses `go.work` for four independent example modules. Run
 `go test github.com/mbriggs/grail/...` to include them or
@@ -34,7 +34,7 @@ port 3000.
 
 The tutorial uses [SQLite](examples/guides/web/content/getting-started.md).
 Tests create temporary databases.
-The generated server opens an existing file with [sqlite.Open](record/sqlite/README.md).
+The generated server opens an existing file with [sqlite.Open](https://pkg.go.dev/github.com/mbriggs/grail/record/sqlite#Open).
 
 [PostgreSQL](examples/guides/web/content/testing.md#postgresql) uses separate
 development and test databases. Install matching client tools and use
@@ -59,9 +59,9 @@ For offline reading, start with the [Markdown sources](examples/guides/web/conte
 
 ## Examples and development
 
-Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
-[Campfire](examples/campfire/README.md) for SQLite chat or
-[SQLite inventory](examples/sqlite/README.md) for embedded workflows.
+Try [Stockroom](examples/store) for subscriptions and restock mail,
+[Campfire](examples/campfire) for SQLite chat or
+[SQLite inventory](examples/sqlite) for embedded workflows.
 
 Run `bin/verify` before each commit, and `bin/verify slow` on the committed code before an application
-takes it. See [correctness](CORRECTNESS.md) and [design](DESIGN.md).
+takes it.

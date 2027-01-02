@@ -158,7 +158,7 @@ A search in the HTML would find “strong” in every other post. Save `body.Tex
 
 ## Add pictures {#pictures}
 
-Store the picture [like any other file](/guides/files), and put a reference to it into the text. The policy then has to ask whether this person may use that picture, every time the text is saved. The [richtext package](https://github.com/mbriggs/grail/blob/main/richtext/README.md#mentions-and-attachments) describes how. If one picture at the top is enough, a file field next to the text is much simpler.
+Store the picture [like any other file](/guides/files), and put a reference to it into the text. The policy then has to ask whether this person may use that picture, every time the text is saved. The [richtext package](https://pkg.go.dev/github.com/mbriggs/grail/richtext#Policy) has the types for it. If one picture at the top is enough, a file field next to the text is much simpler.
 
 ## Change the editor {#change}
 

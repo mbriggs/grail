@@ -168,7 +168,7 @@ The rule runs when a page starts to listen and again before each delivery. Someb
 - One server keeps 1,024 pages connected, and one address gets an eighth of those. Later pages load but don’t update.
 - Each message is at most 64 KiB and lengthens the transaction it’s in. After a bulk change, send one summary.
 
-The [turbo reference](https://github.com/mbriggs/grail/blob/main/turbo/README.md) has the settings behind these. To send data and not HTML, or to hear from the browser, write [a channel](https://github.com/mbriggs/grail/blob/main/actioncable/README.md).
+The [turbo reference](https://pkg.go.dev/github.com/mbriggs/grail/turbo) has the settings behind these. To send data and not HTML, or to hear from the browser, write [a channel](https://pkg.go.dev/github.com/mbriggs/grail/actioncable).
 
 ## Test it {#test}
 

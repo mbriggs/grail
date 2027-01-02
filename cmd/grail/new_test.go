@@ -521,23 +521,22 @@ func checkNewApp(t *testing.T, browser bool) {
 			if got, err := shop.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
-			installExample(t, "../../params/README.md", "Partial edits", filepath.Join(app, "input", "listing.go"))
-			installExample(t, "../../model/README.md", "Shared responses", filepath.Join(app, "input", "errors.go"))
+			installExample(t, "partial_edits.go", filepath.Join(app, "input", "listing.go"))
+			installExample(t, "shared_responses.go", filepath.Join(app, "input", "errors.go"))
 			copySource("input", "../input/input_test.go")
-			edit("input/input_test.go", "// listing upload fields", guideBlock(t, "../../params/README.md", "File fields", "go"))
-			const guide = "testdata/portrait.md"
-			installExample(t, guide, "Store the original and preview {#store}", filepath.Join(app, "photos", "store.go"))
+			edit("input/input_test.go", "// listing upload fields", example(t, "file_fields.go"))
+			installExample(t, "portrait_store.go", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
-			limits := guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "go")
+			limits := example(t, "portrait_limits.go")
 			edit("web/resources.go", "import (", `import (
 	"example.com/shop/photos"
 	"example.com/shop/web/controllers/users"`)
 			edit("web/resources.go", webName+".FormProtection{SessionCookie: controllers.SessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
-			installExample(t, guide, "Check the account {#controller}", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
-			route := guideBlock(t, guide, "Register the actions and form {#routes}", "go")
+			installExample(t, "portrait_controller.go", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
+			route := example(t, "portrait_routes.go")
 			edit("web/resources.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ ButtonTo("Sign out", "/session", method: "delete") }}`
-			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "grail"))
+			edit("web/views/session/show.html.grail", signout, signout+"\n"+example(t, "portrait_form.grail"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := shop.ReadFile("web/controllers/sessions_controller.go"); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {

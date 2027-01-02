@@ -14,47 +14,6 @@ import (
 	"testing"
 )
 
-func TestSystemMap(t *testing.T) {
-	doc, err := os.ReadFile("../../DESIGN.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, section, ok := strings.Cut(string(doc), "### System map\n")
-	if !ok {
-		t.Fatal("missing system map")
-	}
-	section, _, _ = strings.Cut(section, "\n### ")
-	mapped := map[string]bool{}
-	for line := range strings.Lines(section) {
-		if !strings.HasPrefix(line, "| `") {
-			continue
-		}
-		names, _, _ := strings.Cut(line[2:], " |")
-		for name := range strings.SplitSeq(names, ", ") {
-			name = strings.Trim(name, "`")
-			if mapped[name] {
-				t.Errorf("duplicate system map entry for %s", name)
-			}
-			mapped[name] = true
-		}
-	}
-	for name := range standard.list(t) {
-		if strings.Contains("/"+name+"/", "/internal/") || strings.HasPrefix(name, "tools/") || strings.HasPrefix(name, "examples/") {
-			continue
-		}
-		if !mapped[name] {
-			t.Errorf("missing %s in DESIGN.md", name)
-		}
-		if _, err := os.Stat(filepath.Join("../..", name, "README.md")); err != nil {
-			t.Error(err)
-		}
-		delete(mapped, name)
-	}
-	for name := range mapped {
-		t.Errorf("unknown package %s in DESIGN.md", name)
-	}
-}
-
 // Check repository links in maintained docs. The executable Guides catalog
 // checks its own routes.
 func TestDocumentationPaths(t *testing.T) {
@@ -72,7 +31,7 @@ func TestDocumentationPaths(t *testing.T) {
 	code := regexp.MustCompile("(?ms)^```.*?^```|`[^`\\n]*`")
 	link := regexp.MustCompile(`\]\(([^()#?\s]*)(?:\?[^#)\s]*)?(?:#([^)\s]+))?\)`)
 	anchors := map[string]map[string]bool{}
-	for _, pattern := range []string{"*.md", "*/README.md", "*/*/README.md"} {
+	for _, pattern := range []string{"*.md", ".agents/skills/*/*.md"} {
 		files, err := fs.Glob(docs, pattern)
 		if err != nil {
 			t.Fatal(err)

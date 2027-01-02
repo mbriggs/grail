@@ -251,7 +251,7 @@ bin/browser edit
 
 Every test starts signed in, with a database of its own. For a guest, put `test.use({ signedIn: false })` at the top of the file. To give every test some records, add them to `seed` in `browser/browser_test.go`. The same file holds the settings your application gets, since it doesn’t see those of your shell. Find things by what a visitor sees, such as a label or a button’s name. Then the test survives a new design, and it tells you when a label is missing. `expect` waits a few seconds for the page to catch up, so you don’t have to.
 
-A test also fails if a script on the page throws an error or the application answers with a 500. It then leaves a screenshot, the logs and a trace in `browser/results`. The trace shows the page at every step, and the output says how to open it. `bin/browser edit --headed` lets you watch. `bin/browser` alone runs them all, and `go test ./...` leaves them out. [The browser test README](https://github.com/mbriggs/grail/blob/main/web/browsertest/README.md) explains more.
+A test also fails if a script on the page throws an error or the application answers with a 500. It then leaves a screenshot, the logs and a trace in `browser/results`. The trace shows the page at every step, and the output says how to open it. `bin/browser edit --headed` lets you watch. `bin/browser` alone runs them all, and `go test ./...` leaves them out.
 
 ## When a test fails {#failures}
 

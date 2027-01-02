@@ -14,6 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"golang.org/x/tools/txtar"
 )
 
 func TestInstalledVersion(t *testing.T) {
@@ -311,10 +312,9 @@ func checkShopBinaries(t *testing.T, backend string, run func(...string) string)
 	}
 }
 
-// Compile the actual code blocks so a stale example fails the rehearsal.
+// Compile examples of an application's own tests against a released Grail.
 func installGuide(t *testing.T, dir, backend string) []string {
 	t.Helper()
-	const guide = "../../testdb/README.md"
 	if backend == "postgres" {
 		// Follow the guide's separate-role setup. The request URL will be empty.
 		root := sourceRoot(t, dir)
@@ -328,39 +328,37 @@ func installGuide(t *testing.T, dir, backend string) []string {
 			t.Fatal(err)
 		}
 	}
-	installExample(t, guide, "Delivery and sign-in", filepath.Join(dir, "web", "reset_delivery_test.go"))
+	installExample(t, "reset_delivery_test.go", filepath.Join(dir, "web", "reset_delivery_test.go"))
 	tests := []string{"TestResetDelivery"}
 	if backend == "sqlite" {
-		installExample(t, guide, "Count SQLite calls", filepath.Join(dir, "web", "queries_test.go"))
-		installExample(t, guide, "Check a SQLite query plan", filepath.Join(dir, "plan_test.go"))
+		installExample(t, "queries_test.go", filepath.Join(dir, "web", "queries_test.go"))
+		installExample(t, "plan_test.go", filepath.Join(dir, "plan_test.go"))
 		tests = append(tests, "TestUserCount", "TestProductPagePlan")
 	}
 	return tests
 }
 
-func installExample(t *testing.T, source, heading, dest string) {
+func installExample(t *testing.T, name, dest string) {
 	t.Helper()
-	code := guideBlock(t, source, heading, "go")
 	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dest, []byte(code+"\n"), 0600); err != nil {
+	if err := os.WriteFile(dest, []byte(example(t, name)+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func guideBlock(t *testing.T, source, heading, language string) string {
+func example(t *testing.T, name string) string {
 	t.Helper()
-	guide, err := readSource(filepath.Dir(source), filepath.Base(source))
+	archive, err := txtar.ParseFile("testdata/examples.txtar")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, section, ok := strings.Cut(string(guide), "## "+heading+"\n")
-	section, _, _ = strings.Cut(section, "\n## ")
-	_, code, start := strings.Cut(section, "```"+language+"\n")
-	code, _, end := strings.Cut(code, "\n```")
-	if !ok || !start || !end {
-		t.Fatalf("missing %s example under %s", language, heading)
+	for _, file := range archive.Files {
+		if file.Name == name {
+			return strings.TrimSuffix(string(file.Data), "\n")
+		}
 	}
-	return code
+	t.Fatalf("missing example %s", name)
+	return ""
 }

@@ -146,7 +146,7 @@ Queue it in the transaction that saves the order, and don’t make the call insi
 
 If the connection breaks, you don’t know whether the charge went through. The `Idempotency-Key` solves that. The service recognizes the second request by it and doesn’t charge again. If your service has nothing like it, use [job.Once](/guides/jobs#twice), which makes a call at most once.
 
-If the service allows only so many calls, [set a rate](https://github.com/mbriggs/grail/blob/main/job/README.md#rate-limits) for all your workers together.
+If the service allows only so many calls, [set a rate](https://pkg.go.dev/github.com/mbriggs/grail/job#Rate) for all your workers together.
 
 ## Fetch an address that somebody typed {#addresses}
 

@@ -241,7 +241,7 @@ A single server with SQLite goes a long way, and it’s the least work. All its 
 With several servers, whatever one of them keeps to itself has to go to a place they share.
 
 - **Settings.** `SECRET_KEY_BASE` and `RESET_KEY` are the same on all of them.
-- **Uploaded files** go to [a storage service](https://github.com/mbriggs/grail/blob/main/storage/README.md) instead of the disk.
+- **Uploaded files** go to [a storage service](/guides/files) instead of the disk.
 - **Limits** are counted by each server on its own, so two let through twice as much. Run `grail generate install cache` and `grail db:migrate`, then count in the database. In `web/routes.go`, this takes the place of the line with `memory.NewCounters`. Import `github.com/mbriggs/grail/cache` instead of `cache/memory`.
 
 ```go

@@ -58,7 +58,7 @@ The second finds every route with that word in its address or code. Both start y
 | `live` | Live updates, and the JavaScript they need |
 | `stimulus counter` | [A script for a part of a page](/guides/pages) |
 | `browser` | [Tests in a real browser](/guides/testing#browser) |
-| `oauth`, then `mcp` | [Access for other applications](https://github.com/mbriggs/grail/blob/main/oauth/README.md) and [for AI agents](https://github.com/mbriggs/grail/blob/main/mcp/README.md) |
+| `oauth`, then `mcp` | [Access for other applications](/guides/api) and [for AI agents](/guides/agents) |
 
 `grail generate job --help` shows what one of them takes, with an example. `g` is short for `generate`. The code is yours from then on. A generator doesn’t replace a file that you changed. If it has to add a line to a file you changed too much, it prints the line instead.
 
@@ -271,4 +271,4 @@ If you want to try something out with real records, write a test with `testapp.R
 
 - [Put the blog online](/guides/blog-deploy), step by step
 - [Production](/guides/production)
-- [All commands in detail](https://github.com/mbriggs/grail/blob/main/cmd/grail/README.md)
+- `grail help` lists every command.

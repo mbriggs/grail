@@ -161,7 +161,7 @@ Where the mail goes depends on the worker’s settings.
 
 Your staging system probably has a copy of real people’s addresses. `MAIL_ONLY_TO` removes everyone who isn’t on the list. Outside production, the worker refuses to start with a mail server and no list. If staging runs with `GRAIL_ENV=production`, nothing refuses for you, so don’t forget the list there.
 
-Most mail servers belong to a service that you sign up for. It will ask you to add a few DNS records for your domain, called SPF, DKIM and DMARC. They prove that the mail is really from you. Without them, much of it ends up as spam, and mail programs don’t show the unsubscribe button. Its two headers must be among those that the service signs with DKIM, so send yourself a real email and look at its `DKIM-Signature`. The service also tells you which addresses don’t exist. If it refuses one right away, the job fails like any other, unless you [add a rule](https://github.com/mbriggs/grail/blob/main/job/README.md#retry-and-discard-rules) that drops it. Delete those subscribers, because writing to them again makes you look like a spammer.
+Most mail servers belong to a service that you sign up for. It will ask you to add a few DNS records for your domain, called SPF, DKIM and DMARC. They prove that the mail is really from you. Without them, much of it ends up as spam, and mail programs don’t show the unsubscribe button. Its two headers must be among those that the service signs with DKIM, so send yourself a real email and look at its `DKIM-Signature`. The service also tells you which addresses don’t exist. If it refuses one right away, the job fails like any other, unless you [add a rule](https://pkg.go.dev/github.com/mbriggs/grail/job#Rule) that drops it. Delete those subscribers, because writing to them again makes you look like a spammer.
 
 ## Send through a service’s own API {#service}
 
@@ -300,4 +300,4 @@ Your application can also act on mail it gets, such as an answer to a comment or
 ## Where to go next {#next}
 
 - [Background jobs](/guides/jobs) has more about retries, limits and sending on a schedule.
-- The [mailer README](https://github.com/mbriggs/grail/blob/main/mailer/README.md) covers every field, and sending through a service’s own API instead of SMTP.
+- The [mailer package](https://pkg.go.dev/github.com/mbriggs/grail/mailer) covers every field, and sending through a service’s own API instead of SMTP.

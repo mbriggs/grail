@@ -15,7 +15,7 @@ guarantees in the change. Keep the example, guide and regression in sync.
 | Before each commit | `bin/verify` |
 | Once for each batch, on committed code | `bin/verify slow` |
 
-An application takes a commit once the slow run has passed on it. Run [one part](CORRECTNESS.md#running-the-checks) by name sooner if you change what it covers: `guides` for scaffolds and guides, `chromium firefox webkit` for browser behavior, `rails` for behavior copied from Rails, `postgres` for locking and pooling, `fuzz` for parsers.
+An application takes a commit once the slow run has passed on it. Run one part by name sooner if you change what it covers: `guides` for scaffolds and guides, `chromium firefox webkit` for browser behavior, `rails` for behavior copied from Rails, `postgres` for locking and pooling, `fuzz` for parsers.
 
 Run builds, tests and benchmarks in place. Reuse a dedicated worktree at a stable path for isolation. Random checkout paths can fill the Go build cache.
 
