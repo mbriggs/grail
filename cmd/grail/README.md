@@ -580,21 +580,26 @@ your `application.js`.
 bin/grail generate lexxy
 ```
 
-It copies the script, three stylesheets and their licenses to `web/assets`. The
-script is 675 KB and most pages have no editor, so nothing loads it yet. The
-command prints the two stylesheet links for a page that has one. Load the script
-there too, for example in a Stimulus controller:
+It copies the script, three stylesheets and their licenses to `web/assets`, and writes
+`web/assets/controllers/rich_text_controller.js`. Put that controller on a textarea that holds HTML:
 
-```js
-async connect() {
-  await import("/assets/lexxy.min.js")
-}
+```grail
+{{ f.Row("body", data: {controller: "rich-text"}) }}
 ```
 
-The import map turns that address into the fingerprinted one. A `<lexxy-editor>`
-that is already on the page starts when the script arrives. What the browser
-sends is still a visitor's input, so clean it with
-a [`richtext.Policy`](../../richtext/README.md#say-what-may-be-saved) when you save it.
+The textarea stays in the form, hidden, and the editor writes into it. So the form doesn't
+change, and it works without JavaScript. Stored HTML stays as it is until somebody edits it.
+The script is 675 KB and loads only on a page with such a field. Add the two stylesheet links
+that the command prints to that page.
+
+The controller belongs to your application. `settings` at its top turns tables, code and images on and off,
+and `data: {rich_text_options_value: "{\"tables\": true}"}` does so for one field. It dispatches
+`rich-text:ready` with the editor in `event.detail.editor`. The field reports each edit with an
+`input` event.
+
+What the browser sends is still a visitor's input, so clean it with
+a [`richtext.Policy`](../../richtext/README.md#say-what-may-be-saved) when you save it. The
+settings don't enforce anything, and Lexxy has buttons that no setting hides.
 
 Lexxy drops classes, `span`, `div` and the `target` of a link, and it saves an
 image as an attachment. Don't open HTML that needs those in it.

@@ -38,6 +38,12 @@ func TestLexxyGeneration(t *testing.T) {
 	if err := run(); err != nil {
 		t.Fatal("second run", err)
 	}
+	if err := root.WriteFile(richTextController, []byte("// mine"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil || javascriptFile(t, root, richTextController) != "// mine" {
+		t.Error("touched the application's controller", err)
+	}
 	if err := run("--force"); err == nil {
 		t.Error("accepted an argument")
 	}
@@ -67,7 +73,7 @@ func TestLexxyGeneration(t *testing.T) {
 func TestLexxyMatchesCampfire(t *testing.T) {
 	t.Parallel()
 	campfire := os.DirFS("../../examples/campfire")
-	names, err := fs.Glob(lexxyFiles, "lexxy/*")
+	names, err := fs.Glob(lexxyFiles, "lexxy/*.*")
 	if err != nil || len(names) != 5 {
 		t.Fatal(names, err)
 	}
@@ -91,6 +97,18 @@ const editorPage = `<!doctype html><title>Letter</title>
 {{ StylesheetLinkTag("lexxy-editor.css") }}
 {{ StylesheetLinkTag("lexxy-content.css") }}
 <form><lexxy-editor name="body" value="{{ data }}"></lexxy-editor></form>`
+
+// The field holds HTML that the editor would write differently.
+const fieldPage = `<!doctype html><title>Letter</title>
+{{ ImportmapTags() }}
+{{ StylesheetLinkTag("lexxy-editor.css") }}
+<form>
+<label for="body">Your letter</label>
+<textarea id="body" name="body" required aria-describedby="hint" data-controller="rich-text">{{ data }}</textarea>
+<p id="hint">Be kind.</p>
+<label for="plain">Note</label><textarea id="plain" name="plain" data-controller="rich-text" data-rich-text-options-value='{"tables":true}'></textarea>
+<button>Send</button> <button type="reset">Start again</button>
+</form>`
 
 // The script's plain address has to work under an application's own policy, and
 // a page must not download the editor before it asks.
@@ -118,12 +136,16 @@ func TestBrowsersLexxy(t *testing.T) {
 	letter := web.Page("letters/show", func(*web.Controller, context.Context) (string, error) {
 		return `<p>One</p><action-text-attachment sgid="12" content-type="application/vnd.shop.photo" content="<b>Photo 12</b>"></action-text-attachment>`, nil
 	})
-	views, err := web.LoadViews(os.DirFS(writeEditorPage(t)), letter)
+	field := web.Page("letters/field", func(*web.Controller, context.Context) (string, error) {
+		return `<div class="old"><p>Dear <b>Ada</b></p></div>`, nil
+	})
+	views, err := web.LoadViews(os.DirFS(writeEditorPage(t)), letter, field)
 	if err != nil {
 		t.Fatal(err)
 	}
 	controller := web.Controller{Views: views, Importmap: imports, Assets: assets}
 	web.NewRoutes(mux).Resource("letter", web.BindActions(controller, web.Methods[*web.Controller]{Show: letter.Run}))
+	web.NewRoutes(mux).Resource("field", web.BindActions(controller, web.Methods[*web.Controller]{Show: field.Run}))
 	handler, err := web.App{Public: public, Scripts: &web.ScriptPolicy{Scripts: []string{"/assets/"}, Importmap: imports}}.Handler(mux)
 	if err != nil {
 		t.Fatal(err)
@@ -132,8 +154,10 @@ func TestBrowsersLexxy(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	if out, err := testcases.Node(ctx, "testdata/lexxy.mjs", server.URL+"/letter").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
+	for script, path := range map[string]string{"testdata/lexxy.mjs": "/letter", "testdata/rich_text.mjs": "/field"} {
+		if out, err := testcases.Node(ctx, script, server.URL+path).CombinedOutput(); err != nil {
+			t.Errorf("%s: %v: %s", script, err, out)
+		}
 	}
 }
 
@@ -143,8 +167,10 @@ func writeEditorPage(t *testing.T) string {
 	if err := os.Mkdir(dir+"/letters", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/letters/show.html.grail", []byte(editorPage), 0600); err != nil {
-		t.Fatal(err)
+	for name, page := range map[string]string{"show": editorPage, "field": fieldPage} {
+		if err := os.WriteFile(dir+"/letters/"+name+".html.grail", []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return dir
 }
