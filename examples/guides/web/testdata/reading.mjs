@@ -289,10 +289,22 @@ export async function readSite(browser, origin) {
     return range.getClientRects().length
   })
   assert.equal(lines,1,"Keep the filename on one line")
+  // On a wide screen, long code gets the room and the text keeps its line length.
+  const size = page.viewportSize()
+  await page.setViewportSize({width:1920,height:1000})
+  await page.goto(origin+"/guides/agents")
+  const layout = await page.evaluate(()=>({
+    text:Math.max(...Array.from(document.querySelectorAll("article > p"),p=>p.getBoundingClientRect().width)),
+    code:Array.from(document.querySelectorAll(".code"),c=>c.getBoundingClientRect().width),
+    cut:Array.from(document.querySelectorAll("pre")).filter(p=>p.scrollWidth>p.clientWidth).length,
+  }))
+  assert.ok(layout.text<=660 && Math.min(...layout.code)>=layout.text && Math.max(...layout.code)>1000,JSON.stringify(layout))
+  assert.equal(layout.cut,0,"code is cut off on a wide screen")
+  await page.setViewportSize(size)
   await page.goto(origin+"/guides/transactions#all-or-nothing")
-  const code = page.locator("#all-or-nothing ~ pre").first()
+  const code = page.locator("#all-or-nothing ~ .code pre").first()
   assert.match(await code.textContent(), /func Book\(/)
-  const wrap = page.locator("#all-or-nothing ~ .codebar").first().getByRole("button",{name:"Wrap",exact:true})
+  const wrap = page.locator("#all-or-nothing ~ .code .codebar").first().getByRole("button",{name:"Wrap",exact:true})
   const fits = () => code.evaluate(el=>el.scrollWidth<=el.clientWidth)
   assert.ok(await fits())
   // The signature wraps farther in than the first statement in its body.

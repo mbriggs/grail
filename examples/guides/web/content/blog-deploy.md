@@ -14,16 +14,22 @@ In `web/routes.go`, give every controller a place to count. Import `github.com/m
 app.Limits = memory.NewCounters(16 << 20)
 ```
 
-In `web/controllers/posts/posts_controller.go`, add a line to the list in `Filters`.
+In `web/controllers/posts/posts_controller.go`, add this to the list in `Filters`.
 
 ```go
-{Before: web.Limit[*PostsController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil), Only: []string{"POST comments"}},
+{
+	Before: web.Limit[*PostsController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil),
+	Only:   []string{"POST comments"},
+},
 ```
 
 In the subscribers controller, import `time` and do the same for `Create`.
 
 ```go
-{Before: web.Limit[*SubscribersController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil), Only: []string{"Create"}},
+{
+	Before: web.Limit[*SubscribersController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil),
+	Only:   []string{"Create"},
+},
 ```
 
 A limit is a filter, like the sign-in check. After ten tries the visitor gets status 429, “too many requests”, and the action doesn’t run. Both limits have the same `Scope`, so they share one count.

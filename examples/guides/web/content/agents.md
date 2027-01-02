@@ -24,7 +24,10 @@ Declare each kind of record that agents can read.
 
 ```go
 var posts = Resource[domain.Post, noFilter]{
-	About: mcp.About{Kind: "post", Description: "A blog post", Key: "the post's ID", Shape: regexp.MustCompile(`\A\d+\z`), Sorts: []string{"newest"}},
+	About: mcp.About{
+		Kind: "post", Description: "A blog post", Key: "the post's ID",
+		Shape: regexp.MustCompile(`\A\d+\z`), Sorts: []string{"newest"},
+	},
 	Scope: "posts.read",
 	Load: func(ctx context.Context, db record.DB, who User, key string) (domain.Post, error) {
 		id, ok := mcp.ParseID(key)

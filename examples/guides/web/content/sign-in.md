@@ -148,10 +148,13 @@ They’re already there, and appear once `RESET_KEY`, `RESET_ORIGIN` and `RESET_
 
 Sign-in allows ten attempts every three minutes from one network, and ten every 15 minutes for one email address. A browser where the owner signed in during the last 30 days has ten of its own, so a stranger’s guesses don’t lock the owner out.
 
-Your own forms need a limit when each try costs you something or could be a guess. It’s one more line in `Filters`. This is how the blog limits comments.
+Your own forms need a limit when each try costs you something or could be a guess. It’s one more entry in `Filters`. This is how the blog limits comments.
 
 ```go
-{Before: web.Limit[*PostsController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil), Only: []string{"POST comments"}},
+{
+	Before: web.Limit[*PostsController](web.RateLimit{Scope: "public-forms", Max: 10, Within: 10 * time.Minute}, nil),
+	Only:   []string{"POST comments"},
+},
 ```
 
 A visitor who sends more gets a plain page with status 429. To answer with your own page, pass a method instead of `nil`, as `tooMany` in the sessions controller. `web.Limit` counts by network. For signed-in users, `web.LimitBy` can count by user.

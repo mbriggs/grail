@@ -166,7 +166,8 @@ It goes by ID, so the query can’t have an order of its own. It stops at the fi
 To change many rows without locking them all at once, use `InBatches`. You get a query for each batch.
 
 ```go
-err = p.Where(p.PublishedAt.IsNull()).InBatches(ctx, db, record.BatchOptions[domain.Post]{Size: 500}, func(batch record.Collection[domain.Post]) error {
+options := record.BatchOptions[domain.Post]{Size: 500}
+err = p.Where(p.PublishedAt.IsNull()).InBatches(ctx, db, options, func(batch record.Collection[domain.Post]) error {
 	_, err := batch.UpdateAll(ctx, db, p.UserID.Set(ada))
 	return err
 })

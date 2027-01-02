@@ -43,7 +43,11 @@ for (const code of document.querySelectorAll("pre code")) {
   bar.className = "codebar"
   bar.textContent = language === "html" ? "HTML" : grammar?.name || language || "Text"
   const block = code.parentNode
-  block.before(bar)
+  // Together, so that the bar is as wide as the code needs.
+  const frame = document.createElement("div")
+  frame.className = "code"
+  block.before(frame)
+  frame.append(bar, block)
   sizes.observe(block)
   const wrap = document.createElement("button")
   wrap.textContent = "Wrap"

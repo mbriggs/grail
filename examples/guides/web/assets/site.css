@@ -19,6 +19,8 @@ button:hover{background:var(--tint)}svg{fill:none;stroke:currentColor;stroke-wid
 .skip{position:absolute;left:10px;top:-6rem;padding:10px;background:var(--bg)}.skip:focus{top:8px;z-index:5}
 header{border-bottom:1px solid var(--rule)}
 .bar,main,footer{width:min(92%,1320px);margin:auto}
+/* A guide uses a wide screen for its code. The text keeps its line length. */
+body:has(.reader) :is(.bar,main,footer){width:min(92%,1810px)}
 .bar,footer,.bar nav,.brand,.query,.pager,.codebar{display:flex;align-items:center}
 .bar{min-height:82px;gap:1rem}.brand{flex:none}.brand img{width:clamp(8.25rem,16vw,10.3125rem);height:auto}
 .on-dark,[data-theme=dark] .on-light{display:none}
@@ -63,7 +65,7 @@ body:has(.hero) :is(.bar,footer){max-width:1100px}
 .packages section{border-top:1px solid var(--rule);padding-top:.8rem}
 .packages h2{font:600 1.1rem/1.5 var(--mono);margin:0 0 .35rem}
 .packages section>a{color:var(--accent);text-decoration:underline}
-.reader{display:grid;grid-template-columns:17% minmax(0,660px) 17%;justify-content:space-between;gap:4%;padding:4rem 0;align-items:start}
+.reader{display:grid;grid-template-columns:min(17%,15rem) minmax(0,1200px) min(17%,15rem);justify-content:space-between;gap:min(4%,4rem);padding:4rem 0;align-items:start}
 .chapters,aside{position:sticky;top:2.5rem;max-height:85vh;overflow:auto;color:var(--muted);font-size:.94rem}
 .label,.chapters .label{display:block;color:var(--warm);margin:0 0 .8rem}
 .chapters a,aside a,.contents a{display:block;padding:.46rem .8rem;line-height:1.45}
@@ -78,6 +80,8 @@ aside .label{padding-left:.8rem}
 article p{ text-wrap:pretty }
 article{font-size:1.125rem;line-height:1.6;overflow-wrap:anywhere}
 .post{max-width:660px;margin:0 auto;padding:4rem 0}
+.reader article>:not(.code,pre,table){max-width:660px}
+.code{width:fit-content;min-width:min(100%,660px);max-width:100%}
 article h2,article h3{scroll-margin-top:1.5rem}
 article :is(h2,h3)>a{color:inherit;text-decoration:none}
 article :is(h2,h3)>a:hover{text-decoration:underline}
@@ -164,7 +168,7 @@ dialog mark{background:none;color:var(--ink);font-weight:600;text-decoration:und
  .hero h1{font-size:clamp(2.25rem,10vw,3.4rem);margin:0}
  .hero .lede{margin:1rem auto 1.5rem;text-wrap:balance}
 }
-article table{width:100%;border-collapse:collapse;font-size:1rem;line-height:1.45;margin:1.5rem 0}
+article table{width:100%;max-width:860px;border-collapse:collapse;font-size:1rem;line-height:1.45;margin:1.5rem 0}
 article th,article td{text-align:left;vertical-align:top;padding:.75rem .5rem;border-bottom:1px solid var(--rule)}
 article th{border-color:var(--gold)}
 article td code{padding:0;background:none}
