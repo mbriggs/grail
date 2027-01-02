@@ -9,7 +9,7 @@ guarantees in the change. Keep the example, guide and regression in sync.
 
 # Local verification
 
-| Change | Run |
+| When | Run |
 | --- | --- |
 | Editing | `bin/verify ./job` for the tests of a package |
 | Before each commit | `bin/verify` |
@@ -28,3 +28,7 @@ Use the [local runbook](.agents/skills/verify-grail/SKILL.md) to set up the slow
 - Assert what must survive a handoff, such as balanced counters, complete wire frames or progress after a loop. After a defect, guard the transition that broke.
 - Skip facts guaranteed by Go or just proved locally. Validate database rows, wire data, files, configuration and callback results as external input.
 - Propagate `assert.Violation` through engine recovery to the outer crash reporter.
+
+# Provider authorization
+
+I use Claude, Codex, and Antigravity interchangeably for work in this repository. I authorize sending task-relevant source code, diffs, tests, and technical context to Anthropic, OpenAI, and Google through their configured CLIs for implementation and review. This excludes credentials, secrets, and unrelated private data.
