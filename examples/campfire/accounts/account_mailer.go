@@ -16,7 +16,6 @@ import (
 	"github.com/mbriggs/grail/mailer/preview"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/signed"
 )
 
 //go:embed account_mailer/*.grail layouts/mailer.html.grail
@@ -125,14 +124,14 @@ func (m AccountMailer) Poll(db record.DB, links MailLinks) (job.Poll, error) {
 	}
 
 	reset := func(ctx context.Context, _ int64, delivery resetDelivery) error {
-		user, err := delivery.owner(ctx, db)
-		if report.IsOnly(err, signed.ErrInvalid) {
+		user, err := activePeople().Where(Users.EmailAddress.Eq(delivery.Address)).First(ctx, db)
+		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		token, err := links.resets.EncryptURL(delivery.resetRequest, time.Now().Add(resetLifetime))
+		token, err := links.resets.EncryptURL(resetFor(*user), time.Now().Add(resetLifetime))
 		if err != nil {
 			return err
 		}

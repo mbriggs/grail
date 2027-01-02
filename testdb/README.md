@@ -212,8 +212,9 @@ func TestResetDelivery(t *testing.T) {
         }, 303)
     }
     request("unknown@example.org")
-    if worked, err := poll(ctx); err != nil || worked {
-        t.Fatal("unexpected reset work", err)
+    // The page doesn't look for the account. The worker does, and sends nothing.
+    if worked, err := poll(ctx); err != nil || !worked || len(inbox) != 0 {
+        t.Fatal("wrong work for an unknown address", worked, len(inbox), err)
     }
     request(email)
     if len(inbox) != 0 {

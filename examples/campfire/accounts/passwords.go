@@ -24,10 +24,7 @@ func resetFor(user User) resetRequest {
 	return resetRequest{UserID: user.ID, Revision: TokenDigest(user.Email() + "\x00" + user.PasswordDigest)}
 }
 
-type resetDelivery struct {
-	MessageID string
-	resetRequest
-}
+type resetDelivery struct{ Address, MessageID string }
 
 const resets job.Queue[resetDelivery] = "passwords.reset"
 
@@ -36,20 +33,14 @@ func resetAddress(raw string) (string, bool) {
 	return address, err == nil && address != ""
 }
 
-// RequestReset gives the same response for unknown and invalid addresses.
+// RequestReset gives the same response for unknown and invalid addresses. Only the worker
+// looks for the person, so the time it takes doesn't tell who has an account.
 func RequestReset(ctx context.Context, db record.DB, email string) error {
 	address, ok := resetAddress(email)
 	if !ok {
 		return nil
 	}
-	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
-	if report.IsOnly(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return resets.Submit(ctx, db, resetDelivery{resetRequest: resetFor(*user), MessageID: rand.Text()})
+	return resets.Submit(ctx, db, resetDelivery{Address: address, MessageID: rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db record.DB) (User, error) {

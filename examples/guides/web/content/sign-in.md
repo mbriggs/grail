@@ -142,11 +142,11 @@ That’s fine when you add people you know. To let anyone sign up, confirm their
 
 ## Password resets {#password}
 
-They’re already there, and appear once `RESET_KEY`, `RESET_ORIGIN` and `RESET_FROM` [are set](/guides/commands#settings) and a [worker](/guides/jobs#worker) runs to send the mail. The link works for 15 minutes, and a reset ends all sessions of that user.
+They’re already there, and appear once `RESET_KEY`, `RESET_ORIGIN` and `RESET_FROM` [are set](/guides/commands#settings) and a [worker](/guides/jobs#worker) runs to send the mail. The link works for 15 minutes, and a reset ends all sessions of that user. The page says and does the same for an address without an account, so nobody can find out who has one.
 
 ## Slow down guessing {#limits}
 
-Sign-in allows ten attempts every three minutes from one network, and ten every 15 minutes for one email address. A browser where the owner signed in during the last 30 days is exempt from the second limit, so a stranger’s guesses don’t lock the owner out.
+Sign-in allows ten attempts every three minutes from one network, and ten every 15 minutes for one email address. A browser where the owner signed in during the last 30 days has ten of its own, so a stranger’s guesses don’t lock the owner out.
 
 Your own forms need a limit when each try costs you something or could be a guess. It’s one more line in `Filters`. This is how the blog limits comments.
 

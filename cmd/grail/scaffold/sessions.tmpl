@@ -8,6 +8,7 @@ import(
  "fmt"
  "net/http"
  "os"
+ "strings"
  "testing"
  "time"
 
@@ -30,8 +31,8 @@ var signInsEach=web.RateLimit{Scope:"session-each",Max:10,Within:15*time.Minute}
 
 func addressKey(address string)string{return fmt.Sprintf("%x",sha256.Sum256([]byte(address)))}
 
-// KnownBrowser remembers for 30 days who signed in from a browser. signInsEach doesn't count
-// that person there, so someone who guesses elsewhere can't lock them out.
+// KnownBrowser remembers for 30 days who signed in from a browser. signInsEach counts that
+// person there on their own, so someone who guesses elsewhere can't lock them out.
 type KnownBrowser struct{cookie *web.EncryptedCookie[string]}
 
 func newKnownBrowser()(KnownBrowser,error){
@@ -53,12 +54,14 @@ func newKnownBrowser()(KnownBrowser,error){
 }
 
 func(k KnownBrowser) Remember(w web.HeaderWriter,r *http.Request,address string)error{
- return k.cookie.Set(w,r,address,time.Now().Add(30*24*time.Hour))
+ return k.cookie.Set(w,r,rand.Text()+" "+address,time.Now().Add(30*24*time.Hour))
 }
 
-func(k KnownBrowser) Remembers(r *http.Request,address string)bool{
+// guesses is the key that counts attempts for an address. A browser that remembers it has one of its own.
+func(k KnownBrowser) guesses(r *http.Request,address string)string{
  known,err:=k.cookie.Get(r)
- return err==nil&&known==address
+ if _,remembered,_:=strings.Cut(known," ");err==nil&&remembered==address{return addressKey(known)}
+ return addressKey(address)
 }
 
 var signInPage = web.Page("session/new",(*SessionsController).New)
@@ -134,12 +137,10 @@ func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  if err!=nil{
  return signInPage.Render(c,rejection,http.StatusUnauthorized),nil //nolint:nilerr // It gets the same answer as an unknown address.
  }
- if !c.Known.Remembers(r,address){
  // Unknown addresses count too, so the limit doesn't tell which accounts exist.
- allowed,err:=signInsEach.Allow(ctx,c.Limits,addressKey(address))
+ allowed,err:=signInsEach.Allow(ctx,c.Limits,c.Known.guesses(r,address))
  if err!=nil{return nil,err}
  if !allowed{return signInPage.Render(c,"Too many attempts for this email address. Try again in 15 minutes.",http.StatusTooManyRequests),nil}
- }
  session,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
  if errors.Is(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}

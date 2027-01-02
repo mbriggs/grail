@@ -795,8 +795,8 @@ expired ones.
 
 Sign-in allows ten attempts from one address on the network every three minutes, and ten for
 one email address every 15 minutes, wherever they come from. An encrypted cookie remembers
-for 30 days who signed in or reset their password in a browser. The second limit doesn't
-count that person there, so someone who guesses elsewhere can't lock them out. Anyone else
+for 30 days who signed in or reset their password in a browser. The second limit counts
+that browser on its own, so someone who guesses elsewhere can't lock them out. Anyone else
 waits, or resets the password. Attempts are counted in one process. For several, set
 `Limits` on ApplicationController to a [shared cache](../../cache/README.md).
 

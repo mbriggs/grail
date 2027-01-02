@@ -43,20 +43,14 @@ func passwordRecovery(t *testing.T, target string) {
 		client.Get(target, 302)
 	}
 	const newPath = "/session/password_resets/new"
-	request := func(email string, queued bool) {
+	request := func(email string) {
 		t.Helper()
 		csrf := client.GetToken(newPath)
 		queries()
 		w := client.Post("/session/password_resets", url.Values{"email_address": {email}, "authenticity_token": {csrf}}, 302)
 		got := queries()
-		if queued {
-			if len(got) != 5 || got[2] != "BEGIN" || !strings.HasPrefix(got[3], "INSERT INTO grail_jobs_pending(") || got[4] != "COMMIT" {
-				t.Fatalf("expected one committed reset job after the lookups\n%s", strings.Join(got, "\n"))
-			}
-			got = got[:2]
-		}
-		if len(got) != 2 || !strings.Contains(got[0], `FROM "bans"`) || !strings.Contains(got[1], `FROM "users"`) {
-			t.Errorf("expected only address and recipient lookups\n%s", strings.Join(got, "\n"))
+		if len(got) != 4 || !strings.Contains(got[0], `FROM "bans"`) || got[1] != "BEGIN" || !strings.HasPrefix(got[2], "INSERT INTO grail_jobs_pending(") || got[3] != "COMMIT" {
+			t.Fatalf("expected an address lookup and one committed job, and no sign of who has an account\n%s", strings.Join(got, "\n"))
 		}
 		if got := w.Header().Get("Location"); got != newPath {
 			t.Fatal(got)
@@ -85,13 +79,12 @@ func passwordRecovery(t *testing.T, target string) {
 	if page := client.Do(badEmail, 400); !strings.Contains(page.Body.String(), "<strong>Campfire</strong>") {
 		t.Fatal("missing account name on rejected request")
 	}
-	// Both requests check the client address and look up the recipient.
-	// Only an existing recipient adds a job. Redirects need no branding.
-	request("nobody@example.org", false)
-	if ok, err := poll(ctx); ok || err != nil {
-		t.Fatal(ok, err)
+	// Both requests run the same statements. Only the worker finds out who exists.
+	request("nobody@example.org")
+	if ok, err := poll(ctx); !ok || err != nil || len(delivery.To) != 0 {
+		t.Fatal(ok, err, delivery.To)
 	}
-	request("ADA@example.org", true)
+	request("ADA@example.org")
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -220,6 +213,16 @@ func TestResetAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	links, err := accounts.NewMailLinks(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := false
+	worker := accounts.AccountMailer{Origin: origin, From: "team@example.org", Deliver: func(context.Context, mailer.Message) error { sent = true; return nil }}
+	poll, err := worker.Poll(records, links)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, change := range []string{
 		"UPDATE users SET status='banned'",
 		"UPDATE users SET status='deactivated'",
@@ -239,6 +242,9 @@ func TestResetAccess(t *testing.T) {
 		}
 		if err := accounts.RequestReset(ctx, records, "ada@example.org"); err != nil {
 			t.Fatal(err)
+		}
+		if ok, err := poll(ctx); !ok || err != nil || sent {
+			t.Fatal("expected no email for this person", ok, sent, err)
 		}
 		if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='active',role='member'"); err != nil {
 			t.Fatal(err)

@@ -131,6 +131,11 @@ func TestSignInGuesses(t *testing.T){
  for range 9{attempt(guesser," ADA@example.org","",401)}
  attempt(guesser,"ada@example.org","secret phrase",429)
  attempt(owner,"ada@example.org","secret phrase",303)
+ // That browser has a count of its own, and it ends too.
+ for range 9{attempt(owner,"ada@example.org","",401)}
+ attempt(owner,"ada@example.org","secret phrase",303)
+ for range 10{attempt(owner,"ada@example.org","",401)}
+ attempt(owner,"ada@example.org","secret phrase",429)
  // It counts for one person. The answer is the same without an account.
  for range 10{attempt(owner,"nobody@example.org","",401)}
  attempt(owner,"nobody@example.org","",429)

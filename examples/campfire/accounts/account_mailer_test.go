@@ -393,8 +393,13 @@ func TestResetDeliveryChange(t *testing.T) {
 					t.Fatal(worked, err)
 				}
 			}
-			if len(sent) != 1 || len(sent[0].To) != 1 || sent[0].To[0].Address != "ada@example.org" {
-				t.Fatal("expected only the in-flight message to the original recipient")
+			// The second request finds the account again, if the address is still somebody's.
+			want := 1
+			if change.Name() == Users.PasswordDigest.Name() {
+				want = 2
+			}
+			if len(sent) != want || len(sent[0].To) != 1 || sent[0].To[0].Address != "ada@example.org" {
+				t.Fatal("sent", len(sent), "messages")
 			}
 			_, tail, ok := strings.Cut(sent[0].Body, "/session/password_resets/")
 			token, _, _ := strings.Cut(tail, "\n")
