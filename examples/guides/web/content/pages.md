@@ -151,7 +151,54 @@ A partial can go around other content, which appears at `{% yield %}`. This is `
 
 Between `do` and `end`, `data` is the page’s own.
 
-If a part needs options, or has several places to fill, write [a component](https://pkg.go.dev/github.com/mbriggs/grail/helper#Slot) in Go.
+If a part needs options, or has several places to fill, write a component.
+
+## Write a component {#component}
+
+A component is a helper that takes blocks. This one is a box with a title and room for buttons beside it. Each place to fill is a `helper.Slot`. Put it in `web/controllers/application_controller.go`, and import `html/template`.
+
+```go
+// Panel is a box with a title, buttons beside it and something inside.
+type Panel struct{ Title, Actions, Content helper.Slot }
+
+type PanelOptions struct{ helper.Attrs }
+
+func (ApplicationHelper) PanelBlock(o PanelOptions, block func(*Panel) (template.HTML, error)) (template.HTML, error) {
+	p := &Panel{}
+	if _, err := block(p); err != nil {
+		return "", err
+	}
+	title, err := p.Title.Element("h2", helper.Attrs{})
+	if err != nil {
+		return "", err
+	}
+	actions, err := p.Actions.Element("div", helper.Attrs{Class: "actions"})
+	if err != nil {
+		return "", err
+	}
+	content, err := p.Content.Body()
+	if err != nil {
+		return "", err
+	}
+	return helper.Element("section", title+actions+content, o.WithDefaults(helper.Attrs{Class: "panel"}))
+}
+```
+
+The method is called `PanelBlock`, and a template calls it `Panel`.
+
+```grail
+{% Panel(id: "about", class: "wide") do |p| %}
+	{% p.Title do %}About this blog{% end %}
+	{% p.Actions do %}{{ LinkTo("All posts", view.Paths) }}{% end %}
+	{% p.Content do %}<p>Notes on the birds at the lake.</p>{% end %}
+{% end %}
+```
+
+`Element` writes a slot with an element around it, or nothing if the page left it empty. `Body` is only what’s inside, so give attributes to the box, not to `Content`. `WithDefaults` adds your classes to those of the page, and any HTML attribute the page gives ends up on the box. Write everything between `do` and `end` into a slot. Text outside of them is a mistake, and so is a slot that doesn’t exist.
+
+Options of your own are fields of `PanelOptions`. The name of that type has to end in `Options`. With `Narrow bool` there, a page can write `Panel(narrow: true)`, and the method reads `o.Narrow`.
+
+Use a partial as long as it does the job. It’s shorter, and it’s HTML.
 
 ## Change what surrounds pages {#layout}
 

@@ -3,7 +3,7 @@ import {method, pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,read,write,edit,migration}=tools(app,run)
-  const code=pick(chapter("forms",21))
+  const code=pick(chapter("forms",22))
   const input="domain/post/input.go", controller="web/controllers/posts/posts_controller.go"
   const views=["new","edit"].map(name=>"web/views/posts/"+name+".html.grail")
   const flat=text=>text.replace(/\s+/g," ")
@@ -239,6 +239,10 @@ func TestFormGuide(t *testing.T) {
 	webtest.AssertText(t, page, "Frogs")
 	webtest.AssertControlValue(t, page, "category[name]", "")
 
+	styled := ada.Get("/posts/new", 200).Body.String()
+	if strings.Count(styled, `+"`<div class=\"control\">`"+`) < 2 || !strings.Contains(styled, `+"`class=\"input\"`"+`) || !strings.Contains(styled, `+"`<div class=\"field\">`"+`) {
+		t.Fatal(styled)
+	}
 	page = ada.Get("/samples/edit", 200)
 	webtest.AssertText(t, page, "Mug")
 	name := "prices[0][price]"
@@ -254,5 +258,8 @@ func TestFormGuide(t *testing.T) {
 	}
 }
 `)
+  const base="web/controllers/application_controller.go"
+  edit(base,method(read(base),"ApplicationController","Helpers"),code("WithRenderer(controls)"))
+  edit(base,"import (\n",'import (\n"html/template"\n')
   sh("gofmt -w web domain && go vet ./... && grail lint && go test -count=1 ./web ./web/controllers/samples -run '^(TestFormGuide|TestContact)$'")
 }

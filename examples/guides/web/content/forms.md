@@ -57,7 +57,7 @@ To pick the control yourself, give the row a block, as in `{% f.Row("code") do %
 
 Begin with `f.Errors()`. It lists messages that belong to no field, and mistakes in a field you forgot to show. Without it, a form can come back and not say why. Show every field of the input. A text field that’s missing from the page is saved as empty, so an edit would wipe out what was there.
 
-A row links label, hint and message to the control, so that a screen reader reads them together. To change the HTML or classes of all forms at once, [set a renderer](https://pkg.go.dev/github.com/mbriggs/grail/web#ControlRenderer).
+A row links label, hint and message to the control, so that a screen reader reads them together. You can also [change the HTML of all forms at once](#style).
 
 ## Save it {#save}
 
@@ -325,6 +325,34 @@ Use `FormTag` for a form like this, with no record behind it. Read it in the con
 ```
 
 Don’t use a link for a change. Browsers and search engines follow links by themselves. Visitors can edit what’s in `params`, so check it like any other input.
+
+## Change how every form looks {#style}
+
+Often CSS is enough, because each row is a `<div class="field">`. If your design needs other classes or more HTML, write a renderer. Everything in a form that people can see goes through it: controls, labels, messages and rows. In `web/controllers/application_controller.go`, import `html/template` and replace `Helpers`.
+
+```go
+func (c *ApplicationController) Helpers() PageHelper {
+	return PageHelper{RequestHelpers: c.RequestHelpers().WithRenderer(controls)}
+}
+
+func controls(c web.Control) (template.HTML, error) {
+	switch {
+	case c.IsInput():
+		c.Class = []any{"input", c.Class}
+	case c.Kind == "row":
+		box, err := helper.Element("div", c.Parts.Control+c.Parts.Hint+c.Parts.Error, helper.Attrs{Class: "control"})
+		if err != nil {
+			return "", err
+		}
+		c.Body = c.Parts.Label + box
+	}
+	return c.HTML()
+}
+```
+
+Change what you need and return `c.HTML()`, which writes the rest. Here every text field, text area and menu gets a class, and the parts beside a label get a box of their own. Keep `c.Class` in the list, so that a page can still add a class. `c.Kind` is the type of an input, such as `checkbox`, or `textarea`, `select`, `label`, `error`, `row`, `submit` and [a few more](https://pkg.go.dev/github.com/mbriggs/grail/web#Control).
+
+The names, values, messages and links for screen readers stay as they were. If one form should look different, pass it a renderer of its own, as in `FormWith(data, renderer: view.Compact())`. `Compact` is then a method on your controller that returns a `web.ControlRenderer`.
 
 ## Test a form {#test}
 
