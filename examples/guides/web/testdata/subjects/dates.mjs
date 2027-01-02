@@ -1,7 +1,7 @@
 import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
-  const {sh,read,write,edit}=tools(app,run)
+  const {sh,read,write}=tools(app,run)
   const code=pick(chapter("dates",9))
   sh(code("grail generate"))
   write("domain/zone.go",code("package domain"))

@@ -8,7 +8,7 @@ export async function check(app,{chapter,run,browser,withServer}) {
   const keys=Object.fromEntries(run(app,"go run ./cmd/push-keys").trim().split("\n").map(line=>line.split("=")))
   sh(code("generate model Device"))
   const file=migration("create_devices")
-  write(file,read(file).replace(/^(    "(?:endpoint|p256dh|auth)" TEXT)(?! NOT NULL)/gm,"$1 NOT NULL"))
+  write(file,read(file).replace(/^( {4}"(?:endpoint|p256dh|auth)" TEXT)(?! NOT NULL)/gm,"$1 NOT NULL"))
   sh("cat "+file+" && grail db:migrate")
   write("domain/push.go",code("var PushServices")+"\n"+code("func PushToUser"))
   write("web/controllers/devices/devices_controller.go",code("package devices"))

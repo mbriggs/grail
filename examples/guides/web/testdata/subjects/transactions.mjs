@@ -1,7 +1,7 @@
 import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
-  const {sh,read,write,edit,migration,sql}=tools(app,run)
+  const {sh,read,write,edit,migration}=tools(app,run)
   const code=pick(chapter("transactions",14))
 
   sh("grail generate scaffold Event name:string seats_left:integer && grail generate model Booking event:references name:string")

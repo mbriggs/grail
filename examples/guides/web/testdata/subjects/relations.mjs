@@ -1,7 +1,7 @@
 import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
-  const {sh,read,write,edit,migration}=tools(app,run)
+  const {sh,write,edit,migration}=tools(app,run)
   const code=pick(chapter("relations",13))
   const fail="if err != nil { t.Fatal(err) }\n"
 

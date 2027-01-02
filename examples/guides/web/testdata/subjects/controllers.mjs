@@ -1,8 +1,7 @@
-import assert from "node:assert/strict"
-import {method, pick, tools} from "./tools.mjs"
+import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
-  const {sh,read,write,edit,migration}=tools(app,run)
+  const {sh,write,edit,migration}=tools(app,run)
   const code=pick(chapter("controllers",10))
   const posts="web/controllers/samples/posts_controller.go"
   const filters=text=>code(text).match(/web\.Filters\[\*\w+\]\{\n([^]*?)^\t\}\n\}/m)[1]
