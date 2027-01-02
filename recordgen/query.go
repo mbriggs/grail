@@ -384,7 +384,7 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		}
 		// Inlining a forwarding call exposes the concrete store to every
 		// importer. Keep the SQL engine in the records package, including
-		// when callers need just Find. See docs/research/query-builds.md.
+		// when callers need just Find.
 		fmt.Fprintln(&g.body, "//go:noinline")
 		fmt.Fprintf(&g.body, "func (ops%s) %s(%s)(%s,error){\nreturn %s.%s(%s)\n}\n\n", model, fn, signature, model, store, op, call)
 	}

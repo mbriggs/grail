@@ -16,7 +16,7 @@ An arrow `=>` with a folder behind it means that you use a checkout on your disk
 
 ## Read what changed {#changes}
 
-[What applications can do](https://github.com/mbriggs/grail/blob/main/docs/evolution.md) lists each feature, with what an earlier application has to change to get it. `git log` in a checkout has the rest.
+Each commit message says what changed and why. Run `git log` in a checkout to read them.
 
 ## Upgrade in a branch {#upgrade}
 

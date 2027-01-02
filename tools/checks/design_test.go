@@ -56,7 +56,7 @@ func TestSystemMap(t *testing.T) {
 }
 
 // Check repository links in maintained docs. The executable Guides catalog
-// checks its own routes. Historical studies describe paths in older checkouts.
+// checks its own routes.
 func TestDocumentationPaths(t *testing.T) {
 	root, err := os.OpenRoot("../..")
 	if err != nil {
@@ -72,7 +72,7 @@ func TestDocumentationPaths(t *testing.T) {
 	code := regexp.MustCompile("(?ms)^```.*?^```|`[^`\\n]*`")
 	link := regexp.MustCompile(`\]\(([^()#?\s]*)(?:\?[^#)\s]*)?(?:#([^)\s]+))?\)`)
 	anchors := map[string]map[string]bool{}
-	for _, pattern := range []string{"*.md", "docs/*.md", "docs/research/*.md", "*/README.md", "*/*/README.md"} {
+	for _, pattern := range []string{"*.md", "*/README.md", "*/*/README.md"} {
 		files, err := fs.Glob(docs, pattern)
 		if err != nil {
 			t.Fatal(err)

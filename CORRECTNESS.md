@@ -27,7 +27,7 @@ the rule easier to see and test.
    the cases exercised against that checkout. Record skipped dependencies
    when reporting results.
 
-A small model can help to [design a concurrent protocol](docs/formal.md).
+A small model can help to design a concurrent protocol.
 Turn its counterexamples into Go tests, then delete it.
 
 ## Verifying views
@@ -95,9 +95,7 @@ tail latency and retained memory separately from Go loop timings.
 
 ## Examples and limits
 
-These examples illustrate verification techniques. See the
-[view plan](docs/roadmap.md#evidence-required-for-the-view-layer)
-for checks still to implement.
+These examples illustrate verification techniques.
 
 | Contract | Executable evidence | Remaining boundary |
 | --- | --- | --- |
@@ -272,8 +270,8 @@ Run this from the same checkout with a consistent Go version and CPU budget.
 go test ./arel -run '^$' -bench '^BenchmarkQuery$' -benchmem -count=5
 ```
 
-Use the [fixed baselines](docs/archive/record.md#pointer-tag-baseline) and
-[D23](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate
+Use the [fixed baselines](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/record.md#pointer-tag-baseline) and
+[D23](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate
 roughly 5% growth in archive size or repeatable edit-to-test time,
 including cumulative growth. Record machine load, schema and toolchain
 changes before attributing a timing difference to the implementation.

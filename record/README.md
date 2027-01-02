@@ -84,7 +84,7 @@ err := Posts.Where(Posts.Published.Eq(true)).FindEach(ctx, db, opts, func(post *
 })
 ```
 
-Use InBatches for a filtered relation per page on PostgreSQL or SQLite. It selects exact keys by default and supports explicit range scans for bulk updates and deletes. The default order is ascending primary key. For composite cursors, inclusive bounds and database-specific rules see [cursor batching](../docs/archive/AREL.md#cursor-batching).
+Use InBatches for a filtered relation per page on PostgreSQL or SQLite. It selects exact keys by default and supports explicit range scans for bulk updates and deletes. The default order is ascending primary key. For composite cursors, inclusive bounds and database-specific rules see [cursor batching](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#cursor-batching).
 
 ## Associations and eager loading
 
@@ -142,7 +142,7 @@ for i := range person.Posts {
 
 Use `People.Posts.For(person)` for a direct query that retains the supplied pointer. An explicit unfiltered preload of the same singular inverse reuses the parent. A filtered inverse runs its own query. Loading a post's author leaves the author's Posts slice unloaded until requested.
 
-Use Preload with All, First. Count, Query, SQL, Pick and Pluck only use the base query. Pass a transaction to use the same transaction for every load. Use repeatable read when the whole graph needs a single snapshot. See [association behavior](../docs/archive/AREL.md#association-behavior) for naming, batch sizes and Rails references.
+Use Preload with All, First. Count, Query, SQL, Pick and Pluck only use the base query. Pass a transaction to use the same transaction for every load. Use repeatable read when the whole graph needs a single snapshot. See [association behavior](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#association-behavior) for naming, batch sizes and Rails references.
 
 ### Write through a parent
 
@@ -196,7 +196,7 @@ people, err := People.Order(People.ID.Asc()).Limit(25).
     Preload(active).All(ctx, db)
 ```
 
-Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` for a single person's query or `People.Join(active.Join("active_teams")).Distinct()` to select only people with an active team. See [through associations](../docs/archive/AREL.md#through-associations) for link writes, scope rules and the Rails comparison.
+Read `person.TeamsThroughMemberships` on each result. Use `active.For(person)` for a single person's query or `People.Join(active.Join("active_teams")).Distinct()` to select only people with an active team. See [through associations](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#through-associations) for link writes, scope rules and the Rails comparison.
 
 ### Number the pages of a list
 
@@ -225,7 +225,7 @@ people, err := People.Order(People.ID.Asc()).Limit(25).Offset(int(page.Offset)).
 
 `page.Number` and `page.Pages` are for the links. In checked SQL, pass
 `page.Offset` as a parameter. If a query returns IDs in an order of its own,
-[InOrderOf](../docs/archive/AREL.md#ordering-by-a-list-of-values) loads the records in it.
+[InOrderOf](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#ordering-by-a-list-of-values) loads the records in it.
 
 ### Count several conditions at once
 
@@ -339,7 +339,7 @@ totals, err := record.Scan(ctx, db, report, func(row *AuthorTotal) []any {
 })
 ```
 
-Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. Use [generated SQL](../examples/guides/web/content/find-records.md#sql) for CTEs and window functions.
+Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. Use [generated SQL](../examples/guides/web/content/find-records.md#sql) for CTEs and window functions.
 
 ## PostgreSQL functions as scopes
 
@@ -449,21 +449,21 @@ row, err := Reviews.DestroyWhere(ctx, tx, Reviews.Where(Reviews.ProductID.Eq(pro
 
 The scope needs a `Where` filter and takes nothing else. A record outside it looks like a missing one: `sql.ErrNoRows`, or `record.ErrStale` on a table with `lock_version`. `DeleteAll` takes any number of rows and reports a count instead.
 
-See the [Active Record comparison](../docs/archive/ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](../docs/archive/AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy, DestroyWhere and Touch. Check `report.IsOnly(err, record.ErrStale)` before handling other failures. `errors.Is` would also match a stale write whose rollback failed. [Stockroom](../examples/store/inventory/product.go) exercises this convention.
+See the [Active Record comparison](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/ACTIVE_RECORD.md) for the persistence contract and remaining gaps. An empty update reads the row without modifying it. Use [Products.Touch and Products.TouchWhere](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#touching-timestamps) to refresh one row or a filtered set. On a keyed table with a regular non-null integer or bigint `lock_version` outside the primary key, pass the expected version after the key to Update, Destroy, DestroyWhere and Touch. Check `report.IsOnly(err, record.ErrStale)` before handling other failures. `errors.Is` would also match a stale write whose rollback failed. [Stockroom](../examples/store/inventory/product.go) exercises this convention.
 
-Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](../docs/archive/AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
+Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
 
 When rollback succeeds, match domain errors with `errors.Is` or `errors.As`.
 When rollback fails, `errors.AsType[*record.RollbackError](err)` exposes both `OpErr` and `RollbackErr`. The error
 unwraps only to `RollbackErr` so a handler propagates a failed cleanup.
 
-Use [transaction callbacks](../docs/archive/ACTIVE_RECORD.md#transaction-callbacks) for in-process work that depends on the final commit or rollback. A nested savepoint passes its callbacks to its parent on success. The caller retains control of the database handle.
+Use [transaction callbacks](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/ACTIVE_RECORD.md#transaction-callbacks) for in-process work that depends on the final commit or rollback. A nested savepoint passes its callbacks to its parent on success. The caller retains control of the database handle.
 
-Use [FindOrCreate and CreateOrFind](../docs/archive/AREL.md#find-or-create) for a record identified by a unique database key. Stockroom uses the product and email together to return an existing subscription without replacing its token.
+Use [FindOrCreate and CreateOrFind](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#find-or-create) for a record identified by a unique database key. Stockroom uses the product and email together to return an existing subscription without replacing its token.
 
 ### Bulk inserts and upserts
 
-Writable tables expose `InsertAll` and `UpsertAll`. Each call issues one statement and returns the full rows the database inserted or updated. For [custom RETURNING projections or a count alone](../docs/archive/AREL.md#choosing-bulk-results), use the generated BuildInsert and BuildUpsert methods. The [SQLite aisle import](../examples/sqlite/aisles.go) uses Placements.BuildUpsert to write batches in one transaction without fetching rows.
+Writable tables expose `InsertAll` and `UpsertAll`. Each call issues one statement and returns the full rows the database inserted or updated. For [custom RETURNING projections or a count alone](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#choosing-bulk-results), use the generated BuildInsert and BuildUpsert methods. The [SQLite aisle import](../examples/sqlite/aisles.go) uses Placements.BuildUpsert to write batches in one transaction without fetching rows.
 
 ```go
 s := inventory.Subscribers
@@ -479,4 +479,4 @@ added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOption
 For `Lookup.Match` and `CreateFrom`, pass the generated relation, collection or Arel select
 directly. The options accept an `arel.Scope`.
 
-Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](../docs/archive/AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](../docs/archive/AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](../docs/archive/AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.
+Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.

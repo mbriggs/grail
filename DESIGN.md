@@ -45,7 +45,7 @@ route to its durable effects using ordinary Go tools.
 
 10. **Measure the entire cost of an abstraction.** Compare the same workload before
     and after, including edit-to-test time and work performed on behalf of callers.
-11. **Design for [evolution from the scaffold](docs/evolution.md).** Generate
+11. **Design for evolution from the scaffold.** Generate
     Go an experienced developer would keep. Make common changes local. Let
     applications customize one convention while retaining the others and their
     guarantees. Spend generated lines when they simplify subsequent edits.
@@ -57,11 +57,11 @@ route to its durable effects using ordinary Go tools.
 Preserve observable application behavior first. Choose the simplest working
 home for it, starting with ordinary application code or a library. Extract a
 Grail convention when it removes repeated decisions or prevents a demonstrated
-failure. If no option preserves the behavior yet, [record the gap](docs/roadmap.md).
+failure. If no option preserves the behavior yet, say so in `DECISIONS.md`.
 Matching Ruby method counts, providing parallel persistence modes and
 implementing every provider or product integration are outside the goal.
 
-Choose how to deliver each [framework capability](docs/archive/DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
+Choose how to deliver each [framework capability](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
 
 - Put stable, reusable mechanics such as cookie protection in framework packages.
 - Generate editable application code for opinionated workflows such as
@@ -108,9 +108,9 @@ release. The workspace lets one run check every module together.
 
 Keep application routes in `web/routes.go`. The generator adds
 [resource routes](web/README.md#resource-routes) to `web/resources.go`. Group routes by capability and handlers by
-shared request preparation. [Controller filters](docs/archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
+shared request preparation. [Controller filters](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
 own inherited preparation and action exceptions. Installing
-[authentication](docs/archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+[authentication](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
 makes sign-in the controller default. Direct HTTP handlers keep their own
 access rules.
 
@@ -129,17 +129,17 @@ inside the transaction. Share preparation only where missing, forbidden
 and invalid inputs have the same handling.
 
 Keep `http.Handler` at the server and middleware boundary. Conventional
-[controllers](docs/archive/DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
+[controllers](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
 embed shared request behavior and return typed data for implicit views.
 A single record can stand alone. Group several view variables in a
 purpose-specific struct. A view reads its input as
-[`data`](docs/archive/DECISIONS.md#d36-reserve-data-for-the-current-view-input).
+[`data`](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d36-reserve-data-for-the-current-view-input).
 Loops preserve that value. A partial receives its own input. The
-[request controller](docs/archive/DECISIONS.md#d38-expose-the-request-controller-as-view)
+[request controller](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d38-expose-the-request-controller-as-view)
 remains available as `view` throughout an HTTP render. Standalone renders
 can supply an ordinary Go value such as the scaffolded
-[ApplicationHelper](docs/archive/DECISIONS.md#d40-scaffold-applicationhelper-and-accept-ordinary-go-receivers).
-[Conditions follow Go's boolean rules](docs/archive/DECISIONS.md#d37-require-boolean-conditions-in-views).
+[ApplicationHelper](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d40-scaffold-applicationhelper-and-accept-ordinary-go-receivers).
+[Conditions follow Go's boolean rules](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d37-require-boolean-conditions-in-views).
 Put complex predicates in Go functions or methods.
 Keep explicit responses and plain handlers available.
 
@@ -161,7 +161,7 @@ Use predicates for shared conditions and Go functions for ordering, paging or pr
 Generate associations within a domain package. Keep cross-domain foreign
 keys in SQL. Compose explicit package calls, batch lookups or typed joins.
 A consuming package can own a SQL view for a shared read shape.
-See [D100](docs/archive/DECISIONS.md#d100-where-do-generated-associations-stop).
+See [D100](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d100-where-do-generated-associations-stop).
 
 Pass context and the execution handle separately. Compose operations in a transaction
 closure. Check ownership in the write or lock the rows that establish it.
@@ -192,9 +192,9 @@ Reject a lost guarantee, an unexplained extra query per row or a new
 abstraction with no demonstrated simplification. Mark unmeasured costs.
 Keep each function within the [CRAP ceiling](CORRECTNESS.md#crap-ceiling).
 Before expanding generated APIs,
-[compare structural alternatives](docs/archive/record.md#package-boundary-trial)
-against the [pointer tag baseline](docs/archive/record.md#pointer-tag-baseline).
-Use [roughly 5% growth](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review)
+[compare structural alternatives](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/record.md#package-boundary-trial)
+against the [pointer tag baseline](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/record.md#pointer-tag-baseline).
+Use [roughly 5% growth](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review)
 in archive size or repeatable edit-to-test time as a prompt to investigate.
 Weigh the cost against simpler application code and stronger guarantees.
 
@@ -210,25 +210,15 @@ changes and link to it from the other relevant documents.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.
   Use `CORRECTNESS.md` for reusable verification techniques.
-- **Research** goes in `docs/research/<topic>.md` when measurements,
-  fault experiments or rejected designs need a longer explanation. Link
-  the result from the existing study or decision. Preserve existing anchors
-  when extracting guidance from historical documents.
-- **Decisions and planning** stay short. Record consequential choices and
-  tradeoffs in `DECISIONS.md`, delivery status and upstream references in
-  `docs/parity.md`, and open acceptance work in `docs/roadmap.md`. Update
-  the affected entries only. Avoid copying the same narrative between them.
+- **Decisions** stay short. Record consequential choices and tradeoffs in
+  `DECISIONS.md`, and update the affected entries only.
 
 | Document | Question it answers |
 |---|---|
 | [README](README.md) | How do I start an application? |
 | [Design](DESIGN.md) | Which principles and conventions guide the framework? |
-| [Parity audit](docs/parity.md) | Which application workflows ship and where do ports still rely on trials? |
-| [Roadmap](docs/roadmap.md) | What should we work on next, and how will we know it is done? |
 | [Decision log](DECISIONS.md) | Which consequential choices are open or settled, and why? |
 | [Correctness](CORRECTNESS.md) | How do we establish, reproduce and maintain evidence? |
 | [Migrations](MIGRATIONS.md) | How do I change and inspect schemas? |
 | [Arel](arel/README.md) | How do I compose queries? |
 | [Records](record/README.md) | How do I work with generated models? |
-| [Record specification](docs/record.md) | What can callers rely on when composing persistence operations? |
-| [Archive](docs/archive/) | Which experiments informed the decisions? |

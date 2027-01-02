@@ -1,7 +1,7 @@
 # Active architecture decisions
 
 The [design principles](DESIGN.md) govern new changes. The [previous
-decision log](docs/archive/DECISIONS.md) records experiments, measurements
+decision log](https://github.com/mbriggs/grail/blob/1e16ea5d/docs/archive/DECISIONS.md) records experiments, measurements
 and superseded APIs.
 
 ## Module boundaries

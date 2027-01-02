@@ -64,5 +64,4 @@ Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
 [SQLite inventory](examples/sqlite/README.md) for embedded workflows.
 
 Run `bin/verify` before each commit, and `bin/verify slow` on the committed code before an application
-takes it. See [correctness](CORRECTNESS.md),
-[design](DESIGN.md) and the [roadmap](docs/roadmap.md).
+takes it. See [correctness](CORRECTNESS.md) and [design](DESIGN.md).
