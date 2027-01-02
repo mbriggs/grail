@@ -3,7 +3,7 @@ import {method, pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,read,write,edit}=tools(app,run)
-  const code=pick(chapter("errors",10))
+  const code=pick(chapter("errors",11))
   const controller="web/controllers/posts/posts_controller.go", routes="web/routes.go"
   assert.match(code("--debug-errors"),/^grail server/)
 

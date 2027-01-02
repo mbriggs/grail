@@ -69,6 +69,7 @@ func TestErrorPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const turboForm = TurboStream + ", text/html, application/xhtml+xml"
 	for _, tc := range []struct {
 		method, path, accept string
 		body                 string
@@ -80,7 +81,9 @@ func TestErrorPages(t *testing.T) {
 		{method: "HEAD", path: "/orders/broken", accept: HTML, status: 500, body: ""},
 		{method: "GET", path: "/unknown", accept: "*/*", status: 404, body: "404 page not found\n"},
 		{method: "GET", path: "/orders/missing", accept: "application/json,text/html;q=0.5", status: 404, body: "404 page not found\n"},
-		{method: "GET", path: "/orders/missing", accept: "text/vnd.turbo-stream.html, text/html", status: 404, body: "404 page not found\n"},
+		{method: "GET", path: "/orders/missing", accept: turboForm, status: 404, body: missing},
+		{method: "GET", path: "/orders/broken", accept: turboForm, status: 500, body: broken},
+		{method: "GET", path: "/orders/missing", accept: TurboStream, status: 404, body: "404 page not found\n"},
 		{method: "GET", path: "/orders/broken", accept: "", status: 500, body: "Could not complete the request. Please try again.\n"},
 		{method: "GET", path: "/orders/custom", accept: HTML, status: 404, body: "order unavailable\n"},
 		{method: "OPTIONS", path: "/orders/missing", accept: HTML, status: 405, body: "Method Not Allowed\n"},

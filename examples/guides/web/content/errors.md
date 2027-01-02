@@ -126,6 +126,12 @@ web.App{NotFound: notFound, InternalServerError: failed}
 
 Both are for the pages people open in a browser. While you develop, an address without a route shows Grail’s own page instead. They’re sent as they are, without your layout, because the layout could be what failed. Say what the visitor can do next, and keep styles inside the file.
 
+If you use [Turbo](/guides/updates), put this line in the head of both files. Without it, a frame that gets such a page only says “Content missing”. With it, Turbo shows the whole page.
+
+```html
+<meta name="turbo-visit-control" content="reload">
+```
+
 ## Find what’s wrong {#debug}
 
 - **Look at the data.** Open the database with its own program, such as `sqlite3 db/development.sqlite3`.

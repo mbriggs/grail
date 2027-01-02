@@ -41,7 +41,8 @@ func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
 	}
 	h := w.Header()
 	vary(h, "Accept")
-	if negotiate(r, "text/plain", JSON, TurboStream, HTML) != HTML {
+	// Turbo names its streams before HTML, and shows only an HTML page after a failed form.
+	if negotiate(r, "text/plain", JSON, HTML) != HTML {
 		return false
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
