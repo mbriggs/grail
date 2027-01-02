@@ -195,7 +195,56 @@ f, in := messageFields(c.Form(0), Message{}, c.Request)
 sent, err := f.Save(in.Validate(), func() error { return send(ctx, in) })
 ```
 
-If `sent` is false and `err` is nil, show the page again with status 422. Use the same call for a form that sits on another page, such as comments under a post.
+If `sent` is false and `err` is nil, show the page again with status 422.
+
+## Put a form on another page {#embedded}
+
+A form can sit below a list, or beside others on a settings page. To reject it, show that page again with the form as it was sent. Keep the sent form in a field of the controller, and let the page’s own action show it.
+
+```go
+type CategoriesController struct {
+	controllers.ApplicationController
+	sent *web.Form[domain.Category] // The form that the page shows.
+}
+
+type CategoryPage struct {
+	Form web.Form[domain.Category]
+	Rows []domain.Category
+}
+
+var categoriesPage = web.Page("categories/index", (*CategoriesController).Index)
+
+func (c *CategoriesController) Index(ctx context.Context) (CategoryPage, error) {
+	if c.sent == nil {
+		blank, _ := categoryFields(c.Form(0), domain.Category{}, nil)
+		c.sent = &blank
+	}
+	rows, err := domain.Categories.Order(domain.Categories.Name.Asc()).All(ctx, c.DB)
+	return CategoryPage{*c.sent, rows}, err
+}
+
+func (c *CategoriesController) Create(ctx context.Context) (web.Response, error) {
+	form, in := categoryFields(c.Form(0), domain.Category{}, c.Request)
+	saved, err := form.Save(in.Validate(), func() error { return domain.AddCategory(ctx, c.DB, in.Name) })
+	if err != nil {
+		return nil, err
+	}
+	if saved {
+		return c.RedirectWithNotice(string(c.Paths), "Category added."), nil
+	}
+	c.sent = &form
+	return categoriesPage.Again(c, ctx, http.StatusUnprocessableEntity)
+}
+```
+
+`Again` runs the page’s action once more and answers with the status you give it. So the list is up to date, and the page has its title. Each request has its own copy of the controller, so nobody else sees the field. Leave it empty in `Actions`, which sets up what all requests share.
+
+- **Several forms on a page.** Give each its own field, and its own name in `RecordForm`. Otherwise a mistake in one shows up in both.
+- **A button without fields.** If it can be refused, keep the message in a field instead of a form.
+- **A search or page number.** They’re in the address of the list, but not in the address that the form is sent to. Add them to the form as hidden fields, and keep the ones you need in a field of the controller too.
+- **Who may see it.** Filters don’t run again for `Again`. If somebody can lose access while the form is being saved, check it in the page’s action, as part of its queries.
+
+Sometimes the page has no place for the form anymore, for example when a product is back in stock and nobody needs the alert. Then redirect instead.
 
 ## Edit several rows at once {#rows}
 

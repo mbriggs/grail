@@ -198,7 +198,8 @@ See the [inventory editor](../cmd/grail/testdata/inventory_controller.go).
 * For a form inside another page, such as a review form on a product page, call
   `saved, err := f.Save(in.Validate(), write)`. It runs `write` only when the
   form is valid and puts its validation errors on the form. If `saved` is false
-  and `err` is nil, render that page again with status 422.
+  and `err` is nil, show that page again with
+  [its `Again`](../examples/guides/web/content/forms.md#embedded) and status 422.
 
 Both methods return the redirect on success. Set
 `pages = pages.WithConflict(stale)` to return 409 when a write fails

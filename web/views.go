@@ -147,17 +147,27 @@ func (p PageAction[P, D]) InFrame(id func(D) string) PageAction[P, D] {
 
 // Run calls the action and renders its successful result with status 200.
 func (p PageAction[P, D]) Run(c P, ctx context.Context) (Response, error) {
+	return p.Again(c, ctx, http.StatusOK)
+}
+
+// Again runs the page's action and renders it with another status, such as 422 for a form
+// that wasn't saved. Keep what was sent in a field of the controller, and let the action
+// show it. The action loads everything else anew, including the {id} of WithID.
+//
+// Before filters don't run again. If access can change during the request, check it in the
+// action.
+func (p PageAction[P, D]) Again(c P, ctx context.Context, status int) (Response, error) {
 	forgetReturn(c.currentRequest())
 	data, err := p.action(c, ctx)
 	noteReturn(c.currentRequest(), err, p.action)
 	if err != nil {
 		return nil, err
 	}
-	return p.Render(c, data, http.StatusOK), nil
+	return p.Render(c, data, status), nil
 }
 
-// Render applies the page's layout and frame rules without running the action.
-// Use it to redisplay a submitted form with a validation error.
+// Render applies the page's layout and frame rules to data that you already have.
+// Again runs the page's action for it.
 func (p PageAction[P, D]) Render(c P, data D, status int) Response {
 	return renderHTML(c, p.entry, data, status, p.frameID)
 }

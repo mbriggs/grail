@@ -3,7 +3,7 @@ import {method, pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,read,write,edit,migration}=tools(app,run)
-  const code=pick(chapter("forms",20))
+  const code=pick(chapter("forms",21))
   const input="domain/post/input.go", controller="web/controllers/posts/posts_controller.go"
   const views=["new","edit"].map(name=>"web/views/posts/"+name+".html.grail")
   const flat=text=>text.replace(/\s+/g," ")
@@ -94,6 +94,68 @@ func Actions(app controllers.ApplicationController) web.Actions {
 `)
   write("web/views/samples/prices.html.grail",code("FieldsFor(row)"))
   write("web/views/samples/search.html.grail",code("HiddenFields("))
+
+  // A form below a list
+  write("domain/categories.go",`package domain
+
+import (
+	"context"
+
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record"
+)
+
+func AddCategory(ctx context.Context, db record.DB, name string) error {
+	_, err := Categories.Create(ctx, db, Categories.Name.Set(name))
+	if Categories.IsUniqueConflict(err, Categories.Name) {
+		var errs model.Errors[Category]
+		errs.Add(Categories.Name, "That name is taken.")
+		return errs.Err()
+	}
+	return err
+}
+`)
+  write("web/controllers/categories/categories_controller.go",`package categories
+
+import (
+	"context"
+	"net/http"
+
+	"example.com/blog/domain"
+	"example.com/blog/web/controllers"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/web"
+)
+
+type categoryInput struct {
+	Name string \`form:"name" label:"Name"\`
+}
+
+func (in categoryInput) Validate() model.Errors[domain.Category] {
+	var errs model.Errors[domain.Category]
+	errs.Require(domain.Categories.Name, in.Name, "Enter a name.")
+	return errs
+}
+
+var categoryFields = web.RecordForm[domain.Category, categoryInput]("category")
+
+${code("type CategoriesController struct")}
+func Actions(app controllers.ApplicationController, collection string) web.Actions {
+	c := CategoriesController{ApplicationController: app}
+	c.Paths = web.Paths("/" + collection)
+	c.LoadViews(categoriesPage)
+	return web.BindActions(c, web.Methods[*CategoriesController]{Index: categoriesPage.Run, Create: (*CategoriesController).Create}, web.HTMLOnly)
+}
+`)
+  write("web/views/categories/index.html.grail",`<h2>Categories</h2>
+<ul>{% for row in data.Rows %}<li>{{ row.Name }}</li>{% end %}</ul>
+{% FormWith(data.Form) do |f| %}
+	{{ f.Rows() }}
+	{{ f.Submit("Add category") }}
+{% end %}
+`)
+  edit("web/resources.go","\t// grail:resources\n",'\tweb.NewRoutes(mux).Resources("categories", "id", categories.Actions(app, "categories"))\n\t// grail:resources\n')
+  edit("web/resources.go",'\t"example.com/blog/web/controllers/posts"\n','\t"example.com/blog/web/controllers/categories"\n\t"example.com/blog/web/controllers/posts"\n')
   edit("web/resources.go","\t// grail:resources\n",'\tweb.NewRoutes(mux).Resource("samples", samples.Actions(app))\n\t// grail:resources\n')
   edit("web/resources.go",'\t"example.com/blog/web/controllers/posts"\n','\t"example.com/blog/web/controllers/posts"\n\t"example.com/blog/web/controllers/samples"\n')
   write("web/controllers/samples/samples_controller_test.go",`package samples
@@ -161,6 +223,21 @@ func TestFormGuide(t *testing.T) {
 	webtest.AssertChecked(t, page, "post[notify]", true)
 	path := ada.SubmitFrom(page, "/posts", url.Values{"post[body]": {"Done."}}, 303).Header().Get("Location")
 	ada.AssertRoutes(ada.Get(path, 200))
+
+	list := ada.Get("/categories", 200)
+	if _, err := domain.Categories.Create(t.Context(), db, domain.Categories.Name.Set("Fish")); err != nil {
+		t.Fatal(err)
+	}
+	for sent, message := range map[string]string{"": "Enter a name.", "Birds": "That name is taken."} {
+		page = ada.SubmitFrom(list, "/categories", url.Values{"category[name]": {sent}}, 422)
+		webtest.AssertText(t, page, message)
+		webtest.AssertText(t, page, "Fish")
+		webtest.AssertControlValue(t, page, "category[name]", sent)
+	}
+	ada.SubmitFrom(page, "/categories", url.Values{"category[name]": {"Frogs"}}, 303)
+	page = ada.Get("/categories", 200)
+	webtest.AssertText(t, page, "Frogs")
+	webtest.AssertControlValue(t, page, "category[name]", "")
 
 	page = ada.Get("/samples/edit", 200)
 	webtest.AssertText(t, page, "Mug")

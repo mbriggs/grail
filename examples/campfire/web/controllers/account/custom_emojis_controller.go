@@ -14,7 +14,7 @@ import (
 type CustomEmojisController struct {
 	BaseController
 	helpers.EmojiHelper
-	canAdd bool
+	name, alert string // What a rejected emoji was called, and why it was rejected.
 }
 
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
@@ -31,20 +31,16 @@ func (c CustomEmojisController) actions() web.Actions {
 
 func (*CustomEmojisController) Filters() web.Filters[*CustomEmojisController] {
 	return web.Filters[*CustomEmojisController]{
-		{Before: (*CustomEmojisController).permissions, Only: []string{"Index", "Create"}},
+		{Before: (*CustomEmojisController).allowAdding, Only: []string{"Create"}},
 	}
 }
 
-func (c *CustomEmojisController) permissions(ctx context.Context) (web.Response, error) {
+func (c *CustomEmojisController) allowAdding(ctx context.Context) (web.Response, error) {
 	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
-	if err != nil {
+	if err != nil || allowed {
 		return nil, err
 	}
-	if !allowed && c.Request.Method == "POST" {
-		return web.Head(403), nil
-	}
-	c.canAdd = allowed
-	return nil, nil
+	return web.Head(403), nil
 }
 
 type emojiList struct {
@@ -55,8 +51,12 @@ type emojiList struct {
 }
 
 func (c *CustomEmojisController) Index(ctx context.Context) (emojiList, error) {
+	canAdd, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
+	if err != nil {
+		return emojiList{}, err
+	}
 	items, err := chat.Emojis(ctx, c.DB, c.UserID)
-	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
+	return emojiList{Name: c.name, Alert: c.alert, MaxSize: chat.EmojiLimit, Items: items, CanAdd: canAdd, Empty: len(items) == 0}, err
 }
 
 func (c *CustomEmojisController) Show(ctx context.Context, id int64) (web.Response, error) {
@@ -87,12 +87,8 @@ func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, erro
 		if format == web.TurboStream {
 			return emojiFailure.Render(c, message, 422), nil
 		}
-		page, loadErr := c.Index(ctx)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		page.Name, page.Alert = input.Name, message
-		return emojiIndex.Render(c, page, 422), nil
+		c.name, c.alert = input.Name, message
+		return emojiIndex.Again(c, ctx, 422)
 	}
 	return c.moderated(c.EmojisPath(), err)
 }
