@@ -38,7 +38,7 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"tutorial", "Build a blog", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
-	{"data", "Work with data", []string{"database", "relations", "modules", "validation", "save-records", "transactions", "find-records", "postgresql"}},
+	{"data", "Work with data", []string{"database", "relations", "modules", "validation", "save-records", "transactions", "find-records", "reports", "postgresql"}},
 	{"web", "Build pages", []string{"routes", "controllers", "pages", "forms", "rich-text", "updates", "assets", "dates"}},
 	{"accounts", "Manage accounts", []string{"sign-in", "accounts"}},
 	{"services", "Add jobs, email and APIs", []string{"jobs", "email", "receiving", "push", "files", "caching", "services", "api", "agents"}},
@@ -252,7 +252,7 @@ func searchIndex(docs []document) []result {
 var packageGuides = map[string]string{
 	"actioncable":           "",
 	"actioncable/cabletest": "",
-	"arel":                  "find-records#sql",
+	"arel":                  "reports",
 	"cable":                 "updates",
 	"cable/pg":              "updates",
 	"cache":                 "caching",

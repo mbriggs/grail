@@ -175,7 +175,7 @@ err = p.Where(p.PublishedAt.IsNull()).InBatches(ctx, db, options, func(batch rec
 
 ## Write SQL when that’s clearer {#sql}
 
-Totals, groups, rankings and lists with columns from several tables are easier to read in SQL. Put the query in `domain/queries.sql`, with a few lines for Grail above it.
+Totals, groups, rankings and lists with columns from several tables are easier to read in SQL. If the filters change with each visitor, [build the report in Go](/guides/reports). Put the query in `domain/queries.sql`, with a few lines for Grail above it.
 
 ```sql
 -- name: TopCommenters :many
@@ -213,4 +213,4 @@ If a page is slow, ask the database how it finds the rows. Put `EXPLAIN QUERY PL
 
 ## Where to go next {#next}
 
-Next, [build a form](/guides/forms) for what you save. The [record package](https://pkg.go.dev/github.com/mbriggs/grail/record) describes joins, groups, locks and the rest.
+Next, [add up and group](/guides/reports) what you found, or [build a form](/guides/forms) for what you save. The [record package](https://pkg.go.dev/github.com/mbriggs/grail/record) lists every method.
