@@ -174,7 +174,31 @@ err = p.Where(p.PublishedAt.IsNull()).InBatches(ctx, db, record.BatchOptions[dom
 
 ## Write SQL when that’s clearer {#sql}
 
-Totals per month or a ranking are easier to read in SQL. Put the query in a file, and Grail writes a Go function for it with the right types. When the tables change so that the query no longer fits, `db:generate` tells you. [Build a report](/guides/review-report) shows how.
+Totals, groups, rankings and lists with columns from several tables are easier to read in SQL. Put the query in `domain/queries.sql`, with a few lines for Grail above it.
+
+```sql
+-- name: TopCommenters :many
+-- params: least int64
+-- result: author string, comments int64, posts int64
+SELECT author, count(*) AS comments, count(DISTINCT post_id) AS posts
+FROM comments
+GROUP BY author
+HAVING count(*) >= :least
+ORDER BY comments DESC, author
+LIMIT 10;
+```
+
+`params` names the values, in order. In the query, SQLite takes them by name, as here. On PostgreSQL, write `$1` and `$2`. `result` gives each column its type in Go. Use a pointer, such as `*string`, for a column that may be empty. Then run `grail db:generate`, and call the query like any function.
+
+```go
+top, err := domain.TopCommenters(ctx, db, 2)
+```
+
+Each row is a `TopCommentersRow` with the fields `Author`, `Comments` and `Posts`. `:many` gives you a list. With `:one` you get one row, or `sql.ErrNoRows`. `:exec` is for a statement without an answer.
+
+A group leaves out what has no rows. To list every post with its number of comments, start from the posts and use a `LEFT JOIN`. Then count a column of the comments, such as `count(c.id)`. `count(*)` would say 1 for a post without any.
+
+When the tables change so that a query no longer fits, `db:generate` tells you.
 
 To see what a query you built sends, print it.
 

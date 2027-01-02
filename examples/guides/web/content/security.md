@@ -137,6 +137,55 @@ Logs and error reports are easy to forget. In production, Grail logs the kind of
 
 The best protection for personal data is not having it. Ask only for what you use, and delete it when you’re done.
 
+## Somebody reads your database {#encrypt}
+
+A copy of the database can get lost, or end up on somebody’s laptop. Encrypt the few values that would hurt then, such as the keys your users gave you for other services. Passwords aren’t among them. Grail only stores [a hash](/guides/accounts) of those.
+
+Make a key with `openssl rand -hex 32` and keep it with your other secrets, away from the database and its backups.
+
+```go
+// Vault encrypts what users trust us with.
+type Vault struct{ box *signed.Encryptor[string] }
+
+func NewVault(secrets ...string) (Vault, error) {
+	var keys [][]byte
+	for _, secret := range secrets {
+		key, err := hex.DecodeString(secret)
+		if err != nil {
+			return Vault{}, errors.New("a vault key isn’t hexadecimal")
+		}
+		keys = append(keys, key)
+	}
+	box, err := signed.NewEncryptor[string]("user keys", keys...)
+	return Vault{box}, err
+}
+
+func (v Vault) Lock(text string) (string, error)   { return v.box.Encrypt(text, time.Time{}) }
+func (v Vault) Unlock(text string) (string, error) { return v.box.Decrypt(text) }
+```
+
+Save what `Lock` returns in an ordinary text column. To change the key, pass the old one first and the new one last. The last one encrypts, and all of them can decrypt. Lock the old values again before you drop the old key.
+
+- **You can’t search for it.** The same text looks different each time.
+- **Without the key it’s gone.** A backup of the database alone won’t bring it back.
+- **Whoever takes over the running server can read it**, since the key is there too.
+
+## A link has to work without signing in {#links}
+
+An invitation or a download link goes to people without an account. The number of a record in such a link lets anyone try the next number. Sign it instead.
+
+```go
+invitations, err := signed.New[int64]("invitation", key)
+if err != nil {
+	return err
+}
+token, err := invitations.SignURL(invitation.ID, time.Now().Add(7*24*time.Hour))
+```
+
+Put the token in the address. `invitations.Verify(token)` gives you the ID back, or an error if somebody changed it or a week has passed. The first argument says what the link is for, so a token for something else doesn’t work here.
+
+Everyone can read what’s inside a signed token, and use it as often as they like until it expires. For a link that works only once, keep a random value in a column and clear it on use. Two keys work here as they do above.
+
 ## Something you depend on has a hole {#updates}
 
 Go can tell you which known problems affect code you actually call, in Go itself and in every module.
@@ -210,4 +259,4 @@ Add a test for every rule of your own. The defaults are tested in Grail. Yours a
 
 ## Where to go next {#next}
 
-[Sign-in and permissions](/guides/sign-in#own) has the mistakes that matter most. [Fetch a supplier feed](/guides/supplier) tests a client against private addresses. For links that work without signing in, see [Rotate the key behind a packing link](/guides/packing-links).
+[Sign-in and permissions](/guides/sign-in#own) has the mistakes that matter most.

@@ -3,7 +3,7 @@ import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
   const {sh,read,write,edit,fails}=tools(app,run)
-  const code=pick(chapter("security",9))
+  const code=pick(chapter("security",11))
   const posts="web/controllers/posts/posts_controller.go", show="web/views/posts/show.html.grail"
 
   write(posts,read(posts)+"\n"+code("PostsController) Formatted"))
@@ -62,6 +62,72 @@ func Sorted(ctx context.Context, db record.DB, sort string) ([]Post, error) {
 	${code("order := p.PublishedAt")}	return p.Order(order).All(ctx, db)
 }
 `
+  write("domain/vault.go",`package domain
+
+import (
+	"encoding/hex"
+	"errors"
+	"time"
+
+	"github.com/mbriggs/grail/signed"
+)
+
+${code("type Vault struct")}
+func InvitationLink(key []byte, invitation Post, check func(*signed.Verifier[int64], string) error) error {
+	${code("invitations.SignURL")}	if err != nil {
+		return err
+	}
+	return check(invitations, token)
+}
+`)
+  write("domain/vault_test.go",`package domain_test
+
+import (
+	"bytes"
+	"errors"
+	"strings"
+	"testing"
+
+	"example.com/blog/domain"
+	"github.com/mbriggs/grail/signed"
+)
+
+func TestVault(t *testing.T) {
+	old, next := strings.Repeat("0a", 32), strings.Repeat("0b", 32)
+	first, err := domain.NewVault(old)
+	both, err2 := domain.NewVault(old, next)
+	last, err3 := domain.NewVault(next)
+	if err := errors.Join(err, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	locked, err := first.Lock("a key")
+	again, err2 := both.Lock("a key")
+	if err != nil || err2 != nil || strings.Contains(locked, "a key") || locked == again {
+		t.Fatal(locked, again, err, err2)
+	}
+	if text, err := both.Unlock(locked); err != nil || text != "a key" {
+		t.Fatal(text, err)
+	}
+	if _, err := last.Unlock(locked); err == nil {
+		t.Fatal("the new key opened an old value")
+	}
+	if text, err := last.Unlock(again); err != nil || text != "a key" {
+		t.Fatal(text, err)
+	}
+	err = domain.InvitationLink(bytes.Repeat([]byte{1}, 32), domain.Post{ID: 7}, func(v *signed.Verifier[int64], token string) error {
+		if id, err := v.Verify(token); err != nil || id != 7 {
+			t.Error(id, err)
+		}
+		if _, err := v.Verify("x" + token); err == nil {
+			t.Error("took a changed token")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+`)
   write("domain/titled_test.go",`package domain_test
 
 import (

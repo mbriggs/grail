@@ -1,7 +1,7 @@
 // Runs the code of the subject guides in the finished blog.
 import assert from "node:assert/strict"
 import {execFileSync} from "node:child_process"
-import {mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs"
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 
 const check="if err != nil { t.Fatal(err) }\n"
@@ -99,9 +99,11 @@ export function checkRecords(app,{chapter,run}) {
 }
 
 export function checkQueries(app,{chapter,run}) {
-  const {at,sh,write}=tools(app,run)
-  const [build,visible,scope,list,page,preload,other,counts,pluck,each,batches,text]=chapter("find-records",12)
+  const {at,sh,write,read}=tools(app,run)
+  const [build,visible,scope,list,page,preload,other,counts,pluck,each,batches,query,top,text]=chapter("find-records",14)
   write("domain/find.go",'package domain\n\nimport "github.com/mbriggs/grail/record"\n\n'+scope)
+  write("domain/queries.sql",(existsSync(at("domain/queries.sql")) ? read("domain/queries.sql")+"\n" : "")+query)
+  sh("bin/grail db:generate")
   const all=query=>"posts, err := "+query+".All(ctx, db)\n"+check
   tests("domain/tries",app,"ctx, db := t.Context(), testapp.Records(t)\np, ada := domain.Posts, seed(t, db)\n_, _, _ = ctx, p, ada\n",{
     build:build.replace("p := domain.Posts\n","")+check+want('len(posts) == 2 && posts[0].Title == "Kingfisher"',"newest first"),
@@ -123,6 +125,7 @@ if _, err := p.Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) { t.Fatal(e
     counts:counts+check+want('counts["drafts"] == 1 && counts["published"] == 1',"counts")+pluck+check+want('len(titles) == 3 && titles[0] == "Draft"',"titles"),
     each:"file := &strings.Builder{}\nvar err error\n"+each+check+want('file.String() == "a@example.org\\n"',"every subscriber"),
     batches:"var err error\n"+batches+check+all("p.Where(p.UserID.Eq(ada))")+want("len(posts) == 2","batches"),
+    top:top+check+want('len(top) == 1 && top[0] == (domain.TopCommentersRow{Author: "Cy", Comments: 2, Posts: 1})',"commenters"),
     text:"published := p.Where(p.PublishedAt.IsNotNull())\n"+text+check+want('strings.Contains(text, "published_at") && len(args) == 0',"SQL"),
   },`func seed(t *testing.T, db record.DB) int64 {
 	ctx, p, c := t.Context(), domain.Posts, domain.Comments
