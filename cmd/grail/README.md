@@ -105,6 +105,8 @@ operations and pass transactions.
 | `view-comparison` | A view can't compare a `*string` with `""`, or two values of different types, and an application with such a view doesn't start. Compare the values in Go, and give the view a `bool` or a method. The message names the line in the view. Lint follows `data` through fields, methods, loops and partials, but not into layouts, mail or what a form builder yields. Load every view in a test to catch the rest. |
 | `unknown-field` | A name in `model.Field[Input, V]("name")` has to be the tag of a field of `Input`, whose type is of the same kind as `V`. Otherwise its message belongs to no field, and the form shows none. Lint checks structs with `form` or `db` tags, but no type parameter, as in a helper for several inputs. For a file that has no field, use `*multipart.FileHeader` as `V`. |
 | `unique-message` | A form field is saved to a column with a unique index, and nothing in the package checks for the conflict, so a visitor who repeats a value gets a 500. After the save, check `IsUniqueConflict` and return an error for the field, as a scaffold with `sku:string:uniq` does. Save inside `record.Transaction`, which keeps a larger PostgreSQL transaction usable. Matching the index by name, as with `pg.Constraint`, counts too. Lint skips an index over several columns, some rows or an expression. |
+| `unused-class` | No template, script or Go file mentions a class that a stylesheet has rules for, as after a rename in a template. Correct the name or remove the rule. Lint looks at attributes and quoted text, at names such as `active` in `{active: data.Current}`, and at the whole application even for a single stylesheet. A number at the end is ignored, as in `"step-" + n`. It can't find a class that's renamed in one place and still used in another. |
+| `unset-variable` | A stylesheet reads `var(--name)` without a fallback, and nothing in the application sets that name, so the browser drops the declaration. Correct the name, set it or add a fallback. |
 | `controller-layout` | Creating `web/controllers/` enables this check across the application, including packages outside `web/`. Nested Go modules opt in separately. Put every Grail controller there or in a subpackage, one per file. Keep `AvatarsController` and its methods together in `avatars_controller.go`. Small input and view types can stay alongside it. |
 | `channel-layout` | Under `web/`, put handlers named `…Channel` returning `(actioncable.Channel, error)` under `web/channels/`. For example, put `roomMessagesChannel` in `room_messages_channel.go`. Nested directories are allowed. |
 | `domain-dependency` | Keep presentation imports and HTTP request or response parameters out of domain packages. Lint recognizes `domain`, packages named `models` and record output directories in `grail.json`. Commands that only generate named SQL can import the web layer. |
@@ -113,6 +115,11 @@ operations and pass transactions.
 For an intentional per-item query, put a comment directly above the call
 with a reason, such as `//grail:ignore query-in-loop Check each reservation immediately before deletion.`
 Use `//grail:ignore unloaded-view`, `//grail:ignore unknown-field` or `//grail:ignore unused-action` above a declaration in the same way, and `//grail:ignore unique-message` above the assignment.
+
+In a stylesheet, `/* grail:ignore unused-class Highlight.js writes this. */` covers the next
+rule, with everything inside it. `/* grail:ignore-file unused-class … */` covers the rest of the
+file, as for a set of utility classes. Both work for `unset-variable` too. Lint skips stylesheets
+in a `vendor` folder, `*.min.css` and the three that Lexxy installs.
 
 Lint loads Go packages in the current build configuration, including unsaved
 changes supplied with `--stdin-filename`. The first ten diagnostics need

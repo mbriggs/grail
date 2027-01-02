@@ -139,7 +139,6 @@ body {
       oklch(var(--lch-white) / 0.035) 0.25rem,
       oklch(var(--lch-white) / 0.56) calc(var(--input-top) + 0.25rem),
       oklch(var(--lch-white) / 0.7) var(--input-middle));
-    margin-block-start: calc(var(--message-space) * -1);
     order: 2;
   }
 }

@@ -1,3 +1,4 @@
+/* grail:ignore-file unused-class Highlight.js writes these. */
 /*
   Github light/dark theme based on work by @Hirse
   https://github.com/highlightjs/highlight.js/blob/main/src/styles/github.css
@@ -109,10 +110,6 @@
   color: var(--entity-tag);
 }
 
-.hljs-subst {
-  color: var(--storage-modifier-import);
-}
-
 .hljs-section {
   color: var(--markup-heading);
   font-weight: bold;
@@ -123,12 +120,10 @@
 }
 
 .hljs-emphasis {
-  color: var(--markup-italic);
   font-style: italic;
 }
 
 .hljs-strong {
-  color: var(--markup-bold);
   font-weight: bold;
 }
 

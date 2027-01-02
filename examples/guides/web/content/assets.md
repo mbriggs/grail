@@ -32,6 +32,8 @@ A new version only knows its own fingerprints. Somebody with an old page open ge
 
 A bigger application can have several stylesheets. Link the shared one in the layout, and others from a [section](/guides/pages#layout) that only some pages fill.
 
+If you rename a class in a template, its styles stay behind, and the browser says nothing. `grail lint` finds classes that your application no longer mentions, and variables that nothing sets. If a class comes from elsewhere, such as a map library, write `/* grail:ignore unused-class The map library writes this. */` above its rule.
+
 ## Add scripts {#scripts}
 
 A new application sends no JavaScript. This command adds Turbo and Stimulus, and connects them to your layout.

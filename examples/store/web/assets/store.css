@@ -38,7 +38,7 @@ svg {
   flex-shrink: 0;
   vertical-align: middle;
 }
-.tag,.meta,th,dt {
+.tag,th,dt {
   font-size: 12px;
   letter-spacing: 1.4px;
   text-transform: uppercase;
@@ -78,7 +78,7 @@ h1 {
 h2 {
   font-size: 18px;
 }
-p,.meta,th,dt,.muted,summary {
+p,th,dt,summary {
   color: #586d64;
 }
 .row {

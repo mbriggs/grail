@@ -97,6 +97,8 @@ pre code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.91
 /* Indent soft wraps and leave the source indentation alone. */
 pre code{text-indent:min(5ch,16%) hanging each-line}
 @media(width > 760px){.codebar + pre code{white-space:pre}}
+/* grail:ignore unused-class Highlight.js writes these. */
+@media all{
 .hljs-keyword,.hljs-name{color:light-dark(#874300,#ffd77e);font-weight:600}
 .hljs-title,.hljs-built_in{color:light-dark(#006064,#77e6d4)}
 .hljs-type,.hljs-attr,.hljs-title.class_{color:light-dark(#285592,#a8d6ff)}
@@ -105,6 +107,7 @@ pre code{text-indent:min(5ch,16%) hanging each-line}
 .hljs-number,.hljs-literal{color:light-dark(#a63732,#ffad8f)}
 .hljs-meta,.hljs-operator,.hljs-variable{color:light-dark(#84395c,#f5b6d1)}
 .hljs-comment,.hljs-tag,.hljs-punctuation{color:light-dark(#506759,#a4c6b6)}
+}
 .pager,footer{border-top:1px solid var(--rule);padding:1.7rem 0;gap:1rem;font-size:.9375rem}
 .pager{margin-top:4rem}.pager [rel=next],footer a:last-child{margin-left:auto}
 footer{color:var(--muted);margin-top:3rem}footer a:first-child{font-weight:600}

@@ -178,18 +178,6 @@
   }
 }
 
-.btn--faux {
-  --hover-filter: none;
-
-  box-shadow: none;
-  cursor: initial;
-  outline: 0;
-}
-
-.btn--borderless {
-  --btn-border-color: transparent;
-}
-
 .btn--plain {
   --btn-background: transparent;
   --btn-border-color: transparent;

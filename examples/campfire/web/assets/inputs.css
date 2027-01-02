@@ -42,18 +42,6 @@
   --input-background: transparent;
 }
 
-.input--invisible {
-  background-color: transparent;
-  block-size: 5px;
-  border: none;
-  inline-size: 5px;
-  opacity: 0.1;
-
-  &:focus {
-    outline: none;
-  }
-}
-
 .input--actor {
   transition: box-shadow 150ms ease, outline-offset 150ms ease;
 

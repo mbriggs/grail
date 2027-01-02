@@ -44,9 +44,14 @@ func (c cli) lint(args []string, in io.Reader) error {
 		paths = []string{"."}
 	}
 	var sources []lint.Source
+	var sheets []string
 	err := c.walkFiles(paths, func(root *os.Root, name string, data []byte, _ os.FileMode) error {
 		path := filepath.Join(root.Name(), name)
-		if filepath.Ext(path) != ".go" {
+		switch filepath.Ext(path) {
+		case ".css":
+			sheets = append(sheets, path)
+			return nil
+		case ".grail":
 			return view.LintFile(path, string(data), path, lint.CheckSQL)
 		}
 		abs, err := filepath.Abs(path)
@@ -55,8 +60,8 @@ func (c cli) lint(args []string, in io.Reader) error {
 		}
 		sources = append(sources, lint.Source{Path: path, Filename: abs, Data: data})
 		return nil
-	}, ".grail", ".go")
-	return errors.Join(err, lintGo(sources, nil))
+	}, ".grail", ".go", ".css")
+	return errors.Join(err, lintGo(sources, nil), lintStyles(sheets))
 }
 
 // A controllers directory opts the application into controller placement.
