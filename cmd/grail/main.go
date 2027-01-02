@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -66,6 +65,7 @@ PostgreSQL jobs
 Use --sqlite FILE for migrations, status, prepare, setup, seed, snapshots and records.
 Otherwise set DATABASE_URL to a PostgreSQL URL, or PGDATABASE and PostgreSQL's other variables. GRAIL_ENV defaults to development.
 Configure record packages in grail.json. The default is domain/records.gen.go.
+Run grail generate NAME --help for what one writes, with an example.
 Use --dump=false to skip automatic development snapshots and Go generation.`
 
 func main() {
@@ -93,11 +93,14 @@ type cli struct {
 
 // say prints a generator's advice after a blank line.
 func (c cli) say(text string) {
-	out := c.out
-	if out == nil {
-		out = os.Stdout
+	_, _ = fmt.Fprintln(c.output(), "\n"+text)
+}
+
+func (c cli) output() io.Writer {
+	if c.out == nil {
+		return os.Stdout
 	}
-	_, _ = fmt.Fprintln(out, "\n"+text)
+	return c.out
 }
 
 func (c cli) getenv(key string) string {
@@ -203,9 +206,11 @@ func (c cli) projectCommand(ctx context.Context, args []string) error {
 }
 
 func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, args []string) error {
-	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		fmt.Println(usage)
-		return nil
+	if text, done, err := generatorHelp(args); done {
+		if err == nil {
+			_, err = fmt.Fprintln(c.output(), text)
+		}
+		return err
 	}
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {

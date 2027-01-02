@@ -59,7 +59,7 @@ The second finds every route with that word in its address or code. Both start y
 | `browser` | [Tests in a real browser](/guides/testing#browser) |
 | `oauth`, then `mcp` | [Access for other applications](https://github.com/mbriggs/grail/blob/main/oauth/README.md) and [for AI agents](https://github.com/mbriggs/grail/blob/main/mcp/README.md) |
 
-`g` is short for `generate`. The code is yours from then on. A generator doesn’t replace a file that you changed. If it has to add a line to a file you changed too much, it prints the line instead.
+`grail generate job --help` shows what one of them takes, with an example. `g` is short for `generate`. The code is yours from then on. A generator doesn’t replace a file that you changed. If it has to add a line to a file you changed too much, it prints the line instead.
 
 There’s no command that takes generated code away again. Commit before you generate, and Git is that command. If you already ran the migration, take that back first, while its file is still there.
 
