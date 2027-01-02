@@ -25,6 +25,11 @@ and add its styles to that page:
 Say what may be saved with a richtext.Policy.
 A page that only shows the text needs lexxy-content.css and class="lexxy-content".`
 
+// An application with its own import map loads its controllers in its own way.
+const lexxyFilesNotes = `Lexxy is in web/assets. There's no web/importmap.go, so the controller for forms is left out.
+Run grail generate javascript and this command again to get it, or load the editor yourself:
+  await import("/assets/lexxy.min.js")`
+
 const richTextController = "web/assets/controllers/rich_text_controller.js"
 
 // lexxy installs the rich text editor as application files.
@@ -37,10 +42,12 @@ func (c cli) lexxy(args []string) (result error) {
 		return err
 	}
 	defer closeResource(root, &result)
-	if _, err = root.Stat(importmapSource); err != nil {
-		return errors.New("run grail generate javascript first")
+	_, err = root.Stat(importmapSource)
+	if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	files, err := lexxyPlan(root)
+	controlled := err == nil
+	files, err := lexxyPlan(root, controlled)
 	if err != nil {
 		return err
 	}
@@ -51,23 +58,27 @@ func (c cli) lexxy(args []string) (result error) {
 	if err := writeScaffold(root, "", files, scaffoldUpdate{}); err != nil {
 		return err
 	}
-	fmt.Println(lexxyNotes)
+	if controlled {
+		fmt.Println(lexxyNotes)
+	} else {
+		fmt.Println(lexxyFilesNotes)
+	}
 	return nil
 }
 
 // An installed editor belongs to the application, as the Turbo bundle does.
-func lexxyPlan(root *os.Root) (map[string][]byte, error) {
+func lexxyPlan(root *os.Root, controlled bool) (map[string][]byte, error) {
 	sources, err := fs.Glob(lexxyFiles, "lexxy/*.*")
 	if err != nil {
 		return nil, err
 	}
 	files := map[string][]byte{}
 	// The application changes its controller, so a different one is no conflict.
-	if _, err := root.Stat(richTextController); os.IsNotExist(err) {
+	if _, err := root.Stat(richTextController); controlled && os.IsNotExist(err) {
 		if files[richTextController], err = lexxyFiles.ReadFile("lexxy/controllers/rich_text_controller.js"); err != nil {
 			return nil, err
 		}
-	} else if err != nil {
+	} else if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
 	for _, source := range sources {

@@ -20,9 +20,14 @@ func TestLexxyGeneration(t *testing.T) {
 	run := func(args ...string) error {
 		return app.run(t.Context(), append([]string{"generate", "lexxy"}, args...))
 	}
-	if err := run(); err == nil || !strings.Contains(err.Error(), "generate javascript first") {
+	// An application may keep its import map elsewhere. It gets the editor alone.
+	if err := run(); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := root.Stat(richTextController); !os.IsNotExist(err) {
+		t.Fatal("wrote a controller that nothing loads", err)
+	}
+	javascriptFile(t, root, "web/assets/lexxy.min.js")
 	if err := app.javascript(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +38,7 @@ func TestLexxyGeneration(t *testing.T) {
 	if javascriptFile(t, root, layoutPath) != layout || javascriptFile(t, root, routesPath) != routes || javascriptFile(t, root, importmapSource) != pins {
 		t.Error("loaded the editor on every page")
 	}
+	javascriptFile(t, root, richTextController)
 	const script, styles = "web/assets/lexxy.min.js", "web/assets/lexxy-content.css"
 	bundle := javascriptFile(t, root, script)
 	if err := run(); err != nil {

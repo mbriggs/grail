@@ -141,7 +141,7 @@ other variables. `bin/grail` does the same and prints which database it chose. `
 alone isn't enough, since it doesn't name a database.
 
 A new application also has `cmd/migrate`, a small program that applies the migrations built
-into it. Use it [where there is no Go or checkout](../../examples/guides/web/content/deployment.md#rollout),
+into it. Use it [where there is no Go or checkout](../../examples/guides/web/content/blog-deploy.md#build),
 as in a container image. For an earlier application, generate a new one and copy
 `cmd/migrate/main.go`. On SQLite it needs `GRAIL_SQLITE_PATH`. On PostgreSQL also copy `DatabaseURL` from its `internal/boot/database.go`.
 
@@ -308,9 +308,8 @@ the reviews from `web/views/products/show.html.grail`:
 Nested pages follow the application's sign-in rules, so they are public until you
 generate authentication. If some products are private, check in `setProduct` that
 the visitor may see this one. To put the form and list
-on the product page instead, follow
-[the questions guide](../../examples/guides/web/content/questions.md). It keeps
-the generated controller and adds one action to the products.
+on the product page instead, see how the blog shows its
+[comments](../../examples/guides/web/content/blog-comments.md).
 
 The controller calls `in.Save(ctx, c.DB, id)`. The input accepts a
 `record.DB`, checks the product and writes the review in one transaction.
@@ -594,8 +593,11 @@ that the command prints to that page.
 
 The controller belongs to your application. `settings` at its top turns tables, code and images on and off,
 and `data: {rich_text_options_value: "{\"tables\": true}"}` does so for one field. It dispatches
-`rich-text:ready` with the editor in `event.detail.editor`. The field reports each edit with an
+`rich-text:ready` with the editor in `event.detail.editor` and what Lexxy's script exports,
+such as `Lexical`, in `event.detail.lexxy`. The field reports each edit with an
 `input` event.
+
+An application without `web/importmap.go` gets the script and the styles, and loads them itself.
 
 What the browser sends is still a visitor's input, so clean it with
 a [`richtext.Policy`](../../richtext/README.md#say-what-may-be-saved) when you save it. The
@@ -820,7 +822,7 @@ To move recovery to another URL, change `PasswordResetPath` in
 `domain/password_mailer.go`. Routes, forms, redirects and email links
 share this path. Links already sent still point to the old URL.
 
-Run `go run ./cmd/mailers` to [preview the reset email](../../examples/guides/web/content/password-reset.md)
+Run `go run ./cmd/mailers` to [preview the reset email](../../examples/guides/web/content/email.md#preview)
 on loopback with a synthetic link. This command needs no database or key.
 Switch between HTML, Plain text and Headers. Edit a template in
 `domain/password_mailer` and refresh to see the change.
@@ -844,7 +846,7 @@ New applications use `cmd/worker`. Existing `cmd/passwords` commands keep
 working at their original path. Register additional polls in `queues` so
 both startup and `check` validate them. `queues` also receives the mail delivery,
 so a job can pass `mail.Send` to its own mailer. Without `MAIL_OUTBOX` or
-`SMTP_ADDRESS` a send returns an error and the job retries. See [stock reviews](../../examples/guides/web/content/restocks.md#worker).
+`SMTP_ADDRESS` a send returns an error and the job retries. See [the jobs guide](../../examples/guides/web/content/jobs.md#worker).
 
 Use `--worker` with one local Go command. Grail builds both commands before
 starting either. Ctrl-C or SIGTERM to the CLI interrupts both. When either
@@ -876,7 +878,7 @@ To trace a reset, match the POST response's `X-Request-ID` to
 
 For SMTP, unset `MAIL_OUTBOX`, set `SMTP_ADDRESS` to the relay host and either
 `GRAIL_ENV=production` or [`MAIL_ONLY_TO`](../../mailer/README.md#mail-outside-production). Then
-[check the compiled worker](../../examples/guides/web/content/deployment.md).
+[check the compiled worker](../../examples/guides/web/content/blog-deploy.md).
 The generated worker already supports STARTTLS and implicit TLS. Use `message.ID` for retry deduplication. Keep
 reset URLs out of access logs. Edit the two templates in
 `domain/password_mailer/` for the default domain package. Links expire

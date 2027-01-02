@@ -15,6 +15,7 @@ try {
     const deadline=Date.now()+5000
     while (!await check()) { assert.ok(Date.now()<deadline,what); await page.waitForTimeout(50) }
   }
+  await page.addInitScript(()=>document.addEventListener("rich-text:ready",event=>{ window.ready=Object.keys(event.detail.lexxy).includes("Lexical") && event.detail.editor===event.target.nextSibling }))
   const open=async()=>{ await page.goto(address); await page.locator("lexxy-editor:not([inert])").nth(1).waitFor() }
 
   // Looking changes nothing. The field is sent once, with its old HTML.
@@ -25,6 +26,8 @@ try {
   assert.equal(await first.count(),1,"the editor has the label")
   assert.equal(await first.getAttribute("aria-describedby"),"hint")
   assert.equal(await page.evaluate(()=>document.querySelector("form").checkValidity()),true,"a hidden field can't explain itself")
+
+  assert.equal(await page.evaluate(()=>window.ready),true,"the event has the editor and its module")
 
   // Editing writes into the field and says so.
   await page.evaluate(()=>{ window.changes=0; document.querySelector("#body").addEventListener("input",()=>window.changes++) })

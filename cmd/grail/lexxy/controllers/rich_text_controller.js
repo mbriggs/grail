@@ -24,13 +24,14 @@ export default class extends Controller {
     const field = this.element
     const typed = () => field.value !== field.defaultValue && !field.hasAttribute("data-rich-text-edited")
     if (typed() || field.disabled || field.readOnly) return
+    let lexxy
     try {
-      await import("/assets/lexxy.min.js")
+      lexxy = await import("/assets/lexxy.min.js")
     } catch (error) {
       console.error("The editor didn't load", error)
       return
     }
-    if (field.isConnected && !this.editor && !typed()) this.show()
+    if (field.isConnected && !this.editor && !typed()) this.show(lexxy)
   }
 
   // Turbo keeps a copy of the page, which has to hold the textarea and not the editor.
@@ -38,7 +39,7 @@ export default class extends Controller {
     this.hide()
   }
 
-  show() {
+  show(lexxy) {
     const field = this.element, editor = document.createElement("lexxy-editor")
     for (const [name, value] of Object.entries({ ...settings, ...this.optionsValue })) editor.setAttribute(name, typeof value === "string" ? value : JSON.stringify(value))
     for (const name of ["placeholder", "rows", "aria-describedby", "aria-invalid", "aria-label", "aria-labelledby"]) {
@@ -54,7 +55,7 @@ export default class extends Controller {
     this.editor = editor
     this.listening = new AbortController()
     const on = (target, event, action, options) => target.addEventListener(event, action, { signal: this.listening.signal, ...options })
-    on(editor, "lexxy:initialize", () => this.ready(), { once: true })
+    on(editor, "lexxy:initialize", () => this.ready(lexxy), { once: true })
     on(editor, "lexxy:change", () => this.save())
     on(field, "turbo:before-morph-element", event => event.preventDefault())
     on(document, "turbo:before-cache", () => this.hide())
@@ -66,7 +67,7 @@ export default class extends Controller {
     field.after(editor)
   }
 
-  ready() {
+  ready(lexxy) {
     const field = this.element, focused = document.activeElement === field
     this.saved = this.editor.value
     this.required = field.required
@@ -74,7 +75,7 @@ export default class extends Controller {
     field.hidden = true
     this.editor.inert = false
     if (focused) this.editor.focus()
-    this.dispatch("ready", { detail: { editor: this.editor } })
+    this.dispatch("ready", { detail: { editor: this.editor, lexxy } })
   }
 
   // The editor writes HTML in its own way. Older HTML stays as it is until somebody edits.
