@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/pgzone"
 	"github.com/mbriggs/grail/migrate"
@@ -40,6 +41,27 @@ func (s session) Database() string                { return s.conn.Config().Datab
 func (s session) Close(ctx context.Context) error { return s.conn.Close(ctx) }
 func (s session) Idle() bool                      { return s.conn.PgConn().TxStatus() == 'I' }
 
+// scriptError finds the line, since PostgreSQL counts characters from the start.
+func scriptError(body string, err error) error {
+	refused, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
+		return err
+	}
+	line := 0
+	if refused.Position > 0 {
+		line = 1
+		for i, r := range []rune(body) {
+			if i+1 >= int(refused.Position) {
+				break
+			}
+			if r == '\n' {
+				line++
+			}
+		}
+	}
+	return &migrate.ScriptError{Err: err, Detail: refused.Detail, Line: line}
+}
+
 // PostgreSQL reports a blank command tag for comment-only scripts. Check
 // transaction ownership before allowing the runner to write migration history.
 func (s session) Script(ctx context.Context, body string, outside bool, finish func(record.DB, bool) error) error {
@@ -49,7 +71,7 @@ func (s session) Script(ctx context.Context, body string, outside bool, finish f
 		}
 		tag, err := s.conn.Exec(ctx, body)
 		if err != nil {
-			return err
+			return scriptError(body, err)
 		}
 		if !s.Idle() {
 			return errors.New("migration left a transaction open")
@@ -59,7 +81,7 @@ func (s session) Script(ctx context.Context, body string, outside bool, finish f
 	return pgx.BeginFunc(ctx, s.conn, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, body)
 		if err != nil {
-			return err
+			return scriptError(body, err)
 		}
 		if s.conn.PgConn().TxStatus() != 'T' {
 			if finish == nil {

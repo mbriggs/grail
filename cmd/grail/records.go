@@ -104,10 +104,10 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 		}
 		pending[i] = data
 	}
-	return c.writeRecords(cfg, pending)
+	return c.writeRecords(cfg, pending, groups)
 }
 
-func (c cli) writeRecords(cfg packages, pending [][]byte) (err error) {
+func (c cli) writeRecords(cfg packages, pending [][]byte, groups [][]schema.Table) (err error) {
 	root, err := os.OpenRoot(c.path("."))
 	if err != nil {
 		return err
@@ -127,6 +127,12 @@ func (c cli) writeRecords(cfg packages, pending [][]byte) (err error) {
 		}
 		if err = replaceFile(root, path, data, 0644); err != nil {
 			return err
+		}
+		// The generated record repeats the warning, so it's printed once.
+		for _, table := range groups[i] {
+			if warning := recordgen.CheckLockVersion(table); warning != nil && !strings.Contains(string(old), "// "+warning.Error()+"\n") {
+				fmt.Fprintln(os.Stderr, "warning:", warning)
+			}
 		}
 		for _, note := range recordgen.Renames(old, data) {
 			fmt.Fprintf(os.Stderr, "%s: %s\n", path, note)
@@ -227,9 +233,6 @@ func (p packages) groupTables(engine recordgen.Target, tables []schema.Table) ([
 		i, err := p.owner(table.Name)
 		if err != nil {
 			return nil, err
-		}
-		if err := recordgen.CheckLockVersion(table); err != nil {
-			fmt.Fprintln(os.Stderr, "warning:", err)
 		}
 		groups[i] = append(groups[i], table)
 	}

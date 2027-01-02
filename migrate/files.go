@@ -105,6 +105,7 @@ var ErrIrreversible = errors.New("irreversible migration")
 
 type script struct {
 	sql       string
+	line      int // Where sql starts in the file.
 	outsideTx bool
 	rebuild   bool
 }
@@ -116,8 +117,9 @@ func readScript(file Status, down bool) (script, error) {
 	}
 	var s script
 	var body strings.Builder
-	below := false
+	below, number := false, 0
 	for line := range strings.SplitSeq(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		number++
 		if strings.TrimSpace(line) == separator {
 			if below {
 				return script{}, errors.New("multiple migration separators")
@@ -127,6 +129,9 @@ func readScript(file Status, down bool) (script, error) {
 		}
 		if below != down {
 			continue
+		}
+		if s.line == 0 && strings.TrimSpace(line) != "" {
+			s.line = number
 		}
 		body.WriteString(line)
 		body.WriteByte('\n')

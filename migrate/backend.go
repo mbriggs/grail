@@ -148,3 +148,20 @@ func applied(ctx context.Context, db record.DB) (versions map[Version]bool, fail
 	defer func() { errtree.Append(&failure, rows.Close()) }()
 	return recordedVersions(rows)
 }
+
+// ScriptError is a statement that the database refused. Detail can hold values of rows,
+// so Error leaves it out. Show it to the person who ran the migration, not to an error tracker.
+type ScriptError struct {
+	Err    error
+	Detail string
+	Line   int // The line of the script, or of the migration's file. 0 if the database didn't say.
+}
+
+func (e *ScriptError) Error() string {
+	if e.Line == 0 {
+		return e.Err.Error()
+	}
+	return fmt.Sprintf("line %d: %v", e.Line, e.Err)
+}
+
+func (e *ScriptError) Unwrap() error { return e.Err }

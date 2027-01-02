@@ -154,6 +154,9 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 	if err := g.declare(model, t.Schema+"."+t.Name); err != nil {
 		return err
 	}
+	if warning := CheckLockVersion(t); warning != nil {
+		fmt.Fprintf(&g.body, "// %v\n", warning)
+	}
 	fmt.Fprintf(&g.body, "type %s struct {\n", model)
 	if tracks(t) {
 		fmt.Fprintf(&g.body, "revision *%s `db:\"-\" json:\"-\"`\n", model)

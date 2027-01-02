@@ -237,6 +237,9 @@ func (c change) apply(ctx context.Context, conn Session) error {
 		}
 		return c.recordVersion(ctx, db)
 	})
+	if refused, ok := errors.AsType[*ScriptError](err); ok && refused.Line > 0 {
+		refused.Line += c.line - 1
+	}
 	if err != nil && c.outsideTx {
 		return fmt.Errorf("outside transaction, inspect schema and history before retry: %w", err)
 	}

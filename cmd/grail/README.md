@@ -224,6 +224,9 @@ Keep it out of permitted attributes. When redisplaying errors, keep the
 submitted version so a retry cannot overwrite someone else's edit.
 Follow [the step-by-step edit](../../examples/guides/web/content/transactions.md#add-version).
 
+A `lock_version` that may be NULL stays an ordinary column. The generated record says so in
+a comment, and the command line warns when that comment first appears.
+
 ### Pages for an existing table
 
 `bin/grail g controller Venues --from venues title notes` writes the controller, form,

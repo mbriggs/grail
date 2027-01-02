@@ -1,6 +1,7 @@
 package migrate_test
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -99,4 +100,39 @@ func TestPostgresMigrationProgress(t *testing.T) {
 	t.Parallel()
 	raw, _ := database(t)
 	checkMigrationProgress(t, migrate.Runner{Connect: migratepg.Connect, URL: raw})
+}
+
+func TestPostgresMigrationNamesItsLineAndDetail(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	raw, conn := database(t)
+	files := fstest.MapFS{"1_tables.sql": sql("CREATE TABLE owners(id int PRIMARY KEY); CREATE TABLE pets(owner_id int REFERENCES owners)")}
+	r := migrate.Runner{Connect: migratepg.Connect, URL: raw, Sources: []fs.FS{files}}
+	must(t, r.Migrate(ctx))
+
+	files["2_drop.sql"] = sql("DROP TABLE owners")
+	refused, ok := errors.AsType[*migrate.ScriptError](r.Migrate(ctx))
+	if !ok || !strings.Contains(refused.Detail, "pets_owner_id_fkey") {
+		t.Fatalf("no detail: %+v", refused)
+	}
+
+	// A character takes more than one byte, and the statement starts below a blank line.
+	files["2_drop.sql"] = sql("\n-- Größe ✓\nSELECT 1;\nSELECT missing;\n---- create above / drop below ----\n\nSELECT gone;\n")
+	if err := r.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "up 2_drop.sql: line 4: ") {
+		t.Fatal(err)
+	}
+	files["2_drop.sql"] = sql("\nSELECT 1;\n---- create above / drop below ----\n\nSELECT gone;\n")
+	must(t, r.Migrate(ctx))
+	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "down 2_drop.sql: line 5: ") {
+		t.Fatal(err)
+	}
+
+	// The detail of a broken constraint holds values of rows.
+	_, err := conn.Exec(ctx, "INSERT INTO owners VALUES(4711)")
+	must(t, err)
+	files["3_again.sql"] = sql("INSERT INTO owners VALUES(4711)")
+	err = r.Migrate(ctx)
+	if refused, ok = errors.AsType[*migrate.ScriptError](err); !ok || !strings.Contains(refused.Detail, "4711") || strings.Contains(err.Error(), "4711") {
+		t.Fatalf("%v, %+v", err, refused)
+	}
 }

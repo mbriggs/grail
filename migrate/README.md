@@ -30,6 +30,8 @@ DROP INDEX CONCURRENTLY index_posts_on_title;
 
 By default, DDL and the version change commit together per file. A failure stops later migrations and leaves earlier commits in place. Outside a transaction, inspect both the schema and the history after any failure. PostgreSQL may already have committed the SQL.
 
+When PostgreSQL refuses a statement, the message names the line in the migration's file, if PostgreSQL reports a position. For a broken constraint it often doesn't. The command line also prints PostgreSQL's detail, such as the objects that depend on a dropped index. The detail can hold values of rows, so `migrate.ScriptError` has it in a field and leaves it out of `Error()`.
+
 ## Commands
 
 | Command after `grail` | Effect |

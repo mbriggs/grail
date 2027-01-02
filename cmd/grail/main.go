@@ -76,9 +76,18 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), stopSignals()...)
 	defer cancel()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, failure(err))
 		os.Exit(1)
 	}
+}
+
+// failure adds what the database said about a migration. Its detail can hold values of
+// rows, so it's only for the terminal.
+func failure(err error) string {
+	if refused, ok := errors.AsType[*migrate.ScriptError](err); ok && refused.Detail != "" {
+		return err.Error() + "\nDETAIL: " + refused.Detail
+	}
+	return err.Error()
 }
 
 type cli struct {
