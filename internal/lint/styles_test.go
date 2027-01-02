@@ -42,9 +42,9 @@ func TestUnusedClass(t *testing.T) {
 		"@keyframes x { 12.a% {} } a[href$=\".pdf\"], a[b=.c] {} /* .d {} */ a {}": "",
 		"a { background: url(x.svg;y{.z) ; b: \"}.q{\" } .last {}":                 "unused-class 1 last",
 		"é { } .x\u00e9 {}": "unused-class 1 x",
-		"/* grail:ignore unused-class Why. */ .a { .b {} } .c {}":                 "unused-class 1 c",
-		"/* grail:ignore unused-class */ @media print { .a {} } .c {}":            "unused-class 1 c",
-		".a {}\n/* grail:ignore-file unused-class */ .b {} .c {}":                 "unused-class 1 a",
+		"/* grail:ignore unused-class Why. */ .a { .b {} } .c {}":                    "unused-class 1 c",
+		"/* grail:ignore unused-class */ @media print { .a {} } .c {}":               "unused-class 1 c",
+		".a {}\n/* grail:ignore-file unused-class */ .b {} .c {}":                    "unused-class 1 a",
 		"/* grail:ignore unset-variable */ .a {} /* grail:ignore unused */ .zeta {}": "unused-class 1 a, unused-class 1 zeta",
 		"{ .a {} } } .zeta {": "unused-class 1 a, unused-class 1 zeta",
 	} {
