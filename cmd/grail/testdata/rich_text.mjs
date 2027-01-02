@@ -41,6 +41,16 @@ try {
   assert.ok(await page.evaluate(()=>window.changes)>0,"no input event")
   assert.equal(await page.locator("#plain").inputValue(),"","the other field stays as it was")
 
+  // Half an address left in the closed link panel can't keep the form from being sent.
+  const panel=page.locator("lexxy-link-dropdown").first(), link=panel.locator("input")
+  await panel.locator("[name=link]").click()
+  await link.fill("nowhere")
+  await panel.getByRole("button",{name:"Link",exact:true}).last().click()
+  assert.equal(await link.isVisible(),true,"the panel took a bad address")
+  await page.keyboard.press("Escape")
+  await until("the panel closes",async()=>!await link.isVisible())
+  assert.equal(await page.evaluate(()=>document.querySelector("form").checkValidity()),true,"a closed panel holds up the form")
+
   // Turbo copies the page for its cache. The copy has the text and becomes an editor again.
   const copied=await page.evaluate(()=>{
     document.dispatchEvent(new CustomEvent("turbo:before-cache"))

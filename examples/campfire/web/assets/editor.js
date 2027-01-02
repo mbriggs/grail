@@ -36,6 +36,8 @@ export function editorFor(field) {
   editor.addEventListener("lexxy:initialize", () => {
     editor.inert = false
     editor.id = field.id
+    // A bad address left in the closed link panel would keep the message from being sent.
+    for (const input of editor.querySelectorAll("lexxy-link-dropdown input")) input.setAttribute("form", "")
   }, {once:true})
   editor.setAttribute("name", field.name)
   editor.setAttribute("aria-label", field.labels[0].textContent)

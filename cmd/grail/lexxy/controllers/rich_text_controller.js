@@ -73,6 +73,8 @@ export default class extends Controller {
     this.required = field.required
     field.required = false // The browser can't point at a hidden field. The server checks it.
     field.hidden = true
+    // The link panel keeps a bad address after it closes, which would stop the form from being sent.
+    for (const input of this.editor.querySelectorAll("lexxy-link-dropdown input")) input.setAttribute("form", "")
     this.editor.inert = false
     if (focused) this.editor.focus()
     this.dispatch("ready", { detail: { editor: this.editor, lexxy } })

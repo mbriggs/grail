@@ -267,6 +267,19 @@ try {
   await citation.locator("[data-connected]").waitFor({state:"attached"})
   await citation.close()
   await empty()
+
+  // Half an address left in the closed link panel can't hold up a message.
+  const formatting=tab.getByRole("button",{name:"Formatting",exact:true}), address=tab.locator("#composer lexxy-link-dropdown input")
+  await formatting.click()
+  await tab.locator("#composer [name=link]").click()
+  await address.fill("nowhere")
+  await tab.keyboard.press("Escape")
+  await address.waitFor({state:"hidden"})
+  await formatting.click()
+  await field.pressSequentially("Sent all the same")
+  await field.press("Enter")
+  await tab.locator("article").getByText("Sent all the same").waitFor()
+  await empty()
 } finally {
   await browser.close()
 }
