@@ -113,6 +113,9 @@ func (a App) routes(mux http.Handler, getenv func(string) string) (http.Handler,
 		}
 	}
 	if a.Wrap != nil {
+		if m, ok := mux.(*http.ServeMux); ok && a.NotFound != "" {
+			mux = NewRoutes(m).Handler() // Only Routes sends the page for an unmatched path.
+		}
 		if mux = a.Wrap(mux); mux == nil {
 			return nil, fmt.Errorf("web: Wrap returned no handler")
 		}

@@ -139,3 +139,26 @@ func TestErrorPageAfterCommit(t *testing.T) {
 		t.Fatal(w.statuses, w.body.String())
 	}
 }
+
+// Wrap hides the mux, but its unmatched paths still get the page.
+func TestNotFoundPageWithWrap(t *testing.T) {
+	t.Parallel()
+	app := App{NotFound: "<h1>Nothing here</h1>"}
+	app.Wrap = func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Wrapped", "yes")
+			next.ServeHTTP(w, r)
+		})
+	}
+	handler, err := app.Handler(http.NewServeMux())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/missing", nil)
+	r.Header.Set("Accept", HTML)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != 404 || w.Body.String() != app.NotFound || w.Header().Get("X-Wrapped") != "yes" {
+		t.Fatal(w.Code, w.Header(), w.Body.String())
+	}
+}
