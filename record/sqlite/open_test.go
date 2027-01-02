@@ -355,3 +355,73 @@ func TestCheckpointCancelBlockedQuery(t *testing.T) {
 		}
 	})
 }
+
+// Another process may be checkpointing while this pool closes. That process moves the log, so
+// a command that has saved its work must not report a failure.
+func TestCloseDuringAnotherCheckpoint(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "busy.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	open := func(options ...Option) *sql.DB {
+		t.Helper()
+		db, err := OpenPool(ctx, path, options...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	reader, other, probe := open(), open(), open()
+	defer func() {
+		if err := errors.Join(reader.Close(), other.Close(), probe.Close()); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := probe.ExecContext(ctx, "CREATE TABLE t(n); INSERT INTO t VALUES(1)"); err != nil {
+		t.Fatal(err)
+	}
+	// A full checkpoint holds its lock while it waits for a reader of an older snapshot.
+	old, err := reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err = old.QueryRowContext(ctx, "SELECT n FROM t").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = probe.ExecContext(ctx, "INSERT INTO t VALUES(2)"); err != nil {
+		t.Fatal(err)
+	}
+	closing := open(BackgroundCheckpoints)
+	var busy, frames, copied int
+	done := make(chan error, 1)
+	go func() {
+		// The probe below can hold the lock for a moment. Then try again.
+		for blocked := 1; blocked != 0; {
+			var all, moved int
+			if queryErr := other.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&blocked, &all, &moved); queryErr != nil {
+				done <- queryErr
+				return
+			}
+		}
+		done <- nil
+	}()
+	for range 400 {
+		if err = probe.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &frames, &copied); err != nil {
+			t.Fatal(err)
+		}
+		if busy != 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if busy == 0 {
+		t.Error("the other checkpoint never started")
+	}
+	if err = closing.Close(); err != nil {
+		t.Errorf("close: %v", err)
+	}
+	if err = errors.Join(old.Rollback(), <-done); err != nil {
+		t.Error(err)
+	}
+}

@@ -100,9 +100,11 @@ func TestAdminReset(t *testing.T) {
 	cmd := testcases.Reexec(ctx, "-test.run=^TestAdminReset$")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_RESET_CHILD=1")
 	cmd.Stdin = strings.NewReader(password + "\r\n")
+	var problem strings.Builder
+	cmd.Stderr = &problem
 	output, err := cmd.Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal(err, problem.String())
 	}
 	if string(output) != "Password has been reset\n" {
 		t.Fatal("unexpected password reset output")

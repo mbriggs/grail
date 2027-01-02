@@ -18,7 +18,8 @@ type Option uint8
 
 // BackgroundCheckpoints moves WAL checkpoint work to a separate connection.
 // Allow space for a larger WAL during sustained writes. Close the pool to
-// stop the worker and perform a final passive checkpoint.
+// stop the worker and perform a final passive checkpoint, unless another process
+// is already doing one.
 const BackgroundCheckpoints Option = 1
 
 // OpenPool opens an existing SQLite file with foreign keys, immediate transactions
@@ -96,7 +97,11 @@ func (c *walConnector) Close() error {
 	<-c.done
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return errors.Join(c.checkpoint(ctx), c.maintenance.Close())
+	err := c.checkpoint(ctx)
+	if errors.Is(err, errCheckpointBusy) {
+		err = nil // Another process is moving the log. Everything in it is saved either way.
+	}
+	return errors.Join(err, c.maintenance.Close())
 }
 
 func (c *walConnector) run(ctx context.Context) {
@@ -104,13 +109,15 @@ func (c *walConnector) run(ctx context.Context) {
 	checkpointLoop(ctx.Done(), func() error { return c.checkpoint(ctx) })
 }
 
+var errCheckpointBusy = errors.New("sqlite: WAL checkpoint busy")
+
 // SQLite arbitrates between processes. PASSIVE can leave work for another
 // tick if a reader pins older pages or another checkpointer holds the lock.
 func (c *walConnector) checkpoint(ctx context.Context) error {
 	var busy, logPages, checkpointed int
 	err := c.maintenance.QueryRowContext(ctx, "PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
 	if err == nil && busy != 0 {
-		return fmt.Errorf("sqlite: WAL checkpoint busy (%d of %d pages checkpointed)", checkpointed, logPages)
+		return fmt.Errorf("%w (%d of %d pages checkpointed)", errCheckpointBusy, checkpointed, logPages)
 	}
 	return err
 }
