@@ -1,4 +1,6 @@
-# Run your application in production
+# Production
+
+Release without an interruption, notice when something breaks, and make it faster.
 
 Your application is online, and now people rely on it. This page is about changing it without interrupting them, noticing when something breaks, and getting back what was lost.
 
@@ -84,7 +86,7 @@ Every unexpected error is a line in the log. So is every job that gives up.
 sudo journalctl -u blog -u blog-worker --since "1 hour ago"
 ```
 
-A line has the kind of error, the route and a request ID. The visitor gets the same ID in the `X-Request-ID` header. The line leaves out the error’s message, because that can contain what somebody typed. [Trace a failed request](/guides/reporting) shows how to follow one.
+A line has the kind of error, the route and a request ID. The visitor gets the same ID in the `X-Request-ID` header. The line leaves out the error’s message, because that can contain what somebody typed. Search the log for that ID to follow one request.
 
 You won’t read the log every day, so send the errors to where you will see them. A subscriber gets each one, along with the log. This one posts to an address that takes JSON, such as a chat’s webhook. For a service that collects errors, call its Go package instead. Save it as `internal/alert/alert.go`.
 
@@ -216,7 +218,7 @@ WantedBy=timers.target
 
 Have another machine fetch the copies. If the server could reach the place where they’re kept, whoever breaks into it could delete them too. Fetch uploaded files as well, since they aren’t in the database.
 
-A few times a year, restore one on a machine that has nothing else of yours, and note how long it takes. Keep the worker off while you do, or it sends the mail that was waiting. There’s a page for [SQLite](/guides/backup) and one for [PostgreSQL](/guides/postgres-restore). With a nightly copy you can lose a day. If that’s too much, copy more often, or use a PostgreSQL host that can go back to any minute.
+A few times a year, restore one on a machine that has nothing else of yours, and note how long it takes. Keep the worker off while you do, or it sends the mail that was waiting. [Back up and restore](/guides/backup) has the commands for both databases. With a nightly copy you can lose a day. If that’s too much, copy more often, or use a PostgreSQL host that can go back to any minute.
 
 ## Change a secret {#secrets}
 
@@ -257,7 +259,7 @@ Measure first. Run your own build against a copy of the real data, and have a lo
 | Connections on SQLite | A generated web server opens four, in `main.go`. Raise `SetMaxOpenConns` and `SetMaxIdleConns` together if more slow reads than that run at once. Writes still go one at a time. |
 | Connections on PostgreSQL | The default is four, or one for each processor if there are more. Set it with `pool_max_conns=20` in `DATABASE_URL`. All programs together have to stay below the database’s `max_connections`. |
 | `statement_timeout=15000` in the web server’s `DATABASE_URL` | Ends a query after 15 seconds, so that one can’t hold up the rest. Leave it out for the worker, `migrate` and `grail`. PgBouncer refuses it unless you list it in `ignore_startup_parameters`. |
-| `runtime.Worker.Concurrency` in `cmd/worker/queues.go` | Jobs wait while the machine has nothing to do. [Count the connections](/guides/deployment#connections) they need first. |
+| `runtime.Worker.Concurrency` in `cmd/worker/queues.go` | Jobs wait while the machine has nothing to do. Each running job can hold a connection, so leave the worker a few more. Without a free one, Grail can’t renew its claim on a long job, and the job runs twice. |
 | `GOMEMLIMIT` | In a container with little memory. Set it to about nine tenths of what the container may use. |
 
 Go uses every processor by itself, so there are no processes or threads to count. A response has to finish within 30 seconds. After that the visitor gets nothing, but your code keeps running, so give calls to other services a time limit of their own. Work that takes longer belongs in [a job](/guides/jobs).
@@ -279,7 +281,7 @@ go test -count=1 ./...
 bin/browser
 ```
 
-The first command only adds migrations that are missing. Code that a generator once wrote is yours, so an upgrade doesn’t change it. To see what’s new there, generate a fresh application and compare. [Rehearse a Grail upgrade](/guides/upgrades) goes further.
+The first command only adds migrations that are missing. Code that a generator once wrote is yours, so an upgrade doesn’t change it. To see what’s new there, generate a fresh application and compare. [Upgrade Grail](/guides/upgrades) goes further.
 
 ## When something is wrong {#trouble}
 
@@ -297,5 +299,5 @@ Free disk space is worth an alert of its own. A full disk stops the database and
 ## Where to go next {#next}
 
 - [Background jobs](/guides/jobs#failures), and how they fail
-- [Connections, mail and stopping a busy worker](/guides/deployment), in detail
+- [Back up and restore](/guides/backup), before you need it
 - [Commands and settings](/guides/commands)

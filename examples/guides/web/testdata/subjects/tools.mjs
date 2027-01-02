@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process"
 import {mkdirSync, readdirSync, readFileSync, writeFileSync} from "node:fs"
 import {dirname, join} from "node:path"
 
-export function tools(app,run) {
+export function tools(app,run,env=process.env) {
   const at=path=>join(app,path)
   const found=name=>readdirSync(at("db/migrate")).filter(file=>file.endsWith("_"+name+".sql"))
   return {
@@ -27,7 +27,7 @@ export function tools(app,run) {
     sql:text=>execFileSync("sqlite3",[at("db/development.sqlite3"),"PRAGMA foreign_keys=ON; "+text],{encoding:"utf8",stdio:"pipe"}).trim(),
     fails(script,message) {
       let output
-      try { output=execFileSync("sh",["-ec",script+" 2>&1"],{cwd:app,encoding:"utf8"}) }
+      try { output=execFileSync("sh",["-ec","exec 2>&1\n"+script],{cwd:app,env,encoding:"utf8"}) }
       catch(error) { assert.ok(error.stdout.includes(message),"expected "+message+"\n"+error.stdout); return }
       assert.fail("expected a failure from "+script+"\n"+output)
     },

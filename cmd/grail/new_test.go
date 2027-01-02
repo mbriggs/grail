@@ -525,7 +525,7 @@ func checkNewApp(t *testing.T, browser bool) {
 			installExample(t, "../../model/README.md", "Shared responses", filepath.Join(app, "input", "errors.go"))
 			copySource("input", "../input/input_test.go")
 			edit("input/input_test.go", "// listing upload fields", guideBlock(t, "../../params/README.md", "File fields", "go"))
-			const guide = "../../examples/guides/web/content/portrait.md"
+			const guide = "testdata/portrait.md"
 			installExample(t, guide, "Store the original and preview {#store}", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
 			limits := guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "go")

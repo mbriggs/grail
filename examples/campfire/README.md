@@ -155,7 +155,7 @@ before publishing a contact address.
 Campfire has its own Go module in the Grail workspace. Its `bin/grail`
 launcher runs `go tool grail --sqlite` from the application directory.
 To start a smaller app with sign-in and a job queue, follow the
-[shop guide](../guides/web/content/authentication.md).
+[blog tutorial](../guides/web/content/getting-started.md).
 
 ## Try Campfire on a phone
 

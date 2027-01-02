@@ -18,7 +18,7 @@ func TestBrowserTutorial(t *testing.T) {
 	cmd.Dir = "../../examples/guides/web"
 	cmd.Env = append(os.Environ(), "GUIDE_WORKSPACE="+tutorialWorkspace(t), "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=", "GRAIL_APP_TEST_URL=", "GRAIL_ADDR=127.0.0.1:0", "GOWORK=off")
 	if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
-		for _, name := range []string{"GUIDE_DEV_URL", "GUIDE_TEST_URL", "GUIDE_RESTORE_URL", "GUIDE_DEPOT_URL"} {
+		for _, name := range []string{"GUIDE_DEV_URL", "GUIDE_TEST_URL", "GUIDE_RESTORE_URL", "GUIDE_TALKS_URL"} {
 			cmd.Env = append(cmd.Env, name+"="+pgtest.Fresh(t, raw).Config().ConnString())
 		}
 	}
@@ -27,7 +27,7 @@ func TestBrowserTutorial(t *testing.T) {
 	}
 }
 
-// Reuse build paths across runs, but never clean up another runner's shop.
+// Reuse build paths across runs, but never clean up another runner's blog.
 func tutorialWorkspace(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.Abs("../..")
@@ -59,7 +59,7 @@ func TestTutorialWorkspace(t *testing.T) {
 	first := tutorialWorkspace(t)
 	t.Run("overlap", func(t *testing.T) {
 		if tutorialWorkspace(t) == first {
-			t.Fatal("concurrent tutorials shared a shop")
+			t.Fatal("concurrent tutorials shared a folder")
 		}
 	})
 	if _, err := os.Stat(first); err != nil {

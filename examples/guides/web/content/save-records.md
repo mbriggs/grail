@@ -128,7 +128,7 @@ _, err := in.Save(ctx, db, 0) // Title is required.
 
 A rule that must hold for every write, including those from jobs and scripts, belongs [in the database](/guides/database#constraints) too. The [validation guide](/guides/validation) has more about rules and messages.
 
-If you know Rails, you may look for callbacks such as `after_save`. There are none. Write a function that does both things and call it, as the blog’s `Publish` does. You can then see in one place what publishing a post does. A transaction does have [AfterCommit](/guides/transactions#boundary), for small things in memory.
+If you know Rails, you may look for callbacks such as `after_save`. There are none. Write a function that does both things and call it, as the blog’s `Publish` does. You can then see in one place what publishing a post does. A transaction does have [AfterCommit](/guides/transactions#after-commit), for small things in memory.
 
 ## Save several things, or none {#transactions}
 
@@ -149,7 +149,7 @@ Pass `tx` to each call inside, not `db`. With `db`, a call runs outside the tran
 
 A failed statement ends a transaction on PostgreSQL, even if you ignore the error. If you expect one to fail, put it in a `tx.Transaction` of its own. Then only that part is undone.
 
-Don’t send emails or call other services inside. They can’t be undone, and the database waits for them. Queue a [job](/guides/restocks) instead, with `Enqueue`. It only exists if the transaction succeeds.
+Don’t send emails or call other services inside. They can’t be undone, and the database waits for them. Queue a [job](/guides/jobs) instead, with `Enqueue`. It only exists if the transaction succeeds.
 
 ## Expect somebody else {#conflicts}
 
@@ -165,7 +165,7 @@ post, err = domain.Posts.UpdateCounters(ctx, db, post.ID, record.Add(domain.Post
 
 This leaves `updated_at` alone. It does count as a new version if the row has one, so keep such a number out of a table whose forms check the version.
 
-**A form that stays open.** Ada opens a post, and goes to lunch. Ben edits it. Then Ada saves the old text over his. A form sends every field, so Grail can’t see which one Ada meant to change. Give the row a version number, and the second save is refused. Ada sees her text again, with a link to Ben’s. [Add a version to a form](/guides/transactions#add-version) shows how, with a shop’s products.
+**A form that stays open.** Ada opens a post, and goes to lunch. Ben edits it. Then Ada saves the old text over his. A form sends every field, so Grail can’t see which one Ada meant to change. Give the row a version number, and the second save is refused. Ada sees her text again, with a link to Ben’s. [Add a version to a form](/guides/transactions#add-version) shows how.
 
 **The same new row.** Two people subscribe with the same address. Checking first doesn’t help, because both checks find nothing. Only a [unique index](/guides/database#constraints) stops the second one. If you only want the row to exist, `FindOrCreate` handles that. It finds the row or makes it, and reads the other one if somebody was faster. This uses the `tags` table from the same guide.
 
@@ -219,4 +219,4 @@ These go straight to the database. Rules in your Go code don’t run, so check t
 
 ## Where to go next {#next}
 
-You can now write rows. [Queries](/guides/find-records) finds, sorts and counts them, and [associations](/guides/reviews) loads a post together with its comments. The [record package](https://github.com/mbriggs/grail/blob/main/record/README.md) lists every method.
+You can now write rows. [Find records](/guides/find-records) finds, sorts and counts them, and [Connect records](/guides/relations) loads a post together with its comments. The [record package](https://github.com/mbriggs/grail/blob/main/record/README.md) lists every method.

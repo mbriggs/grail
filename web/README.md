@@ -1,6 +1,6 @@
 # Browser requests
 
-Start with the [routing guide](../examples/guides/web/content/routing.md),
+Start with the [routing guide](../examples/guides/web/content/routes.md),
 [forms](../examples/guides/web/content/forms.md) and
 [pages](../examples/guides/web/content/pages.md). Use
 [webtest](webtest/) to exercise the same handlers from Go.
@@ -164,7 +164,7 @@ return web.BindActions(c, web.Methods[*ProductsController]{
 Keep `WithVersion` on versioned handlers. Existing `FormPages` calls still
 work. If you spell out `ResourceForms[P, T]`, add the page type as its third
 argument, usually `Form[T]`. For a custom layout, `f.Row("name")` writes one
-field by its form tag, including its submitted value and error. See the [shop exercise](../examples/guides/web/content/product-forms.md#layout).
+field by its form tag, including its submitted value and error. See [the forms guide](../examples/guides/web/content/forms.md).
 
 When a form needs choices or localized copy, use
 `web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor)`.
@@ -205,8 +205,8 @@ with your stale record error. For a submitted edit, `AfterSave` checks
 access again and renders the edit page with `data.Stale` set. The form
 keeps the submitted values and version. Show the reader what they tried
 to save and link to `data.EditorPath()` to review the latest version.
-The [parcel exercise](../examples/guides/web/content/migrations.md)
-shows this in two tabs. A stale deletion gets a short text response.
+The [transactions guide](../examples/guides/web/content/transactions.md#stale)
+shows this. A stale deletion gets a short text response.
 Database and cleanup failures still reach the error handler.
 
 ## Nested collections
@@ -304,7 +304,7 @@ uploads to temporary storage.
 
 Use `JSONOrForm` inside form protection. Pass the resulting input to
 `Edit` or `Permitted`. Body values and query values are separate.
-See [partial updates](../examples/guides/web/content/partial-updates.md).
+See [`params`](../params/README.md#partial-edits).
 
 ### Read nested JSON
 
@@ -402,7 +402,7 @@ Check `SingleFile` or the permitted file header and finish reading before
 the request returns. For raw uploads configure a positive per-route
 `StreamLimits` entry, send `application/octet-stream` and `X-CSRF-Token`,
 authorize before reading and handle read errors. See
-[private portraits](../examples/guides/web/content/portrait.md).
+[the files guide](../examples/guides/web/content/files.md).
 
 `web.OpenFile(c.Request, "image", 25<<20)` opens the one file in a field. Return its
 error for a 400 or 413, or look for `web.ErrNoFile`. A large file is read from disk, not
@@ -458,7 +458,7 @@ authenticate as before. `AllowOrigin` takes a function, such as one for developm
 Register resources in the application's `web/resources.go`. Use explicit
 actions and let the route determine the parent IDs. Check the association
 in the query as well as the route. See
-[nested resources](../examples/guides/web/content/nested-routes.md).
+[the routing guide](../examples/guides/web/content/routes.md).
 
 Give a resource more actions in its controller. `Resources` registers them, so the route
 file stays as it is.
@@ -762,7 +762,7 @@ output independent of viewer identity, permissions and request state.
 ### Database-backed fragments
 
 Combine the fragment digest with the data revision. Use `cache.Typed`
-for database-backed entries. See [cards](../examples/guides/web/content/cards.md).
+for database-backed entries. See [the caching guide](../examples/guides/web/content/caching.md#fragments).
 
 ## Private conditional responses
 
@@ -841,7 +841,7 @@ writing headers. Vary shared caches by the negotiated format.
 ## Request IDs
 
 `App` installs `RequestIDs` around reporting. Propagate the request context to
-domain operations and jobs. See [reporting](../examples/guides/web/content/reporting.md).
+domain operations and jobs. See [error reports](../report/README.md).
 
 ## Request failures
 
@@ -876,7 +876,7 @@ request IDs and error reporting apply to both stacks.
 
 Protect browser writes with a form token and configure `SessionCookie`
 for session binding. Keep independently authenticated endpoints separate.
-See [authentication](../examples/guides/web/content/authentication.md).
+See [sign-in](../examples/guides/web/content/sign-in.md).
 
 ## Reverse proxies
 

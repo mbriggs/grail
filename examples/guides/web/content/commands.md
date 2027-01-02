@@ -1,5 +1,7 @@
 # Commands and settings
 
+See what the grail command does, and add commands and settings of your own.
+
 You work on an application with one command, grail, and tell it where it runs with environment variables. This page shows what the command can do, which settings there are, and how to add your own of both.
 
 The examples use the [finished blog](/guides/blog-subscribers).
@@ -267,5 +269,5 @@ If you want to try something out with real records, write a test with `testapp.R
 ## Where to go next {#next}
 
 - [Put the blog online](/guides/blog-deploy), step by step
-- [Run your application in production](/guides/production)
+- [Production](/guides/production)
 - [All commands in detail](https://github.com/mbriggs/grail/blob/main/cmd/grail/README.md)

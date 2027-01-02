@@ -1,8 +1,8 @@
-# Let people manage their account
+# Accounts
 
-So far you create every account in the terminal. This guide adds a page where anyone can sign up, and one where they change their password or email address.
+Let people sign up, and change their password or email address.
 
-It starts from the [finished blog](/guides/blog-subscribers) and its generated sign-in. [Sign-in and permissions](/guides/sign-in) explains that code.
+`grail generate authentication` only creates accounts in the terminal. The examples add the pages for everything else to the [finished blog](/guides/blog-subscribers). [Sign-in and permissions](/guides/sign-in) explains the code they build on.
 
 ## Decide how it works {#plan}
 
@@ -669,4 +669,4 @@ Ask for the current password, as for the other changes. Remember that backups ke
 
 ## Where to go next {#next}
 
-[Sign-in and permissions](/guides/sign-in) covers limits and what each person may do. [Run background jobs](/guides/jobs) explains what happens when an email can’t be sent. To change how the emails look, give them templates, as the [subscribers’ email](/guides/blog-subscribers#jobs) has.
+[Sign-in and permissions](/guides/sign-in) covers limits and what each person may do. [Background jobs](/guides/jobs) explains what happens when an email can’t be sent. To change how the emails look, give them templates, as the [subscribers’ email](/guides/blog-subscribers#jobs) has.

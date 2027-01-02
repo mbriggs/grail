@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import {pick, tools} from "./tools.mjs"
 
 export function check(app,{chapter,run}) {
@@ -148,4 +149,6 @@ import (
 
 ${test.replaceAll("post.Input","Input")}`)
   sh("gofmt -w domain/tries && go vet ./domain/tries && go test -count=1 ./domain/tries")
+  // Rules change often and the generated records are slow to compile, so they mustn't depend on them.
+  assert.ok(!run(app,"go list -deps ./domain").includes("example.com/blog/domain/post"))
 }

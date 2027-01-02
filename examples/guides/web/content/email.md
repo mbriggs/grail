@@ -1,5 +1,7 @@
 # Send email
 
+Write an email as a template, look at it in the browser, and send it from a job.
+
 An email is a Go value with an address, a subject and a text. You write the text in templates, look at it in your browser, and let a job send it.
 
 The examples use the [finished blog](/guides/blog-subscribers). There you built one email and the job that sends it. This guide improves that email and covers everything around it.
@@ -293,9 +295,9 @@ go test ./domain ./web
 
 ## Receive email {#receive}
 
-Your application can also act on mail it gets, such as an answer to a comment or a receipt somebody forwards. A mail service passes each message on to your application, which stores it and handles it in a job. [Route a delivery notice](/guides/inbound) builds one. To answer in the same conversation, call `WithParent` on your message with the headers of the one you got. Set `AutoReply` on anything that answers by itself, so that two programs don’t write to each other forever.
+Your application can also act on mail it gets, such as an answer to a comment or a receipt somebody forwards. [Receive email](/guides/receiving) shows how.
 
 ## Where to go next {#next}
 
-- [Run background jobs](/guides/jobs) has more about retries, limits and sending on a schedule.
+- [Background jobs](/guides/jobs) has more about retries, limits and sending on a schedule.
 - The [mailer README](https://github.com/mbriggs/grail/blob/main/mailer/README.md) covers every field, and sending through a service’s own API instead of SMTP.

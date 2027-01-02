@@ -1,4 +1,6 @@
-# Test your application
+# Testing
+
+Check rules, pages and jobs with ordinary Go tests.
 
 Grail’s tests are ordinary Go tests. Each one starts with an empty database, so it can change whatever it likes, and you can run them all after every change.
 

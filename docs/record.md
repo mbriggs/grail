@@ -33,9 +33,9 @@ creates a savepoint. Keep any native handle borrowed through `pg.Unwrap`
 or `sqlite.Unwrap` inside the callback. A generated relation used with
 the wrong database returns `record.ErrDialectMismatch`.
 
-See the [import exercise](../examples/guides/web/content/transactions.md)
+See the [transactions guide](../examples/guides/web/content/transactions.md)
 for rollback and after-commit behavior, and the
-[review report](../examples/guides/web/content/review-report.md) for
+[query guide](../examples/guides/web/content/find-records.md#sql) for
 typed SQL queries that use the same handles.
 
 ## What belongs where

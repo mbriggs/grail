@@ -1,8 +1,8 @@
-# Accept and serve files
+# Files and uploads
 
-Let authors give a post a cover photo. You’ll take in a file, check it, make a smaller picture, and show it only to people who may read the post.
+Take in a file, check it, and show it only to the right people.
 
-The examples use the [finished blog](/guides/blog-subscribers). Other kinds of files work the same way, and [one section](#other) says what’s different.
+The examples give a post of the [finished blog](/guides/blog-subscribers) a cover photo. Other kinds of files work the same way, and [one section](#other) says what’s different.
 
 ## Decide where files live {#where}
 
@@ -270,7 +270,7 @@ kind, err := file.MediaType()
 
 Send a file like this back with `storage.ServeDownload(w, c.Request, name, file)`. Return it in `web.Stream`, and open and close the file in there, so that a large one isn’t held in memory. The browser then saves it instead of opening it. That matters, because an HTML or SVG file that opens on your own site can act as the person looking at it. `storage.Preview` is only for pictures that your application made itself.
 
-Work that takes more than a second or two, such as converting a video, belongs in a [job](/guides/jobs). Store the original, queue a job with the record’s ID, and show the result when it’s there. [Preview a product video](/guides/product-video) does this with sound and video.
+Work that takes more than a second or two, such as converting a video, belongs in a [job](/guides/jobs). Store the original, queue a job with the record’s ID, and show the result when it’s there. The [storage/media package](https://pkg.go.dev/github.com/mbriggs/grail/storage/media) makes previews of sound and video.
 
 ## Clean up old files {#cleanup}
 
@@ -300,7 +300,7 @@ func (j SweepCoversJob) Run(ctx context.Context, id int64, args SweepCoversArgs)
 }
 ```
 
-Files younger than a day are left alone, because an author may be saving their post right now, and no save takes that long. If yours could, [lock the two against each other](/guides/portrait-cleanup). An older file that no post names can go, since a key is only ever given to the post it was uploaded for. If another table ever uses these files too, ask that one as well before you remove anything.
+Files younger than a day are left alone, because an author may be saving their post right now, and no save takes that long. If yours could, sweep less often and keep files for longer. An older file that no post names can go, since a key is only ever given to the post it was uploaded for. If another table ever uses these files too, ask that one as well before you remove anything.
 
 The command also wrote a test for the job and one for the worker. Both need a folder now, so add this as the first line of each.
 
@@ -385,7 +385,7 @@ Then try both copies together, as in [Back it up, and check the backup](/guides/
 
 - You write its `Transport`, which adds your credentials to each request. Grail doesn’t include one. Amazon’s Go SDK has the signing itself, in its package `aws/signer/v4`.
 - There’s no `Reserve`, `Variant` or `Sweep`. You make the key, store the small picture under a key of its own, and get all names for a sweep from `bucket.Keys`.
-- A bucket can be slow or away, and the connection can break after a file has arrived. Give each call a deadline with `context.WithTimeout`, and note the key in the database before you upload, so that you can check and try again. [Copy a portrait to object storage](/guides/portrait-mirror) shows how.
+- A bucket can be slow or away, and the connection can break after a file has arrived. Give each call a deadline with `context.WithTimeout`, and note the key in the database before you upload, so that you can check and try again.
 
 Keep the bucket private, and let your action check who’s asking, as it does now. `bucket.ServeDownload` fetches a file and passes it on. It holds what the visitor asked for in memory until then, so limit how many run at once.
 
@@ -393,6 +393,6 @@ With very large files, you may not want them to go through your server at all. A
 
 ## Where to go next {#next}
 
-- [Give each account a private portrait](/guides/portrait) does the same for a signed-in person, and lets them download the original.
-- [Reclaim unused portraits](/guides/portrait-cleanup) tests a sweep and repairs lost pictures.
-- [Use a photo twice in a packing note](/guides/photo-gallery) puts photos inside a text.
+- [Rich text](/guides/rich-text#pictures) says what pictures inside a text need.
+- [Back up and restore](/guides/backup#files) copies the files along with the database.
+- The [storage package](https://github.com/mbriggs/grail/blob/main/storage/README.md) lists everything it can do.

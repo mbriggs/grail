@@ -142,7 +142,7 @@ preserving order within each group. Capture keeps the original order.
 ## Browser previews
 
 With generated authentication, run `go run ./cmd/mailers` from the
-application root. The [shop guide](../examples/guides/web/content/password-reset.md)
+application root. The [email guide](../examples/guides/web/content/email.md#preview)
 walks through previewing the email before testing delivery.
 
 To inspect several messages without starting the application, put a small

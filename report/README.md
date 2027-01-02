@@ -31,7 +31,7 @@ pointer causes as seen. The first unhandled report still reaches
 subscribers after a handled report. For example, reporting a failed
 refresh as a warning and then returning the same failure when the cache
 is empty produces two events. If the outcome is already known, report
-it once. See the [tracking example](../examples/guides/web/content/reporting.md).
+it once.
 
 Repeating a report or wrapping an already reported error does not send
 another event at the same disposition. Joining an additional failure

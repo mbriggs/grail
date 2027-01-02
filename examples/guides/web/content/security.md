@@ -1,4 +1,6 @@
-# Keep your application secure
+# Security
+
+See which attacks Grail stops, and what’s left for you to do.
 
 Grail stops many common attacks without your help. This page goes through them one at a time, and shows what’s left for you to do.
 
@@ -105,7 +107,7 @@ A file’s name and type are whatever the sender says. A picture can be a web pa
 - Send it back with `storage.ServeDownload`, so that the browser saves it instead of opening it.
 - Check on every download who may have it.
 
-[Give each account a private portrait](/guides/portrait) does all five.
+[Files and uploads](/guides/files) does all five.
 
 ## Your server fetches the wrong address {#fetch}
 
@@ -133,7 +135,7 @@ Grail accepts forms up to 64 KB and eight uploads at a time, and cuts off visito
 
 If `SECRET_KEY_BASE` leaks, put a new one on every server. Nobody is signed out, but open pages reconnect and sign-in forgets which browsers it knew. A new `RESET_KEY` makes the reset links that are on their way useless.
 
-Logs and error reports are easy to forget. In production, Grail logs the kind of an error and not its text, and no addresses, forms or emails. The text still goes to an error service if you [connect one](/guides/production#errors), and the database keeps it for a failed job. So write `fmt.Errorf("post %d: %w", id, err)`, and leave out what people typed. Fields of a report whose name contains `password`, `token`, `secret` or similar are left out. Other personal fields [you remove yourself](/guides/reporting#fields).
+Logs and error reports are easy to forget. In production, Grail logs the kind of an error and not its text, and no addresses, forms or emails. The text still goes to an error service if you [connect one](/guides/production#errors), and the database keeps it for a failed job. So write `fmt.Errorf("post %d: %w", id, err)`, and leave out what people typed. Fields of a report whose name contains `password`, `token`, `secret` or similar are left out. Other personal fields you remove yourself before you send a report on.
 
 The best protection for personal data is not having it. Ask only for what you use, and delete it when you’re done.
 

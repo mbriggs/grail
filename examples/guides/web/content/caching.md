@@ -1,6 +1,8 @@
-# Make pages faster with caching
+# Caching
 
-A cache keeps an answer, so that you don’t have to work it out again. It also makes old answers possible, so find out first what’s slow and whether there’s a simpler fix.
+Keep an answer, so that you don’t have to work it out again.
+
+A cache makes old answers possible, so find out first what’s slow and whether there’s a simpler fix.
 
 The examples add to the [finished blog](/guides/blog-subscribers).
 
@@ -117,7 +119,7 @@ In `index.html.grail`, the posts are now in `data.Posts.Rows`, and the page link
 
 Reading the stored answer is a query too, and storing one takes two more. So this only helps if your own query is slower than that, as one that counts a large table is. An error isn’t stored, and the next request tries again.
 
-The same works for an answer from another service, such as an exchange rate. Call it with a [time limit](/guides/supplier), and don’t call `Fetch` inside a transaction.
+The same works for an answer from another service, such as an exchange rate. Call it with a [time limit](/guides/services), and don’t call `Fetch` inside a transaction.
 
 ## Remove an answer, or give it a new name {#keys}
 
@@ -290,7 +292,7 @@ Store IDs and the few values you show, not whole records. A stored record would 
 | `memory.New` | HTML and other text | Each server has its own copy, and it’s gone after a restart |
 | `Discussed.Local()` | The same answer several times in one request | Make one for each request |
 
-Memory has a limit, 8 MB in the example, and drops what wasn’t used for longest. The table grows until you clean it up. That doesn’t matter for a single key. With a key for each post, run [Prune from a job](/guides/cache#cleanup).
+Memory has a limit, 8 MB in the example, and drops what wasn’t used for longest. The table grows until you clean it up. That doesn’t matter for a single key. With a key for each post, call `Prune` from a [scheduled job](/guides/jobs#schedule).
 
 If the table can’t be read, `Fetch` returns the error, and here the whole page fails. That’s fine for a cache in the same database as the posts. If yours is elsewhere, log the error and show the page without the list.
 
@@ -352,4 +354,4 @@ The draft matters most here. Ada’s visit puts its card in the cache, and a gue
 
 ## Where to go next {#next}
 
-[Cache a shipping quote](/guides/cache) tries out versions and lifetimes with a slow service. [Reuse a product card](/guides/cards) follows one card through the server’s and the browser’s cache. [Operate a shared quote cache](/guides/cache-operations) covers encryption, outages and limits.
+The [cache package](https://github.com/mbriggs/grail/blob/main/cache/README.md) covers encryption, outages, sharding and limits.

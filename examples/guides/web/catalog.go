@@ -38,25 +38,17 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"tutorial", "Build a blog", []string{"getting-started", "blog-authors", "blog-drafts", "blog-comments", "blog-live", "blog-subscribers", "blog-deploy"}},
-	{"data", "Work with data", []string{"database", "relations", "validation", "save-records", "find-records"}},
-	{"web", "Build pages", []string{"routes", "controllers", "pages", "forms", "updates", "assets"}},
+	{"data", "Work with data", []string{"database", "relations", "validation", "save-records", "transactions", "find-records", "postgresql"}},
+	{"web", "Build pages", []string{"routes", "controllers", "pages", "forms", "rich-text", "updates", "assets", "dates"}},
 	{"accounts", "Manage accounts", []string{"sign-in", "accounts"}},
-	{"services", "Add jobs, email and APIs", []string{"jobs", "email", "files", "caching", "api", "agents"}},
-	{"operations", "Test and run it", []string{"testing", "errors", "commands", "security", "production"}},
-	{"shop", "Shop basics", []string{"shop", "product-forms", "authentication", "password-reset", "portrait", "restocks", "deployment"}},
-	{"shop-data", "Shop data", []string{"migrations", "reviews", "review-report", "composite-keys", "stock-view", "transactions", "replicas", "stocktake"}},
-	{"shop-pages", "Shop pages", []string{"application-layout", "routing", "nested-routes", "cards", "questions", "partial-updates", "notes", "photo-gallery", "product-video"}},
-	{"shop-services", "Shop services", []string{"batches", "live-stock", "stock-channel", "push", "calendar", "warehouses", "cache", "cache-operations", "inbound", "supplier", "portrait-mirror", "portrait-cleanup", "packing-links"}},
-	{"shop-operations", "Shop operations", []string{"product-testing", "reporting", "recovery", "backup", "postgres-restore", "upgrades"}},
+	{"services", "Add jobs, email and APIs", []string{"jobs", "email", "receiving", "push", "files", "caching", "services", "api", "agents"}},
+	{"operations", "Test and run it", []string{"testing", "errors", "commands", "security", "production", "backup", "upgrades"}},
 }
 
 type section struct {
 	ID, Title string
 	Chapters  []document
 }
-
-// Shop says that the chapters are examples on a shop, and not the guide to a subject.
-func (s section) Shop() bool { return strings.HasPrefix(s.ID, "shop") }
 
 func articles(files fs.FS) ([]document, error) {
 	var posts []document
@@ -235,6 +227,9 @@ func plainSummary(md goldmark.Markdown, summary string) bool {
 func searchIndex(docs []document) []result {
 	packages := make(map[string][]string)
 	for _, name := range slices.Sorted(maps.Keys(packageGuides)) {
+		if packageGuides[name] == "" {
+			continue
+		}
 		url := "/guides/" + packageGuides[name]
 		packages[url] = append(packages[url], name)
 	}
@@ -251,52 +246,53 @@ func searchIndex(docs []document) []result {
 	return rows
 }
 
-// Match each public package to a worked example. Keep the chapter's title
-// in one place so editorial changes also reach the API directory.
+// Match each public package to the guide that uses it. Keep the guide's title
+// in one place so editorial changes also reach the API directory. An empty one
+// has its own README instead.
 var packageGuides = map[string]string{
-	"actioncable":           "stock-channel",
-	"actioncable/cabletest": "stock-channel#test",
-	"arel":                  "review-report",
-	"cable":                 "live-stock",
-	"cable/pg":              "live-stock#local",
+	"actioncable":           "",
+	"actioncable/cabletest": "",
+	"arel":                  "find-records#sql",
+	"cable":                 "updates",
+	"cable/pg":              "updates",
 	"cache":                 "caching",
-	"cache/memory":          "cache#local",
-	"cache/rails":           "cache#identity",
-	"calendar":              "calendar",
+	"cache/memory":          "caching#store",
+	"cache/rails":           "",
+	"calendar":              "",
 	"job":                   "jobs",
-	"job/admin":             "recovery",
+	"job/admin":             "jobs#watch",
 	"job/jobtest":           "testing#jobs",
-	"mailbox":               "inbound",
+	"mailbox":               "receiving",
 	"mailer":                "email",
-	"mailer/deliveries":     "inbound#duplicate",
+	"mailer/deliveries":     "",
 	"mailer/preview":        "email#preview",
 	"migrate":               "database",
-	"migrate/pg":            "migrations#postgresql",
+	"migrate/pg":            "database",
 	"model":                 "forms",
 	"helper":                "pages",
-	"mcp":                   "authentication#agents",
-	"mcp/mcptest":           "authentication#agents",
-	"oauth":                 "authentication#other-apps",
-	"oauth/oauthtest":       "authentication#other-apps",
-	"params":                "partial-updates",
-	"publichttp":            "supplier",
+	"mcp":                   "agents",
+	"mcp/mcptest":           "agents",
+	"oauth":                 "api",
+	"oauth/oauthtest":       "agents",
+	"params":                "",
+	"publichttp":            "services#addresses",
 	"record":                "save-records",
-	"record/pg":             "transactions#postgresql",
-	"record/sqlite":         "restocks#sale",
-	"recordgen":             "stock-view",
-	"report":                "reporting",
-	"richtext":              "notes",
-	"schema":                "stock-view",
-	"schema/pg":             "stock-view#postgresql",
-	"schema/sqlite":         "stock-view",
-	"signed":                "packing-links",
+	"record/pg":             "postgresql",
+	"record/sqlite":         "transactions#snapshot",
+	"recordgen":             "find-records#sql",
+	"report":                "production#errors",
+	"richtext":              "rich-text",
+	"schema":                "",
+	"schema/pg":             "",
+	"schema/sqlite":         "",
+	"signed":                "security#links",
 	"storage":               "files",
-	"storage/media":         "product-video",
-	"testdb":                "product-testing#isolation",
-	"testdb/pg":             "product-testing#isolation",
-	"turbo":                 "stock-channel#html",
+	"storage/media":         "",
+	"testdb":                "testing#data",
+	"testdb/pg":             "testing#postgresql",
+	"turbo":                 "updates",
 	"web":                   "routes",
-	"web/browser":           "routing",
+	"web/browser":           "",
 	"web/browsertest":       "testing#browser",
 	"web/webtest":           "testing",
 	"webpush":               "push",
@@ -320,6 +316,10 @@ func (l *layout) Packages() ([]reference, error) {
 	}
 	var refs []reference
 	for _, name := range slices.Sorted(maps.Keys(packageGuides)) {
+		if packageGuides[name] == "" {
+			refs = append(refs, reference{name, link{"README", "https://github.com/mbriggs/grail/tree/main/" + name}})
+			continue
+		}
 		url := "/guides/" + packageGuides[name]
 		guide, ok := guides[url]
 		if !ok {

@@ -378,7 +378,7 @@ assignment in the blog failed the test. A text match cannot establish
 visual placement or visibility, which the browser checks separately.
 
 ONCE’s custom emoji test uses `assert_field` to check a draft. A fresh
-reader testing a [parcel scan](../../examples/guides/web/content/product-forms.md)
+reader testing a parcel scan
 had to search the response for a value and initially required an explicit
 `type="text"`. The server can omit that attribute. `webtest.AssertValue`
 replaced the import and three-line check with one named field assertion.
@@ -420,7 +420,7 @@ form added 45 (40,784 B) and seven (32,320 B) respectively. The SQL
 and request counts stayed the same. The changes affect test binaries only.
 
 A fresh PostgreSQL reader found that Go printed PASS after skipping
-the requested test. The [rate exercise](../../examples/guides/web/content/product-testing.md)
+the requested test. The rate exercise
 now distinguishes the named result and gives each clerk a separate
 form token. The reader reproduced the skip, ran the test and changed
 one UUID digit. The second quote succeeded, failing the 422 assertion.
@@ -535,7 +535,7 @@ tie-breaker and passed the restored tests and lint.
 ## Composite primary keys
 
 The Rails guide moves from one key to a list of tuples. In the
-[warehouse exercise](../../examples/guides/web/content/composite-keys.md)
+warehouse exercise
 the warehouse and product ID identify one count. On PostgreSQL and
 SQLite, Rails `72fd525d9c` inferred both key columns from the same
 table definition, returned south and north in the requested order
@@ -562,7 +562,7 @@ returned West. A separate session saw West throughout. Updating the
 old version raised `StaleObjectError`.
 
 Grail already lets the caller pass the writer to the conflict reload.
-The [parcel test](../../examples/guides/web/content/replicas.md) holds
+The parcel test holds
 the copy one edit behind. Both generated shops detected a reload
 from the stale copy. A fresh SQLite reader saw West again, restored
 the writer and confirmed East. [Stockroom](../../examples/store/replica_test.go)
@@ -573,7 +573,7 @@ uses a read-only SQLite backup.
 
 Rails' model generator writes `app/models` and a migration. Its querying
 guide separates record selection from calculations. The
-[stocktake](../../examples/guides/web/content/stocktake.md)
+stocktake
 uses a collection to list the empty shelves and one checked SQL query to
 count products and units. A validation edit changed the build ID of
 `domain/product` and left `domain` unchanged. On PostgreSQL and SQLite,
@@ -613,7 +613,7 @@ stock warning check in Chromium. The clipboard kept the exact source.
   records a base issue. The previous implementation panicked in
   `TestNilFieldsAddBaseIssues`.
 - Rails’ uniqueness validation still needs a unique index. In the
-  [parcel exercise](../../examples/guides/web/content/migrations.md)
+  parcel exercise
   the generated model translates that index conflict. On both databases,
   the browser got 422 on duplicate creation and on an edit. The form kept
   the unsaved weight. A reload showed the original barcode.
@@ -670,7 +670,7 @@ stock warning check in Chromium. The clipboard kept the exact source.
   different four-byte object behind the same ETag on a local TLS
   endpoint. Provider signing and retention policy stay with the app.
 - Action Text’s `Content` test resolves a gallery in one query. Campfire
-  preloads message embeds. The [packing note](../../examples/guides/web/content/photo-gallery.md)
+  preloads message embeds. The packing note
   repeats one photo with two captions. The SQLite inventory used to
   align query rows with token positions by hand. Now `draft.Verify`
   binds the positions and `VerifiedGallery` takes previews by photo ID.
@@ -696,7 +696,7 @@ stock warning check in Chromium. The clipboard kept the exact source.
   guide distinguishes an expired quote from one for a different weight
   (TestRefreshVersionIsolation).
 - *Active Record Associations* resolves models across namespaces with
-  `class_name`. The [stock list](../../examples/guides/web/content/stock-view.md)
+  `class_name`. The stock list
   contrasts a local preload, a view for packing and an explicit call
   to reserve stock. In the generated SQLite shop, selling the last tin
   emptied the list. Leaving one tin made the final assertion fail.
@@ -759,7 +759,7 @@ hours respectively. Substituting 24 hours failed the spring assertion
 at 10:00. All five restored shop tests passed.
 
 Solid Queue's `limits_concurrency` can group jobs across classes.
-The [warehouse exercise](../../examples/guides/web/content/warehouses.md)
+The warehouse exercise
 puts two queues on two printers. Removing the shared group freed a
 printer too soon. A fresh shop ran this and TestRestock with only the
 queue installed. Its web files were unchanged. Adding authentication
@@ -776,7 +776,7 @@ Toronto with 14:00 UTC missed Sunday’s opening by an hour.
 
 Solid Cable’s listener polls for committed messages. The shop sells
 from a separate command, so its web server must poll too. Campfire
-can also wake local listeners on commit. In the [desk exercise](../../examples/guides/web/content/live-stock.md),
+can also wake local listeners on commit. In the desk exercise,
 a rollback left the listener quiet and two sales took one refresh
 signal. Removing the hub from the writer’s context failed the check.
 
@@ -804,7 +804,7 @@ An independent reader used the guides and public API docs to build a
 first test took 5.8 seconds. A 38-line replay extension checked the
 saved position and revocation within a batch. The reader needed clearer
 seller setup, standalone SQLite migrations and cursor semantics. Those
-now live in the [channel guide](../../examples/guides/web/content/stock-channel.md),
+now live in the channel guide,
 the [cable README](../../cable/README.md#retained-messages) and Listener docs.
 
 ## Accepting a request and finishing work

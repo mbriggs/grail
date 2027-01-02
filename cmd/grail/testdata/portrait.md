@@ -6,7 +6,7 @@ Let sellers upload a portrait, preview it and download the original. Two sellers
 
 When a seller visits `/portrait`, the server looks up the file using the account in the session.
 
-Start with the [authenticated shop](/guides/authentication#seller). On PostgreSQL, set `GRAIL_APP_TEST_URL` to your test database. Stop the server. Run these commands in the shop directory. Only the server should write to the private directory. Use a filesystem that supports hard links.
+Start with the authenticated shop. On PostgreSQL, set `GRAIL_APP_TEST_URL` to your test database. Stop the server. Run these commands in the shop directory. Only the server should write to the private directory. Use a filesystem that supports hard links.
 
 ```bash
 mkdir -m 700 private
@@ -100,7 +100,7 @@ func Open(ctx context.Context, disk storage.Disk, key string, small bool) (io.Re
 
 `Reserve` creates a private directory. Only this request knows the new
 key, so it can publish both files without competing with another upload.
-For a [copy that can race with another writer](/guides/portrait-mirror),
+For a copy that can race with another writer,
 check which bytes won. `Owns` checks the shape of a key. The controller
 must still check who can read it.
 
@@ -252,14 +252,14 @@ bin/grail server
 Sign in and open `/session`. Upload a small PNG. Download should return identical
 bytes. Visit `/portrait?small` to see the generated PNG preview.
 
-Follow [Create your first seller](/guides/authentication#seller) again with a different email address. Open a private browser window and sign in with that second account. Visit `/portrait`. You should get 404. Return to the first window, upload a text file and look for 422 in the Network panel. Download the original again to check that the rejected upload left it intact.
+Follow Create your first seller again with a different email address. Open a private browser window and sign in with that second account. Visit `/portrait`. You should get 404. Return to the first window, upload a text file and look for 422 in the Network panel. Download the original again to check that the rejected upload left it intact.
 
 A request over the multipart limit returns 413 before the controller runs. A file
 over 1 MiB that fits inside that request limit gets 400 from the action.
 
 ## Diagnose a missing image {#missing}
 
-If the preview returns 404, try downloading the original. A working download means the account still has a portrait. You can [rebuild the preview](/guides/portrait-cleanup#repair) from the original. If both files are missing, check the account’s `photo_key` and the directory it names.
+If the preview returns 404, try downloading the original. A working download means the account still has a portrait. You can rebuild the preview from the original. If both files are missing, check the account’s `photo_key` and the directory it names.
 
 The controller opens the private directory for each upload or download and closes it when the request ends. A missing directory or a permission error needs the operator’s attention. The controller reports those errors even when it would return 404 for a missing file inside the directory.
 
@@ -269,4 +269,4 @@ In the first window, open the console on `/session` and run `await fetch("/portr
 
 ## Plan cleanup {#cleanup}
 
-Publishing the files and committing the user row are separate operations. A failed save or a replacement can leave an unused directory. Try [reclaiming unused portraits](/guides/portrait-cleanup) in a temporary directory. Before deploying, decide how long an upload may be in flight and how to exclude concurrent attachments. Only remove a key after checking every reference under that exclusion. See [Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) for the callback contract.
+Publishing the files and committing the user row are separate operations. A failed save or a replacement can leave an unused directory. Try reclaiming unused portraits in a temporary directory. Before deploying, decide how long an upload may be in flight and how to exclude concurrent attachments. Only remove a key after checking every reference under that exclusion. See [Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) for the callback contract.

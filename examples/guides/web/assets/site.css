@@ -146,14 +146,8 @@ dialog mark{background:none;color:var(--ink);font-weight:600;text-decoration:und
 .path p{margin:.4rem 0 0}
 .path:has(h2){padding:1.5rem 1.75rem 1.6rem}
 .path ol{columns:2;column-gap:2.3rem;padding-left:1.4rem;margin:1rem 0 0}
-.path li,.examples li{break-inside:avoid;padding:.25rem 0}
+.path li{break-inside:avoid;padding:.25rem 0}
 .path li::marker{color:var(--muted)}
-.examples{border-top:1px solid var(--gold);padding-top:1.6rem}
-.examples h2{margin:0;scroll-margin-top:1rem}
-.examples>div{columns:3 15rem;column-gap:2.3rem;margin-top:1.5rem}
-.examples>div>div{break-inside:avoid-column;margin-bottom:1.75rem}
-.examples h3{margin:0 0 .4rem;font-size:1.05rem}
-.examples ul{list-style:none;margin:0;padding:0}
 .directory code{overflow-wrap:anywhere}
 @media(max-width:600px){.path ol{columns:1}}
 .topic{display:grid;grid-template-columns:29% minmax(0,1fr);border-top:1px solid var(--gold)}

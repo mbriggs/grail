@@ -59,7 +59,6 @@
 		<p class="lede">{{ data.Summary }}</p>
 		{% if data.URL == "/guides" %}
 			{% render "shared/chapters" %}
-			{% render "shared/shop" %}
 		{% else if data.URL == "/api" %}
 			<p>For the exact version your app uses, run <code>go doc github.com/mbriggs/grail/web</code> in the app directory. Append a name such as <code>.Controller</code> to inspect one type. Pre-release changes may take time to appear on pkg.go.dev.</p>
 			{% render "shared/api" %}

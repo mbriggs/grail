@@ -1,4 +1,6 @@
-# Run background jobs
+# Background jobs
+
+Do slow work after the page has been sent, and try again when it fails.
 
 A job is work that you write down now and do later. The visitor gets an answer right away, and a second program, the worker, does the rest and tries again when something fails.
 
@@ -110,7 +112,7 @@ func (j CountPostsJob) Run(ctx context.Context, id int64, args CountPostsArgs) e
 }
 ```
 
-The worker holds the schedule, so you don’t need `cron`. Several workers queue each run only once. If a run is still going when the next is due, that one is skipped. If no worker was running at seven, the job runs when one starts, and only once even if it missed a week. [After a weekend offline](/guides/warehouses#downtime) shows how to catch up on every run.
+The worker holds the schedule, so you don’t need `cron`. Several workers queue each run only once. If a run is still going when the next is due, that one is skipped. If no worker was running at seven, the job runs when one starts, and only once even if it missed a week. Set [`Scheduler.CatchUp`](https://github.com/mbriggs/grail/blob/main/job/README.md#recurring-tasks) to run every one it missed.
 
 ## Plan for failure {#failures}
 
@@ -195,7 +197,7 @@ With no room left, the job waits for its turn. That isn’t a failure. After a q
 
 A job that writes to 10,000 people starts again from the first one if the worker stops. Let one job queue many small ones, as `AnnouncePostJob` does in the blog. Then one bad address holds up nobody else.
 
-To do something when all of them are finished, [use a batch](/guides/batches). A job that can’t be split, such as a long import, can [save its place](https://github.com/mbriggs/grail/blob/main/job/README.md#resumable-jobs) and go on from there.
+To do something when all of them are finished, [use a batch](https://github.com/mbriggs/grail/blob/main/job/README.md#job-batches). A job that can’t be split, such as a long import, can [save its place](https://github.com/mbriggs/grail/blob/main/job/README.md#resumable-jobs) and go on from there.
 
 When you deploy, the worker stops taking jobs and gives the running ones 30 seconds. Then their `ctx` ends. Pass it to every call you make, so that the job stops and can start again with the next worker. A job that ignores it holds up the deploy until something kills the worker.
 
@@ -253,7 +255,7 @@ func TestRemindAuthorJob(t *testing.T) {
 }
 ```
 
-`MakeDue` skips the week, and `Work` runs one job. Add one more test like it, for a post that was published in the meantime. [Test your application](/guides/testing#jobs) has more.
+`MakeDue` skips the week, and `Work` runs one job. Add one more test like it, for a post that was published in the meantime. [Testing](/guides/testing#jobs) has more.
 
 ## Keep an eye on it {#watch}
 
@@ -270,4 +272,4 @@ func TestRemindAuthorJob(t *testing.T) {
 
 ## Where to go next {#next}
 
-[Email your readers](/guides/blog-subscribers) builds a job step by step. [Recover failed work](/guides/recovery) practises an outage. The [job package](https://github.com/mbriggs/grail/blob/main/job/README.md) describes every option.
+[Email your readers](/guides/blog-subscribers) builds a job step by step. The [job package](https://github.com/mbriggs/grail/blob/main/job/README.md) describes every option.

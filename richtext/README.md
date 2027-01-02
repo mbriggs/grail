@@ -231,5 +231,5 @@ uploads before calling `Verify`. Find grants in `draft.Tokens()` and keep
 the draft returned by `ReplaceTokens`. Verify the permanent references,
 check the writer's access to every photo and save in the same transaction.
 `Stored` preserves positions and captions and drops preview URLs, filenames
-and child markup. Check its size before writing. See the [packing note](../examples/guides/web/content/photo-gallery.md),
+and child markup. Check its size before writing. See the
 [SQLite gallery](../examples/sqlite/gallery.go) and [upload transaction](../examples/sqlite/gallery_upload.go).

@@ -1,12 +1,14 @@
 # Sign-in and permissions
 
+Find out who is visiting, and decide what they may see and change.
+
 Sign-in tells you who is visiting. Permissions decide what that person may see and change. Grail writes the first for you, and the second is up to your application.
 
 The examples use the [finished blog](/guides/blog-subscribers). [Give each post an author](/guides/blog-authors) shows how it got its sign-in, step by step.
 
 ## What you get {#parts}
 
-`grail generate authentication` and `grail db:prepare` add accounts to an application. All of it is code in your project that you can read and change.
+`grail generate authentication` and `grail db:prepare` add accounts and a login page to an application. All of it is code in your project that you can read and change.
 
 | Where | What it does |
 | --- | --- |
@@ -136,11 +138,11 @@ Make the first editor by hand, with `UPDATE users SET editor = true WHERE email_
 
 There’s no sign-up page, because only you know who should be let in. `go run ./cmd/create-user ada@example.org` adds one person. Your own page can call the same function, `domain.CreateUser`. The account works at once.
 
-That’s fine when you add people you know. To let anyone sign up, confirm their address first. [Let people manage their account](/guides/accounts) builds those pages, and the ones for changing a password or an address.
+That’s fine when you add people you know. To let anyone sign up, confirm their address first. [Accounts](/guides/accounts) builds those pages, and the ones for changing a password or an address.
 
-## Recover a password {#password}
+## Password resets {#password}
 
-Password resets are already there. They appear once you [set up mail](/guides/password-reset). The link works for 15 minutes, and a reset ends all sessions of that user.
+They’re already there, and appear once `RESET_KEY`, `RESET_ORIGIN` and `RESET_FROM` [are set](/guides/commands#settings) and a [worker](/guides/jobs#worker) runs to send the mail. The link works for 15 minutes, and a reset ends all sessions of that user.
 
 ## Slow down guessing {#limits}
 
@@ -220,4 +222,4 @@ Write one like it for every role. For records that belong to somebody, also send
 
 ## Where to go next {#next}
 
-[Build a form](/guides/forms) shows which fields a browser may fill in. [Find records](/guides/find-records) has more on queries like `own`. To let another app or an AI agent act for a user without their password, see [other apps](/guides/authentication#other-apps).
+[Build a form](/guides/forms) shows which fields a browser may fill in. [Find records](/guides/find-records) has more on queries like `own`. To let another app or an AI agent act for a user without their password, see [APIs](/guides/api) and [agents](/guides/agents).

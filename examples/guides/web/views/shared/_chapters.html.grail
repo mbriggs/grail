@@ -9,7 +9,7 @@
 				{% end %}
 			</ol>
 		</nav>
-	{% else if !group.Shop() %}
+	{% else %}
 		<section class="topic">
 			<h2 id="{{ group.ID }}" tabindex="-1">{{ group.Title }}</h2>
 			<div>

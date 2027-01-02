@@ -154,7 +154,7 @@ ALTER TABLE "posts" DROP COLUMN "edited_at";
 
 Write such updates in SQL. Your Go code changes over time, and the migration has to do the same thing next year.
 
-One statement holds its rows until it’s done. For a table with millions of rows, only add the column here. Then fill it from a [job](/guides/restocks) that takes [one batch at a time](/guides/find-records#batches).
+One statement holds its rows until it’s done. For a table with millions of rows, only add the column here. Then fill it from a [job](/guides/jobs) that takes [one batch at a time](/guides/find-records#batches).
 
 ## Rebuild a table on SQLite {#rebuild}
 

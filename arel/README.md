@@ -23,5 +23,5 @@ For SQLite, use `arel.From[post]("", "posts")`, replace `ILike` with
 `Like` and call `BuildFor(arel.SQLite)`. Check the error before passing
 `sql, args...` to the database. SQLite rejects PostgreSQL-only expressions.
 For window functions, recursive queries and set operations, put the SQL in
-`queries.sql`. The [review report](../examples/guides/web/content/review-report.md)
-shows how to generate a typed result for a ranking query.
+`queries.sql`. The [query guide](../examples/guides/web/content/find-records.md#sql)
+shows how to generate a typed result for such a query.

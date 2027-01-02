@@ -203,7 +203,7 @@ func TestAnchors(t *testing.T) {
 		"no title",
 		"# Title\n\nSummary\n\n## First {#x}\n\n## Second {#x}",
 		"# Title\n\nSummary\n\n## {#empty}",
-		"# Title\n\nSummary\n\n## See *[the shop](/guides/shop)* {#shop}",
+		"# Title\n\nSummary\n\n## See *[the jobs](/guides/jobs)* {#jobs}",
 	} {
 		if _, err := readGuide([]byte(s)); err == nil {
 			t.Errorf("accepted %q", s)
@@ -223,13 +223,13 @@ func TestAnchors(t *testing.T) {
 	}
 	t.Run("search the rendered section", func(t *testing.T) {
 		const source = "# Guide\n\nSummary.\n\n## Flag *low* stock {#low-stock}\n\n" +
-			"See [the shop](/guides/shop).\n\n### Save one item {#save}\n\n" +
+			"See [the jobs](/guides/jobs).\n\n### Save one item {#save}\n\n" +
 			"```go\nif n < 5 && open {\n}\n```\n\n## Order more {#order}\n\nBuy two."
 		page, readErr := readGuide([]byte(source))
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		if len(page.Headings) != 2 || page.Headings[0].Text != "See the shop. Save one item if n < 5 && open { }" ||
+		if len(page.Headings) != 2 || page.Headings[0].Text != "See the jobs. Save one item if n < 5 && open { }" ||
 			page.Headings[1].Text != "Buy two." {
 			t.Errorf("indexed sections %#v", page.Headings)
 		}
@@ -238,15 +238,15 @@ func TestAnchors(t *testing.T) {
 
 func TestGuideSummary(t *testing.T) {
 	guide := func(summary string) (document, error) {
-		return readGuide([]byte("# Read a price\n\n" + summary + "\n\n## Price {#price}\n\nSee [the shop](/guides/shop)."))
+		return readGuide([]byte("# Read a price\n\n" + summary + "\n\n## Price {#price}\n\nSee [the jobs](/guides/jobs)."))
 	}
-	for _, s := range []string{"[shop](/guides/shop)", "Open `/portrait`.", "**Important**", "Read <em>both</em>.", "   "} {
+	for _, s := range []string{"[jobs](/guides/jobs)", "Open `/portrait`.", "**Important**", "Read <em>both</em>.", "   "} {
 		if _, err := guide(s); err == nil || !strings.Contains(err.Error(), "plain text") {
 			t.Errorf("summary %q: %v", s, err)
 		}
 	}
 	doc, err := guide("A mug costs $4.\nWhat about a plate?")
-	if err != nil || doc.Summary != "A mug costs $4. What about a plate?" || !strings.Contains(string(doc.HTML), `href="/guides/shop"`) {
+	if err != nil || doc.Summary != "A mug costs $4. What about a plate?" || !strings.Contains(string(doc.HTML), `href="/guides/jobs"`) {
 		t.Fatalf("summary %q, body %q, error %v", doc.Summary, doc.HTML, err)
 	}
 	doc, err = readGuide([]byte("# A form\n\nUse a label.\n\n## Fields {#fields}\n\n<label>Name</label> and `<label>`."))

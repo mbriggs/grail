@@ -36,7 +36,7 @@ The tutorial uses [SQLite](examples/guides/web/content/getting-started.md).
 Tests create temporary databases.
 The generated server opens an existing file with [sqlite.Open](record/sqlite/README.md).
 
-[PostgreSQL](examples/guides/web/content/migrations.md) uses separate
+[PostgreSQL](examples/guides/web/content/testing.md#postgresql) uses separate
 development and test databases. Install matching client tools and use
 a local role with permission to create databases.
 
@@ -50,16 +50,6 @@ Run `grail check --deploy --json` with the server environment before rollout.
 This checks web settings and the format of an optional `RESET_KEY` offline.
 The generated script policy blocks scripts and workers until configured
 in `web/routes.go`.
-
-## Build a shop
-
-Stop the blog server before you [start the shop](http://127.0.0.1:4000/guides/shop).
-Both projects use the same port. Record a delivery and flag low stock.
-Continue with [sign-in](http://127.0.0.1:4000/guides/authentication),
-[password reset](http://127.0.0.1:4000/guides/password-reset) and a
-[private upload](http://127.0.0.1:4000/guides/portrait). Then
-[run the server and worker](http://127.0.0.1:4000/guides/deployment)
-outside the checkout.
 
 ## Guides
 

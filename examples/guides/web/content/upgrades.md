@@ -1,74 +1,76 @@
-# Rehearse a Grail upgrade
+# Upgrade Grail
 
-Keep a shop’s custom controller, check the generated records and make sure a new worker can still handle yesterday’s queue.
+Move an application to a newer version of Grail, and find out beforehand what would break.
 
-## Moving to the single records API {#records}
+Three things change with a version: the library that your code calls, the code that Grail generates for you, and sometimes a table that it keeps its own data in.
 
-Remove the `compact` setting from each records package in `grail.json`.
-Add `"associations": true` wherever you use generated associations or
-preloads. Run `bin/grail db:generate` and review the diff. Programmatic
-generators now call `recordgen.PostgreSQL.Generate` or
-`recordgen.SQLite.Generate` with `recordgen.Options`. Use
-`arel.Query(scope)` for select operations. Call `Preload` on the
-collection itself. See [Stocktake](/guides/stocktake).
+## See which version you have {#version}
 
-Use `web.App.Handler` for the browser stack or `web.FormProtection{MaxBytes: limit}.Handler(mux)`
-for form processing alone. AVIF and HEIC workers need an ffprobe build
-that supports tile grids.
-
-Before switching traffic, check the formats your application uses.
-
-- Encrypted cookies and flash values using nested metadata expire on the
-  switch. Plan for users to sign in again. Replace SHA-1 key settings and
-  reissue affected signed links.
-- Start a fresh cache namespace for GE1 entries. Move encrypted cable
-  subscriptions to a new topic if retained messages use plaintext or
-  previous key identifiers. Drain old subscribers first.
-- Before upgrading from a revision earlier than `c30ac588`, stop SQLite
-  batch producers and let workers finish all batches and enqueue their
-  callbacks. Verify that `SELECT count(*) FROM grail_jobs_batches WHERE finished_at IS NULL`
-  returns zero. Older batches used zero to mean immediate delivery. Current
-  workers interpret zero as January 1, 1970, inflating queue latency.
-- Check queued payloads with custom JSON methods, fixed byte arrays or
-  `omitempty` fields. Stored JSON now uses Go JSON v2 with deterministic
-  map ordering, null collections and nanosecond durations. Finish any
-  incompatible work before switching workers.
-- Signed attachments remain usable. Unsigned archived cards no longer
-  acquire a signature on read.
-
-## Identify the version in use {#version}
-
-From either [tutorial shop](/guides/shop), check where Go finds Grail.
+Ask Go, in the application’s folder.
 
 ```bash
 go list -m github.com/mbriggs/grail
 ```
 
-Look for `=>` and the directory of your checkout. The shop uses that source for both its imports and its local `bin/grail` tool. Changing the checkout changes both immediately. A version number to the left of the arrow cannot tell you which source you built. Record the checkout’s commit and any local changes.
+An arrow `=>` with a folder behind it means that you use a checkout on your disk. Then the commit of that checkout is your version, and it changes as soon as you pull. The `grail` command always comes from the same version as the library.
 
-Keep the working shop and its binaries available during the rehearsal. Use a separate working copy and a [restored SQLite](/guides/backup) or [restored PostgreSQL](/guides/postgres-restore) database. Point the rehearsal copy’s `go.mod` replacement at the candidate checkout. Run the same module check again. Make sure the original application still points at the previous source.
+## Read what changed {#changes}
 
-## Check a candidate {#candidate}
+[What applications can do](https://github.com/mbriggs/grail/blob/main/docs/evolution.md) lists each feature, with what an earlier application has to change to get it. `git log` in a checkout has the rest.
 
-Review the changes to public packages and SQL migrations, and [what earlier applications have to do](https://github.com/mbriggs/grail/blob/main/docs/evolution.md). An application has its own copies of Grail's job migrations. Nothing reports one that you haven't copied yet, so run `bin/grail generate install job` first if the application has jobs, and review the files it adds. Then run these commands on the rehearsal database with the application’s CLI. On PostgreSQL keep a separate test database and update it too.
+## Upgrade in a branch {#upgrade}
+
+Point `go.mod` at the new version, then run these.
 
 ```bash
-bin/grail db:migrate
-bin/grail db:generate --check
-if [ -n "$GRAIL_APP_TEST_URL" ]; then
-    DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:migrate
-fi
+go mod tidy
+grail generate install job
+grail db:migrate
+grail db:generate
+grail lint
+go vet ./...
 go test -count=1 ./...
 ```
 
-Inspect the diff even when these commands pass. Development migrations can regenerate files. Review changes to keys, column types, association names and projections. Keep custom domain methods outside `records.gen.go`. The generated scaffold’s controllers, routes, forms, boot code and tests belong to the application. Compare a new scaffold in a scratch project if you want to adopt a changed convention. Replacing the existing files would lose local edits.
+`generate install` adds the migrations that you don’t have yet, and leaves the others alone. Run it for each part you installed, such as `job`, `cable` or `cache`. Nothing else tells you that one is missing.
 
-## Exercise old work {#work}
+Look at the changes with `git diff` before you commit. `grail lint` may have new rules, and each message says what to do.
 
-Before switching versions, queue a representative job and stop the old worker. With the candidate, deliver that job into an isolated capture destination. Check the arguments, recipient, message and final queue state. Never give a restored worker live delivery credentials.
+## Know what changes by itself {#generated}
 
-Try editing a product created before the switch and opening an existing file. Build and start [both binaries](/guides/deployment) outside the rehearsal checkout. Check whether the previous binaries can still read the migrated schema and any new job arguments. If they cannot, plan an intermediate compatible change or a maintenance window. A code rollback alone cannot restore dropped data.
+| Files | At an upgrade |
+| --- | --- |
+| `*.gen.go` | `db:generate` writes them again. Never edit them |
+| Migrations | New ones are added. Old ones never change |
+| Controllers, templates, tests, `main.go`, `cmd/worker` | Yours. Nothing touches them |
 
-## When using a module proxy {#proxy}
+So an improvement to the scaffold doesn’t reach pages that you already have. To see what’s new, generate an application with the same name in an empty folder and compare the two.
 
-Grail is pre-release. If your team distributes tagged builds through a private module proxy, use a shop without a local replacement. Update the Grail module with `go get github.com/mbriggs/grail@VERSION`, substituting the agreed version. Confirm the resolved version with the first command above. Follow the same database and worker checks before rollout.
+```bash
+grail new --sqlite --module example.com/blog /tmp/blog-new
+diff -r /tmp/blog-new/web web
+```
+
+Take over what you like.
+
+## Try it with real data {#rehearse}
+
+Tests start with an empty database, and yours has years in it. [Restore a backup](/guides/backup#restore-sqlite) on your own machine and migrate that.
+
+```bash
+export GRAIL_SQLITE_PATH="$PWD/tmp/restored.sqlite3"
+grail db:migrate
+grail db:check
+grail server
+```
+
+See how long the migration takes, and open the pages that matter most. Edit an old record and open an old file. Leave the worker off, or [it does yesterday’s jobs again](/guides/backup#worker).
+
+## Put it online {#release}
+
+[Release it](/guides/production#release) like any other change. For a moment, old and new programs run with the same database, so two things need care.
+
+- **Jobs that are waiting.** The old version queued them, and the new one runs them. [Change a job](/guides/jobs#change) explains how to keep them working.
+- **Going back.** The previous programs start on a migrated database, and work as long as the migrations only added something. Keep them until you’re sure.
+
+Upgrade often. A small step is easy to read and easy to undo.

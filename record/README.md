@@ -71,7 +71,7 @@ Queries can branch and run repeatedly. First defaults to ascending primary key o
 
 Last and Count respect the current page. Use `recent.Nth(ctx, db, 2)` to read the third row, or FirstN and LastN for several rows. Use `sql, args, err := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
-For a [composite primary key](../examples/guides/web/content/composite-keys.md), pass each key column to Find, Update and Destroy in primary key order. Use the table’s Key method to group each row’s values for FindMany. An unordered relation returns the rows in the order you requested.
+For a composite primary key, pass each key column to Find, Update and Destroy in primary key order. Use the table’s Key method to group each row’s values for FindMany. An unordered relation returns the rows in the order you requested.
 
 ### Reading in batches
 
@@ -338,7 +338,7 @@ totals, err := record.Scan(ctx, db, report, func(row *AuthorTotal) []any {
 })
 ```
 
-Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. Use [generated SQL](../examples/guides/web/content/review-report.md) for CTEs and window functions.
+Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. Use [generated SQL](../examples/guides/web/content/find-records.md#sql) for CTEs and window functions.
 
 ## PostgreSQL functions as scopes
 

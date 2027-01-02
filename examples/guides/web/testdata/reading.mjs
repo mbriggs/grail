@@ -21,9 +21,9 @@ async function checkInitialTheme(browser, origin) {
 async function checkWithoutScripts(browser, origin) {
   const page = await browser.newPage({javaScriptEnabled:false,colorScheme:"dark"})
   try {
-    await page.goto(origin+"/guides/shop")
-    const link = page.locator("#low-stock").getByRole("link",{name:"Flag low stock",exact:true})
-    assert.equal(await link.getAttribute("href"),"#low-stock")
+    await page.goto(origin+"/guides/security")
+    const link = page.locator("#encrypt").getByRole("link",{name:"Somebody reads your database",exact:true})
+    assert.equal(await link.getAttribute("href"),"#encrypt")
     for (const [theme,background] of [["dark","rgb(9, 59, 45)"],["light","rgb(252, 249, 237)"]]) {
       await page.emulateMedia({colorScheme:theme})
       assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),background,theme+" without scripts")
@@ -46,18 +46,16 @@ async function checkAccessibility(page, path, theme) {
 
 // Check transitions between languages as well as the visible token colors.
 const samples = {
-  "/guides/product-forms": {go:{keyword:"func",type:"Input",title:"Validate",property:"InventoryCount",number:"0"}},
-  "/guides/shop": {
-    bash:{built_in:"bin/grail",type:":integer"},
-    grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
-  },
+  "/guides/blog-subscribers": {go:{keyword:"func",type:"Subscription",title:"Validate",property:"Email",number:"303"}},
+  "/guides/getting-started": {bash:{built_in:"grail",type:":string"}},
+  "/guides/blog-comments": {grail:{meta:"%}",keyword:"end",property:"Comments",string:'"comments"'}},
   "/guides/assets": {grail:{meta:"}}",title:"StylesheetLinkTag",string:'"app.css"'}},
-  "/guides/stock-channel": {html:{name:"script"},javascript:{keyword:"import"}},
-  "/guides/review-report": {sql:{
-    keyword:"SELECT",built_in:"count",meta:"-- params:",title:"ReviewCandidates",
-    type:"ReviewRange",variable:":min_reviews",
+  "/guides/email": {html:{name:"div"}},
+  "/guides/push": {javascript:{keyword:"import"}},
+  "/guides/find-records": {sql:{
+    keyword:"SELECT",built_in:"count",meta:"-- params:",title:"TopCommenters",variable:":least",
   }},
-  "/guides/stock-view": {json:{attr:'"records"'}},
+  "/guides/validation": {json:{attr:'"title"'}},
 }
 
 async function checkCode(page, path, response) {
@@ -119,8 +117,8 @@ async function checkSectionLinks(page, origin) {
   await page.evaluate(()=>scrollTo(0,0))
   await active.waitFor({state:"detached"})
   await page.setViewportSize({width:1280,height:350})
-  await page.goto(origin+"/guides/product-forms#optional-file")
-  await check("#optional-file")
+  await page.goto(origin+"/guides/database#deploy")
+  await check("#deploy")
   assert.ok(await active.evaluate(a=>{
     const name=document.createRange()
     name.selectNodeContents(a)
@@ -212,21 +210,22 @@ export async function readSite(browser, origin) {
   assert.equal(await web.locator(":scope > a").getAttribute("href"),"/guides/routes")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
   assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
-  await arel.getByRole("link",{name:"Rank products by review count"}).click()
-  await page.waitForURL("**/guides/review-report")
+  await arel.getByRole("link",{name:/Write SQL/}).click()
+  await page.waitForURL("**/guides/find-records#sql")
+  const reports=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^calendar /})})
+  await page.goto(origin+"/api")
+  assert.equal(await reports.locator(":scope > a").getAttribute("href"),"https://github.com/mbriggs/grail/tree/main/calendar","a package without a guide has its README")
 
   await page.goto(origin)
   await page.getByRole("link",{name:"Blog",exact:true}).click()
   await page.getByRole("link",{name:/The second product broke the tutorial/}).click()
-  await page.getByRole("link",{name:"import exercise"}).click()
-  await page.waitForURL("**/guides/transactions#import")
-  await page.locator("h2#import").waitFor()
-  await page.goto(origin+"/guides/shop")
+  await page.waitForURL("**/blog/second-product")
+  await page.goto(origin+"/guides/security")
   // A separate permalink label used to make the heading announce its title twice.
-  const section = page.getByRole("heading",{name:"Flag low stock",exact:true})
+  const section = page.getByRole("heading",{name:"Somebody reads your database",exact:true})
   assert.equal(await section.count(),1,"The heading should name the section once")
-  const permalink = section.getByRole("link",{name:"Flag low stock",exact:true})
-  assert.equal(await permalink.getAttribute("href"),"#low-stock")
+  const permalink = section.getByRole("link",{name:"Somebody reads your database",exact:true})
+  assert.equal(await permalink.getAttribute("href"),"#encrypt")
   const macWebKit = process.platform === "darwin" && browser.browserType().name() === "webkit"
   await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
   assert.equal(await page.locator(":focus").getAttribute("href"),"#main")
@@ -236,46 +235,39 @@ export async function readSite(browser, origin) {
   await search.focus()
   await page.keyboard.press("Enter")
   const box = page.getByRole("searchbox")
-  await box.fill("stock")
+  await box.fill("post")
   const results = page.getByRole("navigation",{name:"Search results"})
   const links = results.getByRole("link")
   await links.nth(1).waitFor()
-  for (const [name,guide] of packages) {
+  for (const [name,guide] of packages.filter(([,guide])=>guide.startsWith("/guides/"))) {
     await box.fill(name)
     assert.equal(await links.first().getAttribute("href"),guide,name)
   }
   for (const [term,target] of [
-    ["test a change","product-testing"], ["authentication","authentication"],
-    ["web request","routing#member"], ["web.Controller","routing#member"],
     ["webtest.Session","blog-authors#test"], ["webtest.AssertRedirect","testing#pages"],
-    ["request test","product-testing#guest"], ["request tests","product-testing#guest"],
     ["save records","save-records"], ["PageOf","find-records#pages"],
-    ["go to lunch","save-records#conflicts"],
-    ["composite primary key","composite-keys#key"], ["FindMany","composite-keys#correct"],
-    ["replication lag","replicas#freshness"],
-    ["background jobs","jobs"], ["login","authentication#install"], ["routes","routes"],
-    ["password reset","password-reset"], ["cache","caching"], ["json","api#answer"],
-    ["rollback","restocks#rollback"], ["SQL","find-records#sql"], ["CSRF","product-testing#handler"],
-    ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
+    ["go to lunch","save-records#conflicts"], ["background jobs","jobs"], ["routes","routes"],
+    ["cache","caching"], ["json","postgresql#json"], ["SQL","find-records#sql"], ["rich text","rich-text"],
+    ["deadlock","transactions#retry"], ["backup","backup"], ["webhook","services#webhooks"],
+    ["encrypt","security#encrypt"], ["login","sign-in#parts"], ["password reset","sign-in#password"], ["time zone","dates"], ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
     ["webtest.AssertValue","testing#pages"], ["testapp.Database","caching#measure"],
-    ["pgtest.Tx","product-testing#isolation"],
   ]) {
     await box.fill(term)
     assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)
   }
-  assert.equal(await links.first().locator("mark").textContent(),"pgtest.Tx")
+  assert.equal(await links.first().locator("mark").textContent(),"testapp.Database")
   for (const term of ["##","](/guides/"]) {
     await box.fill(term)
     assert.equal(await links.count(),0,term)
   }
-  await box.fill("stock")
+  await box.fill("post")
   await page.setViewportSize({width:320,height:640})
   await results.evaluate(nav => nav.scrollTop=nav.scrollHeight)
   assert.ok(await results.evaluate(nav => nav.scrollTop>0 && nav.scrollWidth<=nav.clientWidth))
   assert.ok(await box.evaluate(el => el.getBoundingClientRect().top>=0))
-  await box.fill("flag low")
+  await box.fill("reads your database")
   assert.equal(await results.evaluate(nav=>nav.scrollTop),0)
-  await box.fill("stock")
+  await box.fill("post")
   if (process.env.GRAIL_AXE) await checkAccessibility(page,"search results","dark")
   for (const [key,index] of [["ArrowDown",0],["ArrowDown",1],["ArrowUp",0]]) {
     await page.keyboard.press(key)
@@ -284,23 +276,23 @@ export async function readSite(browser, origin) {
   await page.keyboard.press("Escape")
   assert.ok(await search.evaluate(button=>document.activeElement===button))
   await page.setViewportSize({width:360,height:760})
-  await page.locator('.contents a[href="#low-stock"]').click()
-  await page.waitForURL("**#low-stock")
-  await page.goto(origin+"/guides/routing#member")
+  await page.locator('.contents a[href="#encrypt"]').click()
+  await page.waitForURL("**#encrypt")
+  await page.goto(origin+"/guides/blog-drafts")
   await page.evaluate(()=>document.fonts.ready)
-  const file = page.locator("#member ~ p code").filter({hasText:"products_controller.go"})
-  assert.equal(await file.textContent(),"web/controllers/products/products_controller.go","Keep the path copyable")
+  const file = page.locator("article p code").filter({hasText:"posts_controller.go"}).first()
+  assert.equal(await file.textContent(),"web/controllers/posts/posts_controller.go","Keep the path copyable")
   const lines = await file.evaluate(el=>{
     const range = document.createRange()
     range.selectNodeContents(el.lastChild)
-    range.setStart(el.lastChild,el.lastChild.length-"products_controller.go".length)
+    range.setStart(el.lastChild,el.lastChild.length-"posts_controller.go".length)
     return range.getClientRects().length
   })
   assert.equal(lines,1,"Keep the filename on one line")
-  await page.goto(origin+"/guides/restocks#sale")
-  const code = page.locator("#sale ~ pre").first()
-  assert.match(await code.textContent(), /func SellOne\(/)
-  const wrap = page.locator("#sale ~ .codebar").first().getByRole("button",{name:"Wrap",exact:true})
+  await page.goto(origin+"/guides/transactions#all-or-nothing")
+  const code = page.locator("#all-or-nothing ~ pre").first()
+  assert.match(await code.textContent(), /func Book\(/)
+  const wrap = page.locator("#all-or-nothing ~ .codebar").first().getByRole("button",{name:"Wrap",exact:true})
   const fits = () => code.evaluate(el=>el.scrollWidth<=el.clientWidth)
   assert.ok(await fits())
   // The signature wraps farther in than the first statement in its body.

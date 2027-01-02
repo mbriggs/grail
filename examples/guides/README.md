@@ -1,7 +1,7 @@
 # Grail Guides
 
 Run `go run .` from this directory and open [the local site](http://127.0.0.1:4000).
-The blog and shop both use port 3000. Run one at a time. For live edits, run `GRAIL_RELOAD_VIEWS=1 go run .`. Reload the browser after
+For live edits, run `GRAIL_RELOAD_VIEWS=1 go run .`. Reload the browser after
 editing Markdown, templates or assets. Restart after changing Go.
 
 ## Add a chapter
@@ -16,10 +16,11 @@ editing Markdown, templates or assets. Restart after changing Go.
 3. Add the slug and section to [chapters](web/catalog.go). The list controls
    navigation, search results, the sitemap and reading order.
    If the chapter introduces a package, point its entry in `packageGuides`
-   at the chapter or a specific section, such as `testing#isolation` for
-   `testdb`. The API directory and package searches use the same link.
-4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs),
-   or in [its blog part](web/testdata/blog.mjs) for a tutorial page.
+   at the chapter or a specific section, such as `testing#data` for
+   `testdb`. Leave it empty for a package without a guide, and the directory
+   links to its README. The API directory and package searches use the same link.
+4. Give each fenced example a check in [testdata/subjects](web/testdata/subjects),
+   or in [the blog part](web/testdata/blog.mjs) for a tutorial page.
    Use `chapter(slug, count)` to read the rendered blocks in order.
    The walkthrough rejects an untested chapter or a changed block count.
 5. Run `go test -timeout=20m ./...` to check the catalog,
@@ -48,7 +49,7 @@ These checks leave the tutorial commands alone.
 ## Run the examples
 
 The full Chromium walkthrough runs shell blocks from the guides. Review
-them like any executable code. It builds the blog, shop and depot in
+them like any executable code. It builds the blog and copies of it in
 separate directories. Allow several minutes for compilation.
 
 ```sh
@@ -57,8 +58,7 @@ GRAIL_BROWSER_CHANNEL=chromium go test -timeout=20m -count=1 -v ../../tools/veri
 
 Set `GRAIL_TEST_URL` to a dedicated PostgreSQL test server where the
 role can create databases to run the PostgreSQL examples alongside
-SQLite. Set `GRAIL_RAILS_ROOT` to a Rails checkout to exercise its
-JavaScript client alongside the shop's native WebSocket example.
+SQLite.
 
 ## Write a blog post
 

@@ -163,10 +163,10 @@ For already validated bytes, `disk.Put(ctx, key, data)` publishes the
 original once. Use `Publish` to stream an upload with a limit and a
 validation callback. Both require a key from `disk.Reserve()`.
 
-### Upload from a generated shop
+### Upload from a generated application
 
-The [portrait guide](../examples/guides/web/content/portrait.md) includes
-the store, controller and form. Set the [memory budget](../examples/guides/web/content/portrait.md#limit-portrait-uploads)
+The [files guide](../examples/guides/web/content/files.md) includes
+the store, controller and form. Set the [memory budget](../examples/guides/web/content/files.md#limits)
 before accepting multipart uploads. Pass only server-selected directory
 and variant names to the disk store. Give changed transforms new filenames.
 

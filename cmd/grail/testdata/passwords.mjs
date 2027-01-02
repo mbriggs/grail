@@ -27,6 +27,7 @@ try {
   await reset.goto(url)
   const password = reset.getByLabel("New password")
   const confirm = reset.getByLabel("Confirm password")
+  assert.equal(await password.getAttribute("minlength"), "12")
   const update = await password.evaluate(field => field.form.action)
   const submit = async (value, confirmation = value) => {
     await password.fill(value)

@@ -1,43 +1,115 @@
-# Restore a SQLite shop
+# Backups
 
-Take a snapshot while the shop is running. Start a separate copy and prove that it reflects the inventory at the time of the backup.
+Copy your data while the application runs, and bring it back when you need it.
 
-## Pick a recovery point {#snapshot}
+A backup has three parts: the database, the files that people uploaded, and the settings with your secrets. Without the secrets, encrypted columns can’t be read and password links stop working.
 
-Use the [SQLite shop](/guides/shop) with the default database path. Open the product page and note the current count. Keep the server running. In a second terminal, open the same shop directory. Use a new, private directory outside the project on a filesystem that supports hard links.
+## Copy a SQLite database {#sqlite}
 
-```bash
-mkdir -m 700 ../shop-recovery
-bin/grail db:backup ../shop-recovery/snapshot.sqlite3
-```
-
-The command reads the committed contents of the main database, including changes in the write-ahead log. It refuses to overwrite a database or reuse a path with existing SQLite companion files. If the destination already exists, choose a fresh path. Allow space for the snapshot and for writes that arrive while it runs.
-
-In the original shop, change the product count and save. Stop the server. Leave the snapshot untouched so you can repeat the exercise.
-
-## Start a separate copy {#restore}
-
-From the same shop directory, make a working copy under a new name. Start only the web server. Leave workers stopped so they cannot deliver queued messages a second time.
+`grail db:backup` makes a copy while the server and worker keep running. Name a file that doesn’t exist yet, in a folder that only you can read.
 
 ```bash
-bin/grail db:backup --sqlite ../shop-recovery/snapshot.sqlite3 ../shop-recovery/restored.sqlite3
-export GRAIL_SQLITE_PATH="$PWD/../shop-recovery/restored.sqlite3"
-bin/grail server
+mkdir -m 700 -p backups
+grail db:backup "backups/$(date +%F-%H%M%S).sqlite3"
 ```
 
-Open [the product list](http://127.0.0.1:3000/products). The original count should be back. An account created before the snapshot should still work. If you get a pending migration error, check that the application revision matches the snapshot before migrating the working copy.
+The copy holds everything that was saved when it started. Don’t copy the file with `cp` while something uses it, since recent changes are in a second file next to it. The command never overwrites a file. It needs about as much free space as the database takes.
 
-Stop the server. In the same terminal, switch back to the development database.
+It copies the database in `GRAIL_SQLITE_PATH`, or the one for development if that’s not set. To copy another one, name it first.
 
 ```bash
-unset GRAIL_SQLITE_PATH
-bin/grail server
+grail db:backup --sqlite backups/old.sqlite3 tmp/restored.sqlite3
 ```
 
-Open the same product again. You should see the later count.
+To keep the copies out of Git, add `backups` to `.gitignore`.
 
-## Recover the rest of the application {#external-data}
+## Copy a PostgreSQL database {#postgresql}
 
-The [private portrait](/guides/portrait) lives on disk. Its database row contains a key. This exercise uses the original shop directory, so a working portrait here cannot prove that a clean machine has the file. Back up the private directory separately and verify every referenced file on an isolated restore. Keep cleanup from removing files still needed by retained snapshots.
+Use `pg_dump`, which comes with PostgreSQL. It also works while the application runs. Its version must not be older than the server’s.
 
-The database can also contain sessions and unfinished jobs. Keep backups private. Before restarting workers, reconcile queued jobs against effects already accepted by external providers. Record the restore time and the newest recovered write. Compare both with the downtime and data loss your shop can tolerate.
+```bash
+mkdir -m 700 -p backups
+pg_dump --format=custom --file=backups/blog.dump "$DATABASE_URL"
+```
+
+`db/schema.sql` isn’t a backup. It describes the tables and has no rows in it. The dump doesn’t hold the server’s accounts and their passwords either, so write down how you created them.
+
+Keep the password out of `DATABASE_URL` when you type such a command, because others on the machine can see it. Put it in `~/.pgpass` instead.
+
+## Copy the files {#files}
+
+Uploaded files aren’t in the database. It only has their names. Copy the database first and the folder after it, so that each file the copy names is there.
+
+```bash
+tar -czf "backups/covers-$(date +%F).tar.gz" -C "$COVERS_DIR" .
+```
+
+If a job deletes files that nobody uses, stop the worker in the meantime. If your files are in a bucket, turn on versions there. That protects you from a deletion by mistake, but not from losing the account.
+
+## Do it every night {#schedule}
+
+A backup that somebody has to remember won’t be there on the day you need it. Let the server do it. [Run it in production](/guides/production#backup) has the timer.
+
+- Keep a copy on another machine, which fetches it. If the server can reach the copies, so can whoever breaks into it.
+- Protect the copies like the database. They hold the same addresses and messages.
+- Get an alert when the newest copy is older than a day.
+
+You lose what was written after the last copy. If a day is too much, copy more often, or use a PostgreSQL host that can go back to any minute.
+
+## Restore SQLite {#restore-sqlite}
+
+Restore into a new file, and keep the damaged one. You may still find something in it. First try the copy on your own machine.
+
+```bash
+grail db:backup --sqlite backups/old.sqlite3 tmp/restored.sqlite3
+GRAIL_SQLITE_PATH="$PWD/tmp/restored.sqlite3" grail server
+```
+
+A copy remembers where it came from. Grail refuses to start on one from production until you say what it’s for, so that nobody works on real data by mistake.
+
+```bash
+sqlite3 tmp/restored.sqlite3 "UPDATE grail_metadata SET value='development' WHERE key='environment'"
+```
+
+On the server, stop both services, put the path of the new file in `GRAIL_SQLITE_PATH`, and start the web server. Leave the label alone there. Before you start the worker, look at [what’s waiting](#worker).
+
+## Restore PostgreSQL {#restore-postgresql}
+
+Restore into a new, empty database. `db:create` doesn’t complain if it already exists, so check the name.
+
+```bash
+export DATABASE_URL=postgres:///blog_restored
+grail db:create
+pg_restore --single-transaction --no-owner --no-privileges --dbname="$DATABASE_URL" backups/blog.dump
+grail db:check
+grail server
+```
+
+With `--single-transaction`, you get all of it or nothing. `--no-owner` and `--no-privileges` give everything to the account you’re using now. If your server and worker use an account of their own, [give it its rights again](/guides/production#scale). `db:check` tells you whether the program and the database fit together.
+
+Only restore a dump that you trust, because it can run any SQL.
+
+## Look at the jobs before you start the worker {#worker}
+
+The copy has the jobs that were waiting at that moment. Most of them have run since. Start a worker, and it sends yesterday’s mail again.
+
+Pause the queues while the worker is stopped, and see what’s in them.
+
+```bash
+grail jobs:queues
+grail jobs:pause domain-send-post
+grail jobs:status domain-send-post
+grail jobs:clear-ready domain-send-post
+grail jobs:resume domain-send-post
+```
+
+`jobs:clear-ready` deletes the waiting jobs of one queue for good, so leave it out if some of them still have to run. It leaves those that are planned for later, which the status counts as `Scheduled`. On your own machine, just don’t start a worker.
+
+## Practise it {#practise}
+
+You only know that a backup works once you’ve restored one. Do it a few times a year, on a machine that has nothing else of yours on it.
+
+1. Restore the database, the files and the settings.
+2. Start the server, sign in, and open a page with a picture.
+3. Look for the newest record. Its age is what you would have lost.
+4. Write down how long it took, and what was missing.

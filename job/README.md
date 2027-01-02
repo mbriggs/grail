@@ -2,9 +2,7 @@
 
 Use `job` for typed queues on PostgreSQL or SQLite. The database you pass
 selects the engine, so a queue, handler or schedule is declared once.
-Start with [restocks](../examples/guides/web/content/restocks.md),
-[batches](../examples/guides/web/content/batches.md) and
-[recovery](../examples/guides/web/content/recovery.md).
+Start with [the jobs guide](../examples/guides/web/content/jobs.md).
 
 Run `grail generate install job` and `grail db:migrate`. Commit the copied
 scripts. Reinstallation preserves local edits to scoped migrations.
@@ -550,8 +548,8 @@ is reported. Other tasks don't wait for it, and changing the task's time tries i
 Each `Tick` attempts at most one due occurrence per task. After downtime,
 the default scheduler handles the first missed occurrence and advances to
 the next time after the tick began. Set `Scheduler.CatchUp` to replay each
-missed occurrence, one per task per tick. The [warehouse guide](../examples/guides/web/content/warehouses.md#downtime)
-compares a stock count with a daily sales report.
+missed occurrence, one per task per tick. A daily
+report needs each run. A stock count only needs the last.
 
 ## Bounded dispatch
 
@@ -696,7 +694,7 @@ Treat callback effects as part of terminal handling.
 
 Select the same database and environment as the application. Inspect
 failures before retrying, clearing or discarding work. See the
-[operations guide](../examples/guides/web/content/recovery.md).
+[jobs guide](../examples/guides/web/content/jobs.md#watch).
 
 When a deployment changes a shared concurrency key's limit, the latest enqueue
 updates its capacity. Existing running jobs keep their reservations. A decrease

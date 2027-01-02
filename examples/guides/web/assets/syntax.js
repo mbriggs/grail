@@ -57,7 +57,7 @@ highlight.registerLanguage("sql", h => h.inherit(sql, {
 const bash = highlight.getLanguage("bash")
 highlight.registerLanguage("bash", h => h.inherit(bash, {
   contains: [
-    {scope: "built_in", match: /\b(?:bin\/grail|go|git|pg_dump|pg_restore)(?=\s|$)/},
+    {scope: "built_in", match: /(?<![\w/.-])(?:(?:bin\/)?grail|go|git|pg_dump|pg_restore)(?=\s|$)/},
     {scope: "variable", match: /\b[A-Z][A-Z0-9_]*(?==)/},
     {scope: "attr", match: /(?<=\s)--?[\w-]+/},
     {scope: "type", match: /:\w+\b/},

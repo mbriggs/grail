@@ -346,7 +346,7 @@ engines with the embedded-migration check from `6d6183de`. It exercises
 authentication, portrait uploads, worker startup and a pending migration
 compiled into the app. Stockroom's restock trace now checks that nested
 middleware, SQL and job retries share a single server-issued request ID.
-The SQLite [shelf exercise](../../examples/guides/web/content/migrations.md)
+The SQLite shelf exercise
 also covers assigning and clearing a nullable field in a browser.
 
 Run from the repository root with a disposable PostgreSQL test database

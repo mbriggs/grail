@@ -187,7 +187,7 @@ starts after the current committed head. To catch up, use
 `listener.Resume(topic, after)` with the last position you applied.
 Pass zero to read from the beginning. `Next` checks the history and can
 return `ErrGap` even if `Resume` succeeded. For a stock display,
-[read the head before reloading the list](../examples/guides/web/content/live-stock.md).
+read the head before reloading the list.
 
 Only callers waiting in `Next` participate in polling. The first waiter
 starts the poller. It stops when the last waiter leaves. Each topic and

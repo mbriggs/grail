@@ -188,8 +188,7 @@ identifiers for independent lifetimes. See the [client trace](testdata/shared.mj
 ## Forwarding a retained topic
 
 When the server already knows the topic, register it on the connection.
-The [shop](../examples/guides/web/content/stock-channel.md) uses this
-subscription as the `"Stock"` entry in `Connection.Channels`.
+Use the subscription as an entry in `Connection.Channels`.
 
 ```go
 stock := actioncable.SubscribeTo[string](listener, domain.StockTopic, check)
